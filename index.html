@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Santi · Portafolio en el campo</title>
-<meta name="description" content="Portafolio 3D interactivo de Santi (whitepeeves): camina por un campo, cruza el puente, sube la montaña y descubre sus proyectos.">
+<meta name="description" content="Portafolio 3D interactivo de Santi (whitepeeves): camina por un escritorio y descubre sus proyectos.">
 <style>
   :root{
     --ink:#1d1a2e; --paper:#fff8ec; --accent:#ff5d47; --accent2:#2ec4b6; --gold:#ffc53d;
@@ -126,7 +126,7 @@ const SECTIONS = [
     text:'Cada libro de esta pila es un repositorio real de mi GitHub. SeeYou es el proyecto grande; el resto son experimentos, clase y herramientas.',
     links:REPOS.map(r=>[r[0],r[1],r[2]]) },
   { id:'seeyou', label:'SeeYou', tag:'El portátil', title:'SeeYou',
-    text:'La red social que estoy construyendo: web, app de iOS y Android. Sus dos anillos entrelazados presiden la plaza del campo; pisa el círculo azul o pulsa el botón para ir a la web.',
+    text:'La red social que estoy construyendo: web, app de iOS y Android. Su logo preside la plaza del campo; pisa el círculo azul o pulsa el botón para ir a la web.',
     links:[['seeyouonline.net','web oficial',LINKS.seeyou],['Repo SeeYou','GitHub','https://github.com/whitepeeves/SeeYou'],['Repo SeeYou-web','GitHub','https://github.com/whitepeeves/SeeYou-web']] },
   { id:'linkedin', label:'LinkedIn', tag:'La tarjeta', title:'LinkedIn',
     text:'Mi perfil profesional: experiencia, formación y contacto para trabajar juntos.',
@@ -167,13 +167,13 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9fd8f2);
-scene.fog = new THREE.Fog(0xbfe6f7, 48, 110);
+scene.background = new THREE.Color(0xa5dcf5);
+scene.fog = new THREE.Fog(0xc4e9f8, 50, 115);
 
 const camera = new THREE.PerspectiveCamera(42, 1, .1, 120);
 const CAM_OFFSET = new THREE.Vector3(0, 11.2, 11.8);
 
-scene.add(new THREE.HemisphereLight(0xeaf7ff, 0x4e7a45, 1.15));
+scene.add(new THREE.HemisphereLight(0xeaf7ff, 0x4e7a45, 1.12));
 const sun = new THREE.DirectionalLight(0xffe3b3, 2.4);
 sun.position.set(-10, 18, 8);
 sun.castShadow = true;
@@ -235,7 +235,7 @@ function allowed(x,z){
 }           // superficie jugable (y=0)
 const world = new THREE.Group(); scene.add(world);
 
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(160,160), M(0x4e9455,.95));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(170,170), M(0x55a05e,.95));
 floor.rotation.x = -Math.PI/2; floor.position.set(16,-.78,0); floor.receiveShadow = true; world.add(floor);
 const wall = new THREE.Mesh(new THREE.PlaneGeometry(90,40), M(0xf2cf9f,.95));
 wall.position.set(0,-60,-16.5); wall.receiveShadow = true; world.add(wall);
@@ -278,14 +278,12 @@ function woodTexture(){
 }
 function grassTexture(){
   const c=document.createElement('canvas'); c.width=1024; c.height=512;
-  const g=c.getContext('2d'); g.fillStyle='#57a773'; g.fillRect(0,0,1024,512);
-  for(let i=0;i<9000;i++){
-    g.strokeStyle=`rgba(${34+Math.random()*50|0},${120+Math.random()*70|0},${52+Math.random()*36|0},.75)`;
+  const g=c.getContext('2d'); g.fillStyle='#5cab6d'; g.fillRect(0,0,1024,512);
+  for(let i=0;i<8000;i++){
+    g.strokeStyle=`rgba(${38+Math.random()*46|0},${128+Math.random()*62|0},${56+Math.random()*32|0},.7)`;
     g.lineWidth=1.6; const x=Math.random()*1024, y=Math.random()*512;
     g.beginPath(); g.moveTo(x,y); g.lineTo(x+(Math.random()-.5)*5, y-4-Math.random()*7); g.stroke();
   }
-  for(let i=0;i<60;i++){ g.fillStyle='rgba(255,255,255,.5)';
-    g.beginPath(); g.arc(Math.random()*1024,Math.random()*512,1.8,0,7); g.fill(); }
   const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
   t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(3,2); t.anisotropy=8; return t;
 }
@@ -306,8 +304,8 @@ const ledLight = new THREE.PointLight(0x2ec4b6, 0, 20, 1.9); ledLight.position.s
 const edge = box(DESK.w+.25,.28,DESK.d+.25,0x7a5230,0,-.78,0,.95); desk.add(edge);
 // sin patas: es un campo
 // alfombrilla / papel grande bajo la zona central
-const mat = box(13,.06,7.4,0x8a6844,0,.03,-2.6,.95); mat.castShadow=false; desk.add(mat);
-const paper = box(4.6,.05,3.2,0xe63946,7.6,.03,4.6,.95); paper.rotation.y=-.18; paper.castShadow=false; desk.add(paper);
+// sin alfombrilla de escritorio
+// sin papeles sueltos
 
 /* ---------- Objetos interactivos ---------- */
 const interactives = [];   // {id, group, radius, label}
@@ -519,7 +517,7 @@ const blinkers = [];
 }
 /* ---------- Detalles de escritorio ---------- */
 {
-  const d=new THREE.Group(); world.add(d);
+  const d=new THREE.Group(); d.visible=false; world.add(d);
   // bote de lápices, grapadora, calculadora, patito de goma, gafas, USBs, SSD
   const cup=cyl(.42,.36,.95,0x4361ee,-3.6,.48,-3.4); d.add(cup);
   [0xff5d47,0xffc53d,0x2ec4b6,0x9b5de5].forEach((c,i)=>{
@@ -569,7 +567,7 @@ const blinkers = [];
     tube.castShadow=true; d.add(tube);
   });
   // reloj de pared con hora real
-  const clockG=new THREE.Group(); clockG.position.set(0,-60,-16.25);
+  const clockG=new THREE.Group(); clockG.position.set(0,9.6,-16.25);
   const face=cyl(1.55,1.55,.18,0xfff8ec,0,0,0,40); face.rotation.x=Math.PI/2; clockG.add(face);
   const rim=new THREE.Mesh(new THREE.TorusGeometry(1.55,.12,12,48),M(0x23202e,.4)); clockG.add(rim);
   const hourH=box(.13,.85,.06,0x1d1a2e,0,.32,.14,.4); const minH=box(.09,1.25,.06,0xff5d47,0,.48,.16,.4);
@@ -580,10 +578,10 @@ const blinkers = [];
   // pósters en la pared
   [[-4.5,8.6,'SEEYOU','la red social',0x0e2a47],[4.8,8.9,'EN ESTE PUEBLO…','@sabiasqeespana',0x8338ec]].forEach(([x,y,t,sub,bg])=>{
     const poster=screenMesh(4.6,3.1,textTexture([t,'!'+sub],{w:640,h:430,bg:'#'+bg.toString(16).padStart(6,'0'),font:'900 72px Avenir Next, sans-serif'}));
-    poster.position.set(x,-60,-16.28); poster.rotation.z=x<0?-.02:.025; world.add(poster);
+    poster.position.set(x,y,-16.28); poster.rotation.z=x<0?-.02:.025; world.add(poster);
   });
   // estantería de pared con libros y trofeo
-  const shelf=new THREE.Group(); shelf.position.set(-13.5,-60,-16.1);
+  const shelf=new THREE.Group(); shelf.position.set(-13.5,5.4,-16.1);
   shelf.add(box(6.4,.28,1.5,0x8a5a36,0,0,0,.55));
   [0xff5d47,0x2ec4b6,0xffc53d,0x4361ee,0x9b5de5,0x06d6a0,0xef476f].forEach((c,i)=>{
     const b=box(.52,1.7+(i%3)*.22,1.05,c,-2.5+i*.62,1.0,0,.65); b.rotation.z=i===6?.16:0; shelf.add(b);
@@ -596,10 +594,10 @@ const blinkers = [];
   });
   shelf.add(trophy); world.add(shelf);
   // alfombra, silla, mochila, skate y cajas en el suelo
-  const rug=cyl(4.6,4.6,.1,0xe63946,-7.8,.05,4.9,40); rug.scale.z=.72; rug.castShadow=false; world.add(rug);
+  const rug=cyl(11,11,.14,0x355070,0,-7.05,3.5,48); rug.scale.z=.72; rug.castShadow=false; world.add(rug);
   const rugRing=new THREE.Mesh(new THREE.TorusGeometry(8.6,.16,8,64),M(0xffc53d,.85));
-  rugRing.rotation.x=Math.PI/2; rugRing.position.set(-7.8,.12,4.9); rugRing.scale.set(.52,.52,.52); rugRing.scale.y=.72; world.add(rugRing);
-  const chair=new THREE.Group(); chair.position.set(-13.6,0,-3.4); chair.rotation.y=1.1; chair.scale.setScalar(.62);
+  rugRing.rotation.x=Math.PI/2; rugRing.position.set(0,-6.95,3.5); rugRing.scale.y=.72; world.add(rugRing);
+  const chair=new THREE.Group(); chair.position.set(0,-7.1,13.5); chair.rotation.y=Math.PI;
   chair.add(box(4.4,.55,4.2,0x2e4057,0,3.1,0,.8), box(4.4,5.2,.55,0x2e4057,0,6.1,-2.05,.8),
             cyl(.22,.22,2.9,0x3a3f4a,0,1.5,0));
   for(let i=0;i<5;i++){
@@ -610,18 +608,18 @@ const blinkers = [];
     wheel.position.set(Math.cos(a)*2,.3,Math.sin(a)*2); wheel.castShadow=true; chair.add(wheel);
   }
   world.add(chair);
-  const backpack=new THREE.Group(); backpack.position.set(-12.9,0,3.1); backpack.scale.setScalar(.7); backpack.rotation.y=.6;
+  const backpack=new THREE.Group(); backpack.position.set(-12.5,-7.1,10.5); backpack.rotation.y=.6;
   const bpBody=new THREE.Mesh(new THREE.CapsuleGeometry(1.15,1.5,8,18),M(0x2ec4b6,.8));
   bpBody.position.y=1.75; bpBody.scale.z=.72; bpBody.castShadow=true; backpack.add(bpBody);
   backpack.add(box(1.5,1.5,.5,0x25a99a,0,1.35,.95,.8)); world.add(backpack);
-  const skate=new THREE.Group(); skate.position.set(8.2,.02,6.3); skate.rotation.y=-.5;
+  const skate=new THREE.Group(); skate.position.set(11.5,-6.85,11); skate.rotation.y=-.5;
   skate.add(box(4.6,.22,1.35,0xff5d47,0,.35,0,.5));
   [-1.5,1.5].forEach(x=>[-.55,.55].forEach(z=>{
     const w=cyl(.3,.3,.24,0xfff8ec,x,.3,z); w.rotation.x=Math.PI/2; skate.add(w);
   }));
   world.add(skate);
   [[15.5,7,2.6],[15.2,4.2,1.9],[-16,5,2.2]].forEach(([x,z,s],i)=>{
-    const crate=box(s,s,s,0xc89b6a,x>14?13.9:x,s/2,z>6?6.2:z,.85); crate.rotation.y=i*.3; world.add(crate);
+    const crate=box(s,s,s,0xc89b6a,x,-7.1+s/2,z,.85); crate.rotation.y=i*.3; world.add(crate);
   });
   // partículas de polvo en la luz
   const dustGeo=new THREE.BufferGeometry(); const pts=[];
@@ -785,59 +783,67 @@ function makeStar(x, y, z, scale = 1){
   makeStar(27.5, 2.1, 5.8, 1.15);
 }
 
-/* ---------- El campo: logo SeeYou 3D y detalles vivos ---------- */
-let seeyouRings = null, windmillBlades = null, campfireLight = null;
+/* ---------- Campo limpio + logo SeeYou fiel al original ---------- */
+let seeyouRings = null;
 const butterflies = [];
 {
   const g = new THREE.Group(); world.add(g);
-  // caminos de tierra entre zonas
-  function path(x1, z1, x2, z2, w = 1.7){
+  function path(x1, z1, x2, z2){
     const len = Math.hypot(x2 - x1, z2 - z1);
-    const seg = box(len, .05, w, 0xd9b380, (x1 + x2) / 2, .035, (z1 + z2) / 2, .95);
+    const seg = box(len, .05, 1.8, 0xe3c493, (x1 + x2) / 2, .03, (z1 + z2) / 2, .95);
     seg.rotation.y = -Math.atan2(z2 - z1, x2 - x1); seg.castShadow = false; g.add(seg);
-    for(let i = 0; i < len / 1.1; i++){
-      const t = (i + .5) / (len / 1.1);
-      const stone = cyl(.34, .4, .07, 0xcbb894, x1 + (x2 - x1) * t, .06, z1 + (z2 - z1) * t, 8);
-      stone.castShadow = false; g.add(stone);
-    }
   }
-  path(0, 2.2, 0, -4.6); path(0, 2.2, 14.6, 0); path(0, 2.2, -9.8, -1.2);
-  path(0, 2.2, 10.2, -4); path(0, 2.2, -6.2, 5.4); path(0, 2.2, 11.4, 5.6);
-  path(0, 2.2, -12.4, -0.4); path(24, 0, 29.5, -.5);
-  // plaza central de piedra
-  const plaza = cyl(3.4, 3.6, .14, 0xd8cfc0, 0, .07, 2.2, 36); plaza.castShadow = false; g.add(plaza);
-  const plazaRing = new THREE.Mesh(new THREE.TorusGeometry(3.05, .09, 8, 48), M(0x29a9f0, .4));
-  plazaRing.rotation.x = Math.PI / 2; plazaRing.position.set(0, .16, 2.2); g.add(plazaRing);
+  path(0, 2.2, 0, -4.4); path(0, 2.2, 14.6, 0); path(0, 2.2, -9.6, -1.4);
+  path(0, 2.2, 10, -3.8); path(0, 2.2, -6, 5.2); path(0, 2.2, 11.2, 5.4);
+  path(24, 0, 29.5, -.5);
+  const plaza = cyl(3.5, 3.7, .14, 0xe9e2d2, 0, .07, 2.2, 40); plaza.castShadow = false; g.add(plaza);
+  const plazaRing = new THREE.Mesh(new THREE.TorusGeometry(3.12, .08, 8, 56), M(0x29a9f0, .4));
+  plazaRing.rotation.x = Math.PI / 2; plazaRing.position.set(0, .15, 2.2); g.add(plazaRing);
+  // plataformas de madera bajo cada estación
+  [[0,-5.9,7.4,3.4],[-9.8,-2.4,5,4],[10.2,-5.2,4.6,4],[-13.2,-1.2,4.2,4.2],
+   [11.4,6.2,4.4,4.4],[13.1,1.8,3.8,3.8],[-6.2,6.1,3.6,3.6],[-12.2,4.2,4,3.6],
+   [5.6,3.6,6.4,5],[5.2,-6.3,4.6,3.4]].forEach(([x,z,w,d]) => {
+    const deck = box(w, .16, d, 0xb98a5a, x, .08, z, .8); deck.castShadow = false; g.add(deck);
+    const trim = box(w + .18, .1, d + .18, 0x9a6c40, x, .03, z, .85); trim.castShadow = false; g.add(trim);
+  });
 
-  /* Logo SeeYou en 3D: dos anillos entrelazados, celeste y marino */
+  /* Logo SeeYou como el original: celeste a la izquierda,
+     marino a la derecha y por delante, de frente, sin girar */
   const logo = new THREE.Group(); logo.position.set(0, 0, 2.2);
-  logo.add(cyl(1.5, 1.8, .5, 0x9a9186, 0, .25, 0, 24));
-  logo.add(cyl(1.05, 1.35, .45, 0xb5aa99, 0, .7, 0, 24));
-  seeyouRings = new THREE.Group(); seeyouRings.position.y = 3.15;
-  const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.35, .3, 20, 56),
-    new THREE.MeshStandardMaterial({ color:0x29a9f0, roughness:.22, metalness:.35, emissive:0x0a4a73, emissiveIntensity:.35 }));
-  ringA.position.x = -.82; ringA.castShadow = true;
-  const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.35, .3, 20, 56),
-    new THREE.MeshStandardMaterial({ color:0x0f2a44, roughness:.22, metalness:.35, emissive:0x06182c, emissiveIntensity:.4 }));
-  ringB.position.x = .82; ringB.rotation.y = .5; ringB.castShadow = true;
-  seeyouRings.add(ringA, ringB); logo.add(seeyouRings);
-  const logoSign = screenMesh(3.6, 1.15, textTexture(['SeeYou', '!Una nueva forma de conectar'],
-    { w:768, h:246, bg:'#0f2a44', fg:'#ffffff', accent:'#29a9f0', font:'900 92px Avenir Next, sans-serif' }));
-  logoSign.position.set(0, 1.25, 1.55); logo.add(logoSign);
-  const portal = cyl(1.05, 1.05, .1, 0x29a9f0, 0, .12, 3.1, 32);
-  portal.material = new THREE.MeshBasicMaterial({ color:0x53c7ff, transparent:true, opacity:.75 });
-  logo.add(portal); window.__seeyouPortal = new THREE.Vector3(0, 0, 5.3);
-  register('seeyou', logo, 3.6, 'el logo de SeeYou');
+  logo.add(cyl(1.65, 1.95, .42, 0xd8cfc0, 0, .21, 0, 32));
+  seeyouRings = new THREE.Group(); seeyouRings.position.y = 2.95;
+  const ringLight = new THREE.Mesh(new THREE.TorusGeometry(1.28, .34, 24, 64),
+    new THREE.MeshStandardMaterial({ color:0x1da9f5, roughness:.18, metalness:.08 }));
+  ringLight.position.set(-.88, 0, 0); ringLight.castShadow = true;
+  const ringNavy = new THREE.Mesh(new THREE.TorusGeometry(1.28, .34, 24, 64),
+    new THREE.MeshStandardMaterial({ color:0x0a2e5c, roughness:.18, metalness:.08 }));
+  ringNavy.position.set(.88, 0, .3); ringNavy.castShadow = true;
+  seeyouRings.add(ringLight, ringNavy); logo.add(seeyouRings);
+  // rótulo con el wordmark: S navy, ee celeste, Y navy, o navy, u celeste
+  const wc = document.createElement('canvas'); wc.width = 1024; wc.height = 300;
+  const wg = wc.getContext('2d');
+  wg.fillStyle = '#ffffff'; wg.beginPath(); wg.roundRect(6, 6, 1012, 288, 56); wg.fill();
+  wg.font = '900 190px Avenir Next, Segoe UI, sans-serif'; wg.textBaseline = 'middle';
+  const parts = [['S','#0a2e5c'],['ee','#1da9f5'],['Yo','#0a2e5c'],['u','#1da9f5']];
+  const totalW = parts.reduce((a,[t]) => a + wg.measureText(t).width, 0);
+  let cx = (1024 - totalW) / 2;
+  parts.forEach(([t,c]) => { wg.fillStyle = c; wg.fillText(t, cx, 158); cx += wg.measureText(t).width; });
+  const wordTex = new THREE.CanvasTexture(wc); wordTex.colorSpace = THREE.SRGBColorSpace; wordTex.anisotropy = 8;
+  const wordmark = screenMesh(4.3, 1.26, wordTex);
+  wordmark.position.set(0, .95, 1.72); logo.add(wordmark);
+  const portal = cyl(1.05, 1.05, .1, 0x29a9f0, 0, .12, 3.35, 32);
+  portal.material = new THREE.MeshBasicMaterial({ color:0x53c7ff, transparent:true, opacity:.8 });
+  logo.add(portal); window.__seeyouPortal = new THREE.Vector3(0, 0, 5.55);
+  register('seeyou', logo, 3.8, 'el logo de SeeYou');
 
-  // vallas de madera alrededor del campo, con hueco para el puente
   function fenceRun(x1, z1, x2, z2){
-    const len = Math.hypot(x2 - x1, z2 - z1), n = Math.floor(len / 1.7);
+    const len = Math.hypot(x2 - x1, z2 - z1), n = Math.floor(len / 1.8);
     for(let i = 0; i <= n; i++){
       const t = i / n;
-      g.add(box(.16, 1.05, .16, 0x8a5a36, x1 + (x2 - x1) * t, .52, z1 + (z2 - z1) * t, .7));
+      g.add(box(.15, 1, .15, 0x9a6c40, x1 + (x2 - x1) * t, .5, z1 + (z2 - z1) * t, .75));
     }
-    [.38, .82].forEach(y => {
-      const rail = box(len, .13, .09, 0xa9713f, (x1 + x2) / 2, y, (z1 + z2) / 2, .7);
+    [.36, .8].forEach(y => {
+      const rail = box(len, .12, .08, 0xb98a5a, (x1 + x2) / 2, y, (z1 + z2) / 2, .75);
       rail.rotation.y = -Math.atan2(z2 - z1, x2 - x1); g.add(rail);
     });
   }
@@ -846,149 +852,75 @@ const butterflies = [];
   fenceRun(14.8, -8.3, 14.8, -2.1); fenceRun(14.8, 2.1, 14.8, 8.3);
   fenceRun(22.6, -8.8, 45.6, -8.8); fenceRun(22.6, 8.8, 45.6, 8.8); fenceRun(45.6, -8.8, 45.6, 8.8);
 
-  // árboles y arbustos del campo
   function fieldTree(x, z, s = 1){
     const tr = new THREE.Group(); tr.position.set(x, groundY(x, z), z); tr.scale.setScalar(s);
-    tr.add(cyl(.22, .34, 1.7, 0x7c4f2a, 0, .85, 0, 10));
-    [[1.35,2.5,0x2a9d5c],[1.05,3.5,0x37b86b],[.7,4.35,0x57a773]].forEach(([r,y,c]) => {
+    tr.add(cyl(.2, .32, 1.7, 0x7c4f2a, 0, .85, 0, 10));
+    [[1.3,2.55,0x2f9e5f],[1,3.5,0x3cb56b],[.66,4.3,0x57a773]].forEach(([r,y,c]) => {
       const blob = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), M(c, .85));
       blob.position.y = y; blob.castShadow = true; tr.add(blob);
     });
-    [[.8,2.9],[-.75,3.3],[.25,4.1]].forEach(([ax, ay]) => {
-      const apple = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 8), M(0xff5d47, .5));
-      apple.position.set(ax, ay, .85); tr.add(apple);
-    });
     g.add(tr);
   }
-  [[-13.8,-7.2,1.25],[-7,-7.6,1],[7.5,-7.7,1.15],[13.9,-7.3,1],[-13.9,7.4,1.1],[8.5,7.7,.95],
-   [-4.5,7.8,.85],[24.5,7.9,1.1],[45,-7.9,1.2]].forEach(([x,z,s]) => fieldTree(x, z, s));
-  for(let i = 0; i < 26; i++){
+  [[-13.9,-7.3,1.2],[-7.2,-7.7,.95],[7.6,-7.7,1.1],[13.9,-7.4,.95],
+   [-13.9,7.5,1.05],[8.6,7.8,.9],[24.6,7.9,1.05],[45,-7.9,1.15]].forEach(([x,z,s]) => fieldTree(x, z, s));
+  for(let i = 0; i < 18; i++){
     const x = -14 + Math.random() * 28, z = -8 + Math.random() * 16;
-    if(Math.hypot(x, z - 2.2) < 4.2) continue;
-    const bush = new THREE.Mesh(new THREE.SphereGeometry(.45 + Math.random() * .4, 14, 10),
-      M(i % 2 ? 0x37b86b : 0x2a9d5c, .9));
-    bush.position.set(x, .38, z); bush.scale.y = .72; bush.castShadow = true; g.add(bush);
+    if(Math.hypot(x, z - 2.2) < 4.4) continue;
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(.42 + Math.random() * .35, 14, 10),
+      M(i % 2 ? 0x3cb56b : 0x2f9e5f, .9));
+    bush.position.set(x, .36, z); bush.scale.y = .72; bush.castShadow = true; g.add(bush);
   }
-  // hierba alta y flores por todo el campo
-  const tuftGeo = new THREE.ConeGeometry(.17, .62, 6);
-  const tufts = new THREE.InstancedMesh(tuftGeo, M(0x3f9e57, .9), 700);
+  const tufts = new THREE.InstancedMesh(new THREE.ConeGeometry(.16, .58, 6), M(0x3f9e57, .9), 420);
   const dummy = new THREE.Object3D();
-  for(let i = 0; i < 700; i++){
-    const inSecond = i > 430;
+  for(let i = 0; i < 420; i++){
+    const inSecond = i > 270;
     const x = inSecond ? 23 + Math.random() * 22 : -14.6 + Math.random() * 29.2;
     const z = inSecond ? -8.4 + Math.random() * 16.8 : -8.1 + Math.random() * 16.2;
-    dummy.position.set(x, groundY(x, z) + .28, z);
-    dummy.rotation.set((Math.random() - .5) * .35, Math.random() * 3, (Math.random() - .5) * .35);
-    const sc = .7 + Math.random() * 1.1; dummy.scale.set(sc, sc, sc);
+    dummy.position.set(x, groundY(x, z) + .26, z);
+    dummy.rotation.set((Math.random() - .5) * .3, Math.random() * 3, (Math.random() - .5) * .3);
+    const sc = .7 + Math.random(); dummy.scale.set(sc, sc, sc);
     dummy.updateMatrix(); tufts.setMatrixAt(i, dummy.matrix);
   }
-  tufts.castShadow = false; g.add(tufts);
-  for(let i = 0; i < 90; i++){
+  g.add(tufts);
+  for(let i = 0; i < 56; i++){
     const x = -14.4 + Math.random() * 28.8, z = -8 + Math.random() * 16;
-    if(Math.hypot(x, z - 2.2) < 3.8) continue;
-    const f = new THREE.Mesh(new THREE.SphereGeometry(.12, 10, 8),
-      M([0xff8fab,0xffc53d,0xffffff,0x9b5de5,0xff5d47][i % 5], .6));
-    f.position.set(x, .34, z); g.add(f);
-    g.add(cyl(.025, .025, .36, 0x2a9d5c, x, .17, z, 6));
+    if(Math.hypot(x, z - 2.2) < 4) continue;
+    const f = new THREE.Mesh(new THREE.SphereGeometry(.11, 10, 8),
+      M([0xff8fab,0xffc53d,0xffffff,0x9b5de5][i % 4], .6));
+    f.position.set(x, .32, z); g.add(f);
+    g.add(cyl(.025, .025, .34, 0x2f9e5f, x, .16, z, 6));
   }
-  // río al sur con puentecito y patos
-  const river = box(29, .09, 1.9, 0x4cc9f0, 0, .045, 7.35, .15);
-  river.material = new THREE.MeshStandardMaterial({ color:0x4cc9f0, roughness:.15, transparent:true, opacity:.85 });
-  river.castShadow = false; g.add(river);
-  for(let i = 0; i < 5; i++) g.add(box(.62, .16, 2.5, 0xa9713f, -1.3 + i * .65, .22, 7.35, .6));
-  [[-6,7.2],[5.5,7.55],[11,7.15]].forEach(([x,z]) => {
-    const duck = new THREE.Group(); duck.position.set(x, .12, z);
-    const b = new THREE.Mesh(new THREE.SphereGeometry(.34, 16, 12), M(0xffffff, .7));
+  // estanque tranquilo en la esquina suroeste
+  const pond = cyl(2.1, 2.1, .1, 0x4cc9f0, -11.6, .05, 6.7, 36);
+  pond.material = new THREE.MeshStandardMaterial({ color:0x4cc9f0, roughness:.15, transparent:true, opacity:.88 });
+  pond.castShadow = false; pond.scale.z = .72; g.add(pond);
+  [[-12.4,6.5],[-10.9,7]].forEach(([x,z]) => {
+    const duck = new THREE.Group(); duck.position.set(x, .16, z);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(.32, 16, 12), M(0xffffff, .7));
     b.scale.set(1.2, .8, 1); b.castShadow = true; duck.add(b);
-    const h = new THREE.Mesh(new THREE.SphereGeometry(.22, 14, 10), M(0xffffff, .7));
-    h.position.set(.34, .3, 0); duck.add(h);
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(.12, .26, 10), M(0xff8c42, .6));
-    beak.rotation.z = -Math.PI / 2; beak.position.set(.58, .27, 0); duck.add(beak);
+    const h = new THREE.Mesh(new THREE.SphereGeometry(.21, 14, 10), M(0xffffff, .7));
+    h.position.set(.32, .29, 0); duck.add(h);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(.11, .24, 10), M(0xff8c42, .6));
+    beak.rotation.z = -Math.PI / 2; beak.position.set(.55, .26, 0); duck.add(beak);
     g.add(duck);
   });
-  // molino de viento
-  const mill = new THREE.Group(); mill.position.set(-12.6, 0, -6.9);
-  mill.add(cyl(.85, 1.25, 4.6, 0xe8dcc0, 0, 2.3, 0, 14));
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.2, 14), M(0xc65d3b, .7));
-  roof.position.y = 5.2; roof.castShadow = true; mill.add(roof);
-  mill.add(box(.8, 1.4, .14, 0x7c4f2a, 0, .7, 1.08, .6));
-  windmillBlades = new THREE.Group(); windmillBlades.position.set(0, 4.35, 1.15);
-  for(let i = 0; i < 4; i++){
-    const blade = box(.52, 2.5, .08, 0xfff8ec, 0, 1.35, 0, .7);
-    const holder = new THREE.Group(); holder.rotation.z = i * Math.PI / 2; holder.add(blade);
-    windmillBlades.add(holder);
-  }
-  mill.add(windmillBlades); g.add(mill);
-  // tienda de campaña + hoguera + troncos
-  const tent = new THREE.Group(); tent.position.set(12.9, 0, -6.6); tent.rotation.y = -.6;
-  [-1, 1].forEach(side => {
-    const panel = box(2.6, .12, 2.9, side > 0 ? 0xff8c42 : 0xf2762e, side * .78, 1.05, 0, .8);
-    panel.rotation.z = side * -.72; tent.add(panel);
+  // colinas suaves y sol
+  [[-16,-25,11],[4,-28,14],[26,-26,12],[46,-25,13]].forEach(([x,z,r]) => {
+    const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), M(0x74bd8a, .95));
+    hill.position.set(x, -r * .58, z); hill.scale.y = .6; g.add(hill);
   });
-  tent.add(box(1.1, 1.25, .1, 0x5b3a24, 0, .62, 1.42, .8)); g.add(tent);
-  const fire = new THREE.Group(); fire.position.set(10.6, 0, -5.4);
-  for(let i = 0; i < 8; i++){
-    const a = i / 8 * Math.PI * 2;
-    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(.24), M(0x9a9186, .95));
-    st.position.set(Math.cos(a) * .72, .16, Math.sin(a) * .72); st.castShadow = true; fire.add(st);
-  }
-  [0, 1.1, 2.2].forEach(a => {
-    const log = cyl(.13, .13, 1.15, 0x7c4f2a, 0, .18, 0, 10);
-    log.rotation.set(Math.PI / 2, 0, a); fire.add(log);
-  });
-  [[.42,0xff8c42,.75],[.3,0xffc53d,1.05],[.18,0xfff3b0,1.3]].forEach(([r,c,y]) => {
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(r, .95, 12),
-      new THREE.MeshBasicMaterial({ color:c, transparent:true, opacity:.9 }));
-    flame.position.y = y; flame.name = 'flame'; fire.add(flame);
-  });
-  campfireLight = new THREE.PointLight(0xff9a3c, 16, 11, 1.9);
-  campfireLight.position.set(0, 1.5, 0); fire.add(campfireLight);
-  g.add(fire); window.__fire = fire;
-  // espantapájaros, balas de heno, setas, carteles
-  const scare = new THREE.Group(); scare.position.set(-11.8, 0, 6.4); scare.rotation.y = .5;
-  scare.add(box(.16, 2.7, .16, 0x7c4f2a, 0, 1.35, 0, .7), box(2.1, .14, .14, 0x7c4f2a, 0, 2.05, 0, .7));
-  scare.add(box(.95, 1.15, .5, 0x4361ee, 0, 1.75, 0, .85));
-  const sHead = new THREE.Mesh(new THREE.SphereGeometry(.42, 16, 12), M(0xf2d492, .85));
-  sHead.position.y = 2.72; sHead.castShadow = true; scare.add(sHead);
-  scare.add(cyl(.62, .62, .1, 0xffc53d, 0, 3.02, 0, 20), cyl(.36, .4, .42, 0xffc53d, 0, 3.24, 0, 16));
-  g.add(scare);
-  [[-9.5,6.9],[13.6,3.4],[25.5,-7.6]].forEach(([x,z]) => {
-    const hay = cyl(.85, .85, 1.25, 0xe6c15c, x, groundY(x, z) + .85, z, 20);
-    hay.rotation.z = Math.PI / 2; g.add(hay);
-  });
-  for(let i = 0; i < 14; i++){
-    const x = -14 + Math.random() * 28, z = -8 + Math.random() * 16;
-    const mush = new THREE.Group(); mush.position.set(x, 0, z);
-    mush.add(cyl(.11, .15, .34, 0xfff3dd, 0, .17, 0, 10));
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(.3, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M(0xe63946, .6));
-    cap.position.y = .34; cap.castShadow = true; mush.add(cap); g.add(mush);
-  }
-  function signpost(x, z, text, rot = 0){
-    const sp = new THREE.Group(); sp.position.set(x, 0, z); sp.rotation.y = rot;
-    sp.add(box(.15, 1.7, .15, 0x7c4f2a, 0, .85, 0, .65));
-    const boardS = screenMesh(2.15, .62, textTexture([text], { w:560, h:162, bg:'#8a5a36', fg:'#fff8ec', font:'900 72px Avenir Next, sans-serif' }));
-    boardS.position.set(0, 1.55, .1); sp.add(boardS); g.add(sp);
-  }
-  signpost(2.9, 4.6, 'SeeYou ↑', -.3); signpost(13.4, 1.7, 'Montaña →', -.5);
-  signpost(-3.2, .2, '← Proyectos', .35); signpost(3.4, -.6, 'Juegos →', -.35);
-  // colinas y sol de fondo
-  [[-18,-24,11],[2,-27,14],[24,-25,12],[44,-24,13],[-24,-14,9],[52,-12,10]].forEach(([x,z,r]) => {
-    const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), M(0x6db784, .95));
-    hill.position.set(x, -r * .55, z); hill.scale.y = .62; g.add(hill);
-  });
-  const sunBall = new THREE.Mesh(new THREE.SphereGeometry(2.6, 24, 18),
+  const sunBall = new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 18),
     new THREE.MeshBasicMaterial({ color:0xffdf6b }));
-  sunBall.position.set(-26, 17, -34); g.add(sunBall);
-  // mariposas
-  for(let i = 0; i < 7; i++){
+  sunBall.position.set(-25, 16, -34); g.add(sunBall);
+  for(let i = 0; i < 6; i++){
     const bf = new THREE.Group();
     const col = [0xff8fab,0x9b5de5,0x29a9f0,0xffc53d][i % 4];
     [-1, 1].forEach(side => {
-      const wing = new THREE.Mesh(new THREE.CircleGeometry(.24, 12),
+      const wing = new THREE.Mesh(new THREE.CircleGeometry(.22, 12),
         new THREE.MeshBasicMaterial({ color:col, side:THREE.DoubleSide }));
-      wing.position.x = side * .22; wing.name = side < 0 ? 'wl' : 'wr'; bf.add(wing);
+      wing.position.x = side * .2; wing.name = side < 0 ? 'wl' : 'wr'; bf.add(wing);
     });
-    bf.userData = { cx:-10 + Math.random() * 22, cz:-6 + Math.random() * 12, ph:Math.random() * 9, r:2 + Math.random() * 3 };
+    bf.userData = { cx:-9 + Math.random() * 20, cz:-5 + Math.random() * 11, ph:Math.random() * 9, r:1.8 + Math.random() * 2.6 };
     g.add(bf); butterflies.push(bf);
   }
 }
@@ -1001,7 +933,7 @@ const labelSprites = interactives.map(it=>{
   sp.scale.set(2.7,.68,1); sp.position.copy(it.group.position).add(new THREE.Vector3(0,4.9,0));
   if(it.id==='social'||it.id==='skills'||it.id==='games') sp.position.y=2.7;
   if(it.id==='lab'||it.id==='videos') sp.position.y=6.1;
-  if(it.id==='seeyou' && it.pos.z>0) sp.position.y=6.4;
+  if(it.id==='seeyou' && it.pos.z>0) sp.position.y=6.2;
   scene.add(sp); return sp;
 });
 interactives.forEach(it=> it.group.getWorldPosition(it.pos));
@@ -1047,7 +979,7 @@ const legL=limb(-.28,1.02,.58,pants,.2), legR=limb(.28,1.02,.58,pants,.2);
   const shoe=box(.34,.2,.58,0xfff8ec,0,-.92,.1,.5); l.add(shoe);
   l.add(box(.36,.1,.6,0xffc53d,0,-1.0,.1,.5));
 });
-hero.position.set(0,0,4.6); hero.scale.setScalar(.8);
+hero.position.set(0,0,7.4); hero.scale.setScalar(.8);
 let heroAngle = Math.PI, walkPhase = 0, vy = 0, grounded = true, jumpY = 0;
 
 /* ============================================================
@@ -1264,15 +1196,10 @@ function tick(){
     window.__clockHands.hourP.rotation.z=-((now.getHours()%12)+now.getMinutes()/60)/12*Math.PI*2; }
   if(window.__dust){ window.__dust.rotation.y=t*.012; window.__dust.position.y=Math.sin(t*.35)*.18; }
   if(window.__clouds) window.__clouds.forEach((c,i)=>{ c.position.x += Math.sin(t*.14+i*2)*dt*.35; });
-  if(seeyouRings){ seeyouRings.rotation.y = Math.sin(t*.55)*.55;
-    seeyouRings.position.y = 3.15 + Math.sin(t*1.6)*.14; }
-  if(windmillBlades) windmillBlades.rotation.z += dt*.9;
-  if(campfireLight) campfireLight.intensity = 15 + Math.sin(t*11)*3 + Math.sin(t*23)*2;
-  if(window.__fire) window.__fire.children.forEach(c=>{
-    if(c.name==='flame'){ const s=1+Math.sin(t*12+c.position.y*7)*.16; c.scale.set(s,1+Math.sin(t*15)*.2,s); } });
+  if(seeyouRings) seeyouRings.position.y = 2.95 + Math.sin(t*1.4)*.1;
   butterflies.forEach(bf=>{
     const u=bf.userData, a=t*.45+u.ph;
-    bf.position.set(u.cx+Math.cos(a)*u.r, 1.5+Math.sin(t*2.2+u.ph)*.55, u.cz+Math.sin(a*1.3)*u.r*.7);
+    bf.position.set(u.cx+Math.cos(a)*u.r, 1.5+Math.sin(t*2.2+u.ph)*.5, u.cz+Math.sin(a*1.3)*u.r*.7);
     bf.rotation.y=-a;
     bf.children.forEach(w=>{ w.rotation.y=(w.name==='wl'?-1:1)*(.35+Math.abs(Math.sin(t*16+u.ph))*.95); });
   });

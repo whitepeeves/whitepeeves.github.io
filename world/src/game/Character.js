@@ -1,97 +1,135 @@
 import * as THREE from 'three/webgpu'
 
 const damp = (current, target, lambda, dt) => THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt))
+const clamp01 = v => THREE.MathUtils.clamp(v, 0, 1)
 
-// Personaje modelado en Blender (blender/build_hero.py): malla con esqueleto. La animación es procedural
-// sobre los huesos: quieto (respira), caminar, correr, salto e inclinación al girar.
+// Personaje: avatar de Microsoft Rocketbox (MIT) con animaciones capturadas de personas reales
+// (quieto, andar, correr, esprintar). El salto se hace doblando las piernas sobre la animación.
 export class Character
 {
-    constructor(model)
+    constructor({ scene: model, animations })
     {
         this.group = new THREE.Group()
-        this.phase = 0
-        this.lean = 0
-        this.blend = { walk: 0, run: 0, air: 0 }
-
         this.body = new THREE.Group()
         this.body.add(model)
         this.group.add(this.body)
+        this.model = model
+        this.lean = 0
+        this.air = 0
+        this.speed = 0
+        this.phase = 0
+
         model.traverse(o =>
         {
             if(!o.isMesh) return
             o.castShadow = true
             o.receiveShadow = true
             o.frustumCulled = false
+            const m = o.material
+            if(m.map) m.map.anisotropy = 8
+            if(m.name.includes('opacity')) // pelo y pestañas: recorte por transparencia
+            {
+                m.transparent = false
+                m.depthWrite = true
+                m.alphaTest = 0.4
+                m.side = THREE.DoubleSide
+            }
         })
 
-        const bone = name =>
+        this.mixer = new THREE.AnimationMixer(model)
+        this.clips = {}
+        for(const clip of animations)
         {
-            const b = model.getObjectByName(name)
-            if(!b) throw new Error(`Al personaje le falta el hueso ${name}`)
-            return b
+            const metersPerSecond = removeTravel(clip)
+            const action = this.mixer.clipAction(clip)
+            action.play()
+            action.setEffectiveWeight(clip.name === 'idle' ? 1 : 0)
+            action.timeScale = 0
+            this.clips[clip.name] = { action, duration: clip.duration, speed: metersPerSecond }
         }
-        this.hips = bone('hips')
-        this.torso = bone('torso')
-        this.head = bone('head')
-        this.baseY = this.hips.position.y
-        this.armL = { shoulder: bone('shL'), elbow: bone('elL') }
-        this.armR = { shoulder: bone('shR'), elbow: bone('elR') }
-        this.legL = { hip: bone('hipL'), knee: bone('knL'), foot: bone('ftL') }
-        this.legR = { hip: bone('hipR'), knee: bone('knR'), foot: bone('ftR') }
+        for(const name of ['idle', 'walk', 'run', 'sprint'])
+            if(!this.clips[name]) throw new Error(`Al personaje le falta la animación ${name}`)
+
+        const bone = name => model.getObjectByName(`Bip01_${name}`)
+        this.legs = ['L', 'R'].map(s => ({ thigh: bone(`${s}_Thigh`), calf: bone(`${s}_Calf`), arm: bone(`${s}_UpperArm`) }))
+        this.saved = new Map()
     }
 
     // state: { speed, grounded, vy, turnRate }
     update(dt, state)
     {
-        const walkT = THREE.MathUtils.clamp(state.speed / 3.4, 0, 1)
-        const runT = THREE.MathUtils.clamp((state.speed - 3.4) / 3.2, 0, 1)
-        this.blend.walk = damp(this.blend.walk, walkT, 14, dt)
-        this.blend.run = damp(this.blend.run, runT, 10, dt)
-        this.blend.air = damp(this.blend.air, state.grounded ? 0 : 1, 16, dt)
-        const { walk, run, air } = this.blend
-        const ground = 1 - air
-        const mix = THREE.MathUtils.lerp
-        const now = performance.now()
+        // deshacer los retoques del salto antes de que la animación vuelva a escribir los huesos
+        for(const [b, q] of this.saved) b.quaternion.copy(q)
 
-        this.phase += dt * (state.speed * 1.55 + 0.001)
-        const p = this.phase
-        const s = Math.sin(p)
-        const stride = mix(0.45, 0.85, run) * walk * ground
+        this.speed = damp(this.speed, state.speed, 12, dt)
+        this.air = damp(this.air, state.grounded ? 0 : 1, 14, dt)
+        const { idle, walk, run, sprint } = this.clips
+        const v = this.speed
 
-        const leg = (offset) => ({
-            swing: -Math.sin(p + offset) * stride,
-            knee: Math.max(0, Math.cos(p + offset)) * mix(0.75, 1.6, run) * walk * ground,
-        })
-        for(const [limb, offset, airHip, airKnee] of [[this.legL, 0, -0.65, 1.1], [this.legR, Math.PI, 0.25, 0.35]])
+        // peso de cada animación según la velocidad
+        const w = { idle: 0, walk: 0, run: 0, sprint: 0 }
+        if(v < walk.speed) { w.walk = clamp01(v / walk.speed); w.idle = 1 - w.walk }
+        else if(v < run.speed) { w.run = (v - walk.speed) / (run.speed - walk.speed); w.walk = 1 - w.run }
+        else { w.sprint = clamp01((v - run.speed) / (sprint.speed - run.speed)); w.run = 1 - w.sprint }
+
+        // andar y correr comparten la fase del paso, para que los pies no se crucen al mezclar
+        const moving = w.walk + w.run + w.sprint
+        if(moving > 0.001)
         {
-            const l = leg(offset)
-            limb.hip.rotation.x = mix(l.swing, airHip, air)
-            limb.knee.rotation.x = mix(l.knee, airKnee, air)
-            limb.foot.rotation.x = mix(-(l.swing + l.knee) * 0.4, 0.2, air)
+            const stride = [walk, run, sprint].reduce((sum, c, i) => sum + [w.walk, w.run, w.sprint][i] * c.speed * c.duration, 0) / moving
+            this.phase = (this.phase + dt * Math.max(v, walk.speed * 0.8) / stride) % 1
         }
+        for(const [name, c] of Object.entries(this.clips))
+        {
+            c.action.setEffectiveWeight(Math.max(w[name], name === 'idle' && moving < 0.001 ? 1 : 0))
+            if(name !== 'idle') c.action.time = this.phase * c.duration
+        }
+        idle.action.time = (idle.action.time + dt) % idle.duration
+        this.mixer.update(0)
 
-        const idle = Math.sin(now * 0.0011) * 0.02
-        const armSwing = stride * 0.85
-        const bend = mix(0.3, 1.45, run)
-        const airArm = state.vy > 0 ? -1.9 : -1.1
-        this.armL.shoulder.rotation.x = mix(s * armSwing + idle, airArm, air)
-        this.armR.shoulder.rotation.x = mix(-s * armSwing - idle, airArm, air)
-        this.armL.shoulder.rotation.z = mix(-0.04, -0.55, air)
-        this.armR.shoulder.rotation.z = mix(0.04, 0.55, air)
-        this.armL.elbow.rotation.x = mix(-0.12 - bend * (0.3 + Math.max(0, -s) * 0.7) * walk, -0.6, air)
-        this.armR.elbow.rotation.x = mix(-0.12 - bend * (0.3 + Math.max(0, s) * 0.7) * walk, -0.6, air)
+        this.saved.clear()
+        if(this.air > 0.01) this.jumpPose(state.vy)
 
-        const bob = Math.abs(Math.cos(p)) * 0.045 * walk * ground * (1 + run * 0.7)
-        const breath = Math.sin(now * 0.0022) * 0.005 * (1 - walk)
-        this.hips.position.y = this.baseY - 0.03 * walk * ground + bob + breath
-        this.hips.rotation.y = s * 0.09 * walk * ground
-        this.torso.rotation.y = -s * 0.17 * walk * ground
-        this.torso.rotation.x = 0.05 * walk + 0.2 * run - 0.08 * air
-        this.head.rotation.x = -0.04 * walk - 0.14 * run + Math.sin(now * 0.0013) * 0.025 * (1 - walk)
-        this.head.rotation.y = Math.sin(now * 0.0007) * 0.22 * (1 - walk) * ground
-
-        const targetLean = THREE.MathUtils.clamp(-state.turnRate * 0.07, -0.25, 0.25) * Math.min(1, walk * 1.6)
+        const targetLean = THREE.MathUtils.clamp(-state.turnRate * 0.07, -0.2, 0.2) * clamp01(v / 2)
         this.lean = damp(this.lean, targetLean, 8, dt)
         this.body.rotation.z = this.lean
     }
+
+    jumpPose(vy)
+    {
+        this.group.updateWorldMatrix(true, true)
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.group.getWorldQuaternion(new THREE.Quaternion()))
+        const rising = vy > 0 ? 1 : 0.55
+        const bend = (b, angle) =>
+        {
+            if(!b) return
+            this.saved.set(b, b.quaternion.clone())
+            const parent = b.parent.getWorldQuaternion(new THREE.Quaternion())
+            const turn = new THREE.Quaternion().setFromAxisAngle(right, angle * this.air)
+            b.quaternion.premultiply(parent.clone().invert().multiply(turn).multiply(parent))
+            b.updateWorldMatrix(false, true)
+        }
+        const [l, r] = this.legs
+        bend(l.thigh, -0.85 * rising); bend(l.calf, 1.3 * rising)
+        bend(r.thigh, -0.25 * rising); bend(r.calf, 0.8 * rising)
+        bend(l.arm, -0.7 * rising); bend(r.arm, -0.7 * rising)
+    }
+}
+
+// Las animaciones de andar y correr avanzan de verdad: se quita ese avance (lo mueve el juego)
+// y se devuelve su velocidad en metros por segundo.
+function removeTravel(clip)
+{
+    const track = clip.tracks.find(t => t.name === 'Bip01.position')
+    if(!track) return 0
+    const { times, values } = track
+    const n = times.length, span = times[n - 1] - times[0]
+    const dx = values[(n - 1) * 3] - values[0], dz = values[(n - 1) * 3 + 2] - values[2]
+    for(let i = 0; i < n; i++)
+    {
+        const k = (times[i] - times[0]) / span
+        values[i * 3] -= dx * k
+        values[i * 3 + 2] -= dz * k
+    }
+    return Math.hypot(dx, dz) / span
 }

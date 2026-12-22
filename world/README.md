@@ -10,5 +10,10 @@ npm run dev
 
 Controles: WASD o flechas, Shift (correr), Espacio (saltar), ratón (cámara), E (soltar en la cabaña), M o Esc (pausa), R (volver a la entrada).
 
-Modelos y texturas: `blender/` (`build_hero.py`, `build_cabin.py`, `build_nature.py`, `texgen.py`, `ground_tex.py`).
+Modelos y texturas: `blender/` (`build_avatar.py`, `build_cabin.py`, `build_nature.py`, `texgen.py`, `ground_tex.py`).
 La versión portfolio está en la rama `mundo-3d`.
+
+## Créditos
+
+Personaje y animaciones: [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox),
+licencia MIT (copia en `public/models/avatar-LICENSE.md`).

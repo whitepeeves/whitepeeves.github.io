@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { attribute, positionWorld, positionLocal, positionView, normalWorldGeometry, transformNormalToView, normalize, texture, color, mix, smoothstep, float, vec2, vec3, time, sin, uniform, uv, materialColor, cameraPosition } from 'three/tsl'
+import { attribute, positionWorld, positionLocal, positionView, normalWorldGeometry, transformNormalToView, normalize, texture, color, mix, smoothstep, float, vec2, vec3, time, sin, uniform, uv, materialColor, cameraPosition, floor, hash, length, fract, step } from 'three/tsl'
 import { mulberry32 } from './shapes.js'
 import { PEAK, peakHeight, pathPoint, peakDistance } from './terrain.js'
 
@@ -100,8 +100,14 @@ export class Peak
         material.normalNode = transformNormalToView(normalize(normalWorldGeometry.add(vec3(bumpX, 0, bumpZ).mul(float(0.55).add(steep)))))
         // destellos de los cristales
         const view = normalize(cameraPosition.sub(p))
-        const glint = smoothstep(0.83, 0.92, texture(noise, flat.mul(4.7).add(view.xz.mul(0.6))).r.mul(texture(noise, flat.mul(7.3)).r.add(0.45)))
-        material.emissiveNode = color('#ffffff').mul(glint.mul(snowy).mul(smoothstep(60, 8, positionView.length())).mul(1.4)).add(color('#8fa3c8').mul(snowy.mul(0.05)))
+        // cada destello sale de una celda suelta al azar, para que no se repita en rejilla
+        const cell = flat.sub(vec2(PEAK.x, PEAK.z)).mul(14)
+        const id = floor(cell).add(2048)
+        const chance = hash(id.y.mul(4096).add(id.x))
+        const dot2 = smoothstep(0.42, 0.12, length(fract(cell).sub(0.5)))
+        const twinkle = step(0.55, fract(chance.mul(137).add(view.x.mul(9)).add(view.z.mul(7))))
+        const glint = step(0.975, chance).mul(dot2).mul(twinkle)
+        material.emissiveNode = color('#ffffff').mul(glint.mul(snowy).mul(smoothstep(30, 6, positionView.length())).mul(1.4)).add(color('#8fa3c8').mul(snowy.mul(0.05)))
         const mesh = new THREE.Mesh(g, material)
         mesh.receiveShadow = true
         mesh.castShadow = true

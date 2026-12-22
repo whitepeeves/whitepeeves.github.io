@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Character } from './Character.js'
 import { WORLD_RADIUS } from '../config.js'
 import { coastZ, JETTY } from '../world/coast.js'
+import { PEAK, peakHeight, peakDistance, walkable, nearestPath, PATH_HALF } from '../world/terrain.js'
 
 const WALK_SPEED = 3.1
 const RUN_SPEED = 5.2
@@ -32,7 +33,7 @@ export class Player
 
     teleport(x, z, heading = Math.PI)
     {
-        this.position.set(x, 0, z)
+        this.position.set(x, peakHeight(x, z), z)
         this.velocity.set(0, 0, 0)
         this.heading = heading
         this.character.group.rotation.y = heading
@@ -75,18 +76,11 @@ export class Player
         this.position.z += this.velocity.z * dt
         this.position.y += this.velocity.y * dt
 
-        if(this.position.y <= 0)
-        {
-            this.position.y = 0
-            if(this.velocity.y < 0) this.velocity.y = 0
-            this.grounded = true
-        }
-
         this.colliders.resolve(this.position, RADIUS)
 
         const dist = Math.hypot(this.position.x, this.position.z)
         const limit = WORLD_RADIUS - 12
-        if(dist > limit)
+        if(dist > limit && peakDistance(this.position.x, this.position.z) >= PEAK.radius)
         {
             this.position.x *= limit / dist
             this.position.z *= limit / dist
@@ -94,11 +88,27 @@ export class Player
 
         // no se entra en el mar, salvo por el muelle
         const jetty = Math.abs(this.position.x - JETTY.x) < JETTY.hw - 0.2 && this.position.z > coastZ(JETTY.x) - 4
-        const edge = jetty ? coastZ(JETTY.x) - 4 + JETTY.length + 3.5 : coastZ(this.position.x) - 0.6
+        const edge = jetty ? coastZ(JETTY.x) - 4 + JETTY.length : coastZ(this.position.x) - 0.6
         if(this.position.z > edge) this.position.z = edge
-        // sobre las tablas del muelle se camina un poco más alto
-        const floor = jetty ? 0.34 : 0
-        if(this.position.y < floor) { this.position.y = floor; this.velocity.y = Math.max(0, this.velocity.y); this.grounded = true }
+        // en el monte solo se anda por la senda y la cumbre: fuera de ellas se resbala de vuelta
+        if(!walkable(this.position.x, this.position.z))
+        {
+            const near = nearestPath(this.position.x, this.position.z), d = peakDistance(this.position.x, this.position.z)
+            const to = near && near.off < 5 ? THREE.MathUtils.clamp(d, near.r - PATH_HALF, near.r + PATH_HALF) : PEAK.radius - 2
+            this.position.x = PEAK.x + (this.position.x - PEAK.x) * to / d
+            this.position.z = PEAK.z + (this.position.z - PEAK.z) * to / d
+        }
+
+        // suelo: el llano, las tablas del muelle o la ladera (cuesta abajo, los pies no se despegan)
+        const floor = jetty ? 0.34 : peakHeight(this.position.x, this.position.z)
+        const above = this.position.y - floor
+        if(above <= 0 || (this.grounded && this.velocity.y <= 0 && above < 0.8))
+        {
+            this.position.y = floor
+            this.velocity.y = Math.max(0, this.velocity.y)
+            this.grounded = true
+        }
+        else if(above > 0.05) this.grounded = false
 
         // orientación suave hacia la dirección de movimiento
         this.speed = Math.hypot(this.velocity.x, this.velocity.z)

@@ -160,8 +160,10 @@ export class Fields
             for(let i = 0; i < (field.pen ? 0 : 6); i++)
             {
                 const x = field.x + field.w / 2 + R(1.6, 4), z = field.z + R(-field.d / 2, field.d / 2)
-                const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 1.1, 20), straw)
-                bale.position.set(x, 0.73, z); bale.rotation.set(0, R(0, 3), Math.PI / 2, 'YXZ'); bale.castShadow = bale.receiveShadow = true
+                const bale = new THREE.Group()
+                const model = assets.props.getObjectByName('bale').clone(true)
+                bale.add(model)
+                bale.position.set(x, 0, z); bale.rotation.y = R(0, 3)
                 scene.add(bale)
                 cull([{ x, z }], [bale], 130)
                 colliders.circles.push({ x, z, r: 0.8 })

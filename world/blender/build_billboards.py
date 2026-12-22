@@ -26,22 +26,7 @@ def render(kind):
     p = os.path.join(OUT, f'bill_{kind}.png'); sc.render.filepath = p; bpy.ops.render.render(write_still=True)
     return cv2.imread(p, cv2.IMREAD_UNCHANGED)
 
-def pine():
-    random.seed(5)
-    im = np.zeros((N, N, 4), np.uint8)
-    cv2.rectangle(im, (N//2 - 9, int(N*0.75)), (N//2 + 9, N - 1), (30, 45, 62, 255), -1)
-    for i in range(2600):
-        t = random.random() ** 0.8
-        y = 14 + t * (N * 0.86); half = 8 + t * N * 0.23 * (0.75 + 0.25 * math.sin(t * 60))
-        x = N / 2 + random.uniform(-half, half)
-        side = 1 if x > N / 2 else -1
-        L = random.uniform(10, 26)
-        light = max(0, min(1, 0.5 - (x - N / 2) / (half * 2))) * random.uniform(0.6, 1.2)
-        col = (int(28 + 22 * light), int(48 + 60 * light), int(24 + 42 * light), 255)
-        cv2.line(im, (int(x), int(y)), (int(x + side * L), int(y + L * 0.45)), col, random.randint(3, 6), cv2.LINE_AA)
-    return im
-
-tiles = [render('oak'), render('birch'), render('cherry'), pine()]
+tiles = [render('oak'), render('birch'), render('cherry'), render('pine')]
 atlas = np.hstack(tiles)
 # se extiende el color bajo la transparencia para que no salga un halo oscuro al reducir
 a = atlas[..., 3:].astype(np.float32) / 255; c = atlas[..., :3].astype(np.float32)

@@ -3,6 +3,7 @@ import { Fn, uv, attribute, texture, vec2, float, color, mix, positionWorld, pos
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
 import { coastZ } from './coast.js'
+import { PEAK, peakDistance } from './terrain.js'
 import { WORLD_RADIUS } from '../config.js'
 
 // Los límites del valle: una cordillera con relieve, pinares en las laderas y sierras azules al fondo.
@@ -19,12 +20,12 @@ export function mountainHeight(x, z)
 {
     const r = Math.hypot(x, z)
     if(r < WORLD_RADIUS - 6) return 0
-    const sharp = 1 - Math.abs(fbm(ridge, x * 0.011, z * 0.011, 5) * 2 - 1)       // crestas
+    const sharp = 1 - Math.abs(fbm(ridge, x * 0.0085, z * 0.0085, 4) * 2 - 1)       // crestas redondeadas
     const mass = fbm(shape, x * 0.0055, z * 0.0055, 3)
-    const rise = step(WORLD_RADIUS - 4, WORLD_RADIUS + 150, r), foot = step(WORLD_RADIUS - 6, WORLD_RADIUS + 30, r)
+    const rise = step(WORLD_RADIUS - 4, WORLD_RADIUS + 230, r), foot = step(WORLD_RADIUS - 6, WORLD_RADIUS + 50, r)
     const fall = 1 - step(470, 560, r)
-    const h = rise * (Math.pow(sharp, 2.4) * 105 + Math.max(0, mass - 0.3) * 120) + foot * (3 + fbm(ridge, x * 0.035, z * 0.035, 3) * 9)
-    return h * land(x, z) * fall
+    const h = rise * (Math.pow(sharp, 1.5) * 50 + Math.max(0, mass - 0.3) * 80) + foot * (3 + fbm(ridge, x * 0.03, z * 0.03, 3) * 6)
+    return h * land(x, z) * fall * step(PEAK.radius - 4, PEAK.radius + 75, peakDistance(x, z))
 }
 
 // Siluetas de árboles (atlas renderizado en Blender) como una sola malla instanciada.
@@ -94,17 +95,21 @@ export class Horizon
 
         const material = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, fog: false, side: THREE.DoubleSide })
         const p = positionWorld
-        const big = texture(noises.perlin, p.xz.mul(0.006)).r, mid = texture(noises.perlin, p.xz.mul(0.031)).r
-        const fine = texture(noises.perlin, p.xz.mul(0.17).add(p.y.mul(0.09))).r
+        // en las paredes el ruido se proyecta de lado, para que no se estire en chorretones
+        const wall = smoothstep(0.88, 0.68, normalWorld.y)
+        const side = smoothstep(0.35, 0.65, normalWorld.x.abs())
+        const tri = (k) => mix(texture(noises.perlin, p.xz.mul(k)).r, mix(texture(noises.perlin, vec2(p.x, p.y).mul(k)).r, texture(noises.perlin, vec2(p.z, p.y).mul(k)).r, side), wall)
+        const big = texture(noises.perlin, p.xz.mul(0.006)).r, mid = tri(0.031)
+        const fine = tri(0.14)
         const height = p.y.add(big.sub(0.5).mul(34)).add(fine.sub(0.5).mul(9))
         const steep = smoothstep(0.86, 0.62, normalWorld.y.add(fine.sub(0.5).mul(0.22)))
         const meadow = mix(color('#56792a'), color('#7d8f36'), mid)
         const woods = mix(color('#2b4a24'), color('#46602c'), fine)
-        const strata = texture(noises.perlin, vec2(p.x.add(p.z).mul(0.045), p.y.mul(0.032))).r
+        const strata = tri(0.062)
         const rock = mix(color('#4f545b'), color('#80858a'), strata.mul(0.6).add(mid.mul(0.4))).mul(fine.mul(0.6).add(0.7))
         let ground = mix(meadow, woods, smoothstep(5, 18, height))
-        ground = mix(ground, rock, smoothstep(46, 68, height).max(steep.mul(smoothstep(8, 30, height))))
-        const snow = smoothstep(72, 88, height).mul(smoothstep(0.55, 0.8, normalWorld.y))
+        ground = mix(ground, rock, smoothstep(34, 52, height).max(steep.mul(smoothstep(8, 30, height))))
+        const snow = smoothstep(56, 70, height).mul(smoothstep(0.55, 0.8, normalWorld.y))
         material.colorNode = haze(mix(ground, color('#f1f0ee'), snow))
         material.emissiveNode = color(HAZE).mul(smoothstep(200, 700, positionView.length()).mul(0.16))
         const mesh = new THREE.Mesh(geometry, material)
@@ -124,9 +129,9 @@ export class Horizon
         {
             const a = R(0, Math.PI * 2), r = WORLD_RADIUS - 8 + Math.pow(rand(), 1.5) * 150
             const x = Math.cos(a) * r, z = Math.sin(a) * r
-            if(land(x, z) < 0.6 || z > coastZ(x) - 8) continue
+            if(land(x, z) < 0.6 || z > coastZ(x) - 8 || peakDistance(x, z) < PEAK.radius + 6) continue
             const h = mountainHeight(x, z)
-            if(h > 42 + rand() * 14 || fbm(clumps, x * 0.028, z * 0.028, 3) < 0.47) continue
+            if(h > 36 + rand() * 12 || fbm(clumps, x * 0.028, z * 0.028, 3) < 0.47) continue
             const pine = rand() < 0.75
             sectors[Math.floor(a / (Math.PI * 2) * 10) % 10].push({ x, z, y: h - 0.7, size: pine ? R(5, 10) : R(4, 7), tile: pine ? 3 : Math.floor(rand() * 2) })
             total++
@@ -137,7 +142,7 @@ export class Horizon
     // dos sierras lejanas, cada una más clara y azulada (perspectiva aérea)
     ridges(scene)
     {
-        for(const [radius, height, seed, near, far] of [[640, 130, 2, '#7a8496', '#d5c0b0'], [800, 185, 3, '#9a9cb6', '#e3c6ae']])
+        for(const [radius, height, seed, near, far] of [[640, 105, 2, '#7a8496', '#d5c0b0'], [800, 145, 3, '#9a9cb6', '#e3c6ae']])
         {
             const segs = 360, positions = [], index = []
             const noise = valueNoise(seed)

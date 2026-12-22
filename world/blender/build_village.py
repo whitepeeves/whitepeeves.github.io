@@ -20,7 +20,7 @@ MATS += [pbr_material('iron', color=hexc('#2a2a2a'), rough=0.45, metal=0.8),
          pbr_material('paint_blue', color=hexc('#41657f'), rough=0.65),
          pbr_material('paint_white', color=hexc('#e9e3d4'), rough=0.7),
          pbr_material('canvas', color=hexc('#d8ccae'), rough=0.9),
-         pbr_material('barn_red', color=hexc('#8c2f22'), rough=0.82),
+         pbr_material('barnwood', 'barnwood'),
          pbr_material('hay', color=hexc('#c9a640'), rough=1.0)]
 (STONE, CHIM, PLK, DARK, DOOR, BRICK, PLASTER, TILE, SLATE, SHG, LOG, END, IRON, BRASS, CLAY, PINK, YEL, WHITE, LEAF, IVY, POT, GREEN, BLUE, PWHITE, CANVAS, BARN, HAY) = range(len(MATS))
 

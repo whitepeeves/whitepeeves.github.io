@@ -19,6 +19,8 @@ import { buildLamps, buildSignpost } from './world/Props.js'
 import { Flora } from './world/Flora.js'
 import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
+import { Peak } from './world/Peak.js'
+import { Farm } from './world/Farm.js'
 import { SAND } from './world/coast.js'
 import { Ambient } from './world/Ambient.js'
 import { pass, screenUV } from 'three/tsl'
@@ -163,7 +165,9 @@ async function main()
     const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets })
     const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: assets.trees.oak.trunk.material })
     new Horizon({ scene, map: assets.treeline, noises })
-    const sea = new Sea({ scene, noises, colliders })
+    const sea = new Sea({ scene, noises, colliders, sunDirection, assets })
+    const peak = new Peak({ scene, noises, colliders, assets })
+    const farm = new Farm({ scene, colliders, assets })
     const ambient = new Ambient({ scene })
 
     // ── Revelado de imagen: resplandor, viñeta y color. En calidad baja se dibuja sin efectos.
@@ -343,6 +347,8 @@ async function main()
         village.update(dt, elapsed)
         fields.update(elapsed)
         sea.update(elapsed)
+        farm.update(dt, elapsed)
+        peak.update(dt, elapsed, camera, player)
         ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position)
 
         // el sol y su sombra siguen al jugador

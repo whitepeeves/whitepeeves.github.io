@@ -1,31 +1,75 @@
 import * as THREE from 'three/webgpu'
-import { Fn, positionWorld, texture, vec2, vec3, float, color, mix, smoothstep, sin, time, cameraPosition, normalize, dot, pow, transformNormalToView, attribute, positionLocal } from 'three/tsl'
+import { Fn, positionWorld, positionView, texture, vec2, vec3, float, color, mix, smoothstep, sin, cos, time, cameraPosition, normalize, dot, max, pow, reflect, uniform, attribute, positionLocal } from 'three/tsl'
 import { mulberry32 } from './shapes.js'
 import { coastZ, SAND, JETTY } from './coast.js'
 
-// El mar y la playa: agua con olas y espuma, muelle, barcas, sombrillas, casetas, faro y gaviotas.
+// mapa de rizos que se repite sin costuras: suma de ondas con un número entero de crestas por lado
+function rippleNormals(size = 256)
+{
+    const rand = mulberry32(64)
+    const waves = Array.from({ length: 28 }, () =>
+    {
+        const kx = Math.round((rand() - 0.5) * 22), ky = Math.round((rand() - 0.5) * 22) || 3
+        return { kx, ky, phase: rand() * 6.283, amp: 1 / Math.pow(Math.hypot(kx, ky), 1.35) }
+    })
+    const slope = new Float32Array(size * size * 2)
+    let peak = 0
+    for(let j = 0; j < size; j++)
+        for(let i = 0; i < size; i++)
+        {
+            let sx = 0, sy = 0
+            for(const w of waves)
+            {
+                const c = Math.cos((w.kx * i + w.ky * j) / size * 6.283 + w.phase) * w.amp
+                sx += c * w.kx; sy += c * w.ky
+            }
+            slope[(j * size + i) * 2] = sx; slope[(j * size + i) * 2 + 1] = sy
+            peak = Math.max(peak, Math.abs(sx), Math.abs(sy))
+        }
+    const data = new Uint8Array(size * size * 4)
+    for(let k = 0; k < size * size; k++)
+    {
+        data[k * 4] = 127.5 + slope[k * 2] / peak * 127
+        data[k * 4 + 1] = 127.5 + slope[k * 2 + 1] / peak * 127
+        data[k * 4 + 2] = data[k * 4 + 3] = 255
+    }
+    const map = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+    map.wrapS = map.wrapT = THREE.RepeatWrapping
+    map.magFilter = THREE.LinearFilter
+    map.minFilter = THREE.LinearMipmapLinearFilter
+    map.generateMipmaps = true
+    map.needsUpdate = true
+    return map
+}
+
+// El mar y la playa: agua con olas y espuma, muelle, barcas, rocas, faro y gaviotas.
 export class Sea
 {
-    constructor({ scene, noises, colliders })
+    constructor({ scene, noises, colliders, sunDirection, assets })
     {
+        this.sunDirection = uniform(sunDirection.clone().normalize())
         this.water(scene, noises)
-        this.beach(scene, colliders)
-        this.lighthouse(scene, colliders)
+        this.boats(scene, colliders, assets)
+        this.beach(scene, colliders, assets)
+        this.lighthouse(scene, colliders, assets)
         this.gulls(scene)
     }
 
     water(scene, noises)
     {
-        // franjas paralelas a la orilla; el atributo "shore" es la distancia mar adentro
-        const xs = 360, offsets = [-1.6, -0.6, 0, 1, 2.5, 4.5, 8, 14, 24, 45, 90, 200, 420, 900]
+        // franjas paralelas a la orilla ("shore" = distancia mar adentro), tupidas donde se ven las olas
+        const offsets = [-1.6, -1, -0.4, 0.2, 0.8, 1.4, 2, 2.8]
+        for(let d = 3.6; d < 46; d += 1.2) offsets.push(d)
+        offsets.push(50, 58, 70, 90, 130, 200, 420, 900)
+        const columns = []
+        for(let x = -900; x < -150; x += 25) columns.push(x)
+        for(let x = -150; x < 150; x += 1.5) columns.push(x)
+        for(let x = 150; x <= 900; x += 25) columns.push(x)
         const position = [], shore = [], index = []
-        for(let i = 0; i <= xs; i++)
-        {
-            const x = -900 + i * 5
+        for(const x of columns)
             for(const d of offsets) { position.push(x, 0.035 + Math.min(0.03, Math.max(0, d) * 0.003), coastZ(x) + d); shore.push(d) }
-        }
         const n = offsets.length
-        for(let i = 0; i < xs; i++)
+        for(let i = 0; i < columns.length - 1; i++)
             for(let j = 0; j < n - 1; j++)
             {
                 const a = i * n + j, b = a + n
@@ -36,117 +80,127 @@ export class Sea
         g.setAttribute('shore', new THREE.Float32BufferAttribute(shore, 1))
         g.setIndex(index)
 
-        const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.16, metalness: 0, transparent: true, depthWrite: false, fog: false })
+        const ripples = rippleNormals()
+        const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })
         const d = attribute('shore', 'float'), p = positionWorld.xz
-        const n1 = texture(noises.perlin, p.mul(0.045).add(vec2(time.mul(0.012), time.mul(-0.02)))).r
-        const n2 = texture(noises.perlin, p.mul(0.13).add(vec2(time.mul(-0.03), time.mul(-0.017)))).r
-        const n3 = texture(noises.perlin, p.mul(0.41).add(vec2(time.mul(0.05), time.mul(-0.06)))).r
-        material.normalNode = Fn(() =>
+
+        // olas de Gerstner que entran hacia la playa: [dirección x, z, longitud, altura]
+        const waves = [[0.1, -1, 11, 0.13], [-0.38, -0.92, 6.3, 0.07], [0.52, -0.85, 3.9, 0.035]]
+        const amplitude = smoothstep(0.5, 14, attribute('shore', 'float')).mul(smoothstep(260, 90, positionLocal.z))
+        const phase = (w) => { const k = Math.PI * 2 / w[2], len = Math.hypot(w[0], w[1]); return { k, x: w[0] / len, z: w[1] / len, speed: Math.sqrt(9.8 * k) } }
+        let displaced = positionLocal
+        for(const w of waves)
         {
-            const swell = sin(p.y.mul(0.55).add(time.mul(1.3)).add(n1.mul(5))).mul(0.12)
-            return transformNormalToView(normalize(vec3(n2.sub(0.5).mul(0.6).add(n3.sub(0.5).mul(0.35)), 1, swell.add(n1.sub(0.5).mul(0.5)).add(n3.sub(0.5).mul(0.3)))))
+            const q = phase(w)
+            const a = positionLocal.x.mul(q.x).add(positionLocal.z.mul(q.z)).mul(q.k).sub(time.mul(q.speed))
+            const h = amplitude.mul(w[3])
+            displaced = displaced.add(vec3(cos(a).mul(h).mul(q.x), sin(a).mul(h).add(h.mul(0.55)), cos(a).mul(h).mul(q.z)))
+        }
+        material.positionNode = displaced
+
+        material.colorNode = Fn(() =>
+        {
+            // pendiente: las olas grandes más dos capas de rizos
+            let sx = float(0), sz = float(0), crest = float(0)
+            const amp = smoothstep(0.5, 14, d)
+            for(const w of waves)
+            {
+                const q = phase(w)
+                const a = p.x.mul(q.x).add(p.y.mul(q.z)).mul(q.k).sub(time.mul(q.speed))
+                const slope = cos(a).mul(q.k * w[3]).mul(amp)
+                sx = sx.add(slope.mul(q.x)); sz = sz.add(slope.mul(q.z))
+                crest = crest.add(sin(a).mul(w[3]).mul(amp))
+            }
+            const r1 = texture(ripples, p.mul(0.11).add(vec2(time.mul(0.013), time.mul(-0.031)))).xy.sub(0.5)
+            const r2 = texture(ripples, p.mul(0.37).add(vec2(time.mul(-0.047), time.mul(-0.029)))).xy.sub(0.5)
+            const r3 = texture(ripples, p.mul(0.023).add(vec2(time.mul(0.006), time.mul(-0.009)))).xy.sub(0.5)
+            const detail = r1.mul(0.55).add(r2.mul(0.35)).add(r3.mul(0.6))
+            const distance = positionView.length()
+            const calm = smoothstep(350, 30, distance).mul(0.75).add(0.25)
+            const normal = normalize(vec3(sx.negate().add(detail.x.mul(calm)), 1, sz.negate().add(detail.y.mul(calm))))
+
+            const view = normalize(cameraPosition.sub(positionWorld))
+            const fresnel = pow(float(1).sub(max(dot(normal, view), 0)), 5).mul(0.93).add(0.025)
+
+            // reflejo del cielo del atardecer en la dirección reflejada
+            const bounced = reflect(view.negate(), normal)
+            const up = bounced.y.abs()
+            const skyColor = mix(color('#f0c49a'), color('#5679b4'), pow(up, 0.55))
+            const s = max(dot(bounced, this.sunDirection), 0)
+            const glitter = vec3(1.0, 0.82, 0.55).mul(pow(s, 900).mul(16).add(pow(s, 90).mul(0.55)))
+            const mirrored = skyColor.add(glitter)
+
+            // color del agua según la profundidad; las crestas dejan pasar la luz
+            const shallow = mix(color('#4fc2b0'), color('#15808c'), smoothstep(1, 12, d))
+            const deep = mix(shallow, color('#0e4667'), smoothstep(8, 45, d))
+            const body = mix(deep, color('#092c4a'), smoothstep(45, 200, d))
+                .add(color('#2fbfa0').mul(crest.mul(1.6).clamp(0, 0.45)).mul(smoothstep(60, 5, d)))
+                .mul(normal.x.mul(0.25).add(0.95))
+
+            // espuma: burbujas a dos escalas, rompientes que avanzan y la lámina de la orilla
+            const n1 = texture(noises.perlin, p.mul(0.045).add(vec2(time.mul(0.012), time.mul(-0.02)))).r
+            const n2 = texture(noises.perlin, p.mul(0.13).add(vec2(time.mul(-0.03), time.mul(-0.017)))).r
+            const bubbles = texture(noises.voronoi ?? noises.perlin, p.mul(0.9).add(detail.mul(0.3))).r
+            const lace = texture(noises.perlin, p.mul(1.3).add(vec2(time.mul(0.09), time.mul(-0.05)))).r.add(bubbles.mul(0.35))
+            const swash = sin(time.mul(0.8).add(p.x.mul(0.09)).add(n1.mul(4))).mul(1.1)
+            const edge = smoothstep(1.5, 0.1, d.add(n2.sub(0.5).mul(2.6)).add(swash))
+            const breakers = smoothstep(0.82, 1.0, sin(d.mul(0.75).add(time.mul(1.45)).add(n1.mul(7)))).mul(smoothstep(15, 4, d)).mul(smoothstep(1, 3, d))
+            const whitecaps = smoothstep(0.17, 0.22, crest.add(n2.mul(0.1))).mul(smoothstep(8, 20, d))
+            const foam = edge.add(breakers).add(whitecaps.mul(0.5)).mul(smoothstep(0.42, 0.95, lace)).add(edge.mul(0.35)).clamp(0, 1)
+
+            const water = mix(body, mirrored, fresnel).add(glitter.mul(0.12))
+            return mix(water, vec3(0.93, 0.94, 0.9), foam)
         })()
-        const deep = mix(color('#2fa9a0'), color('#1d5f86'), smoothstep(2, 30, d))
-        const sea = mix(deep, color('#173f63'), smoothstep(30, 220, d))
-        // reflejo del cielo al mirar rasante
-        const view = normalize(cameraPosition.sub(positionWorld))
-        const fresnel = pow(float(1).sub(view.y.abs()), 4)
-        const reflected = mix(sea, color('#e3c3ab'), fresnel.mul(0.75))
-        // espuma: líneas que avanzan hacia la orilla y el borde donde rompe
-        const lines = smoothstep(0.86, 1.0, sin(d.mul(1.15).add(time.mul(1.5)).add(n1.mul(7)))).mul(smoothstep(11, 2, d))
-        const edge = smoothstep(1.3, -0.3, d.add(n2.sub(0.5).mul(2.4)).add(sin(time.mul(0.9).add(p.x.mul(0.12))).mul(0.6)))
-        const foam = lines.add(edge).mul(n3.mul(0.9).add(0.35)).clamp(0, 1)
-        material.colorNode = mix(reflected, color('#f4f7f4'), foam)
-        material.emissiveNode = color('#e3c3ab').mul(fresnel.mul(0.18)).add(color('#1b4f66').mul(0.12))
-        material.opacityNode = smoothstep(-1.5, 2.5, d).mul(0.55).add(0.4).max(foam).mul(smoothstep(-1.6, -0.7, d))
+        // transparente en la orilla: se ve la arena del fondo
+        const foamEdge = smoothstep(1.2, -0.2, d.add(sin(time.mul(0.8).add(positionWorld.x.mul(0.09))).mul(1.1)))
+        material.opacityNode = smoothstep(-0.5, 7, d).mul(0.72).add(0.25).max(foamEdge.mul(0.85)).mul(smoothstep(-1.6, -0.6, d.add(sin(time.mul(0.8).add(positionWorld.x.mul(0.09))).mul(0.6))))
         const mesh = new THREE.Mesh(g, material)
-        mesh.receiveShadow = true
         mesh.frustumCulled = false
         scene.add(mesh)
     }
 
-    beach(scene, colliders)
+    // muelle y barcas de madera (modelados en Blender: blender/build_props.py)
+    boats(scene, colliders, assets)
+    {
+        const place = (name, x, y, z, yaw = 0, roll = 0) =>
+        {
+            const holder = new THREE.Group()
+            holder.position.set(x, y, z); holder.rotation.set(0, yaw, roll, 'YXZ')
+            const model = assets.props.getObjectByName(name).clone(true)
+            holder.add(model); scene.add(holder)
+            return holder
+        }
+        const z0 = coastZ(JETTY.x) - 4
+        place('jetty', JETTY.x, 0, z0)
+        for(let i = 0; i < 8; i++)
+            for(const s of [-1, 1]) colliders.circles.push({ x: JETTY.x + s * (JETTY.hw + 0.09), z: z0 + 1.2 + i * 2.9, r: 0.14 })
+
+        const beached = (name, x, back, yaw, roll) =>
+        {
+            const z = coastZ(x) - back
+            place(name, x, 0.0, z, yaw, roll)
+            for(const d of [-1.3, 0, 1.3]) colliders.circles.push({ x: x + Math.sin(yaw) * d, z: z + Math.cos(yaw) * d, r: 0.85 })
+        }
+        beached('boat_blue', -11, 4.6, 0.6, 0.17)
+        beached('boat_red', -33, 6, -0.9, -0.15)
+        this.floating = place('boat_green', JETTY.x + 3.0, -0.16, coastZ(JETTY.x) + 9, 0.08)
+        colliders.circles.push({ x: JETTY.x + 3.0, z: coastZ(JETTY.x) + 9, r: 1.0 })
+    }
+
+    beach(scene, colliders, assets)
     {
         const rand = mulberry32(431)
         const R = (a, b) => a + rand() * (b - a)
         const paint = (c, o = {}) => new THREE.MeshStandardNodeMaterial({ color: c, roughness: 0.8, ...o })
-        const wood = paint('#8a6844'), dark = paint('#4e3a28'), white = paint('#efeade'), red = paint('#b8382c'), blue = paint('#2f6390'), yellow = paint('#e0b23a'), green = paint('#3f7a5c')
         const add = (geometry, material, x, y, z, parent = scene) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m }
 
-        // muelle de tablas sobre pilotes
-        const z0 = coastZ(JETTY.x) - 4
-        for(let z = z0; z < z0 + JETTY.length + 4; z += 0.34) add(new THREE.BoxGeometry(JETTY.hw * 2, 0.08, 0.31), wood, JETTY.x + R(-0.03, 0.03), 0.3, z)
-        for(let z = z0 + 0.5; z < z0 + JETTY.length + 4; z += 3)
-            for(const s of [-1, 1])
-            {
-                add(new THREE.CylinderGeometry(0.13, 0.15, 1.5, 10), dark, JETTY.x + s * (JETTY.hw + 0.05), 0.1, z)
-                if(z > z0 + 5) add(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8), dark, JETTY.x + s * (JETTY.hw + 0.05), 1.1, z)
-                colliders.circles.push({ x: JETTY.x + s * (JETTY.hw + 0.1), z, r: 0.16 })
-            }
-
-        // barcas: casco afilado con borda, bancadas y remos
-        const boat = (x, z, yaw, paintColor, lean) =>
-        {
-            const g = new THREE.Group()
-            g.position.set(x, lean ? 0.12 : 0.24, z); g.rotation.set(0, yaw, lean, 'YXZ'); scene.add(g)
-            const hull = new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)
-            hull.scale(0.8, 0.55, 2.1)
-            add(hull, paint(paintColor, { side: THREE.DoubleSide }), 0, 0.2, 0, g)
-            const rim = new THREE.TorusGeometry(1, 0.05, 8, 48); rim.rotateX(Math.PI / 2); rim.scale(0.8, 1, 2.1)
-            add(rim, white, 0, 0.21, 0, g)
-            for(const bz of [-0.8, 0.2, 1.1]) add(new THREE.BoxGeometry(1.45 - Math.abs(bz) * 0.3, 0.06, 0.26), wood, 0, 0.05, bz, g)
-            for(const s of [-1, 1]) { const oar = add(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 8), wood, s * 0.35, 0.14, -0.1, g); oar.rotation.set(Math.PI / 2, 0, s * 0.08); add(new THREE.BoxGeometry(0.16, 0.03, 0.5), wood, s * 0.42, 0.14, 1.15, g) }
-            colliders.circles.push({ x, z, r: 1.2 })
-            return g
-        }
-        boat(-12, coastZ(-12) - 4.5, 0.5, '#2f6390', 0.14)
-        boat(-32, coastZ(-32) - 6, -0.8, '#b8382c', -0.12)
-        this.floating = boat(JETTY.x + 3.2, coastZ(JETTY.x) + 9, 0.1, '#3f7a5c', 0)
-
-        // sombrillas a rayas con toalla
-        for(let i = 0; i < 9; i++)
-        {
-            const x = 4 + i * 6.5 + R(-1.5, 1.5), z = coastZ(x) - R(6, 13)
-            const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.z = R(-0.14, 0.14); scene.add(g)
-            add(new THREE.CylinderGeometry(0.035, 0.035, 2.3, 8), white, 0, 1.15, 0, g)
-            const stripe = [red, blue, yellow, green][i % 4]
-            for(let k = 0; k < 12; k++) add(new THREE.ConeGeometry(1.35, 0.55, 3, 1, true, k * Math.PI / 6, Math.PI / 6), k % 2 ? white : stripe, 0, 2.25, 0, g).material.side = THREE.DoubleSide
-            add(new THREE.SphereGeometry(0.07, 8, 6), stripe, 0, 2.56, 0, g)
-            const towel = new THREE.Group(); towel.position.set(x + 1.2, 0.03, z + 0.3); towel.rotation.y = R(-0.5, 0.5); scene.add(towel)
-            add(new THREE.BoxGeometry(0.9, 0.025, 1.8), [blue, red, green, yellow][i % 4], 0, 0, 0, towel)
-            for(const s of [-0.55, 0, 0.55]) add(new THREE.BoxGeometry(0.9, 0.03, 0.14), white, 0, 0.002, s, towel)
-            if(i % 3 === 0) add(new THREE.SphereGeometry(0.22, 20, 14), red, x - 1.3, 0.22, z + 1)
-            colliders.circles.push({ x, z, r: 0.1 })
-        }
-
-        // casetas de baño de colores
-        for(let i = 0; i < 6; i++)
-        {
-            const x = -62 + i * 2.6, z = coastZ(x) - SAND + 6, body = [red, blue, yellow, green, blue, red][i]
-            const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g)
-            for(let k = 0; k < 9; k++) add(new THREE.BoxGeometry(0.2, 2.1, 1.7), k % 2 ? white : body, -0.8 + k * 0.2, 1.2, 0, g)
-            add(new THREE.BoxGeometry(2.0, 0.14, 1.95), dark, 0, 0.12, 0, g)
-            for(const s of [-1, 1]) add(new THREE.BoxGeometry(1.25, 0.1, 2.05), body, s * 0.52, 2.55, 0, g).rotation.z = -s * 0.62
-            add(new THREE.BoxGeometry(0.75, 1.7, 0.08), dark, 0, 1.05, 0.88, g)
-            add(new THREE.SphereGeometry(0.04, 8, 6), yellow, 0.25, 1.05, 0.95, g)
-            colliders.boxes.push({ x, z, hw: 1.0, hd: 0.9, rot: 0, h: 2.8 })
-        }
-
         // rocas en los extremos de la playa, y conchas y piedrecitas por la arena
-        const rockGeometry = new THREE.IcosahedronGeometry(1, 3)
-        const p = rockGeometry.attributes.position
-        for(let i = 0; i < p.count; i++)
-        {
-            const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + Math.sin(x * 4 + y * 3) * 0.17 + Math.sin(z * 7 - y * 5) * 0.09 + Math.sin(x * 13 + z * 11) * 0.04
-            p.setXYZ(i, x * k, y * k, z * k)
-        }
-        rockGeometry.computeVertexNormals()
-        const rockMaterial = paint('#7d756a', { flatShading: true })
         for(let i = 0; i < 90; i++)
         {
             const x = (i % 2 ? 1 : -1) * R(72, 125), z = coastZ(x) + R(-9, 5), s = R(0.3, 1.9)
-            const rock = add(rockGeometry, rockMaterial, x, s * 0.15, z)
-            rock.scale.set(s, s * R(0.45, 0.85), s * R(0.7, 1.2)); rock.rotation.y = R(0, 6)
+            const source = assets.rocks[i % assets.rocks.length]
+            const rock = add(source.geometry, source.material, x, -s * 0.05, z)
+            rock.scale.set(s * 1.25, s * R(0.9, 1.7), s * R(0.9, 1.5)); rock.rotation.y = R(0, 6)
             if(s > 0.7) colliders.circles.push({ x, z, r: s * 0.95 })
         }
         const shells = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), paint('#ffffff'), 1600)
@@ -162,35 +216,25 @@ export class Sea
         scene.add(shells)
     }
 
-    lighthouse(scene, colliders)
+    lighthouse(scene, colliders, assets)
     {
-        const x = -98, z = coastZ(-98) - 3
+        const x = -98, z = coastZ(-98) - 3, rot = Math.atan2(-x, -z)
         const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g)
-        const paint = (c, o = {}) => new THREE.MeshStandardNodeMaterial({ color: c, roughness: 0.75, ...o })
-        const white = paint('#f0ece2'), red = paint('#b33a2e'), stone = paint('#8a8278', { flatShading: true }), iron = paint('#22262a', { metalness: 0.7, roughness: 0.4 })
-        const add = (geometry, material, y, px = 0, pz = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(px, y, pz); m.castShadow = m.receiveShadow = true; g.add(m); return m }
-        add(new THREE.CylinderGeometry(4.2, 5.2, 1.6, 11), stone, 0.8)
-        const H = 15, radius = (t) => 2.6 - t * 1.1
-        for(let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(radius((i + 1) / 6), radius(i / 6), H / 6, 28), i % 2 ? red : white, 1.6 + H / 12 + i * H / 6)
-        for(const y of [4, 8, 12]) add(new THREE.BoxGeometry(0.5, 0.8, 0.2), iron, y, 0, -radius((y - 1.6) / H) + 0.02)
-        add(new THREE.BoxGeometry(1, 1.9, 0.3), iron, 2.55, 0, -radius(0.05))
-        add(new THREE.CylinderGeometry(2.2, 2.0, 0.3, 24), iron, 1.6 + H + 0.1)
-        for(let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; add(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 6), iron, 1.6 + H + 0.7, Math.cos(a) * 2.05, Math.sin(a) * 2.05) }
-        const rail = add(new THREE.TorusGeometry(2.05, 0.05, 6, 36), iron, 1.6 + H + 1.15); rail.rotation.x = Math.PI / 2
-        add(new THREE.CylinderGeometry(1.15, 1.15, 1.7, 12), paint('#ffe9b0', { emissive: new THREE.Color('#ffc45e'), emissiveIntensity: 1.6 }), 1.6 + H + 1.1)
-        for(let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; add(new THREE.BoxGeometry(0.07, 1.75, 0.07), iron, 1.6 + H + 1.1, Math.cos(a) * 1.18, Math.sin(a) * 1.18) }
-        add(new THREE.ConeGeometry(1.55, 1.3, 12), red, 1.6 + H + 2.6)
-        add(new THREE.SphereGeometry(0.22, 12, 10), iron, 1.6 + H + 3.35)
+        const tower = new THREE.Group(); tower.rotation.y = rot; g.add(tower)
+        const model = assets.props.getObjectByName('lighthouse').clone(true)
+        tower.add(model)
+        const H = 15.3 // la linterna queda a 1,6 + H + 1,4
         const beamMaterial = new THREE.MeshBasicNodeMaterial({ color: '#fff0c2', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
         beamMaterial.opacityNode = float(0.11).mul(smoothstep(-24, -2, positionLocal.x.abs().negate()))
-        this.beam = new THREE.Group(); this.beam.position.y = 1.6 + H + 1.1; g.add(this.beam)
+        this.beam = new THREE.Group(); this.beam.position.y = 1.6 + H + 1.4; g.add(this.beam)
         for(const s of [-1, 1])
         {
             const cone = new THREE.CylinderGeometry(2.4, 0.25, 26, 20, 1, true)
             cone.rotateZ(-s * Math.PI / 2); cone.translate(s * 14, 0, 0)
             this.beam.add(new THREE.Mesh(cone, beamMaterial))
         }
-        colliders.circles.push({ x, z, r: 5 })
+        colliders.circles.push({ x, z, r: 4.6 })
+        colliders.boxes.push({ x: x - 3.6 * Math.cos(rot) - 0.6 * Math.sin(rot), z: z + 3.6 * Math.sin(rot) - 0.6 * Math.cos(rot), hw: 2, hd: 1.8, rot, h: 4 })
     }
 
     gulls(scene)
@@ -223,7 +267,7 @@ export class Sea
             b.wings[0].rotation.z = 0.12 + flap; b.wings[1].rotation.z = -0.12 - flap
         }
         this.beam.rotation.y = elapsed * 0.5
-        this.floating.position.y = 0.2 + Math.sin(elapsed * 1.4) * 0.07
+        this.floating.position.y = -0.14 + Math.sin(elapsed * 1.4) * 0.07
         this.floating.rotation.z = Math.sin(elapsed * 1.1) * 0.05
     }
 }

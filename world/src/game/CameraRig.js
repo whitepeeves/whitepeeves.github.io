@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { peakHeight } from '../world/terrain.js'
 
 const damp = (a, b, lambda, dt) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-lambda * dt))
 
@@ -69,7 +70,7 @@ export class CameraRig
                 wantLook.y + Math.sin(this.pitch) * this.distance,
                 wantLook.z + Math.cos(this.yaw) * cp * this.distance
             )
-            wantPos.y = Math.max(wantPos.y, 0.45)
+            wantPos.y = Math.max(wantPos.y, peakHeight(wantPos.x, wantPos.z) + 0.7)
             this.avoid(wantLook, wantPos)
         }
 
@@ -83,6 +84,7 @@ export class CameraRig
         this.fov = damp(this.fov, wantFov, 4, dt)
         this.snap = false
 
+        if(!this.focus) this.position.y = Math.max(this.position.y, peakHeight(this.position.x, this.position.z) + 0.6)
         this.camera.position.copy(this.position)
         this.camera.lookAt(this.lookAt)
         if(Math.abs(this.camera.fov - this.fov) > 0.01)

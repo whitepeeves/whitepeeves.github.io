@@ -3,9 +3,9 @@ import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, un
 import { mulberry32, distanceToShapes } from './shapes.js'
 import { WORLD_RADIUS, FIELDS, PENS, TUNNEL } from '../config.js'
 import { cells, cull } from './Chunks.js'
-import { pineGeometry } from './Pine.js'
 import { coastZ, SAND } from './coast.js'
 import { valueNoise, fbm } from './noise.js'
+import { PEAK, peakDistance } from './terrain.js'
 import { billboards } from './Horizon.js'
 
 // Materiales de nodos a partir de los del .glb, para poder moverlos con el viento del juego
@@ -22,7 +22,7 @@ function leafMaterial(src, glow)
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide })
     m.map = src.map
     m.map.anisotropy = 4
-    m.alphaTest = 0.45
+    m.alphaTest = 0.38
     m.vertexColors = true
     // normales del volumen de la copa también en la cara trasera (sin invertirse)
     m.normalNode = normalViewGeometry.normalize()
@@ -64,6 +64,7 @@ export class Vegetation
             const r = Math.sqrt(minRadius * minRadius + rand() * (maxRadius * maxRadius - minRadius * minRadius))
             const x = Math.cos(a) * r, z = Math.sin(a) * r
             if(z > coastZ(x) - SAND - 3) continue
+            if(peakDistance(x, z) < PEAK.radius + 3) continue
             if(accept && !accept(x, z, rand())) continue
             if(distanceToShapes(this.shapes, x, z) < clearance) continue
             if(Math.hypot(x - TUNNEL.x, z - TUNNEL.z) < 27) continue
@@ -115,8 +116,6 @@ export class Vegetation
     {
         const kinds = ['oak', 'birch', 'cherry', 'pine']
         const trunkRadius = { oak: 0.45, birch: 0.3, cherry: 0.36, pine: 0.3 }
-        const pine = pineGeometry()
-        this.assets.trees.pine = { trunk: { geometry: pine.trunk, material: this.assets.trees.oak.trunk.material }, canopy: { geometry: pine.canopy } }
 
         // bosques en manchas, con praderas abiertas entre medias
         const groves = valueNoise(21), species = valueNoise(83)
@@ -130,23 +129,11 @@ export class Vegetation
             const src = this.assets.trees[kind]
             const trunkMat = barkLike(src.trunk.material)
             trunkMat.positionNode = this.swayNode(2.0, 6.0, 0.1)
-            let canopyMat
-            if(kind === 'pine')
-            {
-                canopyMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })
-                canopyMat.normalNode = normalViewGeometry.normalize()
-                canopyMat.emissiveNode = attribute('color', 'vec3').mul(0.12)
-                canopyMat.positionNode = this.swayNode(2.2, 9.0, 0.28)
-                sizes[kind] = 9.6
-            }
-            else
-            {
-                canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : 0.16)
-                canopyMat.positionNode = this.swayNode(2.2, 7.0, 0.5)
-                src.canopy.geometry.computeBoundingBox()
-                const box = src.canopy.geometry.boundingBox
-                sizes[kind] = Math.max(box.max.y, box.max.x - box.min.x) * 1.02
-            }
+            const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : kind === 'pine' ? 0.12 : 0.2)
+            canopyMat.positionNode = this.swayNode(2.2, kind === 'pine' ? 9.0 : 7.0, kind === 'pine' ? 0.28 : 0.5)
+            src.canopy.geometry.computeBoundingBox()
+            const box = src.canopy.geometry.boundingBox
+            sizes[kind] = Math.max(box.max.y, box.max.x - box.min.x) * 1.02
             materials[kind] = [trunkMat, canopyMat]
         }
         const tiles = { oak: 0, birch: 1, cherry: 2, pine: 3 }
@@ -159,6 +146,7 @@ export class Vegetation
             it.kind = roll < 0.05 ? 'cherry' : s > 0.6 ? (roll < 0.9 ? 'pine' : 'birch') : s < 0.4 ? (roll < 0.75 ? 'birch' : 'oak') : (roll < 0.82 ? 'oak' : 'birch')
             if(Math.hypot(it.x, it.z) < 55 && roll > 0.72) it.kind = 'cherry'
         }
+        const tint = new THREE.Color()
         for(const cell of cells(all, 40))
         {
             const meshes = []
@@ -171,6 +159,7 @@ export class Vegetation
                 {
                     const mesh = this.makeInstanced(part.geometry.clone(), material, items, { scale: [0.75, 1.3] })
                     mesh.castShadow = true; mesh.receiveShadow = true
+                    if(part === src.canopy) items.forEach((it, i) => mesh.setColorAt(i, tint.setRGB(0.82 + (it.rand * 13 % 1) * 0.36, 0.88 + (it.rand * 5 % 1) * 0.2, 0.8 + (it.rand * 3 % 1) * 0.3)))
                     meshes.push(mesh)
                 }
                 for(const it of items) this.colliders.circles.push({ x: it.x, z: it.z, r: trunkRadius[kind] * it.scale })
@@ -191,7 +180,7 @@ export class Vegetation
         geometry.computeBoundingBox()
         const box = geometry.boundingBox
         geometry.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2)
-        geometry.scale(0.26, 0.24, 0.26)
+        geometry.scale(0.27, 0.25, 0.27)
         geometry.translate(0, -0.12, 0)
         const material = leafMaterial(src.material, 0.14)
         material.positionNode = this.swayNode(0.1, 1.2, 0.22)

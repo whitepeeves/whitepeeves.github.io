@@ -13,3 +13,14 @@ npx @gltf-transform/cli optimize out/cabin.glb ../public/models/cabin.glb --comp
 
 - `bl_common.py`: materiales, primitivas con biseles (`Builder`), UV, oclusión horneada y exportación. Usar esto para activos nuevos.
 - Ejes: el juego usa x derecha, y arriba, z hacia el frente; en Blender es `(x, -z, y)` (función `P` de `build_cabin.py`).
+
+## Árboles, barcas, muelle, faro y granja
+
+```
+python3 leaftex.py            # ramitas con hojas (tex/leaves_*.png)
+python3 build_trees.py        # tree_oak/birch/cherry/pine.glb
+python3 build_billboards.py   # siluetas lejanas
+python3 tex_props.py          # madera vieja, pintura, paja, barro, óxido, enlucido
+python3 build_props.py        # props.glb (añadir --preview para ver renders)
+```
+Las rocas se simplifican con `gltf-transform weld` + `simplify --ratio 0.08`.

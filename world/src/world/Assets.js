@@ -29,24 +29,24 @@ export async function loadAssets(onProgress)
 {
     const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     const textures = new THREE.TextureLoader()
-    const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks']
+    const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks', 'hero']
     let done = 0
-    const total = files.length + 2
+    const total = files.length + 4
     const tick = () => onProgress?.(++done / total)
 
     const models = await Promise.all(files.map(f => gltf.loadAsync(`${base}models/${f}.glb`).then(m => { tick(); return m.scene })))
-    const [dirtColor, dirtNormal] = await Promise.all(['dirt_albedo', 'dirt_normal'].map(n => textures.loadAsync(`${base}tex/${n}.jpg`).then(t =>
+    const [dirtColor, dirtNormal, forestColor, forestNormal] = await Promise.all(['path_albedo', 'path_normal', 'forest_albedo', 'forest_normal'].map(n => textures.loadAsync(`${base}tex/${n}.jpg`).then(t =>
     {
         t.wrapS = t.wrapT = THREE.RepeatWrapping
         t.anisotropy = 8
         tick()
         return t
     })))
-    dirtColor.colorSpace = THREE.SRGBColorSpace
+    dirtColor.colorSpace = forestColor.colorSpace = THREE.SRGBColorSpace
 
     models.forEach(m => m.updateMatrixWorld(true))
 
-    const assets = { cabin: models[0], trees: {}, rocks: [], dirtColor, dirtNormal }
+    const assets = { cabin: models[0], hero: models[5], trees: {}, rocks: [], dirtColor, dirtNormal, forestColor, forestNormal }
     ;['oak', 'birch', 'cherry'].forEach((kind, i) =>
     {
         const scene = models[i + 1]

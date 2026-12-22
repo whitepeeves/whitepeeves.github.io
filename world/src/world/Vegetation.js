@@ -42,7 +42,6 @@ export class Vegetation
         this.trees = []
         this.buildTrees()
         this.buildBushes()
-        this.buildFlowers()
         this.buildRocks()
         this.buildMotes()
         this.applyQuality(quality)
@@ -142,45 +141,6 @@ export class Vegetation
         const mesh = this.makeInstanced(geometry, material, items, { scale: [0.7, 1.25] })
         mesh.castShadow = true; mesh.receiveShadow = true
         for(const it of items) if(it.scale > 0.95) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.6 * it.scale })
-    }
-
-    buildFlowers()
-    {
-        const items = this.scatter(260, { seed: 41, minDistance: 0.9, minRadius: 3, maxRadius: 40, clearance: 0.6 })
-        // agrupar en ramilletes alrededor de unos pocos centros
-        const rand = mulberry32(77)
-        const centers = this.scatter(14, { seed: 53, minDistance: 8, minRadius: 5, maxRadius: 38, clearance: 2 })
-        const patches = []
-        for(const c of centers)
-            for(let i = 0; i < 20; i++)
-            {
-                const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 3.2
-                const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r
-                if(distanceToShapes(this.shapes, x, z) < 0.6) continue
-                patches.push({ x, z, rand: rand() })
-            }
-
-        const stemGeo = new THREE.CylinderGeometry(0.012, 0.018, 0.55, 5, 3)
-        stemGeo.translate(0, 0.275, 0)
-        const stemMat = new THREE.MeshStandardNodeMaterial({ color: '#4e8a32', roughness: 0.9 })
-        stemMat.positionNode = this.swayNode(0.05, 0.55, 0.9)
-        this.makeInstanced(stemGeo, stemMat, patches, { scale: [0.8, 1.4] })
-
-        const headGeo = new THREE.SphereGeometry(0.075, 10, 6)
-        headGeo.scale(1, 0.38, 1)
-        headGeo.translate(0, 0.56, 0)
-        const headMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.6 })
-        headMat.positionNode = this.swayNode(0.05, 0.6, 0.9)
-        const heads = this.makeInstanced(headGeo, headMat, patches, { scale: [0.8, 1.4] })
-        const palette = ['#f6f1e6', '#ffd447', '#ff7a8a', '#b58cff', '#ff9d3c'].map(c => new THREE.Color(c))
-        patches.forEach((it, i) => heads.setColorAt(i, palette[Math.floor(it.rand * 977) % palette.length]))
-        heads.instanceColor.needsUpdate = true
-
-        const coreGeo = new THREE.SphereGeometry(0.026, 6, 4)
-        coreGeo.translate(0, 0.585, 0)
-        const coreMat = new THREE.MeshStandardNodeMaterial({ color: '#e8a21c', roughness: 0.7 })
-        coreMat.positionNode = this.swayNode(0.05, 0.6, 0.9)
-        this.makeInstanced(coreGeo, coreMat, patches, { scale: [0.8, 1.4] })
     }
 
     buildRocks()

@@ -30,7 +30,7 @@ export class Cabin
         const W = 7.2, D = 5.6, doorZ = D / 2, porchZ = doorZ + 2.25
 
         // rótulo colgante
-        const signMat = std({ map: signTexture('SOBRE MÍ', { width: 768, height: 240, sub: null, font: 'bold 120px Georgia, serif' }), roughness: 0.8 })
+        const signMat = std({ map: signTexture('REFUGIO', { width: 768, height: 240, sub: null, font: 'bold 120px Georgia, serif' }), roughness: 0.8 })
         this.sign = add(new THREE.BoxGeometry(1.6, 0.5, 0.08), signMat, 0, 2.68, porchZ + 0.02)
         for(const sx of [-0.65, 0.65]) add(new THREE.BoxGeometry(0.025, 0.2, 0.025), iron, sx, 2.99, porchZ + 0.02)
 

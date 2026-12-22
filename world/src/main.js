@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { Fn, vec3, float, mix, smoothstep, texture, positionWorld, color, transformNormalToView, normalize } from 'three/tsl'
+import { Fn, vec3, float, mix, smoothstep, texture, positionWorld, positionView, color, transformNormalToView, normalize } from 'three/tsl'
 
 import { Noises } from './engine/Noises.js'
 import { Wind } from './engine/Wind.js'
@@ -10,7 +10,9 @@ import { loadAssets } from './world/Assets.js'
 import { Vegetation } from './world/Vegetation.js'
 import { Cabin } from './world/Cabin.js'
 import { buildShapes } from './world/shapes.js'
-import { buildSignpost, buildLamps } from './world/Props.js'
+import { buildLamps } from './world/Props.js'
+import { Flora } from './world/Flora.js'
+import { Fireflies, TOTAL } from './game/Fireflies.js'
 import { Colliders } from './game/Colliders.js'
 import { Player } from './game/Player.js'
 import { CameraRig } from './game/CameraRig.js'
@@ -33,9 +35,8 @@ async function main()
         quality,
         onEnter: () => enter(),
         onQuality: (id) => applyQuality(PRESETS[id]),
-        onTeleport: (id) => teleportToZone(id),
         onReset: () => resetToStart(),
-        onPanelClose: () => leaveFocus(),
+        onRestart: () => restart(),
     })
 
     // ── Renderer (WebGPU con respaldo automático a WebGL2)
@@ -51,7 +52,7 @@ async function main()
 
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700)
-    const horizon = new THREE.Color('#cfe3e8')
+    const horizon = new THREE.Color('#e8c9a6')
     scene.fog = new THREE.Fog(horizon, 38, 150)
 
     // ── Ruido y viento: los del portfolio antiguo
@@ -60,10 +61,10 @@ async function main()
     const wind = new Wind(noises)
 
     // ── Luz
-    const sunDirection = new THREE.Vector3(-0.55, 0.78, 0.42)
-    const hemi = new THREE.HemisphereLight('#bcd9ff', '#6b7a3a', 1.15)
+    const sunDirection = new THREE.Vector3(-0.72, 0.46, 0.38).normalize()
+    const hemi = new THREE.HemisphereLight('#a9bff0', '#6a6438', 1.1)
     scene.add(hemi)
-    const sun = new THREE.DirectionalLight('#fff0d2', 3.4)
+    const sun = new THREE.DirectionalLight('#ffc789', 3.6)
     sun.castShadow = quality.shadows
     sun.shadow.mapSize.set(quality.shadowMap, quality.shadowMap)
     const sc = sun.shadow.camera
@@ -71,6 +72,13 @@ async function main()
     sun.shadow.bias = -0.0004
     sun.shadow.normalBias = 0.05
     scene.add(sun, sun.target)
+    // luz de relleno desde el lado contrario al sol, sin sombras: da volumen a lo que queda a contraluz
+    const fill = new THREE.DirectionalLight('#b9c9ff', 0.8)
+    fill.position.set(0.6, 0.5, -0.5)
+    scene.add(fill)
+    const front = new THREE.DirectionalLight('#ffe3c2', 0.55)
+    front.position.set(0.2, 0.4, 1)
+    scene.add(front)
 
     // ── Mapa: claros y senderos → máscara de hierba → suelo y césped
     setProgress(0.3, 'Plantando el césped…')
@@ -81,25 +89,28 @@ async function main()
     const assets = await loadAssets(v => setProgress(0.35 + v * 0.2, 'Cargando modelos…'))
 
     const groundMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 })
+    // mezcla sendero (tierra y grava) ↔ mantillo del bosque (musgo, tréboles, hojas); lejos, el verde del césped
     groundMat.colorNode = Fn(() =>
     {
         const p = positionWorld.xz
         const g = mask(p)
+        const big = texture(noises.perlin, p.mul(0.09)).r
         const patch = texture(noises.perlin, p.mul(0.021)).r
-        const grassGround = mix(color('#4a7627'), color('#7f9e35'), patch)
-        // tierra con piedrecitas, con variación a gran escala para que no se note la repetición
-        const tone = texture(noises.perlin, p.mul(0.09)).r
-        const dirt = texture(assets.dirtColor, p.mul(0.27)).rgb.mul(float(0.86).add(tone.mul(0.3)))
-        return mix(dirt, grassGround, smoothstep(0.3, 0.8, g))
+        // dos escalas de la misma textura para romper la repetición
+        const dirt = mix(texture(assets.dirtColor, p.mul(0.33)).rgb, texture(assets.dirtColor, p.mul(0.079)).rgb, big.mul(0.5))
+            .mul(float(0.82).add(big.mul(0.4)))
+        const litter = texture(assets.forestColor, p.mul(0.36)).rgb.mul(float(0.9).add(patch.mul(0.45)))
+        const far = smoothstep(14, 32, positionView.z.negate())
+        const meadow = mix(litter, mix(color('#4a7627'), color('#7f9e35'), patch), far.mul(0.9).add(0.05))
+        return mix(dirt, meadow, smoothstep(0.22, 0.72, g.add(big.sub(0.5).mul(0.5))))
     })()
-    // relieve de la tierra (la UV va en metros sobre el plano XZ)
+    // relieve (la UV va en metros sobre el plano XZ; en el espacio local del plano, +Z es arriba)
     groundMat.normalNode = Fn(() =>
     {
         const p = positionWorld.xz
-        const n = texture(assets.dirtNormal, p.mul(0.27)).rgb.mul(2).sub(1)
-        const bump = float(1).sub(smoothstep(0.3, 0.8, mask(p)))
-        // el plano está girado -90° en X: en su espacio local, +Z es arriba
-        return transformNormalToView(normalize(vec3(n.x.mul(bump), n.y.mul(bump).negate(), 1)))
+        const g = smoothstep(0.22, 0.72, mask(p))
+        const n = mix(texture(assets.dirtNormal, p.mul(0.33)).rgb, texture(assets.forestNormal, p.mul(0.36)).rgb, g).mul(2).sub(1)
+        return transformNormalToView(normalize(vec3(n.x, n.y.negate(), n.z)))
     })()
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), groundMat)
     ground.rotation.x = -Math.PI / 2
@@ -109,6 +120,7 @@ async function main()
     const grass = new Grass({ scene, noises, wind, mask, radius: quality.radius, subdivisions: quality.grass })
 
     const sky = new Sky({ scene, noises, sunDirection })
+    sky.horizon.set('#f0c49a'); sky.zenith.set('#4a6fb0')
 
     // ── Objetos del mundo
     setProgress(0.6, 'Creando árboles y flores…')
@@ -118,31 +130,29 @@ async function main()
     setProgress(0.65, 'Construyendo la cabaña…')
     const zone = ZONES.find(z => z.built)
     const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets })
-    buildSignpost({ scene, colliders })
+    const flora = new Flora({ scene, wind, shapes, quality })
     buildLamps({ scene, colliders, quality })
 
     // ── Personaje, cámara, controles
     setProgress(0.78, 'Despertando al personaje…')
-    const player = new Player({ scene, colliders })
+    const player = new Player({ scene, colliders, model: assets.hero })
     player.teleport(SPAWN.x, SPAWN.z, Math.PI)
     const cameraRig = new CameraRig(camera)
 
-    const state = { mode: 'welcome', focusZone: null }
+    const fireflies = new Fireflies({ scene, colliders })
+    const state = { mode: 'welcome', time: 0, done: false }
+    const lantern = new THREE.Vector3(zone.x - 2, 2.55, zone.z + 5.3)
 
-    const interactTarget = () =>
-    {
-        const d = player.position.distanceTo(cabin.interactPoint)
-        return d < 2.7 ? { id: 'identidad', label: 'Entrar en la cabaña · Sobre mí' } : null
-    }
+    const atCabin = () => !state.done && player.position.distanceTo(cabin.interactPoint) < 2.7
 
     const controls = new Controls({
         canvas, cameraRig,
         onInteract: () =>
         {
-            if(ui.overlay === 'panel') { ui.closePanel(); return }
-            if(ui.isOpen || state.mode !== 'play') return
-            const t = interactTarget()
-            if(t) openZone(t.id)
+            if(ui.isOpen || state.mode !== 'play' || !atCabin()) return
+            const left = TOTAL - fireflies.count
+            if(left) ui.toast(`Todavía faltan ${left} ${left === 1 ? 'luciérnaga' : 'luciérnagas'}`)
+            else win()
         },
         onMenu: () => ui.toggleMenu(),
         onReset: () => resetToStart(),
@@ -152,37 +162,30 @@ async function main()
     ui.onOverlay = (open) =>
     {
         controls.enabled = !open && state.mode === 'play'
-        if(open) controls.releasePointer()
+        if(open) { controls.releasePointer(); ui.showPrompt(null) }
     }
 
-    function openZone(id)
+    function win()
     {
-        state.focusZone = id
-        cameraRig.focus = {
-            position: new THREE.Vector3(zone.x - 0.6, 3.1, zone.z + 15.5),
-            lookAt: new THREE.Vector3(zone.x + 2.6, 2.3, zone.z + 1.0),
-            fov: 46,
-        }
+        state.done = true
+        fireflies.release(elapsed)
         ui.showPrompt(null)
-        ui.openZone(id)
-    }
-    function leaveFocus()
-    {
-        state.focusZone = null
-        cameraRig.focus = null
+        let best = null
+        try { best = Number(localStorage.getItem('luciernagas.record')) || null } catch(e) { /* sin almacenamiento */ }
+        const record = best === null || state.time < best
+        if(record) try { localStorage.setItem('luciernagas.record', String(state.time)) } catch(e) { /* sin almacenamiento */ }
+        setTimeout(() => ui.openWin(state.time, record ? state.time : best, record), 2600)
     }
     function resetToStart()
     {
-        if(ui.overlay === 'panel') ui.closePanel()
         player.teleport(SPAWN.x, SPAWN.z, Math.PI)
         cameraRig.yaw = 0; cameraRig.pitch = 0.3; cameraRig.snap = true
     }
-    function teleportToZone(id)
+    function restart()
     {
-        const z = ZONES.find(zn => zn.id === id)
-        if(!z) return
-        player.teleport(z.x + 0.2, z.z + 9.5, Math.PI)
-        cameraRig.yaw = 0; cameraRig.pitch = 0.28; cameraRig.snap = true
+        fireflies.reset()
+        state.time = 0; state.done = false
+        resetToStart()
     }
 
     function applyQuality(q)
@@ -200,8 +203,9 @@ async function main()
         }
         grass.setSubdivisions(q.grass)
         vegetation.applyQuality(q)
+        flora.applyQuality(q)
+        ui.setQuality(q.id)
         if(cabin.lanternLight) cabin.lanternLight.visible = q.lights
-        document.querySelectorAll('.quality button').forEach(b => b.classList.toggle('on', b.dataset.q === q.id))
     }
 
     function enter()
@@ -260,9 +264,27 @@ async function main()
             grass.update(player.position)
             vegetation.update(player.position)
 
-            const t = (state.mode === 'play' && !ui.isOpen) ? interactTarget() : null
-            ui.showPrompt(t ? t.label : null)
+
+            if(!ui.isOpen && !state.done)
+            {
+                state.time += dt
+                if(fireflies.update(dt, elapsed, player.position, lantern))
+                {
+                    if(fireflies.count === TOTAL) ui.toast('¡Las tienes todas! Vuelve a la cabaña')
+                    else ui.toast(`Luciérnaga ${fireflies.count} de ${TOTAL}`)
+                }
+            }
+            ui.setScore(fireflies.count, TOTAL, state.time)
+
+            const target = fireflies.nearest(player.position) ?? { position: cabin.interactPoint, distance: player.position.distanceTo(cabin.interactPoint), home: true }
+            const dx = target.position.x - player.position.x, dz = target.position.z - player.position.z
+            const yaw = cameraRig.yaw
+            const angle = Math.atan2(dx * Math.cos(yaw) - dz * Math.sin(yaw), -dx * Math.sin(yaw) - dz * Math.cos(yaw))
+            ui.setCompass(angle, `${target.home ? 'Cabaña' : target.high ? 'Arriba' : 'Cerca'} · ${Math.round(target.distance)} m`)
+
+            ui.showPrompt(!ui.isOpen && atCabin() ? (fireflies.count === TOTAL ? 'Soltar las luciérnagas' : `Cabaña · faltan ${TOTAL - fireflies.count}`) : null)
         }
+        if(state.mode === 'welcome' || state.done) fireflies.update(dt, elapsed, player.position, lantern)
 
         wind.update(dt)
         cabin.update(dt, elapsed)
@@ -276,7 +298,7 @@ async function main()
         renderer.render(scene, camera)
     })
 
-    window.__mundo = { renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
+    window.__mundo = { renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
 }
 
 main().catch((err) =>

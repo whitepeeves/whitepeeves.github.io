@@ -8,6 +8,10 @@ import { step, sin, smoothstep, mix, float, mod, texture, transformNormalToView,
 //  - sin singleton Game: recibe noises, wind, mask y radio por parámetro
 //  - material estándar de three en lugar de MeshDefaultMaterial (que dependía del sistema de luz del mapa de Bruno)
 //  - la hierba se encoge en el borde del campo para que no se vea el corte
+// Cambios para el juego (el viento es el mismo): tres briznas finas por punto en vez de una ancha,
+// cada una con su caída y su tono.
+const BLADES = 3
+
 export class Grass
 {
     constructor({ scene, noises, wind, mask, radius = 24, subdivisions = 220 })
@@ -28,7 +32,7 @@ export class Grass
         this.setMesh()
     }
 
-    get count() { return this.subdivisions * this.subdivisions }
+    get count() { return this.subdivisions * this.subdivisions * BLADES }
     get fragmentSize() { return this.size / this.subdivisions }
 
     setGeometry()
@@ -45,12 +49,14 @@ export class Grass
             {
                 const fragmentZ = (iZ / this.subdivisions - 0.5) * this.size + this.fragmentSize * 0.5
 
-                const i = (iX * this.subdivisions + iZ)
+                for(let k = 0; k < BLADES; k++)
+                {
+                const i = (iX * this.subdivisions + iZ) * BLADES + k
                 const i3 = i * 3
                 const i6 = i * 6
 
-                const positionX = fragmentX + (Math.random() - 0.5) * this.fragmentSize
-                const positionZ = fragmentZ + (Math.random() - 0.5) * this.fragmentSize
+                const positionX = fragmentX + (Math.random() - 0.5) * this.fragmentSize * 1.3
+                const positionZ = fragmentZ + (Math.random() - 0.5) * this.fragmentSize * 1.3
 
                 position[i6    ] = positionX
                 position[i6 + 1] = positionZ
@@ -62,6 +68,9 @@ export class Grass
                 heightRandomness[i3    ] = Math.random()
                 heightRandomness[i3 + 1] = Math.random()
                 heightRandomness[i3 + 2] = Math.random()
+                // el mismo azar en los tres vértices: la brizna entera comparte altura, caída y tono
+                heightRandomness[i3 + 1] = heightRandomness[i3 + 2] = heightRandomness[i3]
+                }
             }
         }
 
@@ -81,7 +90,7 @@ export class Grass
         const wind = varying(vec2())
         const bladePosition = varying(vec2())
 
-        this.bladeWidth = uniform(0.1 * (1 + this.surfaceOverflow * 0.5))
+        this.bladeWidth = uniform(0.036 * (1 + this.surfaceOverflow * 0.5))
         this.bladeHeight = uniform(0.6 * (1 + this.surfaceOverflow * 0.5))
         this.bladeHeightRandomness = uniform(0.6)
         this.sizeUniform = uniform(this.size)
@@ -108,7 +117,10 @@ export class Grass
         const tipLight = mix(float(0.52), float(1.12), tipness.mul(terrainDataGrass.mul(0.5).add(0.5)))
 
         this.material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 1, metalness: 0 })
-        this.material.colorNode = baseColor.mul(tipLight)
+        const seed = varying(attribute('heightRandomness'))
+        // tono propio de cada brizna, con alguna seca
+        const dry = smoothstep(0.86, 1.0, seed)
+        this.material.colorNode = mix(baseColor.mul(seed.mul(0.45).add(0.78)), color('#b3a256'), dry.mul(0.7)).mul(tipLight)
         this.material.normalNode = transformNormalToView(vec3(0, 1, 0))
 
         this.material.positionNode = Fn(() =>
@@ -143,6 +155,9 @@ export class Grass
 
             // Vertex positioning
             const vertexPosition = position3.add(shape)
+            // caída natural de la punta, distinta en cada brizna
+            const lean = attribute('heightRandomness').mul(37)
+            vertexPosition.addAssign(vec3(sin(lean), 0, sin(lean.mul(1.7).add(2))).mul(tipness).mul(height).mul(0.42))
 
             // Vertex rotation
             const angleToCamera = atan(worldPosition.z.sub(cameraPosition.z), worldPosition.x.sub(cameraPosition.x)).add(- Math.PI * 0.5)

@@ -149,7 +149,8 @@ export class Horizon
             for(let i = 0; i <= segs; i++)
             {
                 const a = i / segs * Math.PI * 2, x = Math.cos(a) * radius, z = Math.sin(a) * radius
-                const h = height * (0.25 + 0.85 * (1 - Math.abs(fbm(noise, Math.cos(a) * 5 + 9, Math.sin(a) * 5 + 9, 5) * 2 - 1))) * land(x, z)
+                // lomas suaves, sin picos en punta
+                const h = height * (0.28 + 0.62 * step(0.28, 0.72, fbm(noise, Math.cos(a) * 3.2 + 9, Math.sin(a) * 3.2 + 9, 3))) * land(x, z)
                 positions.push(x, -2, z, x, h - 1, z)
                 if(i < segs) { const b = i * 2; index.push(b, b + 2, b + 1, b + 1, b + 2, b + 3) }
             }

@@ -3,6 +3,7 @@
 Todo se escribe en ejes del juego / glTF: x derecha, y arriba, z hacia el frente. La conversión a Blender
 (x, -z, y) se hace al crear el objeto. Las normales se calculan pieza a pieza (biseles suaves con pocos triángulos)."""
 import bpy, math, os, random
+from mathutils import noise as _noise
 from contextlib import contextmanager
 from mathutils import Vector, Matrix, Euler
 from mathutils.geometry import tessellate_polygon
@@ -37,11 +38,13 @@ def glow_material(name='window_glow', alpha=1.0):
 # ───────────── Constructor ─────────────
 class Kit:
     """mats: {nombre: material}. uv: {nombre: repeticiones por metro}. grain: materiales con veta a lo largo de la pieza."""
-    def __init__(self, name, mats, uv=None, grain=()):
+    def __init__(self, name, mats, uv=None, grain=(), tints=None, scale=1.0):
+        """tints: {nombre: (material base, '#color')}: colores por vértice sobre un material común (menos llamadas de dibujo)."""
         self.name, self.mats, self.uvs, self.grain = name, mats, uv or {}, set(grain)
-        self.slots = list(mats)
+        self.slots = list(mats); self.tints = tints or {}; self.ws = scale      # ws: metros del mundo por unidad local (para el nivel de detalle automático)
+        self.vt, self.vr, self.vn, self.vb = [], [], [], []       # por vértice: tinte, azar de la pieza, nombre, cara grande
         self.v, self.f, self.uv, self.n, self.m = [], [], [], [], []
-        self.M = Matrix.Identity(4)
+        self.M = Matrix.Scale(scale, 4)
 
     @contextmanager
     def at(self, x=0, y=0, z=0, rx=0, ry=0, rz=0, s=(1, 1, 1)):
@@ -56,7 +59,8 @@ class Kit:
     def emit(self, verts, faces, uvs, norms, mat):
         """uvs y norms: por esquina de cara."""
         M = self.M; N3 = M.to_3x3().inverted_safe().transposed(); flip = M.determinant() < 0
-        b = len(self.v); self.v += [M @ V(p) for p in verts]; mi = self.slots.index(mat)
+        b = len(self.v); self.v += [M @ V(p) for p in verts]; base, tint = self.tints.get(mat, (mat, None)); mi = self.slots.index(base)
+        k = len(verts); self.vt += [hexc(tint) if tint else (1.0, 1.0, 1.0)] * k; self.vr += [random.random()] * k; self.vn += [mat] * k
         for f, u, n in zip(faces, uvs, norms):
             f = [i + b for i in f]; n = [(N3 @ V(q)).normalized() for q in n]; u = list(u)
             if flip: f.reverse(); n.reverse(); u.reverse()
@@ -67,6 +71,7 @@ class Kit:
         """Caja biselada: 24 vértices, normales de cara en el bisel (parece redondeado) = 44 triángulos; 12 sin bisel.
         hide=(eje, signo): no genera la cara empotrada ni sus biseles."""
         k = uv or self.uvs.get(mat, 1.0); o = off or (random.random(), random.random())
+        if max(sx, sy, sz) * self.ws < .105 or min(sx, sy, sz) * self.ws < .0165: bevel = 0        # demasiado pequeña para que se vea el bisel
         h = (sx / 2, sy / 2, sz / 2); c = min(bevel, min(h) * 0.6)
         g = grain if grain is not None else (max(range(3), key=lambda i: h[i]) if mat in self.grain else None)
         R = Matrix.Translation((x, y, z)) @ Euler(rot).to_matrix().to_4x4()
@@ -108,9 +113,10 @@ class Kit:
         self.emit([R @ p for p in verts], out_f, uvs, ns, mat)
 
     # --- superficies de revolución
-    def lathe(self, prof, mat, segs=16, axis='Y', at=(0, 0, 0), crease=38, uv=None, arc=(0, 2 * math.pi), rot=(0, 0, 0)):
+    def lathe(self, prof, mat, segs=16, axis='Y', at=(0, 0, 0), crease=38, uv=None, arc=(0, 2 * math.pi), rot=(0, 0, 0), swap=False, planar=False):
         """prof = [(radio, altura)] recorrido con el exterior a la derecha del avance (de abajo arriba = cara exterior)."""
         k = uv or self.uvs.get(mat, 1.0); P = [V((r, h)) for r, h in prof]
+        if segs > 6: segs = min(segs, max(6, int(7 + 95 * max(r for r, _ in prof) * self.ws)))
         P = [p for i, p in enumerate(P) if i == 0 or (p - P[i - 1]).length > 1e-6]
         A = {'Y': Matrix.Identity(3), 'X': Matrix(((0, 1, 0), (-1, 0, 0), (0, 0, 1))), 'Z': Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))}[axis]
         T = Matrix.Translation(at) @ Euler(rot).to_matrix().to_4x4() @ A.to_4x4(); T3 = T.to_3x3()
@@ -138,6 +144,8 @@ class Kit:
                 if P[i].x < 1e-6: q.pop(1)
                 elif P[i + 1].x < 1e-6: q.pop(2)
                 faces.append([c[0] for c in q]); uvs.append([c[1] for c in q]); ns.append([c[2] for c in q])
+        if planar: Q = [T.inverted() @ V(p) for p in verts]; uvs = [[(Q[i].z * k + ou, (-Q[i].x if axis == 'X' else Q[i].x) * k + ov) for i in f] for f in faces]      # proyección frontal, sin dibujo radial
+        if swap: uvs = [[(c, a) for a, c in q] for q in uvs]        # V alrededor: chorretones que bajan por los costados
         self.emit(verts, faces, uvs, ns, mat)
 
     def cyl(self, x, y, z, r, L, mat, axis='Y', segs=16, bevel=0.0, r2=None, rot=(0, 0, 0), caps=True, uv=None):
@@ -147,6 +155,7 @@ class Kit:
         self.lathe(p, mat, segs, axis, (x, y, z), uv=uv, rot=rot, crease=50 if b else 30)
 
     def ring(self, x, y, z, R, r, mat, axis='Y', segs=24, sides=8, rot=(0, 0, 0)):
+        if r * self.ws < .012: sides = min(sides, 5)
         self.lathe([(R + r * math.cos(a), r * math.sin(a)) for a in (2 * math.pi * i / sides for i in range(sides + 1))], mat, segs, axis, (x, y, z), crease=80, rot=rot)
 
     def ball(self, x, y, z, r, mat, segs=12, rings=6, sy=1.0):
@@ -156,7 +165,8 @@ class Kit:
     def tube(self, pts, r, mat, segs=8, smooth=0, caps=True, closed=False, uv=None):
         """Tubo por una polilínea. smooth = subdivisiones Catmull-Rom por tramo. r puede ser lista (cónico)."""
         k = uv or self.uvs.get(mat, 1.0); p = [V(q) for q in pts]
-        rr = list(r) if isinstance(r, (list, tuple)) else [r] * len(p)
+        rr = list(r) if isinstance(r, (list, tuple)) else [r] * len(p); w = max(rr) * self.ws; segs = min(segs, 4 if w < .0065 else 5 if w < .012 else 6 if w < .02 else 8 if w < .03 else 12)
+        if smooth and w < .03: smooth = max(1, round(smooth * .7))
         if smooth:
             o, ro = [], []
             for i in range(len(p) - (0 if closed else 1)):
@@ -238,7 +248,9 @@ class Kit:
     # --- detalles
     def rivet(self, x, y, z, r, mat, n='z', segs=6):
         rot = {'z': (math.pi / 2, 0, 0), '-z': (-math.pi / 2, 0, 0), 'x': (0, 0, -math.pi / 2), '-x': (0, 0, math.pi / 2), 'y': (0, 0, 0), '-y': (math.pi, 0, 0)}[n] if isinstance(n, str) else n
-        self.lathe([(r, 0), (r * .8, r * .5), (0, r * .75)], mat, segs, 'Y', (x, y, z), crease=80, rot=rot)
+        q = Matrix.Translation((x, y, z)) @ Euler(rot).to_matrix().to_4x4(); v = [q @ V((r * math.cos(2 * math.pi * i / segs), 0, -r * math.sin(2 * math.pi * i / segs))) for i in range(segs)] + [q @ V((0, r * .72, 0))]
+        q3 = q.to_3x3(); up = q3 @ V((0, 1, 0)); n = [(q3 @ V((math.cos(2 * math.pi * i / segs), .45, -math.sin(2 * math.pi * i / segs)))).normalized() for i in range(segs)]; k = self.uvs.get(mat, 1.0); o = (random.random(), random.random())
+        self.emit(v, [[i, (i + 1) % segs, segs] for i in range(segs)], [[(o[0], o[1]), (o[0] + r * k, o[1]), (o[0], o[1] + r * k)]] * segs, [[n[i], n[(i + 1) % segs], up] for i in range(segs)], mat)       # cono con normales de cúpula: 5 triángulos
 
     def bolt(self, x, y, z, r, mat, n='z', h=None):
         """Tuerca hexagonal."""
@@ -283,6 +295,77 @@ class Kit:
                     if edges.get((a, b), 0) + edges.get((b, a), 0) == 1: faces.append([a + n, b + n, b, a]); ns.append([nn] * 4)
         A = P + Q; self.emit(A, faces, [[(A[i].x * k, A[i].y * k) for i in f] for f in faces], ns, mat)
 
+    def loft(self, secs, mat, closed=False, center=None, swap=False, uv=None, crease=40):
+        """Piel entre secciones (listas de puntos con el mismo número). Exterior = lado opuesto a `center(i)`."""
+        k = uv or self.uvs.get(mat, 1.0); P = [[V(q) for q in s] for s in secs]; m, n = len(P), len(P[0]); nj = n if closed else n - 1
+        ctr = [V(center(i)) if center else sum(P[i], V((0, 0, 0))) / n for i in range(m)]; fn = {}
+        for i in range(m - 1):
+            for j in range(nj):
+                a, b, c, d = P[i][j], P[i][(j + 1) % n], P[i + 1][(j + 1) % n], P[i + 1][j]; q = (c - a).cross(d - b)
+                q = q.normalized() if q.length > 1e-9 else V((0, 0, 0)); o = (a + b + c + d) / 4 - (ctr[i] + ctr[i + 1]) / 2; fn[(i, j)] = q if q.dot(o) >= 0 else -q
+        cc = math.cos(math.radians(crease))
+        def nv(i, j, f):
+            t = V((0, 0, 0))
+            for a in (i - 1, i):
+                for b in (j - 1, j):
+                    g = fn.get((a, b % n if closed else b))
+                    if g is not None and g.dot(f) > cc: t += g
+            return t.normalized() if t.length > 1e-6 else f
+        U = [[0] for _ in range(m)]
+        for i in range(m):
+            for j in range(nj): U[i].append(U[i][-1] + (P[i][(j + 1) % n] - P[i][j]).length)
+        W = [0]
+        for i in range(m - 1): W.append(W[-1] + max((P[i + 1][j] - P[i][j]).length for j in range(n)))
+        vs = [p for s in P for p in s]; F, T, NN = [], [], []; o = random.random()
+        for (i, j), f in fn.items():
+            q = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)]
+            pts = [P[a][b % n] for a, b in q]
+            if (pts[2] - pts[0]).cross(pts[3] - pts[1]).dot(f) < 0: q.reverse()
+            F.append([a * n + b % n for a, b in q]); NN.append([nv(a, b % n if closed else b, f) for a, b in q])
+            T.append([(W[a] * k + o, U[a][b] * k) if swap else (U[a][b] * k + o, W[a] * k) for a, b in q])
+        self.emit(vs, F, T, NN, mat)
+
+    def patch(self, cell, c, u, v, lift=.005, flip=False):
+        """Calca plana de suciedad: celda del atlas, centro, semiejes u (derecha) y v (arriba)."""
+        c, u, v = V(c), V(u), V(v); n = u.cross(v).normalized(); c = c + n * lift
+        a, b = (cell % 4) / 4, 1 - (cell // 4) / 2; e = .004; q = [(a + e, b - .5 + e), (a + .25 - e, b - .5 + e), (a + .25 - e, b - e), (a + e, b - e)]
+        if flip: q = [q[1], q[0], q[3], q[2]]
+        self.emit([c - u - v, c + u - v, c + u + v, c - u + v], [[0, 1, 2, 3]], [q], [[n] * 4], 'decal')
+
+    def wrap(self, cell, x0, x1, cy, R, a0, a1, side=1, segs=6, lift=.006, flip=False):
+        """Calca sobre un cilindro de eje X (centro y=cy, z=0), de a0 (arriba) a a1 grados desde la vertical, lado ±Z."""
+        a, b = (cell % 4) / 4, 1 - (cell // 4) / 2; e = .004; P, F, T, NN = [], [], [], []
+        for i in range(segs + 1):
+            t = math.radians(a0 + (a1 - a0) * i / segs); n = V((0, math.cos(t), side * math.sin(t)))
+            for x in (x0, x1): P.append(V((x, cy, 0)) + n * (R + lift)); NN.append(n)
+        for i in range(segs):
+            q = [2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2]
+            if (P[q[1]] - P[q[0]]).cross(P[q[2]] - P[q[0]]).dot(NN[q[0]]) < 0: q.reverse()
+            F.append(q); T.append([(a + e + (.25 - 2 * e) * ((j % 2) ^ flip), b - e - (.5 - 2 * e) * (j // 2) / segs) for j in q])
+        self.emit(P, F, T, [[NN[j] for j in q] for q in F], 'decal')
+
+    def refine(self, T=.5, Amin=.02, slim=.12):
+        """Subdivide las caras grandes (aristas > T) para que el desgaste por vértice tenga dónde apoyarse."""
+        mid = {}; out = [[], [], [], []]
+        for f, u, n, m in zip(self.f, self.uv, self.n, self.m):
+            P = [self.v[i] for i in f]; L = max((a - b).length for a, b in zip(P, P[1:] + P[:1])); A = sum(((P[i] - P[0]).cross(P[i + 1] - P[0]) for i in range(1, len(P) - 1)), V((0, 0, 0))).length / 2
+            if L <= T or A < Amin * 2 or A / L < slim:
+                for o, x in zip(out, (f, u, n, m)): o.append(x)
+                continue
+            st = [([f[0], f[i], f[i + 1]], [u[0], u[i], u[i + 1]], [n[0], n[i], n[i + 1]]) for i in range(1, len(f) - 1)]
+            while st:
+                t, tu, tn = st.pop(); e = [(self.v[t[i]] - self.v[t[(i + 1) % 3]]).length for i in range(3)]; i = max(range(3), key=lambda q: e[q])
+                if e[i] <= T:
+                    for o, x in zip(out, (t, tu, tn, m)): o.append(x)
+                    continue
+                j, k = (i + 1) % 3, (i + 2) % 3; key = (min(t[i], t[j]), max(t[i], t[j]))
+                if key not in mid:
+                    mid[key] = len(self.v); self.v.append((self.v[t[i]] + self.v[t[j]]) / 2)
+                    for L_ in (self.vt, self.vr, self.vn): L_.append(L_[t[i]])
+                c = mid[key]; cu = tuple((a + b) / 2 for a, b in zip(tu[i], tu[j])); cn = (tn[i] + tn[j]).normalized() if (tn[i] + tn[j]).length > 1e-6 else tn[i]
+                st += [([t[i], c, t[k]], [tu[i], cu, tu[k]], [tn[i], cn, tn[k]]), ([c, t[j], t[k]], [cu, tu[j], tu[k]], [cn, tn[j], tn[k]])]
+        self.f, self.uv, self.n, self.m = out
+
     # --- a objeto de Blender
     def to_object(self, origin=(0, 0, 0)):
         o = V(origin); me = bpy.data.meshes.new(self.name)
@@ -293,6 +376,7 @@ class Kit:
         me.uv_layers.new(name='UV0'); me.uv_layers.new(name='UV1')
         me.uv_layers['UV0'].data.foreach_set('uv', [c for f in self.uv for u in f for c in u])
         me.update(); me.normals_split_custom_set([tuple(C3 @ n) for f in self.n for n in f])
+        ca = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT'); ca.data.foreach_set('color', [c for t in self.vt for c in (*t, 1.0)]); me.color_attributes.active_color = ca
         ob = bpy.data.objects.new(self.name, me); ob.location = C3 @ o; bpy.context.scene.collection.objects.link(ob)
         return ob
 
@@ -306,7 +390,7 @@ def bake_atlas(passes, name, size=2048, samples=48, distance=1.0, big=(0.34, 0.0
     """passes = [(objetos a hornear, objetos ocultos)]. big = (arista mínima, área mínima) para ir a la textura. Devuelve la ruta del JPG."""
     import numpy as np
     from PIL import Image, ImageFilter
-    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples; sc.cycles.use_denoising = False
+    vao = {}; sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples; sc.cycles.use_denoising = False
     w = bpy.data.worlds.new('w'); sc.world = w; w.light_settings.distance = distance
     img = bpy.data.images.new(f'{name}_ao', size, size, alpha=False); img.colorspace_settings.name = 'Non-Color'; img.generated_color = (1, 1, 1, 1)
     all_obs = [o for obs, _ in passes for o in obs]
@@ -350,27 +434,52 @@ def bake_atlas(passes, name, size=2048, samples=48, distance=1.0, big=(0.34, 0.0
         ed = np.empty(len(me.edges) * 2, np.int32); me.edges.foreach_get('vertices', ed); ed = np.concatenate([ed.reshape(-1, 2), ed.reshape(-1, 2)[:, ::-1]])
         for _ in range(3):
             hid = c < .1; q = ed[hid[ed[:, 0]] & ~hid[ed[:, 1]]]; sm = np.bincount(q[:, 0], c[q[:, 1]], len(c)); ct = np.bincount(q[:, 0], minlength=len(c)); ok = ct > 0; c[ok] = .72 * sm[ok] / ct[ok]
+        if o.name.startswith(('rod', 'wheel')): c = .42 + .58 * c           # piezas móviles: la oclusión solo vale para una postura, se suaviza
         vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi); lay = me.uv_layers['UV1']; uv = np.empty(len(me.loops) * 2, np.float32); lay.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
         uv[~lb, 0] = 0.02 + 0.96 * np.clip(c[vi[~lb]], 0, 1); lay.data.foreach_set('uv', uv.ravel()); me.color_attributes.remove(me.color_attributes['ao'])
-        print(o.name, 'AO medio por vértice', round(float(c.mean()), 3), flush=True)
+        vao[o.name] = c; print(o.name, 'AO medio por vértice', round(float(c.mean()), 3), flush=True)
         me.uv_layers.active = me.uv_layers['UV0']; me.uv_layers['UV0'].active_render = True
     px = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(px); g = px.reshape(size, size, 4)[..., 0]      # fila 0 = abajo
     g = np.asarray(Image.fromarray((np.clip(g, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.1))).astype(np.float32) / 255
     g[:int(size * STRIP * 1.2)] = np.clip(((np.arange(size) + .5) / size - .02) / .96, 0, 1)[None, :]
     jpg = os.path.join(HERE, 'out', f'{name}_ao.jpg'); Image.fromarray(((0.16 + 0.84 * g[::-1]) * 255).astype(np.uint8)).save(jpg, quality=94)
-    return jpg
+    return jpg, vao
 
-def export_with_ao(path, objects, ao_jpg, skip=('window_glow',)):
+def weather(kit, ob, ao, fn):
+    """Color final por vértice = tinte · fn(nombre, posición, normal, ao, azar de la pieza)."""
+    n = [V((0, 1, 0))] * len(kit.v)
+    for f, q in zip(kit.f, kit.n):
+        for i, k in zip(f, q): n[i] = k
+    out = []
+    for i, p in enumerate(kit.v):
+        m = fn(kit.vn[i], p, n[i], float(ao[i]) if ao is not None else .8, kit.vr[i]); out += [min(1.0, max(0.0, a * b)) for a, b in zip(kit.vt[i], m)] + [1.0]
+    ob.data.color_attributes['Color'].data.foreach_set('color', out)
+
+def noise(p, f=1.0, s=0): return _noise.noise(V((p[0] * f + s * 7.3, p[1] * f + s * 3.1, p[2] * f - s * 5.7))) * .5 + .5
+
+def decal_material(name='dirt', tex='rail_decals.png'):
+    """Calcas de suciedad: mezcla alfa, mate."""
+    m = pbr_material(name, os.path.join(TEX, tex), alpha_clip=True); next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Roughness'].default_value = .92
+    if hasattr(m, 'surface_render_method'): m.surface_render_method = 'BLENDED'
+    return m
+
+def export_with_ao(path, objects, ao_jpg, skip=('window_glow', 'dirt')):
     """Exporta y añade el AO al .glb como UNA textura común (el exportador la repetiría dentro del mapa ORM de cada material)."""
     import json, struct
-    export_glb(path, objects)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objects: o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_texcoords=True, export_normals=True, export_yup=True,
+                              export_image_format='AUTO', export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False)
+    print('exportado', path, round(os.path.getsize(path) / 1e6, 2), 'MB')
     b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); bn = b[28 + n:]
-    bn += b'\0' * (-len(bn) % 4); ao = open(ao_jpg, 'rb').read()
-    j['bufferViews'].append({'buffer': 0, 'byteOffset': len(bn), 'byteLength': len(ao)}); bn += ao; bn += b'\0' * (-len(bn) % 4)
-    j.setdefault('images', []).append({'name': 'ao', 'mimeType': 'image/jpeg', 'bufferView': len(j['bufferViews']) - 1})
-    j.setdefault('textures', []).append({'source': len(j['images']) - 1})
-    for m in j['materials']:
-        if m['name'] not in skip: m['occlusionTexture'] = {'index': len(j['textures']) - 1, 'texCoord': 1}
+    bn += b'\0' * (-len(bn) % 4); ao = open(ao_jpg, 'rb').read() if ao_jpg else b''
+    if ao:
+        j['bufferViews'].append({'buffer': 0, 'byteOffset': len(bn), 'byteLength': len(ao)}); bn += ao; bn += b'\0' * (-len(bn) % 4)
+        j.setdefault('images', []).append({'name': 'ao', 'mimeType': 'image/jpeg', 'bufferView': len(j['bufferViews']) - 1})
+        j.setdefault('textures', []).append({'source': len(j['images']) - 1})
+        for m in j['materials']:
+            if m['name'] not in skip: m['occlusionTexture'] = {'index': len(j['textures']) - 1, 'texCoord': 1}
+            if m['name'] == 'dirt': m['alphaMode'] = 'BLEND'; m['doubleSided'] = False
     # La cuantización de gltf-transform altera la matriz del nodo que lleva la malla. En ruedas y bielas la malla
     # pasa a un hijo, para que wheel_* y rod_* conserven su origen exacto en el eje.
     for i, nd in enumerate(list(j['nodes'])):

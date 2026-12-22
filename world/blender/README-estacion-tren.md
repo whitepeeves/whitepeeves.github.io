@@ -1,38 +1,91 @@
-# Estación y tren de vapor
+# Estación y Mikado 141F-2111
 
-| Archivo (`public/models/`) | Triángulos | Tamaño | Límites medidos en three.js (m) |
+| Archivo (`public/models/`) | Triángulos | Tamaño | Medidas (m) |
 |---|---|---|---|
-| `station.glb` | 147.941 | 4,5 MB | X ±7,00 · Y 0–6,54 · Z −2,00 a +3,20 |
-| `locomotive.glb` | 63.661 | 1,5 MB | X −3,05 a +3,15 · Z ±1,11 · alto 3,42 |
-| `tender.glb` | 33.149 | 1,1 MB | X −2,40 a +2,26 · Z ±1,09 · alto 2,34 |
-| `wagon.glb` | 51.944 | 1,7 MB | X ±3,24 · Z ±1,09 · alto 3,56 |
+| `station.glb` | 149.004 | 5,9 MB | X ±7,00 · Y hasta 6,54 · Z −2,00 a +3,20 |
+| `locomotive.glb` | 85.567 | 3,9 MB | largo 10,43 (X −5,29 a +5,14) · alto 3,50 |
+| `tender.glb` | 25.373 | 2,2 MB | largo 6,24 (X −3,12 a +3,13) · alto 3,54 |
+| `wagon.glb` | 38.624 | 3,1 MB | largo 6,48 · alto 3,56 |
 
-Tren completo: 148.754 triángulos. Las pestañas de las ruedas bajan a Y = 0,174, por dentro del raíl (cabeza en Y = 0,20).
+Tren completo: 149.564 triángulos. Ancho de vía 1,20 entre centros de raíl; cabeza del raíl en Y = 0,20.
+
+**La locomotora mide más de 6,5 m a propósito.** Es la RENFE 141F-2111 «Galicia» a su proporción real: se modela en metros reales y se reduce por `S = 1.2 / 1.668`, el factor que lleva el ancho ibérico a la vía del juego. Con 6,5 m de largo las ruedas no asentarían en los raíles o saldría achatada.
 
 ## Generar
 
 ```
 pip install bpy numpy scipy pillow
-python3 texgen_rail.py              # texturas PBR en tex/
-python3 build_station.py            # --draft: sin AO · --preview: renders en out/
-python3 build_train.py              # o solo: python3 build_train.py tender
+python3 texgen_rail.py              # texturas PBR y atlas de suciedad en tex/
+python3 build_station.py            # --draft: sin AO, en segundos
+python3 build_train.py              # o solo: python3 build_train.py locomotive
 for m in station locomotive tender wagon; do
 npx @gltf-transform/cli optimize out/$m.glb ../public/models/$m.glb --compress meshopt --texture-compress webp --texture-size 2048 --simplify false --join false --flatten false --palette false --instance false
 done
 ```
 
-- `bl_kit.py`: piezas nuevas sobre `bl_common.py` (cajas biseladas, torneados, tubos, prismas con huecos, texto, remaches), en ejes del juego.
-- El nombre de la estación está en `NAME` (`build_station.py`); número, nombre y compañía del tren, arriba de `build_train.py`.
-- AO: un mapa por modelo en UV1. Las superficies grandes van horneadas en la textura; las piezas pequeñas llevan AO por vértice leído de la rampa de la franja inferior. **No recortar ni reordenar esa textura.**
+## Cómo se ensucia
+
+- **Color por vértice** (`COLOR_0`): tinte de cada pieza por el desgaste. Cada piedra, teja y losa tiene su tono; hollín detrás de la chimenea, polvo y barro abajo, mugre donde hay oclusión.
+- **Texturas con uso**: `loco_black`, `loco_grime`, `loco_red`, `loco_steel` llevan regueros, desconchones, óxido y grasa.
+- **Calcas** (objeto `dirt`, material `dirt`): chorretones de óxido y cal, hollín, grasa, barro, musgo y hojas secas.
+- **AO** en UV1: superficies grandes horneadas en la textura; piezas pequeñas, por vértice sobre la rampa de la franja inferior. No recortar ni reordenar esa textura.
+
+Al cargarlos, `dirt` y `windowGlass` no deben proyectar sombra, y a las calcas les conviene un desplazamiento para que no parpadeen de lejos:
+
+```js
+scene.traverse(o => {
+  if (!o.isMesh) return
+  const plano = /glow|dirt/.test(o.material.name)
+  o.castShadow = !plano; o.receiveShadow = true
+  if (o.material.name === 'dirt') Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+})
+```
 
 ## Colocar
 
-Estación en `(x, 0, z)` sin girar: la vía va en `z + 4.5`, a lo largo de X. Con el tren en esa vía, distancias entre centros con los topes tocándose:
+Estación en `(x, 0, z)` sin girar: la vía va en `z + 4.5`, a lo largo de X. Distancia entre centros con los vehículos enganchados: locomotora → ténder 8,27 m; ténder → vagón 6,36 m.
 
-- locomotora → ténder: 5,31 m
-- ténder → vagón: 5,64 m
+En curva, orientar cada vehículo con dos puntos de la vía, no con la tangente del centro: ±1,85 m en la locomotora (sus ejes motores extremos), ±2,1 m en el ténder y ±1,9 m en el vagón.
 
-Por ejemplo: locomotora en X = 5,60, ténder en 0,29 y vagón en −5,35.
+## Animar
+
+`d` = metros recorridos hacia +X. `R` = lado +Z, `L` = lado −Z, desfasado 90°. Todos los giros son absolutos.
+
+```js
+const S = 1.2 / 1.668, AX = -0.723, WR = 0.78, CR = 0.355, ROD = 3.24     // metros reales
+const EC = 0.28, EA = 1.11701, LX = 1.09, LY = 1.45, LF = 0.66, LE = Math.hypot(LX - AX, LY - LF - WR)
+
+function motion(t) {                      // t = ángulo de la manivela
+  const px = AX + CR * Math.cos(t), py = WR + CR * Math.sin(t)
+  const phi = Math.asin((WR - py) / ROD), hx = px + ROD * Math.cos(phi)
+  const ex = AX + EC * Math.cos(t + EA), ey = WR + EC * Math.sin(t + EA)
+  const dx = LX - ex, dy = LY - ey, q = Math.hypot(dx, dy)
+  const f = Math.atan2(-dy, -dx) + Math.acos((q * q + LF * LF - LE * LE) / (2 * q * LF))
+  const er = Math.atan2(LY + LF * Math.sin(f) - ey, LX + LF * Math.cos(f) - ex)
+  const lk = f + Math.PI / 2, v = 0.16 * Math.sin(lk)
+  return { px, py, phi, hx, ex, ey, er, lk, v, lv: Math.asin((hx + 0.45 - 2.95 - v) / 0.97) }
+}
+
+function drive(loco, d) {
+  const a = -d / (WR * S)
+  const put = (name, x, y, r) => { const o = loco.getObjectByName(name); o.position.set(x * S, 0.2 + y * S, 0); o.rotation.z = r }
+  for (const i of [1, 2, 3, 4]) loco.getObjectByName('wheel_' + i).rotation.z = a
+  loco.getObjectByName('wheel_front').rotation.z = -d / (0.43 * S)
+  loco.getObjectByName('wheel_rear').rotation.z = -d / (0.48 * S)
+  for (const [s, fase] of [['R', 0], ['L', Math.PI / 2]]) {
+    const m = motion(a + fase)
+    put('rod_coupling_' + s, m.px, m.py, 0);      put('rod_connecting_' + s, m.px, m.py, m.phi)
+    put('rod_piston_' + s, m.hx, WR, 0);          put('rod_eccentric_' + s, m.ex, m.ey, m.er)
+    put('rod_link_' + s, LX, LY, m.lk);           put('rod_radius_' + s, 2.95 + m.v, 1.47, 0)
+    put('rod_lever_' + s, 2.95 + m.v, 1.47, m.lv)
+  }
+}
+// ténder: wheel_1..4, rotation.z = -d / (0.465 * S) · vagón: wheel_1..4, rotation.z = -d / 0.30
+```
+
+Humo: chimenea de la locomotora en (3,06 · 3,40 · 0); válvulas de seguridad en (−2,68 · 3,39 · 0); purgas de cilindros en (3,55 · 0,40 · ±0,82); chimeneas de la estación en (2,33 y 2,67 · 6,54 · −0,55).
+Luces: faro en (4,30 · 3,19 · 0); faroles de topes en (4,50 · 1,35 · ±0,70); farolas de la estación en (±6,35 · 3,20 · 2,35); marquesina en (−2,88, 0 y 2,88 · 2,95 · 2,30).
+`windowGlass` (material `window_glow`) reúne cristales y lentes; en el tren es translúcido.
 
 ## Colisiones de la estación
 
@@ -85,40 +138,19 @@ const circles = [
 
 Si no se va a subir al andén, bastan dos cajas: `{ x: 0, z: 1.15, hw: 7, hd: 2.05, rot: 0 }` y el edificio.
 
-## Animar el tren
+## Referencias de la 141F-2111
 
-`d` = metros recorridos hacia +X. Los nombres se buscan con `getObjectByName`. `wheel_*` y `rod_*` son grupos con la malla dentro, para que su origen quede exacto en el eje tras comprimir.
+Cotas calibradas con la foto lateral y las distancias entre ejes publicadas (total 10,85; rígida 5,12; con ténder 19,57), ruedas de 1,56 m y altura de 4,44 m. Las fotos solo se han usado para mirar.
 
-```js
-// locomotora: radio 0.40 · ténder: 0.33 (wheel_1..3) · vagón: 0.30 (wheel_1..4)
-wheel.rotation.z = -d / radio
+- Vista lateral de la 2111: https://commons.wikimedia.org/wiki/File:Locomotora_de_vapor_Mikado_%22Galicia%22_141F_2111_-_29835862265.jpg
+- Todas las fotos de la 2111 en Commons: https://commons.wikimedia.org/wiki/Category:RENFE_141F-2111
+- Museo del Ferrocarril de Galicia: https://muferga.es/?page_id=341
+- Detalles, mandos y placa: https://analisismaquinas.blogspot.com/2017/05/locomotora-mikado-141f2111.html
+- Ténder de la 141F-2416: https://commons.wikimedia.org/wiki/File:Tender-Dampflok.JPG
+- Distancias entre ejes: https://www.loco-info.com/view.aspx?id=17910
 
-// bielas de la locomotora. R = lado +Z (0°), L = lado -Z (90°)
-const R = 0.17, L = 1.13, X2 = 0.05, Y = 0.60          // manivela, biela, eje 2
-for (const [s, fase] of [['R', 0], ['L', Math.PI / 2]]) {
-  const t = -d / 0.40 + fase
-  const px = X2 + R * Math.cos(t), py = Y + R * Math.sin(t)
-  const phi = Math.asin((Y - py) / L), phi0 = Math.asin(-R * Math.sin(fase) / L)
-  loco.getObjectByName('rod_coupling_' + s).position.set(px, py, 0)      // se traslada, no gira
-  const biela = loco.getObjectByName('rod_connecting_' + s)
-  biela.position.set(px, py, 0); biela.rotation.z = phi - phi0
-  loco.getObjectByName('rod_piston_' + s).position.x = px + L * Math.cos(phi)
-}
-```
-
-Humo: boca de la chimenea de la locomotora en (1,85 · 3,41 · 0); chimeneas de la estación en (2,33 y 2,67 · 6,54 · −0,55).
-Luces: farolas de la estación en (±6,35 · 3,20 · 2,35); faroles de la marquesina en (−2,88, 0 y 2,88 · 2,95 · 2,30); faro de la locomotora en (2,30 · 2,74 · 0).
-`windowGlass` lleva los cristales y lentes que brillan (material `window_glow`); en el vagón es translúcido para que se vea el interior.
-
-## Referencias
-
-Solo para mirar proporciones y detalles; no se ha copiado ningún archivo.
-
-- Oahu Railway n.º 12, 0-6-0 con ténder: https://commons.wikimedia.org/wiki/File:Hawaiian_Railway_Society_(215793872).jpg
-- «Samoborček», Museo Técnico de Zagreb: https://commons.wikimedia.org/wiki/File:Samobor%C4%8Dek_Lokomotiva_Tehni%C4%8Dki_muzej_Zagreb.JPG
-- SAR T251 con coches de madera: https://commons.wikimedia.org/wiki/File:South_Australian_Railways_T_class_T251_at_the_Bellarine_Railway_-_May_2014_-_09.jpg
-- Marquesina de la estación de Hawthorn: https://commons.wikimedia.org/wiki/File:Platforms_1_and_2_at_Hawthorn_Station_with_heritage_buildings_and_canopy.jpg
+Aproximado por falta de fotos claras: la trasera y el techo del ténder, los bajos entre bastidores y parte de los mandos de la cabina.
 
 ## Capturas
 
-Hechas en three.js 0.187 con los `.glb` comprimidos (la vía y el suelo son solo de la prueba). Están en `capturas/`.
+En `capturas/`, hechas en three.js 0.187 con los `.glb` comprimidos. La vía, el suelo y las luces son de la prueba.

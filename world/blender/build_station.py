@@ -1,26 +1,25 @@
 """Estación de pueblo. Ejes glTF: vía en Z = +4.5 a lo largo de X; andén hasta Z = +3.2, 14 m, 0.55 de alto.
-   python3 build_station.py [--draft] [--preview]"""
+   python3 build_station.py [--draft]"""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bl_kit import *
 
 NAME = 'LAS LUCIÉRNAGAS'          # rótulo de la estación
 DRAFT = '--draft' in sys.argv
+SANS = '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf'
 random.seed(7); reset(); R = random.uniform
 
-M = {
-    'brick': pbr_material('brick', 'rail_brick'), 'stone': pbr_material('limestone', 'limestone'), 'slab': tinted('paving', 'limestone', '#c3bfb8'),
-    'rowlock': tinted('brick_plain', 'teja', '#e6bfa9'), 'joint': tinted('joint', 'limestone', '#6f675a'), 'teja': pbr_material('teja', 'teja'), 'wood': pbr_material('wood', 'wood'), 'dark': tinted('wood_dark', 'wood', '#8a6a52'),
-    'green': tinted('wood_green', 'paintwood', '#3c7461'), 'cream': tinted('wood_cream', 'paintwood', '#f0e6cc'),
-    'iron': tinted('iron_green', 'paint', '#26443b'), 'black': tinted('iron_black', 'paint', '#2b2b2c'), 'zinc': tinted('zinc', 'paint', '#98a2a6'),
-    'brass': tinted('brass', 'steel', '#e0ab4c'), 'red': tinted('paint_red', 'paint', '#b3261c'), 'yellow': tinted('paint_yellow', 'paint', '#f2b51f'),
-    'white': tinted('enamel', 'paint', '#f7f2e4'), 'blue': tinted('enamel_blue', 'paint', '#1d3f74'), 'leather': tinted('leather', 'paint', '#8a4f2a'), 'canvas': tinted('canvas', 'limestone', '#b9b48a'),
-    'pot': tinted('terracotta', 'teja', '#f3c9b0'), 'soil': pbr_material('soil', color=hexc('#2b1f16'), rough=1.0),
-    'leaf': pbr_material('leaf', color=hexc('#3f7a2c'), rough=0.7), 'leaf2': pbr_material('leaf2', color=hexc('#6f9f3a'), rough=0.7),
-    'pink': pbr_material('petal_red', color=hexc('#e23b4e'), rough=0.6), 'lila': pbr_material('petal_violet', color=hexc('#9a6bd0'), rough=0.6), 'petalw': pbr_material('petal_white', color=hexc('#fbf3dc'), rough=0.6),
+M = {'brick': pbr_material('brick', 'rail_brick'), 'stone': pbr_material('limestone', 'limestone'), 'teja': pbr_material('teja', 'teja'), 'wood': pbr_material('wood', 'wood'),
+     'cream_': pbr_material('paintwood', 'paintwood'), 'paint': pbr_material('paint', 'paint'), 'metal': pbr_material('loco_steel', 'loco_steel'), 'plant': pbr_material('plant', color=(1, 1, 1), rough=.88), 'decal': decal_material()}
+TINTS = {
+    'slab': ('stone', '#bdb8b0'), 'joint': ('stone', '#6a6256'), 'canvas': ('stone', '#b9b48a'), 'rowlock': ('teja', '#dcb39d'), 'pot': ('teja', '#f3c9b0'), 'dark': ('wood', '#8a6a52'),
+    'green': ('cream_', '#3c7461'), 'cream': ('cream_', '#f0e6cc'), 'iron': ('paint', '#26443b'), 'black': ('paint', '#2b2b2c'), 'zinc': ('paint', '#98a2a6'), 'brass': ('metal', '#e0ab4c'), 'steel': ('metal', '#b5b1aa'),
+    'red': ('paint', '#b3261c'), 'yellow': ('paint', '#f2b51f'), 'white': ('paint', '#f7f2e4'), 'blue': ('paint', '#1d3f74'), 'leather': ('paint', '#8a4f2a'), 'soil': ('stone', '#3c2c20'),
+    'leaf': ('plant', '#3f7a2c'), 'leaf2': ('plant', '#6f9f3a'), 'ivy': ('plant', '#2f5a26'), 'straw': ('plant', '#a8904e'), 'pink': ('plant', '#e23b4e'), 'lila': ('plant', '#9a6bd0'), 'petalw': ('plant', '#fbf3dc'), 'poster1': ('paint', '#d9c79a'), 'poster2': ('paint', '#2d5f73'), 'poster3': ('paint', '#c4562e'),
 }
-UV = dict(brick=1.0417, stone=.55, slab=.5, joint=.5, teja=1.5, wood=1.0, dark=1.0, green=1.0, cream=1.0, iron=.6, black=.8, zinc=.4, brass=1.5, red=.8, yellow=.8, white=.8, blue=.6, leather=1.2, canvas=1.0, pot=2.0, rowlock=1.3)
-K = Kit('station', M, UV, grain=('wood', 'dark', 'green', 'cream'))
+UV = dict(brick=1.0417, stone=.55, slab=.5, joint=.5, teja=1.5, wood=1.0, dark=1.0, green=1.0, cream=1.0, iron=.6, black=.8, zinc=.4, brass=1.5, red=.8, yellow=.8, white=.8, blue=.6, leather=1.2, canvas=1.0, pot=2.0, rowlock=1.3, decal=1.0)
+K = Kit('station', M, UV, ('wood', 'dark', 'green', 'cream'), TINTS)
+D = Kit('dirt', M)
 G = Kit('windowGlass', {'glow': glow_material()})
 def glass(poly, z, d=.012): G.M = K.M; G.prism(poly, d, 'glow', z0=z, back=False)
 
@@ -125,11 +124,11 @@ def leaf(x, y, z, L, w, yaw, pitch, mat):
     q = [p, m + sd * w - up * w * .3, p + d * L - up * L * .16, m - sd * w - up * w * .3, m]
     f = [[0, 4, 1], [1, 4, 2], [2, 4, 3], [3, 4, 0]]; nn = (up + V((0, .5, 0))).normalized()
     f = [t if (q[t[1]] - q[t[0]]).cross(q[t[2]] - q[t[0]]).dot(up) > 0 else t[::-1] for t in f]
-    K.emit(q, f, [[(0, 0)] * 3] * 4, [[nn] * 3] * 4, mat)
+    q = [V((max(-7, min(7, a.x)), max(.004, a.y), min(3.2, a.z))) for a in q]; K.emit(q, f, [[(0, 0)] * 3] * 4, [[nn] * 3] * 4, mat)
 def bloom(x, y, z, r, mat):
     a0 = R(0, 6)
     for k in range(5): a = a0 + k * 1.2566; leaf(x, y, z, r, r * .42, a, .35, mat)
-    K.lathe([(r * .3, 0), (r * .22, r * .22), (0, r * .28)], 'yellow', 5, at=(x, y + r * .05, z), crease=80)
+    K.rivet(x, y + r * .05, z, r * .3, 'yellow', 'y', 5)
 def bush(x, y, z, r, n, flowers=6, petals=('pink', 'petalw', 'lila'), sx=1.0):
     for i in range(n):
         a = R(0, 6.28); e = R(-.1, 1.4); q = r * R(.25, .9)
@@ -268,8 +267,8 @@ with K.at(-2.3, 2.05, HZ):
     K.box(0, 0, .03, .5, .86, .04, 'dark', bevel=.012); K.box(0, -.02, .052, .42, .7, .01, 'white', bevel=.003); K.box(0, .4, .055, .5, .09, .05, 'dark', bevel=.012)
     with K.at(0, .27, .057): K.text('HORARIOS', .065, .003, 'black', res=1, width=.36)
     for i, (h, d) in enumerate((('7:15', 'VALLE'), ('9:40', 'PUERTO'), ('12:05', 'MOLINO'), ('16:30', 'BOSQUE'), ('19:50', 'VALLE'), ('22:10', 'LUNA'))):
-        with K.at(-.12, .17 - i * .085, .057): K.text(h, .05, .002, 'red', res=1)
-        with K.at(.08, .17 - i * .085, .057): K.text(d, .045, .002, 'black', res=1)
+        with K.at(-.12, .17 - i * .085, .057): K.text(h, .05, .002, 'red', font=SANS, res=1)
+        with K.at(.08, .17 - i * .085, .057): K.text(d, .045, .002, 'black', font=SANS, res=1)
         K.box(0, .13 - i * .085, .058, .36, .003, .001, 'black', bevel=0)
 
 # ───────────── Tejado de teja árabe, pieza a pieza ─────────────
@@ -412,7 +411,7 @@ def scroll(w, h, r=.013):
     K.tube([(0, -h, 0), (w * .1, -h * .55, 0), (w * .4, -h * .2, 0), (w, -.01, 0)], r * 1.4, 'iron', 6, smooth=5); K.tube([(.0, -.012, 0), (w, -.012, 0)], r, 'iron', 6)
     c = V((w * .3, -h * .27 + .015, 0)) * .8; q = min(w, h) * .16
     K.tube([(c.x + q * (1 - t / 16 * .8) * math.cos(t * .75 + 2.4), c.y + q * (1 - t / 16 * .8) * math.sin(t * .75 + 2.4), 0) for t in range(17)], r * .8, 'iron', 5)
-    c2 = V((w * .62, -h * .125, 0)); K.ring(c2.x, c2.y + .005, 0, q * .42, r * .7, 'iron', 'Z', 10, 4); K.ring(w * .1, -h * .3, 0, q * .5, r * .7, 'iron', 'Z', 10, 4)
+    c2 = V((w * .62, -h * .125, 0)); K.ring(c2.x, c2.y + .005, 0, q * .42, r * .7, 'iron', 'Z', 8, 4); K.ring(w * .1, -h * .3, 0, q * .5, r * .7, 'iron', 'Z', 8, 4)
 for x in COLS:
     top = yb - .07
     K.box(x, F + .06, CPZ, .3, .12, .3, 'stone', bevel=.02)
@@ -431,7 +430,7 @@ K.tube([(-CX, CY1 + .03, CZ1 + .03), (CX, CY1 + .03, CZ1 + .03)], .02, 'zinc', 8
 # ───────────── Rótulos ─────────────
 def nameboard(w, h, size):
     K.box(0, 0, 0, w, h, .05, 'green', bevel=.012); K.box(0, 0, .022, w - .07, h - .07, .02, 'white', bevel=.006); K.box(0, 0, .03, w - .12, h - .12, .012, 'blue', bevel=.004)
-    with K.at(0, 0, .036): K.text(NAME, size, .012, 'white', res=2, width=w - .24)
+    with K.at(0, 0, .036): K.text(NAME, size, .012, 'white', res=1, width=w - .24)
     for a in (-1, 1):
         for b in (-1, 1): K.rivet(a * (w / 2 - .05), b * (h / 2 - .05), .032, .011, 'brass')
 with K.at(0, CY1 + .16, CZ1 - .06, rx=-.06):
@@ -579,18 +578,97 @@ def fence(p0, p1):
         for y in (.2, .55): K.box(L / 2, y, 0, L, .06, .03, 'cream', bevel=.006)
 for s in (-1, 1): fence((s * 5.42, 0, -.78), (s * 6.88, 0, -.78)); fence((s * 6.88, 0, -.78), (s * 6.88, 0, 1.95))
 
+# ───────────── Detalles de uso ─────────────
+# escoba, regadera, pala y farol de mano junto a la taquilla
+with K.at(-2.52, F, HZ + .12, rx=-.13): K.tube([(0, .28, 0), (0, 1.42, 0)], .013, 'wood', 7); K.lathe([(.02, .3), (.045, .26), (.085, .02), (.06, 0)], 'straw', 10, crease=60); K.ring(0, .235, 0, .047, .007, 'black', 'Y', 12, 5)
+with K.at(1.32, F, HZ + .22, ry=.6): K.lathe([(0, 0), (.095, 0), (.1, .02), (.085, .2), (.07, .22)], 'zinc', 16); K.tube([(.08, .05, 0), (.2, .14, 0), (.27, .26, 0)], [.02, .014, .012], 'zinc', 7); K.lathe([(.012, 0), (.035, .04), (0, .045)], 'zinc', 10, at=(.27, .25, 0), rot=(0, 0, -.6)); K.tube([(-.08, .18, 0), (-.16, .16, 0), (-.13, .04, 0), (-.09, .04, 0)], .009, 'zinc', 6, smooth=3); K.tube([(-.06, .21, 0), (0, .31, 0), (.06, .21, 0)], .009, 'zinc', 6, smooth=3)
+# carteles esmaltados y anuncios de época
+def poster(x, y, z, ry, w, h, bg, bands, title, col):
+    with K.at(x, y, z, ry=ry):
+        K.box(0, 0, 0, w + .05, h + .05, .025, 'dark', bevel=.004); K.box(0, 0, .012, w, h, .006, bg, bevel=0)
+        for yy, hh, ww, c in bands: K.box(0, yy * h, .017, ww * w, hh * h, .004, c, bevel=0)
+        with K.at(0, h * .36, .018): K.text(title, .075, .003, col, res=1, width=w * .84)
+poster(2.49, 2.02, HZ + .02, 0, .3, .62, 'poster1', [(-.1, .34, .8, 'poster3'), (-.2, .1, .8, 'poster2'), (-.4, .03, .7, 'black'), (-.45, .015, .5, 'black')], 'GALICIA', 'poster3')
+with K.at(2.49, 1.98, HZ + .042): K.prism([(-.09, -.02), (.02, .07), (.05, .04), (.1, .09), (.12, -.02)], .003, 'poster1'); K.lathe([(.035, 0), (0, .003)], 'yellow', 14, 'Z', (-.06, .09, 0))
+poster(1.4, 2.12, -HZ - .02, pi, .5, .68, 'poster2', [(-.12, .3, .84, 'poster1'), (-.38, .06, .8, 'yellow')], 'AL MAR', 'yellow')
+# instalación eléctrica vista: aisladores de porcelana y cable trenzado
+def cable(pts, sag=.03):
+    out = []
+    for a, b in zip(pts, pts[1:]): a, b = V(a), V(b); out += [a + (b - a) * t - V((0, sag * 4 * t * (1 - t), 0)) for t in (0, .33, .66)]
+    K.tube(out + [V(pts[-1])], .006, 'black', 4)
+    for p in pts: K.lathe([(.012, -.03), (.022, -.02), (.014, 0), (.022, .02), (0, .03)], 'white', 8, at=p)
+cable([(-4.1 + i * 1.02, 3.6, HZ + .055) for i in range(9)]); cable([(4.24, 3.6, HZ - .1), (4.25, 3.6, .5), (4.25, 3.6, -.5), (4.24, 3.6, -HZ + .1)]); cable([(-4.1 + i * 1.02, 3.58, -HZ - .055) for i in range(9)])
+# hierbajos en juntas y zócalos
+def weed(x, y, z, h, n=6):
+    for _ in range(n): a = R(0, 6.28); leaf(x + R(-.03, .03), y, z + R(-.03, .03), h * R(.6, 1.2), h * .07, a, R(.7, 1.35), random.choice(('leaf', 'leaf2', 'straw')))
+for _ in range(34): weed(R(-6.9, 6.9), 0, 3.16, R(.06, .15))
+for _ in range(26): x = R(-4.3, 4.3); weed(x, 0, -HZ - .08 - R(0, .05), R(.08, .22)) if abs(x) > .85 else None
+for s in (-1, 1): [weed(s * 6.96, 0, R(-.8, 3.0), R(.06, .15)) for _ in range(12)]; [weed(s * R(4.3, 6.8), F - .01, R(-.55, -.5) if random.random() < .5 else HZ + .05, R(.04, .09), 4) for _ in range(9)]
+for _ in range(16): weed(random.choice((-6.68, 6.68, R(-6.5, 6.5))), F - .01, random.choice((2.84, 2.84, R(1.7, 2.8))), R(.03, .07), 4)
+# hiedra que sube por la esquina trasera derecha
+stems = []
+for k in range(7):
+    x0 = 4.23 - R(0, .75) if k < 4 else 4.25; z0 = -HZ - .06 if k < 4 else -HZ + R(.1, .8); p = [V((x0, 0, z0))]; H = R(1.4, 3.5)
+    while p[-1].y < H: q = p[-1] + V((R(-.1, .1), R(.12, .22), 0)) if k < 4 else p[-1] + V((0, R(.12, .22), R(-.1, .1))); q.x = min(q.x, 4.23) if k < 4 else q.x; p.append(q)
+    K.tube(p, [.013 - .009 * i / (len(p) - 1) for i in range(len(p))], 'dark', 4); stems += [(q, k < 4) for q in p]
+for _ in range(460):
+    q, back = random.choice(stems); o = V((R(-.13, .13), R(-.1, .12), 0)) if back else V((0, R(-.1, .12), R(-.13, .13))); c = q + o + (V((0, 0, -R(.01, .06))) if back else V((R(.01, .06), 0, 0)))
+    leaf(c.x, c.y, c.z, R(.075, .135), R(.032, .055), (-pi / 2 if back else 0) + R(-.9, .9), R(-.9, .1), 'ivy' if random.random() < .7 else 'leaf')
+
+# ───────────── Suciedad: calcas ─────────────
+p = D.patch
+def onwall(c, side, a, y, w, h, flip=0, lift=.012):
+    """Calca vertical: side = 'f' andén, 'b' calle, 'l'/'r' laterales; a = posición a lo largo."""
+    P = {'f': ((a, y, HZ), (w, 0, 0)), 'b': ((a, y, -HZ), (-w, 0, 0)), 'r': ((HX, y, a), (0, 0, -w)), 'l': ((-HX, y, a), (0, 0, w))}[side]; p(c, P[0], P[1], (0, h, 0), lift, flip)
+for side, xs in (('f', [q for q, _ in FW]), ('b', (-2.7, 2.7)), ('l', (0,)), ('r', (0,))):
+    for i, x in enumerate(xs):
+        for q in (-1, 1): onwall(1 if (i + q) % 2 else 0, side, x + q * .5, 1.12, .16, .3, q > 0, .05)
+        onwall(1, side, x, 1.1, .42, .32, i % 2, .05)
+for side, xs in (('b', (-4.0, -3.4, -1.6, -.9, 1.2, 1.7, 3.6, 4.0)), ('f', (-4.0, -2.3, -.95, .95, 2.5, 4.0)), ('l', (-1.2, 1.2)), ('r', (-1.2, 1.2))):
+    for i, x in enumerate(xs): onwall((1, 0, 1, 1)[i % 4], side, x, 3.3 if side != 'f' else 3.5, .34, .42 if side != 'f' else .2, i % 2, .012)
+    for i, x in enumerate(xs): onwall((5, 6, 1)[i % 3], side, x * .97, .8 + .2 * (i % 3), .34, .34, i % 2, .05)
+for i in range(8): x = -3.7 + i * 1.06; onwall(4, 'b', x, .3, .54, .3, i % 2, .05) if abs(x) > 1.2 else None
+for i in range(14):       # muro del andén: salpicadura, musgo y regueros
+    x = -6.5 + i; p(4, (x, .24, 3.122), (.52, 0, 0), (0, .2, 0), .006, i % 2); p((1, 0, 5)[i % 3], (x + .35, .28, 3.122), (.24, 0, 0), (0, .15, 0), .01, i % 2)
+for s in (-1, 1): [p(4, (s * 6.952, .24, z), (0, 0, -s * .52), (0, .2, 0), .006) for z in (-.3, .7, 1.7, 2.6)]
+flat = lambda c, x, z, w, a=0, lift=.006, y=F: p(c, (x, y, z), (w * math.cos(a), 0, -w * math.sin(a)), (-w * math.sin(a), 0, -w * math.cos(a)), lift)
+for c, x, z, w, a in ((3, -5.1, 2.4, .5, .4), (3, 1.9, 2.55, .38, 1), (3, -2.2, 2.9, .33, 2), (3, 5.5, 2.0, .4, 3), (2, 0, 2.3, .9, .2), (2, -3.4, 2.3, .9, 2), (2, 3.4, 2.4, .9, 1), (7, -6.3, 1.7, .55, .3), (7, 6.2, 1.9, .6, 1.2), (7, -3.9, 1.95, .4, 2.2), (7, 3.7, 1.95, .42, 0), (7, 6.0, .3, .6, 2), (7, -5.9, .4, .6, 1), (7, 1.0, 2.8, .4, .5), (5, -6.4, 2.6, .4, 0), (5, 6.5, 2.7, .42, 1), (5, 4.55, -.2, .35, 0), (5, -4.5, .4, .35, 2), (5, -4.45, 1.5, .25, 2), (5, -1.0, 3.02, .3, 1), (5, 4.9, 3.0, .3, 2), (6, 5.75, 2.45, .24, 0), (2, 0, 1.95, .55, 0), (4, 6.4, 1.2, .3, 0)): flat(c, x, z, w, a)
+with D.at(0, CM[0], CM[1], rx=CA):       # cubierta de la marquesina
+    for c, x, w, h in ((6, -3.6, .7, .5), (1, -1.2, .8, .6), (7, .8, .7, .55), (6, 1.9, .6, .5), (1, 3.2, .7, .6), (7, -4.2, .5, .5), (6, .1, .5, .4), (0, 3.9, .5, .7), (0, -2.4, .5, .7)): p(c, (x, .037, 0), (w, 0, 0), (0, 0, -h), .004)
+for s in (1, -1):           # tejado: musgo y hollín sobre las tejas
+    with D.at(0, 0, 0, ry=0 if s > 0 else pi), D.at(0, RY - EZ * TAN, EZ, rx=A):
+        for c, x, d, w in ((5, -3.4, .7, .6), (5, 3.3, .5, .6), (5, 3.8, 1.5, .45)) + (((5, -.6, .8, .6), (5, 1.4, .5, .5)) if s < 0 else ()): p(c, (x, .13, -d), (w, 0, 0), (0, 0, -w * .8), .012)
+for ry in range(4):           # hollín de la chimenea
+    with D.at(cx, 0, cz, ry=ry * pi / 2): d = .25 if ry % 2 == 0 else .33; p(2, (0, 5.55, d), (.33 if ry % 2 == 0 else .25, 0, 0), (0, .3, 0), .006); p(1, (0, 5.35, d), (.24, 0, 0), (0, .35, 0), .009)
+p(2, (cx, 6.14, cz), (.48, 0, 0), (0, 0, -.4), .006); p(0, (0, 3.72, HZ), (.4, 0, 0), (0, .16, 0), .015)
+
+# ───────────── Desgaste por vértice: cada piedra, teja y losa con su tono ─────────────
+def wear(name, q, n, ao, r):
+    ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(max(0.0, min(1.0, (x - a) / (b - a))))
+    nz = noise(q, 1.3, 3); fn = noise(q, 6, 4); run = noise((q.x * 4, q.y * .35, q.z * 4), 1, 5); cav = .4 + .6 * ss(0, .72, ao); v = cav * (.86 + .26 * nz)
+    out = abs(q.x) < 4.5 and q.z < -1.4; g = 0.0 if out or q.y < .5 else F; low = 1 - ss(0, .55, q.y - g); c = [v, v, v]
+    if name in ('stone', 'slab', 'rowlock', 'teja', 'wood', 'dark', 'joint'):
+        k = {'teja': .52, 'stone': .34, 'slab': .3, 'rowlock': .4}.get(name, .22); t = 1 - k / 2 + k * r; h = ((r * 7.13) % 1 - .5) * (.16 if name != 'teja' else .24); c = [v * t * (1 + h * .5), v * t, v * t * (1 - h)]
+    if name == 'teja': m = ss(.5, .72, noise(q, .9, 8)) * .55 * ss(3.8, 4.2, q.y); c = [c[0] * (1 - .5 * m), c[1] * (1 - .2 * m), c[2] * (1 - .35 * m)]
+    if name in ('brick', 'stone', 'cream', 'green', 'white'): d = .3 * ss(.5, .75, run) * ss(.6, 1.6, q.y) + .5 * low * (.4 + .6 * fn); c = [c[0] * (1 - .8 * d), c[1] * (1 - .86 * d), c[2] * (1 - d)]
+    if name in ('stone', 'brick', 'slab') and low > 0: m = low * ss(.45, .7, nz) * .5; c = [c[0] * (1 - .5 * m), c[1] * (1 - .22 * m), c[2] * (1 - .55 * m)]
+    if name in ('iron', 'black', 'zinc', 'red', 'yellow'): m = ss(.55, .72, fn) * .4 + low * .3; c = [c[0] * (1 - .2 * m), c[1] * (1 - .5 * m), c[2] * (1 - .7 * m)]
+    if name == 'white' and q.y > 3.8: t = .82 + .16 * nz; c = [t, t * .97, t * .9]          # esfera del reloj: solo amarillea
+    if name in ('leaf', 'leaf2', 'ivy', 'straw'): t = .6 + .65 * r; c = [t * cav * (1 + .25 * (fn - .5)), t * cav, t * cav * .9]
+    d = math.hypot(q.x - cx, q.z - cz)
+    if q.y > 4.6 and d < 1.6: c = [x * (.5 + .5 * ss(.2, 1.6, d)) for x in c]
+    return c
+
 # ───────────── Objetos, AO y exportación ─────────────
-print('tris: estación', K.tris(), '+ cristales', G.tris(), flush=True)
-body, gl = K.to_object(), G.to_object()
-xs = [v for v in K.v]; print('límites', [round(min(v[i] for v in xs), 3) for i in range(3)], [round(max(v[i] for v in xs), 3) for i in range(3)])
-bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, -.002)); ground = bpy.context.object; ground.name = 'suelo'
-ground.data.materials.append(pbr_material('g', color=hexc('#5d7a35'), rough=1))
-if not DRAFT:
-    ao = bake_atlas([([body], [gl])], 'station', 2048, 48); print('ao listo', flush=True)
-    export_with_ao(os.path.join(HERE, 'out', 'station.glb'), [body, gl], ao)
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'out', 'station.blend'), compress=True)
-if '--preview' in sys.argv:
-    o = os.path.join(HERE, 'out')
-    shot(f'{o}/station_1.png', (7.5, 3.4, 12), (.3, 2.2, 1), 32, samples=24)
-    shot(f'{o}/station_2.png', (-8.5, 5.5, -10), (0, 2.3, 0), 34, sun=(-.5, .8, -.6), samples=24)
-    shot(f'{o}/station_3.png', (-4.2, 2.1, 7.2), (-1.6, 1.9, 1.5), 30, samples=24)
+K.refine(.95, .06, .25); print('tris: estación', K.tris(), '+ cristales', G.tris(), '+ calcas', D.tris(), flush=True)
+body, gl, dt = K.to_object(), G.to_object(), D.to_object()
+import bmesh      # las manchas no pueden asomar fuera del andén: se recortan por su borde
+bm = bmesh.new(); bm.from_mesh(dt.data)
+for co, no in (((6.96, 0, 0), (1, 0, 0)), ((-6.96, 0, 0), (-1, 0, 0)), ((0, -3.19, 0), (0, -1, 0))):       # ejes de Blender: Y = -Z del juego
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5, plane_co=co, plane_no=no, clear_outer=True)
+bmesh.ops.triangulate(bm, faces=bm.faces[:]); print('calcas recortadas:', len(bm.faces), flush=True); bm.to_mesh(dt.data); bm.free()
+print('límites', [round(min(v[i] for v in K.v), 3) for i in range(3)], [round(max(v[i] for v in K.v), 3) for i in range(3)])
+bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, -.002)); ground = bpy.context.object; ao, vao = None, {}
+if not DRAFT: ao, vao = bake_atlas([([body], [gl, dt])], 'station', 2048, 64, distance=1.1)
+weather(K, body, vao.get('station'), wear)
+export_with_ao(os.path.join(HERE, 'out', 'station.glb'), [body, gl, dt], ao)

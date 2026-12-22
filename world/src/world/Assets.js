@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { loadModel } from './glb.js'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { dress, texturesReady, albedo, normalOf } from './materials.js'
+import { cull } from './Chunks.js'
 
 const base = import.meta.env.BASE_URL
 
@@ -27,30 +29,27 @@ function bake(mesh)
 // Modelos hechos en Blender (scripts en blender/) y texturas sueltas.
 export async function loadAssets(onProgress)
 {
-    const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     const textures = new THREE.TextureLoader()
     const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks', 'avatar', 'village', 'tree_pine', 'props', 'avenue']
     let done = 0
-    const total = files.length + 5
+    const total = files.length + 1
     const tick = () => onProgress?.(++done / total)
 
-    const models = await Promise.all(files.map(f => gltf.loadAsync(`${base}models/${f}.glb`).then(m => { tick(); return m })))
-    const [dirtColor, dirtNormal, forestColor, forestNormal] = await Promise.all(['path_albedo', 'path_normal', 'forest_albedo', 'forest_normal'].map(n => textures.loadAsync(`${base}tex/${n}.jpg`).then(t =>
-    {
-        t.wrapS = t.wrapT = THREE.RepeatWrapping
-        t.anisotropy = 8
-        tick()
-        return t
-    })))
+    const models = await Promise.all(files.map(f => loadModel(f).then(m => { tick(); return m })))
     const treeline = await textures.loadAsync(`${base}tex/treeline.png`)
     treeline.colorSpace = THREE.SRGBColorSpace
     treeline.anisotropy = 8
     tick()
-    dirtColor.colorSpace = forestColor.colorSpace = THREE.SRGBColorSpace
 
-    models.forEach(m => m.scene.updateMatrixWorld(true))
+    models.forEach(m =>
+    {
+        m.scene.updateMatrixWorld(true)
+        m.scene.traverse(o => { if(o.isMesh && o.geometry.attributes.uv) dress(o.material) })
+    })
+    const environment = await new HDRLoader().loadAsync(`${base}tex/sky.hdr`)
+    environment.mapping = THREE.EquirectangularReflectionMapping
 
-    const assets = { treeline, cabin: models[0].scene, hero: models[5], village: models[6].scene, trees: {}, rocks: [], dirtColor, dirtNormal, forestColor, forestNormal }
+    const assets = { treeline, environment, cabin: models[0].scene, hero: models[5], village: models[6].scene, trees: {}, rocks: [], dirtColor: albedo('ground_path'), dirtNormal: normalOf('ground_path'), forestColor: albedo('ground_leaf'), forestNormal: normalOf('ground_leaf') }
     ;[['oak', 1], ['birch', 2], ['cherry', 3], ['pine', 7]].forEach(([kind, i]) =>
     {
         const scene = models[i].scene
@@ -58,13 +57,45 @@ export async function loadAssets(onProgress)
         const find = prefix => { let found; scene.traverse(o => { if(o.isMesh && o.name.startsWith(prefix)) found = o }); return found }
         assets.trees[kind] = { trunk: bake(find('trunk')), canopy: bake(find('canopy')) }
     })
-    models[4].scene.traverse(o =>
+    // rocas escaneadas (Poly Haven): normalizadas a ~0,8 m de radio y apoyadas en el suelo
+    const scans = {}
+    models[4].scene.traverse(o => { if(o.isMesh) scans[o.name] = o })
+    const rock = (name) =>
     {
-        if(!o.isMesh) return
-        o.position.set(0, 0, 0) // las rocas venían en fila: se recentran antes de fijar la geometría
-        o.updateMatrixWorld(true)
-        assets.rocks.push(bake(o))
-    })
+        const { geometry, material } = bake(scans[name])
+        geometry.computeBoundingBox()
+        const size = geometry.boundingBox.getSize(new THREE.Vector3()), k = 1.6 / Math.max(size.x, size.z)
+        geometry.scale(k, k, k)
+        material.metalness = 0
+        return { geometry, material }
+    }
+    assets.rocks = ['rock_moss_set_01_0', 'boulder_01', 'rock_moss_set_01_3', 'namaqualand_boulder_04', 'rock_moss_set_02_3', 'rock_moss_set_01_4', 'namaqualand_boulder_06', 'rock_moss_set_02_5', 'rock_moss_set_02_1'].map(rock)
+    assets.boulders = assets.rocks
+    assets.scan = (name) => { const { geometry, material } = bake(scans[name]); return new THREE.Mesh(geometry, material) }
+    // piedras sueltas: { x, z, y, s (radio en metros), kind, rot }
+    assets.placeBoulders = (scene, list, distance) =>
+    {
+        const groups = new Map()
+        for(const p of list) { const key = p.kind + ',' + Math.floor(p.x / 45) + ',' + Math.floor(p.z / 45); if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p) }
+        const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler()
+        for(const items of groups.values())
+        {
+            const src = assets.rocks[items[0].kind], mesh = new THREE.InstancedMesh(src.geometry, src.material, items.length)
+            items.forEach((p, i) => { const s = p.s / 0.8; mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromEuler(e.set((p.rand - 0.5) * 0.3, p.rot, 0)), new THREE.Vector3(s, s * (0.8 + p.rand * 0.5), s))) })
+            mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere()
+            scene.add(mesh); cull(items, [mesh], distance)
+        }
+    }
+    // paredón de la cascada
+    assets.placeCliff = (group, height) =>
+    {
+        const put = (name, x, y, z, scale, ry) => { const mesh = assets.scan(name); mesh.position.set(x, y, z); mesh.scale.setScalar(scale); mesh.rotation.y = ry; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh) }
+        put('mountainside', 0, -1.2, -3.6, height / 10.2, 0)
+        put('mountainside', -10, -1.5, -3.2, height / 11.5, 0.35); put('mountainside', 10, -1.4, -3.4, height / 10.9, -0.3)
+        put('namaqualand_cliff_02', -17, -1.5, 0.5, 0.85, 0.7); put('namaqualand_cliff_02', 17, -1.5, 0.2, 0.9, -0.65)
+        put('rock_face_02', -4.6, -0.9, 1.0, 1.25, 0.5); put('rock_face_02', 5.6, -0.9, 0.8, 1.35, -0.7)
+        put('coast_rocks_05', -6.5, -0.9, 5.0, 1.0, 1.1); put('coast_rocks_05', 7.2, -0.9, 4.6, 0.95, -2.1)
+    }
 
     models[6].scene.traverse(o =>
     {
@@ -92,5 +123,6 @@ export async function loadAssets(onProgress)
         o.receiveShadow = true
         if(o.material.map) o.material.map.anisotropy = 8
     })
+    await texturesReady()
     return assets
 }

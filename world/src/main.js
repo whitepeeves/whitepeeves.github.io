@@ -21,8 +21,13 @@ import { Flora } from './world/Flora.js'
 import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
 import { Peak } from './world/Peak.js'
+import { Animals } from './world/Animals.js'
+import { Cloths } from './world/Cloth.js'
 import { Farm } from './world/Farm.js'
+import { Interiors } from './world/Interiors.js'
 import { Street } from './world/Street.js'
+import { Ground } from './world/Ground.js'
+import { River } from './world/River.js'
 import { SAND } from './world/coast.js'
 import { Ambient } from './world/Ambient.js'
 import { pass, screenUV } from 'three/tsl'
@@ -77,7 +82,7 @@ async function main()
 
     // ── Luz
     const sunDirection = new THREE.Vector3(-0.72, 0.46, 0.38).normalize()
-    const hemi = new THREE.HemisphereLight('#a9bff0', '#6a6438', 1.1)
+    const hemi = new THREE.HemisphereLight('#a9bff0', '#6a6438', 0.45)
     scene.add(hemi)
     const sun = new THREE.DirectionalLight('#ffc789', 3.6)
     sun.castShadow = quality.shadows
@@ -116,42 +121,9 @@ async function main()
     await lodReady
     const assets = await loadAssets(v => setProgress(0.35 + v * 0.2, 'Cargando modelos…'))
 
-    const groundMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 })
-    // mezcla sendero (tierra y grava) ↔ mantillo del bosque (musgo, tréboles, hojas); lejos, el verde del césped
-    groundMat.colorNode = Fn(() =>
-    {
-        const p = positionWorld.xz
-        const g = mask(p)
-        const big = texture(noises.perlin, p.mul(0.09)).r
-        const patch = texture(noises.perlin, p.mul(0.021)).r
-        // dos escalas de la misma textura para romper la repetición
-        const dirt = mix(texture(assets.dirtColor, p.mul(0.33)).rgb, texture(assets.dirtColor, p.mul(0.079)).rgb, big.mul(0.5))
-            .mul(float(0.82).add(big.mul(0.4)))
-        const litter = texture(assets.forestColor, p.mul(0.36)).rgb.mul(float(0.9).add(patch.mul(0.45)))
-        const far = smoothstep(14, 32, positionView.z.negate())
-        const meadow = mix(litter, mix(color('#4a7627'), color('#7f9e35'), patch), far.mul(0.9).add(0.05))
-        const soil = mix(dirt, meadow, smoothstep(0.22, 0.72, g.add(big.sub(0.5).mul(0.5))))
-        // playa: la misma línea de costa que coast.js; mojada y más oscura junto al agua
-        const coast = float(152).add(sin(p.x.mul(0.035)).mul(6)).add(sin(p.x.mul(0.11).add(1)).mul(2.5))
-        const inland = coast.sub(p.y)
-        const grain = texture(noises.perlin, p.mul(1.7)).r, ripple = sin(p.y.mul(2.6).add(big.mul(14)).add(p.x.mul(0.15))).mul(0.035)
-        const dry = mix(color('#d9bd86'), color('#efd9a8'), patch).mul(grain.mul(0.3).add(0.85).add(ripple))
-        const sand = mix(color('#8d7350'), dry, smoothstep(1.2, 4.5, inland.add(big.sub(0.5).mul(3))))
-        return mix(soil, sand, smoothstep(float(SAND + 1.5), float(SAND - 3), inland.add(big.sub(0.5).mul(7)).add(grain.sub(0.5).mul(2))))
-    })()
-    // relieve (la UV va en metros sobre el plano XZ; en el espacio local del plano, +Z es arriba)
-    groundMat.normalNode = Fn(() =>
-    {
-        const p = positionWorld.xz
-        const g = smoothstep(0.22, 0.72, mask(p))
-        const beach = smoothstep(float(152 - SAND - 6), float(152 - SAND + 4), p.y)
-        const n = mix(mix(texture(assets.dirtNormal, p.mul(0.33)).rgb, texture(assets.forestNormal, p.mul(0.36)).rgb, g), vec3(0.5, 0.5, 1), beach.mul(0.85)).mul(2).sub(1)
-        return transformNormalToView(normalize(vec3(n.x, n.y.negate(), n.z)))
-    })()
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat)
-    ground.rotation.x = -Math.PI / 2
-    ground.receiveShadow = true
-    scene.add(ground)
+    scene.environment = assets.environment
+    scene.environmentIntensity = 0.55
+    new Ground({ scene, noises, mask })
 
     const grass = new Grass({ scene, noises, wind, mask, radius: quality.radius, subdivisions: quality.grass })
 
@@ -161,17 +133,19 @@ async function main()
     // ── Objetos del mundo
     setProgress(0.6, 'Creando árboles y flores…')
     const colliders = new Colliders()
-    const street = new Street({ scene, colliders, assets })
+    const interiors = new Interiors({ scene, colliders, assets, sun, noises })
+    const street = new Street({ scene, colliders, assets, interiors })
     const vegetation = new Vegetation({ scene, wind, shapes, colliders, quality, assets, planted: street.trees })
 
     setProgress(0.65, 'Construyendo la cabaña…')
     const zone = CABIN
-    const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets })
+    const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets, interiors })
     const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: assets.trees.oak.trunk.material })
     new Horizon({ scene, map: assets.treeline, noises })
     const sea = new Sea({ scene, noises, colliders, sunDirection, assets })
-    const peak = new Peak({ scene, noises, colliders, assets })
-    const farm = new Farm({ scene, colliders, assets })
+    const river = new River({ scene, colliders, assets, noises, sunDirection, wind, mask })
+    const peak = new Peak({ scene, noises, colliders, assets, interiors })
+    new Farm({ scene, colliders, assets })
     const ambient = new Ambient({ scene })
 
     // ── Revelado de imagen: resplandor, viñeta y color. En calidad baja se dibuja sin efectos.
@@ -184,17 +158,20 @@ async function main()
     post.outputNode = mix(vec3(grey), lit.rgb, float(1.12)).mul(float(1).sub(vignette))
     buildLamps({ scene, colliders, quality })
     buildSignpost({ scene, colliders })
-    const village = new Village({ scene, colliders, assets })
+    const village = new Village({ scene, colliders, assets, interiors })
     new Railway({ scene, colliders, assets })
-    const fields = new Fields({ scene, colliders, wind, assets })
+    new Fields({ scene, colliders, wind, assets })
 
     // ── Personaje, cámara, controles
     setProgress(0.78, 'Despertando al personaje…')
     const player = new Player({ scene, colliders, model: assets.hero })
+    player.river = river
+    player.interiors = interiors
     player.teleport(SPAWN.x, SPAWN.z, Math.PI)
     const cameraRig = new CameraRig(camera)
     cameraRig.obstacles = colliders.boxes
 
+    const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
     const fireflies = new Fireflies({ scene, colliders })
     const state = { mode: 'welcome', time: 0, done: false }
     const lantern = new THREE.Vector3(zone.x - 2, 2.55, zone.z + 5.3)
@@ -267,7 +244,7 @@ async function main()
         saveQuality(q.id)
         resolution = q.scale
         applyResolution()
-        reach.near = q.near; reach.lod = q.lod; reach.shadow = q.reach; reach.shadows = q.shadows
+        reach.near = q.near; reach.lod = q.lod; reach.rooms = q.rooms; reach.shadow = q.reach; reach.shadows = q.shadows
         sun.castShadow = q.shadows
         if(sun.shadow.mapSize.x !== q.shadowMap)
         {
@@ -307,6 +284,8 @@ async function main()
     await renderer.compileAsync(scene, camera)
     setProgress(1, 'Listo')
     ui.setReady()
+    // los muebles llegan después: no retrasan la entrada
+    interiors.load().then(() => animals.load()).catch(e => console.warn('carga diferida', e))
 
     // ── Bucle principal
     let last = performance.now()
@@ -339,7 +318,9 @@ async function main()
         {
             const input = controls.read()
             player.update(dt, ui.isOpen ? { x: 0, y: 0, run: false, jump: false } : input, cameraRig.yaw)
-            cameraRig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1))
+            cameraRig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1), player.grounded ? player.speed : 0)
+            player.character.ghost(cameraRig.blend > 0.55)
+            if(cameraRig.first) player.face(cameraRig.yaw + Math.PI)
             grass.update(player.position)
             vegetation.update(player.position)
 
@@ -365,15 +346,20 @@ async function main()
         }
         if(state.mode === 'welcome' || state.done) fireflies.update(dt, elapsed, player.position, lantern)
 
-        wind.update(dt)
-        cabin.update(dt, elapsed)
-        village.update(dt, elapsed)
-        fields.update(elapsed)
+        // en la cumbre el viento arrecia, y más si nieva
+        const high = THREE.MathUtils.smoothstep(player.position.y, 14, 40)
+        wind.update(dt, high * (0.35 + peak.snowing * 0.65))
+        cabin.update(dt, elapsed, wind)
+        village.update(dt, elapsed, wind)
         sea.update(elapsed)
-        farm.update(dt, elapsed)
+        animals.update(dt, elapsed, player)
+        cloths.update(dt, wind, player.position)
         street.update(elapsed)
-        peak.update(dt, elapsed, camera, player)
-        ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position)
+        river.update(dt, player)
+        interiors.update(dt, elapsed, player)
+        cameraRig.room = interiors.current?.room ?? null
+        peak.update(dt, elapsed, camera, player, wind)
+        ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position, dt, wind, (x, z) => player.groundAt(x, z))
 
         // el sol y su sombra siguen al jugador
         const focus = state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position
@@ -396,7 +382,7 @@ async function main()
         else renderer.render(scene, camera)
     })
 
-    window.__mundo = { village, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
+    window.__mundo = { animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
 }
 
 main().catch((err) =>

@@ -1,16 +1,41 @@
 import * as THREE from 'three/webgpu'
-import { attribute, positionWorld, positionLocal, positionView, normalWorldGeometry, transformNormalToView, normalize, texture, color, mix, smoothstep, float, vec2, vec3, time, sin, uniform, uv, materialColor, cameraPosition, floor, hash, length, fract, step } from 'three/tsl'
+import { attribute, positionWorld, positionLocal, positionView, normalWorldGeometry, transformNormalToView, normalize, texture, color, mix, smoothstep, float, vec2, vec3, time, sin, uniform, uv, materialColor, cameraPosition, floor, hash, length, fract, step, cos, varying } from 'three/tsl'
 import { mulberry32 } from './shapes.js'
+import { PLANS } from './houses.js'
+import { batch } from './batch.js'
+import { cull } from './Chunks.js'
+import { albedo, normalOf } from './materials.js'
 import { PEAK, peakHeight, pathPoint, peakDistance } from './terrain.js'
 
 const SNOW = '#eef2f8'
+const WHITEOUT = new THREE.Color('#d3dbe8')
+
+// cuatro copos distintos en una textura: cúmulos de cristales, no discos
+function flakeTexture()
+{
+    const c = document.createElement('canvas'); c.width = c.height = 128
+    const g = c.getContext('2d'), rand = mulberry32(12); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128); g.globalCompositeOperation = 'lighter'
+    for(let q = 0; q < 4; q++)
+    {
+        const cx = 32 + (q % 2) * 64, cy = 32 + (q >> 1) * 64
+        for(let k = 0; k < 26; k++)
+        {
+            const a = rand() * 6.283, d = Math.pow(rand(), 0.8) * 17, r = 4 + rand() * 7, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * (0.6 + rand() * 0.4)
+            const s = g.createRadialGradient(x, y, 0, x, y, r); s.addColorStop(0, `rgba(255,255,255,${0.25 + rand() * 0.3})`); s.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = s; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill()
+        }
+    }
+    const t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter
+    return t
+}
 
 // El monte nevado: ladera con senda, casa de la cumbre, carámbanos, pinos nevados, huellas y nevadas.
 export class Peak
 {
-    constructor({ scene, noises, colliders, assets })
+    constructor({ scene, noises, colliders, assets, interiors })
     {
+        this.interiors = interiors
         this.scene = scene
+        this.statics = new THREE.Group(); scene.add(this.statics)
         this.colliders = colliders
         this.noises = noises
         this.rand = mulberry32(909)
@@ -22,9 +47,11 @@ export class Peak
         this.boulders(assets)
         this.footprints()
         this.snowfall()
+        for(const q of this.lateBatches ?? []) batch(q)
+        batch(this.statics, { cell: 60, distance: 150 })
     }
 
-    add(geometry, material, x, y, z, parent = this.scene)
+    add(geometry, material, x, y, z, parent = this.statics)
     {
         const m = new THREE.Mesh(geometry, material)
         m.position.set(x, y, z); m.castShadow = m.receiveShadow = true
@@ -80,24 +107,38 @@ export class Peak
         const steep = smoothstep(0.82, 0.62, up.add(fine.sub(0.5).mul(0.3)))
         const snowy = snowLine.mul(float(1).sub(steep.mul(float(1).sub(smoothstep(0.62, 0.78, mid.add(fine.mul(0.3)))))))
 
-        const meadow = mix(color('#4a7627'), color('#7f9e35'), big).mul(grain.mul(0.45).add(0.77))
+        // texturas escaneadas; en las paredes se proyectan de lado
+        const rockMap = albedo('rock'), snowMap = albedo('snow'), grassMap = albedo('ground_grass'), pathMap = albedo('ground_path')
+        const sideX = smoothstep(0.35, 0.65, normalWorldGeometry.x.abs())
+        const around3 = (map, k) => mix(texture(map, flat.mul(k)).rgb, mix(texture(map, vec2(p.x, p.y).mul(k)).rgb, texture(map, vec2(p.z, p.y).mul(k)).rgb, sideX), wall)
+        const meadow = mix(texture(grassMap, flat.mul(0.31)).rgb, texture(grassMap, flat.mul(0.05)).rgb, 0.45).mul(mix(color('#b9cf8a'), color('#f2e6a8'), big)).mul(grain.mul(0.3).add(0.85))
         const strata = texture(noise, vec2(p.x.add(p.z).mul(0.06), p.y.mul(0.16).add(big))).r
-        const rock = mix(color('#3c434f'), color('#868c95'), strata.mul(0.55).add(fine.mul(0.45))).mul(grain.mul(0.5).add(0.72))
-        const snow = mix(color('#cfd9ec'), color(SNOW), smoothstep(0.3, 0.7, mid)).mul(grain.mul(0.08).add(0.94))
+        const rock = mix(around3(rockMap, 0.13), around3(rockMap, 0.41), 0.4).mul(strata.mul(0.5).add(0.72)).mul(mix(color('#c9ccd4'), color('#ffffff'), fine))
+        const dust = around3(snowMap, 0.21)
+        // nieve: grano fino, ventisqueros azulados en las hondonadas y costra helada donde barre el viento
+        const crust = smoothstep(0.55, 0.8, tri(0.06, 0.4))
+        const snow = mix(color('#c3d1ea'), color('#f7faff'), smoothstep(0.25, 0.65, mid.add(fine.mul(0.2)))).mul(dust.g.mul(0.35).add(0.7)).mul(mix(color('#ffffff'), color('#dbe7f7'), crust))
         let ground = mix(meadow, rock, steep)
-        ground = mix(ground, snow, snowy)
+        // la nieve se posa en las repisas de la roca antes de cubrirla
+        ground = mix(ground, snow, snowy.max(snowLine.mul(smoothstep(0.52, 0.7, up.add(fine.sub(0.5).mul(0.5))))))
 
         const onTrail = smoothstep(0.35, 0.8, attribute('trail', 'float').add(fine.sub(0.5).mul(0.5)))
-        const dirt = mix(color('#6f5438'), color('#98805c'), mid).mul(grain.mul(0.6).add(0.68))
-        const packed = mix(color('#aab4c6'), color('#d5dbe6'), fine).mul(grain.mul(0.22).add(0.87))
+        const dirt = texture(pathMap, flat.mul(0.34)).rgb.mul(mid.mul(0.4).add(0.85))
+        // senda pisada: nieve gris con tierra que asoma y roderas
+        const packed = mix(mix(color('#aeb9cc'), color('#dfe6f0'), fine).mul(dust.g.mul(0.3).add(0.72)), dirt.mul(1.15), smoothstep(0.62, 0.85, grain.mul(0.6).add(mid.mul(0.5))).mul(0.55))
         ground = mix(ground, mix(dirt, packed, snowLine), onTrail)
 
         const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0 })
         material.colorNode = ground
+        material.roughnessNode = mix(float(0.92), mix(float(0.62), float(0.3), crust), snowy)
         // ventisqueros y rizos del viento en la nieve, grano en roca y tierra
-        const bumpX = texture(noise, flat.mul(0.23)).r.sub(0.5).mul(0.55).add(fine.sub(0.5).mul(0.35)).add(sin(flat.x.mul(3.1).add(big.mul(30)).add(flat.y.mul(1.2))).mul(0.06))
-        const bumpZ = texture(noise, flat.mul(0.23).add(0.37)).r.sub(0.5).mul(0.55).add(grain.sub(0.5).mul(0.3))
-        material.normalNode = transformNormalToView(normalize(normalWorldGeometry.add(vec3(bumpX, 0, bumpZ).mul(float(0.55).add(steep)))))
+        const rn = texture(normalOf('rock'), mix(flat, mix(vec2(p.x, p.y), vec2(p.z, p.y), step(0.5, sideX)), step(0.5, wall)).mul(0.27)).xy.sub(0.5), sn = texture(normalOf('snow'), flat.mul(0.36)).xy.sub(0.5), gn = texture(normalOf('ground_path'), flat.mul(0.34)).xy.sub(0.5)
+        // sastrugi: crestas que labra el viento, atravesadas a su rumbo
+        const ridge = sin(flat.x.mul(3.1).add(big.mul(30)).add(flat.y.mul(1.2))).mul(0.5).add(sin(flat.x.mul(7.3).add(mid.mul(18)).add(flat.y.mul(2.6))).mul(0.25)).mul(crust.mul(0.12).add(0.05))
+        const detail = mix(mix(gn, rn.mul(1.7), steep), sn.mul(1.1), snowy)
+        const bumpX = texture(noise, flat.mul(0.23)).r.sub(0.5).mul(0.4).add(ridge.mul(snowy)).add(detail.x)
+        const bumpZ = texture(noise, flat.mul(0.23).add(0.37)).r.sub(0.5).mul(0.4).add(detail.y.negate())
+        material.normalNode = transformNormalToView(normalize(normalWorldGeometry.add(vec3(bumpX, detail.y.mul(wall).mul(0.8), bumpZ).mul(float(0.7).add(steep.mul(0.6))))))
         // destellos de los cristales
         const view = normalize(cameraPosition.sub(p))
         // cada destello sale de una celda suelta al azar, para que no se repita en rejilla
@@ -181,7 +222,8 @@ export class Peak
         })
         const cos = Math.cos(rot), sin_ = Math.sin(rot)
         const world = (lx, lz) => ({ x: x + lx * cos + lz * sin_, z: z - lx * sin_ + lz * cos })
-        this.colliders.boxes.push({ ...world(0, 0), hw: 4.15, hd: 2.75, rot, h: y + 5.8 })
+        house.updateMatrix()
+        this.interiors.adopt('house_stone', group, house, [{ plan: PLANS.house_stone, toHouse: house.matrix.clone(), x, y, z, rot }])
         this.colliders.circles.push({ ...world(5.6, 1.6), r: 0.95 })
 
         // carámbanos en los aleros: se busca el borde bajo del tejado
@@ -205,12 +247,13 @@ export class Peak
             const eave = Math.min(...roof.map(r => r.y))
             const low = roof.filter(r => r.y < eave + 0.35)
             const xs = low.map(r => r.x), zs = low.map(r => r.z)
+            const ices = new THREE.Group(); group.add(ices); (this.lateBatches ??= []).push(ices)
             const ice = new THREE.MeshStandardNodeMaterial({ color: '#d8ecff', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.8, emissive: new THREE.Color('#5a7ea8'), emissiveIntensity: 0.25 })
             const cone = new THREE.ConeGeometry(0.035, 1, 6); cone.rotateX(Math.PI); cone.translate(0, -0.5, 0)
             for(const edge of [Math.min(...zs), Math.max(...zs)])
                 for(let px = Math.min(...xs) + 0.1; px < Math.max(...xs) - 0.1; px += 0.09 + this.rand() * 0.16)
                 {
-                    const icicle = this.add(cone, ice, px, eave - 0.02, edge * 0.995, group)
+                    const icicle = this.add(cone, ice, px, eave - 0.02, edge * 0.995, ices)
                     const len = 0.08 + Math.pow(this.rand(), 2.5) * 0.55
                     icicle.scale.set(0.5 + len, len, 0.5 + len); icicle.castShadow = false
                 }
@@ -233,7 +276,7 @@ export class Peak
 
         // muñeco de nieve
         const s = world(-3.2, 5.6)
-        const man = new THREE.Group(); man.position.set(s.x, y, s.z); man.rotation.y = rot; this.scene.add(man)
+        const man = new THREE.Group(); man.position.set(s.x, y, s.z); man.rotation.y = rot; this.statics.add(man)
         const ball = new THREE.SphereGeometry(1, 28, 18)
         for(const [r, h] of [[0.55, 0.48], [0.38, 1.22], [0.27, 1.77]]) this.add(ball, snow, 0, h, 0, man).scale.setScalar(r)
         for(const ex of [-0.09, 0.09]) this.add(ball, coal, ex, 1.84, 0.25, man).scale.setScalar(0.033)
@@ -253,7 +296,7 @@ export class Peak
 
         // leñera junto a la casa
         const pile = world(-5.3, -0.4)
-        const logs = new THREE.Group(); logs.position.set(pile.x, y, pile.z); logs.rotation.y = rot; this.scene.add(logs)
+        const logs = new THREE.Group(); logs.position.set(pile.x, y, pile.z); logs.rotation.y = rot; this.scene.add(logs); cull([{ x: pile.x, z: pile.z }], [logs], 70)
         const bark = this.snowed(assets.trees.oak.trunk.material, -0.05)
         const end_ = new THREE.MeshStandardNodeMaterial({ color: '#b88a55', roughness: 0.9 })
         const log = new THREE.CylinderGeometry(0.13, 0.13, 0.85, 12); log.rotateZ(Math.PI / 2)
@@ -315,7 +358,6 @@ export class Peak
     // peñascos por la ladera y al borde de la senda, con su gorro de nieve
     boulders(assets)
     {
-        const material = this.snowed(assets.rocks[0].material, -0.05)
         const items = []
         for(let guard = 0; items.length < 260 && guard < 9000; guard++)
         {
@@ -330,7 +372,7 @@ export class Peak
         assets.rocks.forEach((rock, k) =>
         {
             const sub = items.filter((_, i) => i % assets.rocks.length === k)
-            const mesh = new THREE.InstancedMesh(rock.geometry.clone(), material, sub.length)
+            const mesh = new THREE.InstancedMesh(rock.geometry.clone(), this.snowed(rock.material, -0.05), sub.length)
             sub.forEach((it, i) =>
             {
                 e.set((this.rand() - 0.5) * 0.5, this.rand() * 6.3, (this.rand() - 0.5) * 0.5)
@@ -371,53 +413,72 @@ export class Peak
         this.steps.instanceMatrix.needsUpdate = true
     }
 
-    // copos que caen alrededor de la cumbre (o de la cámara, si se está arriba)
+    // Nevada en tres capas: copos cercanos grandes y desenfocados, la cortina principal y polvo de nieve a ras de suelo.
+    // El viento los arrastra con la misma velocidad que al resto del mundo.
     snowfall()
     {
-        const count = 5000, span = 46, tall = 24
-        const geometry = new THREE.PlaneGeometry(0.075, 0.075)
-        const seeds = new Float32Array(count * 3)
-        for(let i = 0; i < count * 3; i++) seeds[i] = this.rand()
-        geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 3))
-        this.center = uniform(new THREE.Vector3())
-        this.amount = uniform(0)
-        const seed = attribute('seed', 'vec3')
-        const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
-        const fall = seed.y.mul(tall).sub(time.mul(seed.x.mul(0.8).add(1.1))).mod(tall)
-        const flake = vec3(
-            seed.x.mul(span).add(sin(time.mul(0.9).add(seed.z.mul(40))).mul(0.8)).add(time.mul(0.9)).sub(this.center.x).mod(span).sub(span / 2).add(this.center.x),
-            fall.add(this.center.y).sub(6),
-            seed.z.mul(span).add(sin(time.mul(0.7).add(seed.x.mul(50))).mul(0.8)).sub(this.center.z).mod(span).sub(span / 2).add(this.center.z))
-        // cada copo mira a la cámara
-        const toCam = normalize(cameraPosition.sub(flake))
-        const right = normalize(vec3(toCam.z, 0, toCam.x.negate()))
-        const upward = toCam.cross(right)
-        const size = seed.z.mul(0.9).add(0.55)
-        material.positionNode = flake.add(right.mul(positionLocal.x.mul(size))).add(upward.mul(positionLocal.y.mul(size)))
-        material.colorNode = color('#ffffff')
-        material.opacityNode = smoothstep(0.5, 0.12, uv().sub(0.5).length()).mul(this.amount).mul(0.9)
-        this.flakes = new THREE.InstancedMesh(geometry, material, count)
-        const m = new THREE.Matrix4()
-        for(let i = 0; i < count; i++) this.flakes.setMatrixAt(i, m)
-        this.flakes.frustumCulled = false
-        this.scene.add(this.flakes)
+        this.center = uniform(new THREE.Vector3()); this.amount = uniform(0); this.blown = uniform(new THREE.Vector3()); this.gust = uniform(0.4)
+        const flake = flakeTexture()
+        this.layers = []
+        const layer = (count, span, tall, size, speed, opacity, ground = false) =>
+        {
+            const geometry = new THREE.PlaneGeometry(1, 1), seeds = new Float32Array(count * 4)
+            for(let i = 0; i < seeds.length; i++) seeds[i] = this.rand()
+            geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4))
+            const seed = attribute('seed', 'vec4'), material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false })
+            const drop = seed.x.mul(0.7).add(0.65).mul(speed), t = time.add(seed.w.mul(60))
+            // cada copo planea describiendo su propia espiral
+            const curl = vec3(sin(t.mul(seed.y.mul(1.4).add(0.9))), 0, sin(t.mul(seed.x.mul(1.3).add(0.8)).add(2))).mul(ground ? 0.25 : 0.55)
+            const wrap = (v, c) => v.sub(c).mod(span).sub(span / 2).add(c)
+            const x = wrap(seed.x.mul(span).add(this.blown.x.mul(ground ? 1.5 : seed.z.mul(0.5).add(0.75))).add(curl.x), this.center.x)
+            const z = wrap(seed.z.mul(span).add(this.blown.z.mul(ground ? 1.5 : seed.x.mul(0.5).add(0.75))).add(curl.z), this.center.z)
+            const y = ground ? this.center.y.sub(1.6).add(seed.y.mul(seed.y).mul(1.1)).add(sin(t.mul(3)).mul(0.08)) : seed.y.mul(tall).sub(time.mul(drop)).mod(tall).add(this.center.y).sub(tall * 0.38)
+            const at = vec3(x, y, z), toCam = cameraPosition.sub(at), away = toCam.length(), dir = toCam.div(away)
+            const right = normalize(vec3(dir.z, 0, dir.x.negate())), upward = dir.cross(right)
+            const spin = t.mul(seed.y.sub(0.5).mul(3)), c = cos(spin), n = sin(spin), s = seed.w.mul(0.8).add(0.6).mul(size)
+            const px = positionLocal.x.mul(c).sub(positionLocal.y.mul(n)).mul(s), py = positionLocal.x.mul(n).add(positionLocal.y.mul(c)).mul(s)
+            material.positionNode = at.add(right.mul(px)).add(upward.mul(py))
+            const near = smoothstep(0.35, 1.6, varying(away)), far = smoothstep(span * 0.5, span * 0.32, varying(away))
+            const shape = texture(flake, uv().mul(0.5).add(vec2(floor(varying(seed.x).mul(2)).mul(0.5), floor(varying(seed.z).mul(2)).mul(0.5)))).r
+            material.colorNode = mix(color('#dfe8f6'), color('#ffffff'), varying(seed.y))
+            material.opacityNode = shape.mul(near).mul(far).mul(opacity).mul(ground ? this.amount.mul(0.6).add(smoothstep(0.55, 1, this.gust).mul(0.7)).clamp(0, 1) : this.amount)
+            const mesh = new THREE.InstancedMesh(geometry, material, count); mesh.frustumCulled = false; mesh.renderOrder = 8
+            const m = new THREE.Matrix4(); for(let i = 0; i < count; i++) mesh.setMatrixAt(i, m)
+            this.scene.add(mesh); this.layers.push({ mesh, ground, count })
+        }
+        layer(4200, 42, 22, 0.085, 1.25, 0.95); layer(420, 9, 7, 0.05, 1.05, 0.7); layer(900, 34, 4, 0.16, 0, 0.28, true)
+        this.snowing = 0
     }
 
-    update(dt, elapsed, camera, player)
+    update(dt, elapsed, camera, player, wind)
     {
         this.step(player)
         for(const puff of this.smoke)
         {
             const t = puff.userData.t = (puff.userData.t + dt * 0.09) % 1
-            puff.position.set(-3.0 + t * 2.4 + Math.sin(t * 8 + puff.id) * 0.15, 7.0 + t * 4, -0.2 - t)
+            const r = puff.parent.rotation.y, wx = Math.sin(wind.angle), wz = Math.cos(wind.angle), k = (0.5 + wind.gust * 5) * t * (0.4 + t)
+            puff.position.set(-3.0 + (wx * Math.cos(r) - wz * Math.sin(r)) * k + Math.sin(t * 8 + puff.id) * 0.15, 7.0 + t * (4.4 - wind.gust * 2), -0.2 + (wx * Math.sin(r) + wz * Math.cos(r)) * k)
             puff.scale.setScalar(0.7 + t * 2.6)
             puff.material.opacity = Math.sin(Math.min(t * 1.4, 1) * Math.PI) * 0.3 * (1 - t * 0.5)
         }
         // nieva a ratos: 45 s nevando de cada 100
         const cycle = elapsed % 100
-        const wanted = cycle < 45 ? Math.min(1, cycle / 6, (45 - cycle) / 6) : 0
+        const wanted = this.force ?? (cycle < 45 ? Math.min(1, cycle / 6, (45 - cycle) / 6) : 0)
         this.amount.value = wanted
-        this.flakes.visible = wanted > 0.01
+        this.snowing = wanted
+        const air = wind.at(player.position.x, player.position.z), up = THREE.MathUtils.smoothstep(camera.position.y, 12, 36)
+        this.blown.value.x += air.x * dt * 0.55; this.blown.value.z += air.z * dt * 0.55; this.gust.value = wind.gust
+        const close = peakDistance(camera.position.x, camera.position.z) < PEAK.radius + 45
+        for(const l of this.layers) l.mesh.visible = close && !this.interiors.current && (l.ground ? up > 0.3 && (wanted > 0.01 || wind.gust > 0.55) : wanted > 0.01)
+        // ventisca: la niebla blanca se cierra cuando nieva arriba
+        const veil = wanted * up
+        this.veil = (this.veil ?? 0) + (veil - (this.veil ?? 0)) * Math.min(1, dt * 1.5)
+        const fog = this.scene.fog; this.clear ??= { near: fog.near, far: fog.far, color: fog.color.clone() }
+        if(this.veil > 0.002 || this.fogged)
+        {
+            fog.near = THREE.MathUtils.lerp(this.clear.near, 6, this.veil); fog.far = THREE.MathUtils.lerp(this.clear.far, 85 - wind.gust * 30, this.veil)
+            fog.color.copy(this.clear.color).lerp(WHITEOUT, this.veil); this.fogged = this.veil > 0.002
+        }
         const near = peakDistance(camera.position.x, camera.position.z) < PEAK.radius + 12
         if(near) this.center.value.copy(camera.position)
         else this.center.value.set(PEAK.x, PEAK.height + 4, PEAK.z)

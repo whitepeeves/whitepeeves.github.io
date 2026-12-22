@@ -2,45 +2,9 @@ import * as THREE from 'three/webgpu'
 import { Fn, positionWorld, positionView, texture, vec2, vec3, float, color, mix, smoothstep, sin, cos, time, cameraPosition, normalize, dot, max, pow, reflect, uniform, attribute, positionLocal } from 'three/tsl'
 import { mulberry32 } from './shapes.js'
 import { coastZ, SAND, JETTY } from './coast.js'
-
-// mapa de rizos que se repite sin costuras: suma de ondas con un número entero de crestas por lado
-function rippleNormals(size = 256)
-{
-    const rand = mulberry32(64)
-    const waves = Array.from({ length: 28 }, () =>
-    {
-        const kx = Math.round((rand() - 0.5) * 22), ky = Math.round((rand() - 0.5) * 22) || 3
-        return { kx, ky, phase: rand() * 6.283, amp: 1 / Math.pow(Math.hypot(kx, ky), 1.35) }
-    })
-    const slope = new Float32Array(size * size * 2)
-    let peak = 0
-    for(let j = 0; j < size; j++)
-        for(let i = 0; i < size; i++)
-        {
-            let sx = 0, sy = 0
-            for(const w of waves)
-            {
-                const c = Math.cos((w.kx * i + w.ky * j) / size * 6.283 + w.phase) * w.amp
-                sx += c * w.kx; sy += c * w.ky
-            }
-            slope[(j * size + i) * 2] = sx; slope[(j * size + i) * 2 + 1] = sy
-            peak = Math.max(peak, Math.abs(sx), Math.abs(sy))
-        }
-    const data = new Uint8Array(size * size * 4)
-    for(let k = 0; k < size * size; k++)
-    {
-        data[k * 4] = 127.5 + slope[k * 2] / peak * 127
-        data[k * 4 + 1] = 127.5 + slope[k * 2 + 1] / peak * 127
-        data[k * 4 + 2] = data[k * 4 + 3] = 255
-    }
-    const map = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
-    map.wrapS = map.wrapT = THREE.RepeatWrapping
-    map.magFilter = THREE.LinearFilter
-    map.minFilter = THREE.LinearMipmapLinearFilter
-    map.generateMipmaps = true
-    map.needsUpdate = true
-    return map
-}
+import { shadeWater, rippleNormals } from './water.js'
+import { albedo } from './materials.js'
+import { batch } from './batch.js'
 
 // El mar y la playa: agua con olas y espuma, muelle, barcas, rocas, faro y gaviotas.
 export class Sea
@@ -48,11 +12,11 @@ export class Sea
     constructor({ scene, noises, colliders, sunDirection, assets })
     {
         this.sunDirection = uniform(sunDirection.clone().normalize())
+        this.environment = assets.environment
         this.water(scene, noises)
         this.boats(scene, colliders, assets)
         this.beach(scene, colliders, assets)
         this.lighthouse(scene, colliders, assets)
-        this.gulls(scene)
     }
 
     water(scene, noises)
@@ -119,24 +83,6 @@ export class Sea
             const calm = smoothstep(350, 30, distance).mul(0.75).add(0.25)
             const normal = normalize(vec3(sx.negate().add(detail.x.mul(calm)), 1, sz.negate().add(detail.y.mul(calm))))
 
-            const view = normalize(cameraPosition.sub(positionWorld))
-            const fresnel = pow(float(1).sub(max(dot(normal, view), 0)), 5).mul(0.93).add(0.025)
-
-            // reflejo del cielo del atardecer en la dirección reflejada
-            const bounced = reflect(view.negate(), normal)
-            const up = bounced.y.abs()
-            const skyColor = mix(color('#f0c49a'), color('#5679b4'), pow(up, 0.55))
-            const s = max(dot(bounced, this.sunDirection), 0)
-            const glitter = vec3(1.0, 0.82, 0.55).mul(pow(s, 900).mul(16).add(pow(s, 90).mul(0.55)))
-            const mirrored = skyColor.add(glitter)
-
-            // color del agua según la profundidad; las crestas dejan pasar la luz
-            const shallow = mix(color('#4fc2b0'), color('#15808c'), smoothstep(1, 12, d))
-            const deep = mix(shallow, color('#0e4667'), smoothstep(8, 45, d))
-            const body = mix(deep, color('#092c4a'), smoothstep(45, 200, d))
-                .add(color('#2fbfa0').mul(crest.mul(1.6).clamp(0, 0.45)).mul(smoothstep(60, 5, d)))
-                .mul(normal.x.mul(0.25).add(0.95))
-
             // espuma: burbujas a dos escalas, rompientes que avanzan y la lámina de la orilla
             const n1 = texture(noises.perlin, p.mul(0.045).add(vec2(time.mul(0.012), time.mul(-0.02)))).r
             const n2 = texture(noises.perlin, p.mul(0.13).add(vec2(time.mul(-0.03), time.mul(-0.017)))).r
@@ -148,12 +94,16 @@ export class Sea
             const whitecaps = smoothstep(0.17, 0.22, crest.add(n2.mul(0.1))).mul(smoothstep(8, 20, d))
             const foam = edge.add(breakers).add(whitecaps.mul(0.5)).mul(smoothstep(0.42, 0.95, lace)).add(edge.mul(0.35)).clamp(0, 1)
 
-            const water = mix(body, mirrored, fresnel).add(glitter.mul(0.12))
-            return mix(water, vec3(0.93, 0.94, 0.9), foam)
+            // la playa baja suave y luego cae: el fondo de arena se ve con sus cáusticas hasta un par de metros
+            const depth = smoothstep(0, 9, d).mul(d.max(0)).mul(0.11).add(smoothstep(12, 60, d).mul(9)).add(crest.mul(0.8)).max(0.01)
+            const sand = albedo('sand')
+            const bed = (q) => texture(sand, q.mul(0.24)).rgb.mul(sin(q.y.mul(5.2).add(sin(q.x.mul(0.7)).mul(1.4))).mul(0.06).add(0.86))
+            const scatter = mix(color('#1b8f94'), color('#0a3a58'), smoothstep(4, 70, d)).add(color('#2fbfa0').mul(crest.mul(2.2).clamp(0, 0.5)).mul(smoothstep(70, 4, d)))
+            return shadeWater({ normal, depth, bed, absorb: [0.62, 0.17, 0.12], scatter, foam, sunDirection: this.sunDirection, environment: this.environment, causticScale: 0.13 })
         })()
         // transparente en la orilla: se ve la arena del fondo
         const foamEdge = smoothstep(1.2, -0.2, d.add(sin(time.mul(0.8).add(positionWorld.x.mul(0.09))).mul(1.1)))
-        material.opacityNode = smoothstep(-0.5, 7, d).mul(0.72).add(0.25).max(foamEdge.mul(0.85)).mul(smoothstep(-1.6, -0.6, d.add(sin(time.mul(0.8).add(positionWorld.x.mul(0.09))).mul(0.6))))
+        material.opacityNode = smoothstep(-0.6, 1.6, d).mul(0.75).add(0.22).max(foamEdge.mul(0.85)).mul(smoothstep(-1.6, -0.6, d.add(sin(time.mul(0.8).add(positionWorld.x.mul(0.09))).mul(0.6))))
         const mesh = new THREE.Mesh(g, material)
         mesh.frustumCulled = false
         scene.add(mesh)
@@ -194,15 +144,17 @@ export class Sea
         const paint = (c, o = {}) => new THREE.MeshStandardNodeMaterial({ color: c, roughness: 0.8, ...o })
         const add = (geometry, material, x, y, z, parent = scene) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m }
 
+        const stones = new THREE.Group(); scene.add(stones)
         // rocas en los extremos de la playa, y conchas y piedrecitas por la arena
         for(let i = 0; i < 90; i++)
         {
             const x = (i % 2 ? 1 : -1) * R(72, 125), z = coastZ(x) + R(-9, 5), s = R(0.3, 1.9)
             const source = assets.rocks[i % assets.rocks.length]
-            const rock = add(source.geometry, source.material, x, -s * 0.05, z)
+            const rock = add(source.geometry, source.material, x, -s * 0.05, z, stones)
             rock.scale.set(s * 1.25, s * R(0.9, 1.7), s * R(0.9, 1.5)); rock.rotation.y = R(0, 6)
             if(s > 0.7) colliders.circles.push({ x, z, r: s * 0.95 })
         }
+        batch(stones, { cell: 45, distance: 200 })
         const shells = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), paint('#ffffff'), 1600)
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color()
         const tones = ['#efe2cc', '#c9a98a', '#9b8c7a', '#e9c3b0', '#f7f1e4']
@@ -237,35 +189,8 @@ export class Sea
         colliders.boxes.push({ x: x - 3.6 * Math.cos(rot) - 0.6 * Math.sin(rot), z: z + 3.6 * Math.sin(rot) - 0.6 * Math.cos(rot), hw: 2, hd: 1.8, rot, h: 4 })
     }
 
-    gulls(scene)
-    {
-        const white = new THREE.MeshStandardNodeMaterial({ color: '#f3f3ef', roughness: 0.8, side: THREE.DoubleSide })
-        const tip = new THREE.MeshStandardNodeMaterial({ color: '#3b3f45', roughness: 0.8, side: THREE.DoubleSide })
-        const tri = (pts) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.computeVertexNormals(); return g }
-        const inner = tri([[0, 0, 0.14], [0.55, 0, 0.06], [0, 0, -0.14], [0, 0, -0.14], [0.55, 0, 0.06], [0.5, 0, -0.1]])
-        const outer = tri([[0.55, 0, 0.06], [1.05, 0, -0.14], [0.5, 0, -0.1]])
-        const body = new THREE.SphereGeometry(0.11, 10, 8); body.scale(1, 0.85, 2.6)
-        this.flock = Array.from({ length: 16 }, (_, i) =>
-        {
-            const g = new THREE.Group()
-            const wings = [1, -1].map(s => { const w = new THREE.Group(); w.scale.x = s; w.add(new THREE.Mesh(inner, white), new THREE.Mesh(outer, tip)); g.add(w); return w })
-            g.add(new THREE.Mesh(body, white))
-            scene.add(g)
-            return { g, wings, cx: -90 + (i * 47) % 160, cz: 150 + (i * 13) % 36, r: 7 + (i * 5) % 17, h: 6 + (i * 3) % 11, speed: (0.16 + (i % 5) * 0.035) * (i % 2 ? 1 : -1), phase: i * 1.9 }
-        })
-    }
-
     update(elapsed)
     {
-        for(const b of this.flock)
-        {
-            const a = elapsed * b.speed + b.phase
-            b.g.position.set(b.cx + Math.cos(a) * b.r, b.h + Math.sin(elapsed * 0.7 + b.phase) * 0.8, b.cz + Math.sin(a) * b.r)
-            b.g.rotation.set(0, -a + (b.speed > 0 ? 0 : Math.PI), -Math.sign(b.speed) * 0.25, 'YXZ')
-            // aletean a ratos y planean el resto
-            const flap = Math.sin(elapsed * 7 + b.phase) * 0.55 * Math.max(0, Math.sin(elapsed * 0.5 + b.phase))
-            b.wings[0].rotation.z = 0.12 + flap; b.wings[1].rotation.z = -0.12 - flap
-        }
         this.beam.rotation.y = elapsed * 0.5
         this.floating.position.y = -0.14 + Math.sin(elapsed * 1.4) * 0.07
         this.floating.rotation.z = Math.sin(elapsed * 1.1) * 0.05

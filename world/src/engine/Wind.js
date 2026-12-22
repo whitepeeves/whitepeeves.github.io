@@ -16,17 +16,19 @@ export class Wind
         ))
         this.positionFrequency = uniform(0.5)
         this.strength = uniform(0.5)
-        this.localTime = uniform(0)
+        this.travel = uniform(vec2(0, 0)) // lo recorrido por el viento: así puede cambiar de rumbo sin saltos
+        this.time = 0
+        this.gust = 0.5
         this.timeFrequency = 0.1
 
         this.offsetNode = Fn(([position]) =>
         {
             const remapedPosition = position.mul(this.positionFrequency)
 
-            const noiseUv1 = remapedPosition.xy.mul(0.2).add(this.direction.mul(this.localTime)).xy
+            const noiseUv1 = remapedPosition.xy.mul(0.2).add(this.travel).xy
             const noise1 = texture(this.noises.perlin, noiseUv1).r.sub(0.5)
 
-            const noiseUv2 = remapedPosition.xy.mul(0.1).add(this.direction.mul(this.localTime.mul(0.2))).xy
+            const noiseUv2 = remapedPosition.xy.mul(0.1).add(this.travel.mul(0.2)).xy
             const noise2 = texture(this.noises.perlin, noiseUv2).r.sub(0.5)
 
             const intensity = noise2.add(noise1)
@@ -42,8 +44,29 @@ export class Wind
         this.strength.value = 0.1 + a * 0.9
     }
 
-    update(delta)
+    // Rachas: el viento sube y baja, cambia despacio de rumbo y arrecia en la cumbre
+    update(delta, storm = 0)
     {
-        this.localTime.value += delta * this.timeFrequency * this.strength.value
+        this.time += delta
+        const t = this.time
+        const swell = 0.5 + 0.5 * Math.sin(t * 0.09) * Math.sin(t * 0.041 + 1.3)
+        const burst = Math.pow(Math.max(0, Math.sin(t * 0.37) * Math.sin(t * 0.23 + 2.1)), 2)
+        this.gust = Math.min(1, 0.22 + swell * 0.38 + burst * 0.55 + storm * 0.6)
+        this.setAmount(this.gust)
+        this.angle = Math.PI * 0.6 + Math.sin(t * 0.021) * 0.5
+        const x = Math.sin(this.angle), z = Math.cos(this.angle)
+        this.direction.value.set(x, z)
+        const step = delta * this.timeFrequency * (0.35 + this.gust)
+        this.travel.value.x += x * step; this.travel.value.y += z * step
+    }
+
+    // Velocidad del aire (m/s) en un punto, para lo que se mueve con física: telas, hojas, humo, copos
+    at(x, z, out = { x: 0, z: 0 })
+    {
+        const t = this.time, eddy = Math.sin(x * 0.23 + t * 1.9) * Math.cos(z * 0.19 - t * 1.4)
+        const speed = this.gust * 7.5 * (1 + eddy * 0.35 + Math.sin(t * 3.1 + x * 0.11) * 0.12)
+        const a = this.angle + eddy * 0.35
+        out.x = Math.sin(a) * speed; out.z = Math.cos(a) * speed
+        return out
     }
 }

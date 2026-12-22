@@ -88,12 +88,13 @@ export class Grass
         this.sunDirection = uniform(new THREE.Vector3(-0.72, 0.46, 0.38).normalize())
 
         const corner = attribute('corner', 'vec2')
-        const tipness = varying(corner.y)
-        const across = varying(corner.x)
+        // acotados: en briznas de canto, el suavizado de bordes los extrapola y salían píxeles cegadores
+        const tipness = varying(corner.y).clamp(0, 1)
+        const across = varying(corner.x).clamp(-1, 1)
         const bladeFacing = varying(vec3())
         const bladePosition = varying(vec2())
 
-        this.bladeWidth = uniform(0.027 * (1 + this.surfaceOverflow * 0.5))
+        this.bladeWidth = uniform(0.0205 * (1 + this.surfaceOverflow * 0.5))
         this.bladeHeight = uniform(0.6 * (1 + this.surfaceOverflow * 0.5))
         this.bladeHeightRandomness = uniform(0.6)
         this.sizeUniform = uniform(this.size)

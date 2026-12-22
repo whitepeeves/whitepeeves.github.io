@@ -5,6 +5,8 @@ import { valueNoise, fbm } from './noise.js'
 import { coastZ } from './coast.js'
 import { PEAK, peakDistance } from './terrain.js'
 import { WORLD_RADIUS } from '../config.js'
+import { FALLS } from './river.js'
+import { albedo } from './materials.js'
 
 // Los límites del valle: una cordillera con relieve, pinares en las laderas y sierras azules al fondo.
 // Por el sur queda abierto al mar.
@@ -19,13 +21,18 @@ const ridge = valueNoise(31), shape = valueNoise(47)
 export function mountainHeight(x, z)
 {
     const r = Math.hypot(x, z)
-    if(r < WORLD_RADIUS - 6) return 0
+    if(r < WORLD_RADIUS - 6 && !(Math.abs(x - FALLS.x) < 44 && z < FALLS.z - 3)) return 0
     const sharp = 1 - Math.abs(fbm(ridge, x * 0.0085, z * 0.0085, 4) * 2 - 1)       // crestas redondeadas
     const mass = fbm(shape, x * 0.0055, z * 0.0055, 3)
     const rise = step(WORLD_RADIUS - 4, WORLD_RADIUS + 230, r), foot = step(WORLD_RADIUS - 6, WORLD_RADIUS + 50, r)
     const fall = 1 - step(470, 560, r)
     const h = rise * (Math.pow(sharp, 1.5) * 50 + Math.max(0, mass - 0.3) * 80) + foot * (3 + fbm(ridge, x * 0.03, z * 0.03, 3) * 6)
-    return h * land(x, z) * fall * step(PEAK.radius - 4, PEAK.radius + 75, peakDistance(x, z))
+    const base = h * land(x, z) * fall * step(PEAK.radius - 4, PEAK.radius + 75, peakDistance(x, z))
+    // la meseta de la que cae la cascada: llana delante, y a la altura del salto por detrás
+    const behind = FALLS.z - 5 - z, side = Math.abs(x - FALLS.x)
+    if(side > 60 || behind < -40) return base
+    const shelf = 10.4 * step(-1, 5, behind) * (1 - step(13, 40, side))
+    return Math.max(base * step(-3, 14, Math.max(behind, side - 16)), shelf)
 }
 
 // Siluetas de árboles (atlas renderizado en Blender) como una sola malla instanciada.
@@ -107,8 +114,11 @@ export class Horizon
         const woods = mix(color('#2b4a24'), color('#46602c'), fine)
         const strata = tri(0.062)
         const rock = mix(color('#4f545b'), color('#80858a'), strata.mul(0.6).add(mid.mul(0.4))).mul(fine.mul(0.6).add(0.7))
-        let ground = mix(meadow, woods, smoothstep(5, 18, height))
-        ground = mix(ground, rock, smoothstep(34, 52, height).max(steep.mul(smoothstep(8, 30, height))))
+        const turf = mix(texture(albedo('ground_grass'), p.xz.mul(0.09)).rgb, texture(albedo('ground_grass'), p.xz.mul(0.021)).rgb, 0.5).g.mul(2.1).add(0.35)
+        const rockMap = albedo('rock'), stone = (k) => mix(texture(rockMap, p.xz.mul(k)).rgb, mix(texture(rockMap, vec2(p.x, p.y).mul(k)).rgb, texture(rockMap, vec2(p.z, p.y).mul(k)).rgb, side), wall)
+        const crag = mix(stone(0.018), stone(0.07), 0.45).mul(2.1)
+        let ground = mix(meadow.mul(turf), woods.mul(turf.mul(0.5).add(0.5)), smoothstep(5, 18, height))
+        ground = mix(ground, rock.mul(crag), smoothstep(34, 52, height).max(steep.mul(smoothstep(8, 30, height))))
         const snow = smoothstep(56, 70, height).mul(smoothstep(0.55, 0.8, normalWorld.y))
         material.colorNode = haze(mix(ground, color('#f1f0ee'), snow))
         material.emissiveNode = color(HAZE).mul(smoothstep(200, 700, positionView.length()).mul(0.16))
@@ -130,6 +140,7 @@ export class Horizon
             const a = R(0, Math.PI * 2), r = WORLD_RADIUS - 8 + Math.pow(rand(), 1.5) * 150
             const x = Math.cos(a) * r, z = Math.sin(a) * r
             if(land(x, z) < 0.6 || z > coastZ(x) - 8 || peakDistance(x, z) < PEAK.radius + 6) continue
+            if(Math.abs(x - FALLS.x) < 15 && z > FALLS.z - 11) continue
             const h = mountainHeight(x, z)
             if(h > 36 + rand() * 12 || fbm(clumps, x * 0.028, z * 0.028, 3) < 0.47) continue
             const pine = rand() < 0.75

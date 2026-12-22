@@ -1,6 +1,20 @@
 import * as THREE from 'three/webgpu'
 
 // Vida en el aire: mariposas sobre el prado y hojas que caen.
+// hoja con nervio y puntas curvadas
+function leafShape()
+{
+    const pos = [], ix = [], n = 6
+    for(let i = 0; i <= n; i++)
+    {
+        const t = i / n, w = Math.sin(Math.PI * Math.pow(t, 0.8)) * 0.036, y = (t - 0.5) * 0.13, lift = Math.pow(Math.abs(t - 0.5) * 2, 2) * 0.018
+        pos.push(-w, y, lift + w * 0.35, 0, y, lift, w, y, lift + w * 0.35)
+        if(i) { const a = (i - 1) * 3; ix.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, a + 1, a + 2, a + 4, a + 2, a + 5, a + 4) }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals()
+    return g
+}
+
 export class Ambient
 {
     constructor({ scene })
@@ -29,18 +43,19 @@ export class Ambient
             return { group, left, right, x: Math.cos(a) * r, z: Math.sin(a) * r, seed: i * 1.7 }
         })
 
-        const leafGeo = new THREE.CircleGeometry(0.06, 6).scale(1, 0.55, 1)
+        const leafGeo = leafShape()
         const leafMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.8, emissive: '#3a2005' })
         this.leaves = new THREE.InstancedMesh(leafGeo, leafMat, 70)
         this.leaves.frustumCulled = false
         const tint = new THREE.Color(), tints = ['#c4872a', '#a9561c', '#b9a230', '#8a9a30']
         for(let i = 0; i < 70; i++) this.leaves.setColorAt(i, tint.set(tints[i % 4]))
         scene.add(this.leaves)
+        this.state = Array.from({ length: 70 }, (_, i) => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), a: i, rest: 0, live: false }))
         this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler()
         this.p = new THREE.Vector3(); this.one = new THREE.Vector3(1, 1, 1)
     }
 
-    update(t, focus)
+    update(t, focus, dt, wind, ground)
     {
         for(const b of this.butterflies)
         {
@@ -56,16 +71,29 @@ export class Ambient
             b.left.rotation.z = -flap
         }
 
-        const span = 36, mod = v => ((v % span) + span) % span - span / 2
+        // hojas: caen planeando, el viento las arrastra y a ras de suelo ruedan con las rachas
+        const air = { x: 0, z: 0 }
         for(let i = 0; i < 70; i++)
         {
-            const s = i * 12.9898
-            const fall = (t * (0.35 + (i % 5) * 0.05) + s) % 6
-            const x = focus.x + mod(s * 3.7 + t * 0.5 + Math.sin(t * 0.8 + s) * 0.7 - focus.x)
-            const z = focus.z + mod(s * 9.1 + t * 0.18 + Math.cos(t * 0.6 + s) * 0.7 - focus.z)
-            this.p.set(x, 6 - fall, z)
-            this.q.setFromEuler(this.e.set(t * 1.7 + s, t * 1.1 + s * 2, Math.sin(t * 2 + s)))
-            this.leaves.setMatrixAt(i, this.m.compose(this.p, this.q, this.one))
+            const l = this.state[i]
+            if(!l.live || Math.hypot(l.p.x - focus.x, l.p.z - focus.z) > 22 || l.rest > 14)
+            {
+                l.live = true; l.rest = 0
+                l.p.set(focus.x + (Math.random() - 0.5) * 36, (focus.y ?? 0) + 2 + Math.random() * 5, focus.z + (Math.random() - 0.5) * 36); l.v.set(0, 0, 0)
+            }
+            wind.at(l.p.x, l.p.z, air)
+            const floor = ground(l.p.x, l.p.z) + 0.02, down = l.p.y <= floor + 0.01, grip = down ? 0.25 : 1
+            const sway = Math.sin(t * 2.6 + i) * 0.9
+            l.v.x += ((air.x * 0.42 + Math.cos(i) * sway) * grip - l.v.x) * dt * (down ? 1.2 : 1.7)
+            l.v.z += ((air.z * 0.42 + Math.sin(i) * sway) * grip - l.v.z) * dt * (down ? 1.2 : 1.7)
+            l.v.y += ((down ? (wind.gust > 0.72 && Math.sin(t * 4 + i * 3) > 0.9 ? 1.6 : 0) : -0.85 + Math.sin(t * 3.3 + i * 2) * 0.35) - l.v.y) * dt * 4
+            l.p.addScaledVector(l.v, dt)
+            if(l.p.y < floor) l.p.y = floor
+            const speed = Math.hypot(l.v.x, l.v.z)
+            l.rest += down && speed < 0.4 ? dt : 0
+            l.a += dt * (down ? speed * 5 : 2.4 + speed)
+            this.q.setFromEuler(down && speed < 0.35 ? this.e.set(-Math.PI / 2 + 0.12, 0, l.a) : this.e.set(l.a * 0.9 + i, l.a * 0.6 + i * 2, Math.sin(l.a + i)))
+            this.leaves.setMatrixAt(i, this.m.compose(l.p, this.q, this.one))
         }
         this.leaves.instanceMatrix.needsUpdate = true
     }

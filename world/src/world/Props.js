@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu'
+import { batch } from './batch.js'
+import { cull } from './Chunks.js'
 import { signTexture, plankTexture } from './textures.js'
 import { HAMLETS, CABIN, STATION, SPAWN } from '../config.js'
 import { buildPaths } from './shapes.js'
@@ -36,6 +38,8 @@ export function buildSignpost({ scene, colliders })
         group.add(holder)
     })
     colliders.circles.push({ x: px, z: pz, r: 0.2 })
+    batch(group)
+    cull([{ x: px, z: pz }], [group], 110)
 }
 
 export function buildLamps({ scene, colliders, quality })
@@ -77,5 +81,6 @@ export function buildLamps({ scene, colliders, quality })
         colliders.circles.push({ x: s.x, z: s.z, r: 0.1 })
         lamps.push(bulb)
     })
+    batch(group, { cell: 50, distance: 120 })
     return { group, glow }
 }

@@ -3,62 +3,13 @@ import { attribute, positionLocal, smoothstep, vec3, positionWorld, texture, col
 import { mulberry32 } from './shapes.js'
 import { cells, cull } from './Chunks.js'
 import { FIELDS, PENS } from '../config.js'
+import { wheat, corn, sunflower, cabbage, pumpkin, tomato } from './crops.js'
+import { fromLibrary } from './materials.js'
+import { boxGeometry } from './Interiors.js'
+import { batch } from './batch.js'
 
-// Sembrados de trigo movidos por el viento, con su valla y pacas de paja.
-function wheat(rand)
-{
-    const position = [], colors = [], index = []
-    const low = new THREE.Color('#8a7a2c'), high = new THREE.Color('#e8c65a')
-    const quad = (a, b, c, d, c0, c1) =>
-    {
-        const i = position.length / 3
-        for(const [p, col] of [[a, c0], [b, c0], [c, c1], [d, c1]]) { position.push(...p); colors.push(col.r, col.g, col.b) }
-        index.push(i, i + 1, i + 2, i, i + 2, i + 3)
-    }
-    for(let k = 0; k < 9; k++)
-    {
-        const x = (rand() - 0.5) * 0.55, z = (rand() - 0.5) * 0.55, h = 0.6 + rand() * 0.28
-        const lx = (rand() - 0.5) * 0.16, lz = (rand() - 0.5) * 0.16, tx = x + lx, tz = z + lz
-        quad([x - 0.006, 0, z], [x + 0.006, 0, z], [tx + 0.004, h, tz], [tx - 0.004, h, tz], low, high)
-        for(const [dx, dz] of [[0.022, 0], [0, 0.022]])
-        {
-            quad([tx - dx * 0.3, h, tz - dz * 0.3], [tx + dx * 0.3, h, tz + dz * 0.3], [tx + dx + lx * 0.2, h + 0.06, tz + dz], [tx - dx + lx * 0.2, h + 0.06, tz - dz], high, high)
-            quad([tx - dx + lx * 0.2, h + 0.06, tz - dz], [tx + dx + lx * 0.2, h + 0.06, tz + dz], [tx + lx * 0.4 + dx * 0.15, h + 0.17, tz + lz * 0.4 + dz * 0.15], [tx + lx * 0.4 - dx * 0.15, h + 0.17, tz + lz * 0.4 - dz * 0.15], high, high)
-        }
-    }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-    g.setIndex(index)
-    g.computeVertexNormals()
-    return g
-}
-
-// Una oveja: lana abultada, cabeza oscura con orejas y cuatro patas
-function sheep(rand, wool, skin)
-{
-    const g = new THREE.Group()
-    const body = new THREE.IcosahedronGeometry(1, 4)
-    const p = body.attributes.position
-    for(let i = 0; i < p.count; i++)
-    {
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
-        const k = 1 + Math.sin(x * 11) * Math.sin(y * 12) * Math.sin(z * 10) * 0.13 + Math.sin(x * 23 + y * 19 + z * 21) * 0.03
-        p.setXYZ(i, x * k * 0.34, y * k * 0.33, z * k * 0.52)
-    }
-    body.computeVertexNormals()
-    const add = (geometry, material, x, y, z, parent = g) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m }
-    add(body, wool, 0, 0.65, 0)
-    const neck = new THREE.Group(); neck.position.set(0, 0.74, 0.42); g.add(neck)
-    add(new THREE.SphereGeometry(0.14, 16, 12).scale(0.85, 0.95, 1.45), skin, 0, 0.02, 0.19, neck)
-    add(new THREE.SphereGeometry(0.11, 12, 10), wool, 0, 0.12, 0.08, neck)
-    for(const s of [-1, 1]) add(new THREE.SphereGeometry(0.055, 8, 6).scale(2, 0.55, 0.9), skin, s * 0.16, 0.08, 0.14, neck).rotation.z = -s * 0.35
-    for(const s of [-1, 1]) add(new THREE.SphereGeometry(0.018, 8, 6), wool, s * 0.085, 0.07, 0.31, neck)
-    for(const x of [-0.18, 0.18]) for(const z of [-0.29, 0.27]) add(new THREE.CylinderGeometry(0.038, 0.032, 0.45, 8), skin, x, 0.22, z)
-    add(new THREE.SphereGeometry(0.1, 10, 8), wool, 0, 0.68, -0.53)
-    g.userData = { neck, phase: rand() * 9 }
-    return g
-}
+// Siembra de cada campo: [planta, separación entre surcos, separación en el surco]
+const CROPS = { wheat: [wheat, 0.5, 0.46], corn: [corn, 0.95, 0.42], sunflower: [sunflower, 1.0, 0.62] }
 
 export class Fields
 {
@@ -66,30 +17,29 @@ export class Fields
     {
         const rand = mulberry32(909)
         const R = (a, b) => a + rand() * (b - a)
-        const geometry = wheat(rand)
+        const soil = fromLibrary('soil', { repeat: 1 })
+        const wood = fromLibrary('drift')
+        // una sola planta moviéndose con el viento del juego; el contraluz atraviesa las hojas
+        const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide })
+        material.emissiveNode = attribute('color', 'vec3').mul(0.09)
+        const push = wind.offsetNode(attribute('instOffset', 'vec2')), sway = attribute('sway', 'float')
+        material.positionNode = positionLocal.add(vec3(push.x, push.length().mul(-0.12), push.y).mul(sway.mul(sway)).mul(0.62))
 
-        const soil = new THREE.MeshStandardNodeMaterial({ roughness: 1 })
-        const rows = sin(positionWorld.z.mul(9)).mul(0.5).add(0.5)
-        soil.colorNode = mix(texture(assets.dirtColor, positionWorld.xz.mul(0.3)).rgb, color('#b99c45'), rows.mul(0.35).add(0.45))
-
-        const wood = new THREE.MeshStandardNodeMaterial({ color: '#6e5238', roughness: 0.95 })
-        const straw = new THREE.MeshStandardNodeMaterial({ roughness: 1 })
-        straw.colorNode = mix(color('#b8953a'), color('#d4b252'), sin(positionWorld.y.mul(60).add(positionWorld.x.mul(23)).add(positionWorld.z.mul(31))).mul(0.5).add(0.5))
-
-        this.flock = []
-        const wool = new THREE.MeshStandardNodeMaterial({ color: '#e6dfcd', roughness: 1 })
-        const skin = new THREE.MeshStandardNodeMaterial({ color: '#2e2824', roughness: 0.9 })
-        for(const pen of PENS)
+        const sow = (make, spots, distance = 62, scale = [0.88, 1.14]) =>
         {
-            for(let i = 0; i < 8; i++)
+            const kinds = [make(11), make(23)]
+            spots.forEach(p => { p.kind = Math.floor(rand() * 2) })
+            for(const kind of [0, 1]) for(const list of cells(spots.filter(p => p.kind === kind), 13))
             {
-                const s = sheep(rand, wool, skin)
-                const x = pen.x + R(-pen.w / 2 + 1.4, pen.w / 2 - 1.4), z = pen.z + R(-pen.d / 2 + 1.4, pen.d / 2 - 1.4)
-                s.position.set(x, 0, z); s.rotation.y = R(0, 6.28); s.scale.setScalar(R(0.82, 1.08))
-                scene.add(s)
-                this.flock.push(s)
-                cull([{ x, z }], [s], 80)
-                colliders.circles.push({ x, z, r: 0.45 })
+                const g = kinds[kind].clone(), offsets = new Float32Array(list.length * 2), mesh = new THREE.InstancedMesh(g, material, list.length)
+                const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color()
+                list.forEach((p, i) =>
+                {
+                    const s = R(...scale); m.compose(new THREE.Vector3(p.x, p.y ?? 0.05, p.z), q.setFromAxisAngle(up, make === sunflower ? R(-0.25, 0.25) : R(0, 6.28)), new THREE.Vector3(s, s, s)); mesh.setMatrixAt(i, m)
+                    mesh.setColorAt(i, tint.setRGB(R(0.88, 1.1), R(0.92, 1.08), R(0.85, 1.05))); offsets[i * 2] = p.x; offsets[i * 2 + 1] = p.z
+                })
+                g.setAttribute('instOffset', new THREE.InstancedBufferAttribute(offsets, 2)); mesh.computeBoundingSphere()
+                mesh.castShadow = make !== wheat; mesh.receiveShadow = true; scene.add(mesh); cull(list, [mesh], distance)
             }
         }
 
@@ -97,64 +47,45 @@ export class Fields
         {
             if(!field.pen)
             {
-            const ground = new THREE.Mesh(new THREE.PlaneGeometry(field.w - 1, field.d - 1).rotateX(-Math.PI / 2), soil)
-            ground.position.set(field.x, 0.012, field.z)
-            ground.receiveShadow = true
-            scene.add(ground)
-
-            const plants = []
-            for(let x = -field.w / 2 + 1.2; x < field.w / 2 - 1.2; x += 0.55)
-                for(let z = -field.d / 2 + 1.2; z < field.d / 2 - 1.2; z += 0.62)
-                    plants.push({ x: field.x + x + R(-0.15, 0.15), z: field.z + z + R(-0.1, 0.1) })
-            for(const list of cells(plants, 14))
+            // tierra labrada: surcos y caballones con relieve de verdad
+            const [make, gapZ, gapX] = CROPS[field.crop] ?? [null, 1.25, 0.6], W = field.w - 1, D = field.d - 1
+            const rowsN = Math.floor(D / gapZ), ground = new THREE.PlaneGeometry(W, D, 40, Math.min(220, rowsN * 6)).rotateX(-Math.PI / 2), gp = ground.attributes.position, gu = ground.attributes.uv
+            for(let i = 0; i < gp.count; i++)
             {
-                const g = geometry.clone()
-                const offsets = new Float32Array(list.length * 2)
-                const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })
-                material.normalNode = normalViewGeometry.normalize()
-                material.emissiveNode = attribute('color', 'vec3').mul(0.1)
-                const w = wind.offsetNode(attribute('instOffset', 'vec2'))
-                material.positionNode = positionLocal.add(vec3(w.x, 0, w.y).mul(smoothstep(0, 0.9, positionLocal.y).mul(0.55)))
-                const mesh = new THREE.InstancedMesh(g, material, list.length)
-                const m = new THREE.Matrix4()
-                list.forEach((p, i) =>
-                {
-                    m.makeRotationY(R(0, 6.28)).setPosition(p.x, 0, p.z)
-                    mesh.setMatrixAt(i, m)
-                    offsets[i * 2] = p.x; offsets[i * 2 + 1] = p.z
-                })
-                g.setAttribute('instOffset', new THREE.InstancedBufferAttribute(offsets, 2))
-                mesh.computeBoundingSphere()
-                mesh.receiveShadow = true
-                scene.add(mesh)
-                cull(list, [mesh], 55)
+                const x = gp.getX(i), z = gp.getZ(i), edge = Math.min(1, (W / 2 - Math.abs(x)) / 0.8, (D / 2 - Math.abs(z)) / 0.6)
+                gp.setY(i, 0.012 + Math.max(0, edge) * ((0.5 + 0.5 * Math.cos((z / gapZ) * Math.PI * 2)) * Math.min(0.1, gapZ * 0.13) + Math.sin(x * 3.1 + z * 7.7) * 0.008))
+                gu.setXY(i, x * 0.42, z * 0.42)
             }
+            ground.computeVertexNormals()
+            const bed = new THREE.Mesh(ground, soil); bed.position.set(field.x, 0, field.z); bed.receiveShadow = true; scene.add(bed)
+            const row = (k) => field.z + (k - Math.floor((rowsN - 1) / 2)) * gapZ, spots = []
+            for(let k = 0; k < rowsN; k++)
+            {
+                const z = row(k); if(Math.abs(z - field.z) > D / 2 - 0.5) continue
+                // en el huerto, cada bancal es de una cosa
+                const plot = make ? null : [cabbage, tomato, pumpkin, cabbage][Math.floor(k / 3) % 4], step = plot === pumpkin ? 1.25 : plot === tomato ? 0.75 : gapX
+                for(let x = -W / 2 + 0.8; x < W / 2 - 0.7; x += step) if(rand() > 0.03) spots.push({ x: field.x + x + R(-0.06, 0.06), z: z + R(-0.05, 0.05), y: 0.07, plot })
+            }
+            if(make) sow(make, spots, make === wheat ? 55 : 70); else for(const p of [cabbage, tomato, pumpkin]) sow(p, spots.filter(s => s.plot === p), 55)
+            if(field.crop !== 'wheat') this.scarecrow(scene, field, R)
             }
 
             // valla de postes y dos travesaños, con un hueco para entrar
-            const fence = new THREE.Group()
-            scene.add(fence)
-            const post = new THREE.BoxGeometry(0.12, 1, 0.12), rail = new THREE.BoxGeometry(1, 0.08, 0.05)
-            const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([a, b]) => [field.x + a * field.w / 2, field.z + b * field.d / 2])
+            const list = [], corners = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([a, b]) => [field.x + a * field.w / 2, field.z + b * field.d / 2])
             for(let s = 0; s < 4; s++)
             {
                 const [ax, az] = corners[s], [bx, bz] = corners[s + 1]
                 const length = Math.hypot(bx - ax, bz - az), n = Math.round(length / 2.2), yaw = -Math.atan2(bz - az, bx - ax)
                 for(let i = 0; i < n; i++)
                 {
-                    if(s === 2 && i === Math.floor(n / 2)) continue
+                    if(s === 2 && i === Math.floor(n / 2) && !field.pen) continue
                     const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t
-                    const p = new THREE.Mesh(post, wood); p.position.set(x, 0.5, z); p.rotation.set(R(-0.05, 0.05), yaw, R(-0.05, 0.05)); p.castShadow = true; fence.add(p)
-                    for(const y of [0.42, 0.78])
-                    {
-                        const r = new THREE.Mesh(rail, wood)
-                        r.position.set(x + (bx - ax) / n / 2, y + R(-0.03, 0.03), z + (bz - az) / n / 2)
-                        r.scale.x = length / n; r.rotation.y = yaw; r.castShadow = true
-                        fence.add(r)
-                    }
+                    list.push({ x: x - field.x, y: 0.53, z: z - field.z, sx: 0.13, sy: 1.1 + R(-0.05, 0.05), sz: 0.13, ry: yaw + R(-0.1, 0.1) })
+                    for(const y of [0.4, 0.68, 0.94]) list.push({ x: x + (bx - ax) / n / 2 - field.x, y: y + R(-0.02, 0.02), z: z + (bz - az) / n / 2 - field.z, sx: length / n + 0.05, sy: 0.11, sz: 0.045, ry: yaw + R(-0.012, 0.012) })
                     colliders.boxes.push({ x: x + (bx - ax) / n / 2, z: z + (bz - az) / n / 2, hw: length / n / 2, hd: 0.08, rot: yaw })
                 }
             }
+            const fence = new THREE.Mesh(boxGeometry(list, (x, y) => 0.75 + Math.min(1, y) * 0.25), wood); fence.position.set(field.x, 0, field.z); fence.castShadow = fence.receiveShadow = true; scene.add(fence)
             cull([{ x: field.x - field.w / 2, z: field.z }, { x: field.x + field.w / 2, z: field.z }], [fence], 100)
 
             for(let i = 0; i < (field.pen ? 0 : 6); i++)
@@ -171,13 +102,20 @@ export class Fields
         }
     }
 
-    // pacen: bajan y levantan la cabeza, cada una a su ritmo
-    update(elapsed)
+    // espantapájaros con ropa vieja y paja en las mangas
+    scarecrow(scene, field, R)
     {
-        for(const s of this.flock)
-        {
-            const t = elapsed * 0.35 + s.userData.phase
-            s.userData.neck.rotation.x = Math.max(0, Math.sin(t)) * 1.15 + Math.sin(t * 9) * 0.04
-        }
+        const g = new THREE.Group(); g.position.set(field.x + field.w * 0.18, 0, field.z - field.d * 0.12); g.rotation.y = R(-0.4, 0.8); scene.add(g)
+        const pole = fromLibrary('drift'), shirt = fromLibrary('rug', { repeat: 2 }), sack = fromLibrary('canvas', { repeat: 2 }), pants = fromLibrary('canvas', { repeat: 3, color: '#5d6b86' }), straw = new THREE.MeshStandardNodeMaterial({ color: '#d2ab4e', roughness: 1, side: THREE.DoubleSide })
+        const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; g.add(o); return o }
+        add(new THREE.CylinderGeometry(0.045, 0.055, 2.5, 8), pole, 0, 1.25, -0.06); add(new THREE.CylinderGeometry(0.035, 0.035, 1.8, 8), pole, 0, 1.78, -0.03, 0, 0, Math.PI / 2 + 0.05)
+        const lump = (geo, k) => { const p = geo.attributes.position; for(let i = 0; i < p.count; i++) { const n = Math.sin(p.getX(i) * 23 + p.getY(i) * 17) * Math.cos(p.getZ(i) * 19) * k; p.setXYZ(i, p.getX(i) * (1 + n), p.getY(i), p.getZ(i) * (1 + n)) } geo.computeVertexNormals(); return geo }
+        add(lump(new THREE.CylinderGeometry(0.2, 0.26, 0.72, 18, 8), 0.2), shirt, 0, 1.5, 0.03)
+        for(const s of [-1, 1]) { add(lump(new THREE.CylinderGeometry(0.075, 0.105, 0.66, 12, 6), 0.25), shirt, s * 0.47, 1.77, 0, 0, 0, s * (Math.PI / 2 + 0.06)); add(lump(new THREE.CylinderGeometry(0.1, 0.085, 0.72, 12, 6), 0.25), pants, s * 0.12, 0.82, 0.03, 0.05 * s, 0, s * 0.06); for(let k = 0; k < 14; k++) { add(new THREE.PlaneGeometry(0.012, 0.24), straw, s * (0.86 + R(0, 0.06)), 1.79 + R(-0.05, 0.05), R(-0.05, 0.05), R(-0.4, 0.4), R(0, 3), s * (1.57 + R(-0.4, 0.4))); add(new THREE.PlaneGeometry(0.012, 0.2), straw, s * 0.12 + R(-0.06, 0.06), 0.4 + R(-0.05, 0.04), 0.03 + R(-0.05, 0.05), R(-0.3, 0.3), R(0, 3), R(-0.3, 0.3)) } }
+        add(lump(new THREE.SphereGeometry(0.17, 20, 16), 0.09), sack, 0, 2.08, 0.02); const hat = fromLibrary('canvas', { repeat: 4, color: '#b98f4a' })
+        add(new THREE.CylinderGeometry(0.36, 0.38, 0.025, 24), hat, 0, 2.2, 0.02, 0.1, 0, 0.08); add(new THREE.CylinderGeometry(0.13, 0.18, 0.18, 18), hat, 0.01, 2.29, 0.01, 0.1, 0, 0.08); add(new THREE.CylinderGeometry(0.183, 0.186, 0.045, 18), pants, 0.01, 2.235, 0.01, 0.1, 0, 0.08)
+        for(const s of [-1, 1]) add(new THREE.SphereGeometry(0.02, 10, 8), new THREE.MeshStandardNodeMaterial({ color: '#171210', roughness: 0.4 }), s * 0.06, 2.1, 0.185)
+        batch(g)
+        cull([{ x: g.position.x, z: g.position.z }], [g], 80)
     }
 }

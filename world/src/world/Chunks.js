@@ -22,7 +22,7 @@ export function cull(items, objects, distance, far = null)
     const radius = Math.max(...items.map(i => Math.hypot(i.x - x, i.z - z)))
     // los que proyectan sombra, para apagarla cuando quedan lejos
     const casters = []
-    for(const o of objects) o.traverse(m => { if(m.isMesh && m.castShadow) casters.push(m) })
+    for(const o of objects) { o.userData.managed = true; o.traverse(m => { if(m.isMesh && m.castShadow) casters.push(m) }) }
     // mallas que tienen versión lejana
     const detail = []
     for(const o of objects) o.traverse(m =>
@@ -35,7 +35,7 @@ export function cull(items, objects, distance, far = null)
 }
 
 // Alcance según la calidad: `near` recorta lo que solo cambia por una silueta, `shadow` hasta dónde hay sombra
-export const reach = { near: 1, shadow: 70, lod: 55, shadows: true }
+export const reach = { near: 1, shadow: 70, lod: 55, rooms: 15, shadows: true }
 export function updateChunks(position)
 {
     for(const c of chunks)

@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu'
-import { AVENUE, AVENUE_CIRCLES, AVENUE_BOXES, avenueWorld } from './avenue.js'
+import { AVENUE, AVENUE_CIRCLES, AVENUE_BOXES, AVENUE_HOUSES, avenueWorld } from './avenue.js'
+import { PLANS } from './houses.js'
 import { cull } from './Chunks.js'
 
 // Coloca la Calle Mayor. Devuelve sus árboles para plantarlos con los del juego (copas buenas, mismo viento).
 export class Street
 {
-    constructor({ scene, colliders, assets })
+    constructor({ scene, colliders, assets, interiors })
     {
         const model = assets.avenue
         const group = new THREE.Group()
@@ -53,8 +54,18 @@ export class Street
         })
 
         for(const [x, z, r] of AVENUE_CIRCLES) colliders.circles.push({ ...avenueWorld(x, z), r })
-        for(const [x, z, hw, hd, rot] of AVENUE_BOXES) colliders.boxes.push({ ...avenueWorld(x, z), hw, hd, rot: rot + AVENUE.rot, h: hw * hd > 4 ? 6.5 : 1.1 })
+        for(const [x, z, hw, hd, rot] of AVENUE_BOXES) if(hw < 3 || hd < 3) colliders.boxes.push({ ...avenueWorld(x, z), hw, hd, rot: rot + AVENUE.rot, h: hw * hd > 4 ? 6.5 : 1.1 })
 
+        // las ocho casas: la malla es común, así que se recortan todas de una vez
+        model.updateMatrix()
+        const names = ['casa_troncos', 'casa_piedra', 'posada', 'granero', 'casa_ocre', 'panaderia', 'casa_blanca', 'correos']
+        const bodies = AVENUE_BOXES.filter(b => b[2] > 3 && b[3] > 3)
+        interiors.adopt('avenue', group, model, names.map(name =>
+        {
+            const [hx, hz] = AVENUE_HOUSES[names.indexOf(name)], b = bodies.find(q => Math.hypot(q[0] - hx, q[1] - hz) < 1.2)
+            const place = new THREE.Matrix4().makeRotationY(b[4]).setPosition(b[0], 0, b[1])
+            return { plan: PLANS[name], toHouse: place.invert().multiply(model.matrix), ...avenueWorld(b[0], b[1]), rot: b[4] + AVENUE.rot }
+        }))
         cull([{ x: AVENUE.x - 26, z: AVENUE.z }, { x: AVENUE.x + 26, z: AVENUE.z }], [group], 190)
     }
 

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { texture, triplanarTexture, positionWorld, color, mix, normalWorld, float } from 'three/tsl'
 import { TUNNEL } from '../config.js'
+import { batch } from './batch.js'
 import { mulberry32, trackSamples, buildPaths, halts } from './shapes.js'
 import { cells, cull } from './Chunks.js'
 import { billboards } from './Horizon.js'
@@ -312,6 +313,7 @@ export class Railway
             const at = (x, z) => ({ x: h.x + x * c + z * sn, z: h.z - x * sn + z * c })
             colliders.boxes.push({ ...at(0, 2.35), hw: 7.1, hd: 0.95, rot: h.yaw })
             colliders.circles.push({ ...at(9.2, 1.9), r: 0.14 })
+            batch(g)
             cull([{ x: h.x, z: h.z }], [g], 140)
         }
 
@@ -333,7 +335,6 @@ export class Railway
             part(brace, iron, -0.24, 4.1, 0.75); part(brace, iron, 0.24, 4.1, -0.75)
             for(const x of [-0.46, -0.24, 0.24, 0.46]) for(const y of [4.39, 4.04]) part(cup, porcelain, x, y)
             group.add(pole)
-            cull([h.base], [pole], 110)
             colliders.circles.push({ x: h.base.x, z: h.base.z, r: 0.14 })
         }
         const wire = []
@@ -353,5 +354,6 @@ export class Railway
             }
         }
         group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicNodeMaterial({ color: '#1d1c1a' })))
+        batch(group, { cell: 60, distance: 130 })
     }
 }

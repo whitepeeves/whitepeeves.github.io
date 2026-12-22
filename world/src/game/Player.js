@@ -4,6 +4,7 @@ import { WORLD_RADIUS } from '../config.js'
 import { coastZ, JETTY } from '../world/coast.js'
 import { PEAK, peakHeight, peakDistance, walkable, nearestPath, PATH_HALF } from '../world/terrain.js'
 import { avenueHeight } from '../world/avenue.js'
+import { riverGround } from '../world/river.js'
 
 const WALK_SPEED = 3.1
 const RUN_SPEED = 5.2
@@ -34,14 +35,27 @@ export class Player
 
     teleport(x, z, heading = Math.PI)
     {
-        this.position.set(x, peakHeight(x, z), z)
+        this.position.set(x, this.groundAt(x, z), z)
         this.velocity.set(0, 0, 0)
         this.heading = heading
         this.character.group.rotation.y = heading
         this.speed = 0
     }
 
+    // en primera persona el cuerpo mira a donde mira la cámara
+    face(yaw) { this.heading = yaw; this.character.group.rotation.y = yaw }
+
     // input: { x: derecha(+), y: adelante(+), run, jump } ; camYaw: ángulo orbital de la cámara
+    // altura del suelo: calle, monte, puentes y cauce del río
+    groundAt(x, z)
+    {
+        const home = this.interiors?.floorAt(x, z)
+        if(home != null) return home
+        const high = Math.max(avenueHeight(x, z), peakHeight(x, z))
+        if(high > 0) return high
+        return this.river?.deck(x, z) ?? riverGround(x, z)
+    }
+
     update(dt, input, camYaw)
     {
         const forward = new THREE.Vector2(-Math.sin(camYaw), -Math.cos(camYaw))
@@ -101,7 +115,7 @@ export class Player
         }
 
         // suelo: el llano, las tablas del muelle o la ladera (cuesta abajo, los pies no se despegan)
-        const floor = jetty ? 0.34 : Math.max(avenueHeight(this.position.x, this.position.z), peakHeight(this.position.x, this.position.z))
+        const floor = jetty ? 0.34 : this.groundAt(this.position.x, this.position.z)
         const above = this.position.y - floor
         if(above <= 0 || (this.grounded && this.velocity.y <= 0 && above < 0.8))
         {

@@ -1,8 +1,8 @@
 // Presets de calidad gráfica. "grass" es la densidad del campo de briznas (subdivisiones por lado).
 export const PRESETS = {
-    low:    { id: 'low',    label: 'Baja',  pixelRatio: 1,   grass: 120, near: 0.45, reach: 22, lod: 14, scale: 0.85, shadows: true,  cascades: false, shadowMap: 1536, motes: false, lights: false, effects: false, radius: 20 },
-    medium: { id: 'medium', label: 'Media', pixelRatio: 1.4, grass: 180, near: 0.65, reach: 38, lod: 26, scale: 1,    shadows: true,  cascades: true,  shadowMap: 2048, motes: true,  lights: true,  effects: true,  radius: 24 },
-    high:   { id: 'high',   label: 'Alta',  pixelRatio: 2,   grass: 280, near: 1,    reach: 70, lod: 55, scale: 1,    shadows: true,  cascades: true,  shadowMap: 3072, motes: true,  lights: true,  effects: true,  radius: 26 },
+    low:    { id: 'low',    label: 'Baja',  pixelRatio: 1,   grass: 120, near: 0.45, reach: 22, lod: 14, rooms: 10, scale: 0.85, shadows: true,  cascades: false, shadowMap: 1536, motes: false, lights: false, effects: false, radius: 20 },
+    medium: { id: 'medium', label: 'Media', pixelRatio: 1.4, grass: 180, near: 0.65, reach: 38, lod: 26, rooms: 15, scale: 1,    shadows: true,  cascades: true,  shadowMap: 2048, motes: true,  lights: true,  effects: true,  radius: 24 },
+    high:   { id: 'high',   label: 'Alta',  pixelRatio: 2,   grass: 280, near: 1,    reach: 70, lod: 55, rooms: 22, scale: 1,    shadows: true,  cascades: true,  shadowMap: 3072, motes: true,  lights: true,  effects: true,  radius: 26 },
 }
 
 export function detectQuality()

@@ -1,27 +1,11 @@
 import * as THREE from 'three/webgpu'
 import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, TRACK_POINTS, HALTS, PENS } from '../config.js'
+import { spline } from './path.js'
+import { RIVER } from './river.js'
 import { AVENUE, AVENUE_HOUSES, avenueWorld } from './avenue.js'
 
 // Punto a `d` metros por delante de una casa
 export const front = (h, d) => [h.x + Math.sin(h.rot) * d, h.z + Math.cos(h.rot) * d]
-
-// Curva suave (Catmull-Rom) por una lista de puntos [x, z]
-function spline(points, step = 2.2)
-{
-    const out = []
-    for(let i = 0; i < points.length - 1; i++)
-    {
-        const p0 = points[Math.max(0, i - 1)], p1 = points[i], p2 = points[i + 1], p3 = points[Math.min(points.length - 1, i + 2)]
-        const n = Math.max(1, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step))
-        for(let k = 0; k < n; k++)
-        {
-            const t = k / n, t2 = t * t, t3 = t2 * t
-            out.push([0, 1].map(c => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t3)))
-        }
-    }
-    out.push(points[points.length - 1])
-    return out
-}
 
 // Camino que une dos puntos con una curva: `bend` metros de desvío lateral en el medio
 function winding(a, b, bend)
@@ -125,6 +109,9 @@ export function buildShapes()
             shapes.push({ type: 'path', ax, az, bx, bz, r: path.r, soft: 0.8, strength: 0.96 })
         }
 
+    // cauce del río y sus orillas
+    for(let i = 0; i < RIVER.length - 2; i += 2)
+        shapes.push({ type: 'path', ax: RIVER[i].x, az: RIVER[i].z, bx: RIVER[i + 2].x, bz: RIVER[i + 2].z, r: RIVER[i].w + 0.75, soft: 0.9, river: true })
     const track = trackSamples(4)
     for(let i = 0; i < track.length - 1; i++)
         shapes.push({ type: 'path', ax: track[i].x, az: track[i].z, bx: track[i + 1].x, bz: track[i + 1].z, r: 1.7, soft: 0.8 })

@@ -51,8 +51,8 @@ export const HALTS = [
 ]
 
 // Cercados con ovejas
-export const PENS = [{ x: -84, z: 80, w: 16, d: 13 }, { x: -4, z: 104, w: 18, d: 14 }, { x: -34, z: -138, w: 15, d: 12 }]
+export const PENS = [{ x: -84, z: 80, w: 16, d: 13 }, { x: -4, z: 104, w: 18, d: 14 }, { x: -30, z: -138, w: 15, d: 12 }]
 
 export const FIELDS = [
-    { x: -72, z: -68, w: 36, d: 26 }, { x: 68, z: -82, w: 40, d: 28 }, { x: -58, z: 104, w: 38, d: 30 }, { x: 62, z: 112, w: 34, d: 24 },
+    { x: -77, z: -68, w: 36, d: 26, crop: 'wheat' }, { x: 68, z: -82, w: 40, d: 28, crop: 'corn' }, { x: 100, z: 114, w: 32, d: 22, crop: 'garden' }, { x: 62, z: 112, w: 34, d: 24, crop: 'sunflower' },
 ]

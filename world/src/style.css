@@ -119,3 +119,4 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 6; padding: 10px 20px; border-radius: 999px; background: rgba(30, 24, 16, .78); color: #fff6e0; font: 600 1rem var(--serif); pointer-events: none; white-space: nowrap; }
 #toast[hidden] { display: none; }
 @media (max-width: 560px) { #score { top: 62px; } #compass { top: 112px; } }
+.credits { display: block; margin-top: 12px; text-align: center; font: 500 .8rem var(--sans); color: var(--ink); opacity: .7; }

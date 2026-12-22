@@ -24,3 +24,15 @@ python3 tex_props.py          # madera vieja, pintura, paja, barro, óxido, enlu
 python3 build_props.py        # props.glb (añadir --preview para ver renders)
 ```
 Las rocas se simplifican con `gltf-transform weld` + `simplify --ratio 0.08`.
+
+## Texturas, muebles, rocas y animales (diciembre de 2026)
+
+```
+python3 fetch_ph.py tex <nombres…>      # escaneos CC0 de Poly Haven
+python3 matlib.py                       # biblioteca de materiales: public/tex/m y src/world/materials.json
+python3 fetch_ph.py model <nombres…>    # modelos CC0 de Poly Haven
+python3 build_ph.py rocas | muebles     # los reduce y junta en out/*.glb
+python3 build_animals.py                # animales CC BY (créditos en public/creditos.txt)
+node tool/slim.mjs entrada.glb salida.glb [tamaño]   # quita texturas repetidas, orienta la veta y comprime
+./gz.sh                                 # .glb → public/models/*.glz (gzip)
+```

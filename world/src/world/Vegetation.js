@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry } from 'three/tsl'
+import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry, cameraPosition } from 'three/tsl'
 import { mulberry32, distanceToShapes } from './shapes.js'
 import { WORLD_RADIUS, FIELDS, PENS, TUNNEL } from '../config.js'
 import { cells, cull } from './Chunks.js'
@@ -9,6 +9,7 @@ import { valueNoise, fbm } from './noise.js'
 import { PEAK, peakDistance } from './terrain.js'
 import { billboards } from './Horizon.js'
 import { thinCanopy } from './lod.js'
+import { fromLibrary } from './materials.js'
 
 // Materiales de nodos a partir de los del .glb, para poder moverlos con el viento del juego
 function barkLike(src)
@@ -138,7 +139,7 @@ export class Vegetation
         for(const kind of kinds)
         {
             const src = this.assets.trees[kind]
-            const trunkMat = barkLike(src.trunk.material)
+            const trunkMat = kind === 'birch' ? barkLike(src.trunk.material) : fromLibrary('bark_' + kind)
             trunkMat.positionNode = this.swayNode(2.0, 6.0, 0.1)
             const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : kind === 'pine' ? 0.12 : 0.2)
             canopyMat.positionNode = this.swayNode(2.2, kind === 'pine' ? 9.0 : 7.0, kind === 'pine' ? 0.28 : 0.5)
@@ -210,14 +211,13 @@ export class Vegetation
     buildRocks()
     {
         const items = this.scatter(200, { seed: 63, minDistance: 5, minRadius: 6, clearance: 1.4 })
-        const rocks = this.assets.rocks
-        const material = barkLike(rocks[0].material)
+        const rocks = this.assets.rocks.slice(0, 6)
         for(let k = 0; k < rocks.length; k++)
         {
             const sub = items.filter((_, i) => i % rocks.length === k)
             for(const list of cells(sub, 80))
             {
-                const mesh = this.makeInstanced(rocks[k].geometry.clone(), material, list, { scale: [0.55, 1.6], sink: -0.03 })
+                const mesh = this.makeInstanced(rocks[k].geometry.clone(), rocks[k].material, list, { scale: [0.55, 1.6], sink: -0.03 })
                 mesh.castShadow = true; mesh.receiveShadow = true
                 cull(list, [mesh], 100)
             }
@@ -241,11 +241,12 @@ export class Vegetation
         const seed = attribute('seed', 'vec3')
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: true })
         const span = 36
-        material.positionNode = positionLocal.add(vec3(
+        const drift = vec3(
             seed.x.sub(0.5).mul(span).add(sin(time.mul(0.31).add(seed.y.mul(20))).mul(1.4)).add(time.mul(0.35)).mod(span).sub(span / 2).add(this.motesCenter.x),
             seed.y.mul(3.2).add(0.4).add(sin(time.mul(0.7).add(seed.z.mul(30))).mul(0.25)),
-            seed.z.sub(0.5).mul(span).add(sin(time.mul(0.23).add(seed.x.mul(25))).mul(1.4)).add(time.mul(0.12)).mod(span).sub(span / 2).add(this.motesCenter.z)
-        ))
+            seed.z.sub(0.5).mul(span).add(sin(time.mul(0.23).add(seed.x.mul(25))).mul(1.4)).add(time.mul(0.12)).mod(span).sub(span / 2).add(this.motesCenter.z))
+        // junto a la cámara se encogen: si no, una sola mota taparía media pantalla
+        material.positionNode = positionLocal.mul(smoothstep(1.6, 5, drift.sub(cameraPosition).length()).mul(0.7)).add(drift)
         material.colorNode = color('#fff3c4')
         material.opacityNode = float(0.55)
         const mesh = new THREE.InstancedMesh(geometry, material, count)

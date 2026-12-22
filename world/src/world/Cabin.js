@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu'
 import { signTexture } from './textures.js'
+import { PLANS } from './houses.js'
 
 // Cabaña de la zona "Identidad". El modelo se hace en Blender (blender/build_cabin.py);
 // aquí van lo que se anima o ilumina: farol, rótulo, humo, ventanas y colisiones.
 // Mira hacia +Z. Origen en el centro de la planta.
 export class Cabin
 {
-    constructor({ scene, x, z, colliders, assets })
+    constructor({ scene, x, z, colliders, assets, interiors })
     {
         this.group = new THREE.Group()
         this.group.position.set(x, 0, z)
@@ -16,6 +17,8 @@ export class Cabin
         this.group.add(assets.cabin)
         const glass = assets.cabin.getObjectByName('windowGlass')
         this.glassMaterial = glass?.material ?? null
+        assets.cabin.updateMatrix()
+        interiors.adopt('cabin', this.group, assets.cabin, [{ plan: PLANS.cabin, toHouse: assets.cabin.matrix.clone(), x, z, rot: 0 }])
 
         const std = (o) => new THREE.MeshStandardNodeMaterial(o)
         const iron = std({ color: '#262626', roughness: 0.45, metalness: 0.8 })
@@ -58,8 +61,6 @@ export class Cabin
 
         // colisiones (coordenadas de mundo)
         const boxAt = (bx, bz, hw, hd) => colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot: 0 })
-        boxAt(0, 0, W / 2 + 0.42, D / 2 + 0.2)
-        colliders.boxes[colliders.boxes.length - 1].h = 5.8
         for(const sx of [-1, 1])
         {
             boxAt(sx * 2.45, doorZ + 1.35, 0.11, 0.95)                       // barandillas y postes
@@ -72,16 +73,16 @@ export class Cabin
         this.interactPoint = new THREE.Vector3(x, 0, z + doorZ + 1.5)
     }
 
-    update(dt, elapsed)
+    update(dt, elapsed, wind)
     {
         for(const puff of this.smoke)
         {
             puff.userData.t = (puff.userData.t + dt * 0.11) % 1
             const t = puff.userData.t
             puff.position.set(
-                this.chimneyTop.x + t * 1.8 + Math.sin(t * 7 + puff.id) * 0.12,
-                this.chimneyTop.y + t * 3.6,
-                this.chimneyTop.z - t * 0.9 + Math.cos(t * 5 + puff.id) * 0.1
+                this.chimneyTop.x + Math.sin(wind.angle) * (0.4 + wind.gust * 4.4) * t * (0.4 + t) + Math.sin(t * 7 + puff.id) * 0.12,
+                this.chimneyTop.y + t * (4.3 - wind.gust * 1.6),
+                this.chimneyTop.z + Math.cos(wind.angle) * (0.4 + wind.gust * 4.4) * t * (0.4 + t) + Math.cos(t * 5 + puff.id) * 0.1
             )
             puff.scale.setScalar(0.7 + t * 2.4)
             puff.material.opacity = Math.sin(Math.min(t * 1.4, 1) * Math.PI) * 0.26 * (1 - t * 0.5)
@@ -90,6 +91,6 @@ export class Cabin
         this.lanternLight.intensity = 12 * flicker
         this.lanternMat.emissiveIntensity = 2.2 * flicker
         if(this.glassMaterial) this.glassMaterial.emissiveIntensity = 0.85 * flicker
-        this.sign.rotation.z = Math.sin(elapsed * 1.3) * 0.018
+        this.sign.rotation.x = Math.sin(elapsed * 1.9) * 0.05 * wind.gust + wind.gust * 0.06
     }
 }

@@ -1,0 +1,88 @@
+import * as THREE from 'three/webgpu'
+import { positionWorld, cameraPosition, vec2, vec3, float, mix, smoothstep, texture, time, pow, max, dot, normalize, reflect, refract, exp, pmremTexture, color, sin } from 'three/tsl'
+import { mulberry32 } from './shapes.js'
+
+// Óptica del agua, común al río y al mar: fondo refractado con cáusticas, absorción según el grosor,
+// reflejo del cielo con Fresnel, brillo del sol y espuma. No lee la pantalla: va igual de bien en cualquier equipo.
+
+// mapa de rizos que se repite sin costuras: suma de ondas con un número entero de crestas por lado
+let ripples = null
+export function rippleNormals(size = 512)
+{
+    if(ripples) return ripples
+    const rand = mulberry32(64)
+    const waves = Array.from({ length: 46 }, () =>
+    {
+        const kx = Math.round((rand() - 0.5) * 34), ky = Math.round((rand() - 0.5) * 34) || 3
+        return { kx, ky, phase: rand() * 6.283, amp: 1 / Math.pow(Math.hypot(kx, ky), 1.45) }
+    })
+    const slope = new Float32Array(size * size * 2), height = new Float32Array(size * size)
+    let peak = 0, top = 0
+    for(let j = 0; j < size; j++)
+        for(let i = 0; i < size; i++)
+        {
+            let sx = 0, sy = 0, h = 0
+            for(const w of waves)
+            {
+                const a = (w.kx * i + w.ky * j) / size * 6.283 + w.phase
+                const c = Math.cos(a) * w.amp
+                sx += c * w.kx; sy += c * w.ky; h += Math.sin(a) * w.amp
+            }
+            const k = j * size + i
+            slope[k * 2] = sx; slope[k * 2 + 1] = sy; height[k] = h
+            peak = Math.max(peak, Math.abs(sx), Math.abs(sy)); top = Math.max(top, Math.abs(h))
+        }
+    const data = new Uint8Array(size * size * 4)
+    for(let k = 0; k < size * size; k++)
+    {
+        data[k * 4] = 127.5 + slope[k * 2] / peak * 127
+        data[k * 4 + 1] = 127.5 + slope[k * 2 + 1] / peak * 127
+        // red de luz de las cáusticas: crestas finas donde la altura cruza cero
+        data[k * 4 + 2] = 255 * Math.pow(1 - Math.min(1, Math.abs(height[k]) / top * 3.2), 3)
+        data[k * 4 + 3] = 127.5 + height[k] / top * 127
+    }
+    const map = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+    map.wrapS = map.wrapT = THREE.RepeatWrapping
+    map.magFilter = THREE.LinearFilter
+    map.minFilter = THREE.LinearMipmapLinearFilter
+    map.generateMipmaps = true
+    map.anisotropy = 8
+    map.needsUpdate = true
+    return ripples = map
+}
+
+// normal: vector unitario de la superficie · depth: metros de agua bajo el punto · bed(p): color del fondo
+// absorb: cuánto se pierde de rojo, verde y azul por metro · scatter: color del agua honda
+// banks: 0..1, cuánto tapan el cielo los árboles y la orilla en el reflejo rasante
+export function shadeWater({ normal, depth, bed, absorb, scatter, foam, sunDirection, environment, banks = float(0), causticScale = 0.22 })
+{
+    const map = rippleNormals()
+    const view = normalize(cameraPosition.sub(positionWorld))
+    const facing = max(dot(normal, view), 0.001)
+    const fresnel = pow(float(1).sub(facing), 5).mul(0.96).add(0.022)
+
+    // fondo: el rayo se dobla al entrar y llega desplazado
+    const bent = refract(view.negate(), normal, float(1 / 1.33))
+    const down = max(bent.y.negate(), 0.25)
+    const p = positionWorld.xz.add(bent.xz.mul(depth.div(down)))
+    const c1 = texture(map, p.mul(causticScale).add(vec2(time.mul(0.021), time.mul(0.013)))).b
+    const c2 = texture(map, p.mul(causticScale * 1.37).add(vec2(time.mul(-0.017), time.mul(0.019))).add(0.31)).b
+    const caustics = c1.min(c2).mul(2.4).mul(smoothstep(0.02, 0.35, depth)).mul(exp(depth.mul(-0.55)))
+    const light = float(0.62).add(caustics.mul(1.5))
+    const path = depth.mul(float(1).div(down).add(0.9))
+    const through = vec3(exp(path.mul(-absorb[0])), exp(path.mul(-absorb[1])), exp(path.mul(-absorb[2])))
+    const body = mix(scatter, bed(p).mul(light), through)
+
+    // reflejo: el cielo del entorno, tapado por la vegetación de la orilla en los ángulos rasantes
+    const bounced = reflect(view.negate(), normal)
+    const up = vec3(bounced.x, max(bounced.y, 0.03), bounced.z)
+    const sky = pmremTexture(environment, normalize(up), float(0.08))
+    const leaves = texture(map, vec2(bounced.x.mul(2.1), bounced.z.mul(2.3))).a
+    const trees = mix(color('#1d2b16'), color('#3f5426'), leaves)
+    const mirrored = mix(sky, trees, smoothstep(0.42, 0.16, bounced.y.add(leaves.sub(0.5).mul(0.22))).mul(banks))
+    const s = max(dot(bounced, sunDirection), 0)
+    const glitter = vec3(1.0, 0.84, 0.6).mul(pow(s, 1600).mul(16).add(pow(s, 220).mul(0.28))).mul(float(1).sub(banks.mul(0.5)))
+
+    const water = mix(body, mirrored, fresnel).add(glitter)
+    return mix(water, vec3(0.92, 0.94, 0.93).mul(0.95), foam.clamp(0, 1))
+}

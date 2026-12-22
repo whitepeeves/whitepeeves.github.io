@@ -13,7 +13,7 @@ Tren completo: 148.754 triángulos. Las pestañas de las ruedas bajan a Y = 0,17
 
 ```
 pip install bpy numpy scipy pillow
-python3 texgen.py brick limestone teja wood paintwood paint steel
+python3 texgen_rail.py              # texturas PBR en tex/
 python3 build_station.py            # --draft: sin AO · --preview: renders en out/
 python3 build_train.py              # o solo: python3 build_train.py tender
 for m in station locomotive tender wagon; do

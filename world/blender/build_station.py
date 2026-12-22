@@ -9,7 +9,7 @@ DRAFT = '--draft' in sys.argv
 random.seed(7); reset(); R = random.uniform
 
 M = {
-    'brick': pbr_material('brick', 'brick'), 'stone': pbr_material('limestone', 'limestone'), 'slab': tinted('paving', 'limestone', '#c3bfb8'),
+    'brick': pbr_material('brick', 'rail_brick'), 'stone': pbr_material('limestone', 'limestone'), 'slab': tinted('paving', 'limestone', '#c3bfb8'),
     'rowlock': tinted('brick_plain', 'teja', '#e6bfa9'), 'joint': tinted('joint', 'limestone', '#6f675a'), 'teja': pbr_material('teja', 'teja'), 'wood': pbr_material('wood', 'wood'), 'dark': tinted('wood_dark', 'wood', '#8a6a52'),
     'green': tinted('wood_green', 'paintwood', '#3c7461'), 'cream': tinted('wood_cream', 'paintwood', '#f0e6cc'),
     'iron': tinted('iron_green', 'paint', '#26443b'), 'black': tinted('iron_black', 'paint', '#2b2b2c'), 'zinc': tinted('zinc', 'paint', '#98a2a6'),

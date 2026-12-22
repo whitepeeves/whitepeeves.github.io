@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Character } from './Character.js'
 import { WORLD_RADIUS } from '../config.js'
+import { coastZ, JETTY } from '../world/coast.js'
 
 const WALK_SPEED = 3.1
 const RUN_SPEED = 5.2
@@ -84,12 +85,20 @@ export class Player
         this.colliders.resolve(this.position, RADIUS)
 
         const dist = Math.hypot(this.position.x, this.position.z)
-        const limit = WORLD_RADIUS - 2
+        const limit = WORLD_RADIUS - 12
         if(dist > limit)
         {
             this.position.x *= limit / dist
             this.position.z *= limit / dist
         }
+
+        // no se entra en el mar, salvo por el muelle
+        const jetty = Math.abs(this.position.x - JETTY.x) < JETTY.hw - 0.2 && this.position.z > coastZ(JETTY.x) - 4
+        const edge = jetty ? coastZ(JETTY.x) - 4 + JETTY.length + 3.5 : coastZ(this.position.x) - 0.6
+        if(this.position.z > edge) this.position.z = edge
+        // sobre las tablas del muelle se camina un poco más alto
+        const floor = jetty ? 0.34 : 0
+        if(this.position.y < floor) { this.position.y = floor; this.velocity.y = Math.max(0, this.velocity.y); this.grounded = true }
 
         // orientación suave hacia la dirección de movimiento
         this.speed = Math.hypot(this.velocity.x, this.velocity.z)

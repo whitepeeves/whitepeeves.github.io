@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { coastZ, SAND } from '../world/coast.js'
 import { Fn, texture } from 'three/tsl'
 
 // Mapa de dónde crece la hierba (1) y dónde hay tierra, camino o vía (0).
@@ -52,6 +53,18 @@ export function createGrassMask(shapes)
                 const k = j * SIZE + i
                 if(value < field[k]) field[k] = value
             }
+        }
+    }
+
+    // en la arena no crece hierba
+    for(let i = 0; i < SIZE; i++)
+    {
+        const x = toWorld(i), shore = coastZ(x) - SAND
+        for(let j = Math.max(0, Math.floor(toPixel(shore - 5))); j < SIZE; j++)
+        {
+            const z = toWorld(j), k = j * SIZE + i
+            const value = Math.min(1, Math.max(0, (shore - z + (wobble(x, z) - 0.5) * 6 + (fine(x, z) - 0.5) * 2) / 3))
+            if(value < field[k]) field[k] = value
         }
     }
 

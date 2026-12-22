@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { Fn, vec3, float, mix, smoothstep, texture, positionWorld, positionView, color, transformNormalToView, normalize } from 'three/tsl'
+import { Fn, sin, vec3, float, mix, smoothstep, texture, positionWorld, positionView, color, transformNormalToView, normalize } from 'three/tsl'
 
 import { Noises } from './engine/Noises.js'
 import { Wind } from './engine/Wind.js'
@@ -18,6 +18,8 @@ import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import { buildLamps, buildSignpost } from './world/Props.js'
 import { Flora } from './world/Flora.js'
 import { Horizon } from './world/Horizon.js'
+import { Sea } from './world/Sea.js'
+import { SAND } from './world/coast.js'
 import { Ambient } from './world/Ambient.js'
 import { pass, screenUV } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
@@ -62,7 +64,7 @@ async function main()
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 1400)
     const horizon = new THREE.Color('#e8c9a6')
-    scene.fog = new THREE.Fog(horizon, 55, 300)
+    scene.fog = new THREE.Fog(horizon, 90, 520)
 
     // ── Ruido y viento: los del portfolio antiguo
     setProgress(0.15, 'Generando viento…')
@@ -123,14 +125,22 @@ async function main()
         const litter = texture(assets.forestColor, p.mul(0.36)).rgb.mul(float(0.9).add(patch.mul(0.45)))
         const far = smoothstep(14, 32, positionView.z.negate())
         const meadow = mix(litter, mix(color('#4a7627'), color('#7f9e35'), patch), far.mul(0.9).add(0.05))
-        return mix(dirt, meadow, smoothstep(0.22, 0.72, g.add(big.sub(0.5).mul(0.5))))
+        const soil = mix(dirt, meadow, smoothstep(0.22, 0.72, g.add(big.sub(0.5).mul(0.5))))
+        // playa: la misma línea de costa que coast.js; mojada y más oscura junto al agua
+        const coast = float(152).add(sin(p.x.mul(0.035)).mul(6)).add(sin(p.x.mul(0.11).add(1)).mul(2.5))
+        const inland = coast.sub(p.y)
+        const grain = texture(noises.perlin, p.mul(1.7)).r, ripple = sin(p.y.mul(2.6).add(big.mul(14)).add(p.x.mul(0.15))).mul(0.035)
+        const dry = mix(color('#d9bd86'), color('#efd9a8'), patch).mul(grain.mul(0.3).add(0.85).add(ripple))
+        const sand = mix(color('#8d7350'), dry, smoothstep(1.2, 4.5, inland.add(big.sub(0.5).mul(3))))
+        return mix(soil, sand, smoothstep(float(SAND + 1.5), float(SAND - 3), inland.add(big.sub(0.5).mul(7)).add(grain.sub(0.5).mul(2))))
     })()
     // relieve (la UV va en metros sobre el plano XZ; en el espacio local del plano, +Z es arriba)
     groundMat.normalNode = Fn(() =>
     {
         const p = positionWorld.xz
         const g = smoothstep(0.22, 0.72, mask(p))
-        const n = mix(texture(assets.dirtNormal, p.mul(0.33)).rgb, texture(assets.forestNormal, p.mul(0.36)).rgb, g).mul(2).sub(1)
+        const beach = smoothstep(float(152 - SAND - 6), float(152 - SAND + 4), p.y)
+        const n = mix(mix(texture(assets.dirtNormal, p.mul(0.33)).rgb, texture(assets.forestNormal, p.mul(0.36)).rgb, g), vec3(0.5, 0.5, 1), beach.mul(0.85)).mul(2).sub(1)
         return transformNormalToView(normalize(vec3(n.x, n.y.negate(), n.z)))
     })()
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat)
@@ -152,7 +162,8 @@ async function main()
     const zone = CABIN
     const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets })
     const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: assets.trees.oak.trunk.material })
-    new Horizon({ scene, map: assets.treeline })
+    new Horizon({ scene, map: assets.treeline, noises })
+    const sea = new Sea({ scene, noises, colliders })
     const ambient = new Ambient({ scene })
 
     // ── Revelado de imagen: resplandor, viñeta y color. En calidad baja se dibuja sin efectos.
@@ -331,6 +342,7 @@ async function main()
         cabin.update(dt, elapsed)
         village.update(dt, elapsed)
         fields.update(elapsed)
+        sea.update(elapsed)
         ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position)
 
         // el sol y su sombra siguen al jugador

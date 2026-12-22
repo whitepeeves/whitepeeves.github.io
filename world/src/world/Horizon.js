@@ -1,18 +1,43 @@
 import * as THREE from 'three/webgpu'
-import { Fn, uv, attribute, texture, vec2, float, color, mix, positionWorld, smoothstep, sin } from 'three/tsl'
+import { Fn, uv, attribute, texture, vec2, float, color, mix, positionWorld, positionView, smoothstep, normalWorld } from 'three/tsl'
 import { mulberry32 } from './shapes.js'
+import { valueNoise, fbm } from './noise.js'
+import { coastZ } from './coast.js'
 import { WORLD_RADIUS } from '../config.js'
 
+// Los límites del valle: una cordillera con relieve, pinares en las laderas y sierras azules al fondo.
+// Por el sur queda abierto al mar.
+const HAZE = '#cdc6cc'
+const haze = (node) => mix(node, color(HAZE), smoothstep(150, 750, positionView.length()).mul(0.8))
+
+const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+// 0 en el sector del mar, 1 donde hay montaña
+export const land = (x, z) => step(0.82, 1.12, Math.abs(Math.atan2(x, z)))
+
+const ridge = valueNoise(31), shape = valueNoise(47)
+export function mountainHeight(x, z)
+{
+    const r = Math.hypot(x, z)
+    if(r < WORLD_RADIUS - 6) return 0
+    const sharp = 1 - Math.abs(fbm(ridge, x * 0.011, z * 0.011, 5) * 2 - 1)       // crestas
+    const mass = fbm(shape, x * 0.0055, z * 0.0055, 3)
+    const rise = step(WORLD_RADIUS - 4, WORLD_RADIUS + 150, r), foot = step(WORLD_RADIUS - 6, WORLD_RADIUS + 30, r)
+    const fall = 1 - step(470, 560, r)
+    const h = rise * (Math.pow(sharp, 2.4) * 105 + Math.max(0, mass - 0.3) * 120) + foot * (3 + fbm(ridge, x * 0.035, z * 0.035, 3) * 9)
+    return h * land(x, z) * fall
+}
+
 // Siluetas de árboles (atlas renderizado en Blender) como una sola malla instanciada.
-export function billboards(map, items, crossed = false)
+export function billboards(map, items, crossed = false, far = false)
 {
     const count = items.length * (crossed ? 2 : 1)
     const geometry = new THREE.PlaneGeometry(1, 1)
     geometry.translate(0, 0.49, 0)
     const tiles = new Float32Array(count)
-    const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 })
+    const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5, fog: !far })
     const sample = texture(map, vec2(uv().x.add(attribute('tile', 'float')).mul(0.25), uv().y))
-    material.colorNode = sample.rgb.mul(mix(float(0.55), float(0.95), smoothstep(0, 0.8, uv().y)))
+    const shade = sample.rgb.mul(mix(float(0.55), float(0.95), smoothstep(0, 0.8, uv().y)))
+    material.colorNode = far ? haze(shade) : shade
     material.opacityNode = sample.a
     const mesh = new THREE.InstancedMesh(geometry, material, count)
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color()
@@ -32,53 +57,105 @@ export function billboards(map, items, crossed = false)
     return mesh
 }
 
-// La lejanía: un anillo de bosque (siluetas renderizadas en Blender) y montes al fondo.
 export class Horizon
 {
-    constructor({ scene, map })
+    constructor({ scene, map, noises })
+    {
+        this.terrain(scene, noises)
+        this.forests(scene, map)
+        this.ridges(scene)
+    }
+
+    // malla polar: fina donde empieza la ladera, más basta a lo lejos
+    terrain(scene, noises)
+    {
+        const around = 480, out = 90, inner = WORLD_RADIUS - 14, outer = 560
+        const position = [], index = []
+        for(let j = 0; j <= out; j++)
+        {
+            const r = inner + (outer - inner) * Math.pow(j / out, 1.35)
+            for(let i = 0; i <= around; i++)
+            {
+                const a = i / around * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r
+                const h = mountainHeight(x, z)
+                position.push(x, h > 0.05 ? h - 0.05 : -0.6, z)
+            }
+        }
+        for(let j = 0; j < out; j++)
+            for(let i = 0; i < around; i++)
+            {
+                const a = j * (around + 1) + i, b = a + 1, c = a + around + 1, d = c + 1
+                index.push(a, b, c, b, d, c)
+            }
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+        geometry.setIndex(index)
+        geometry.computeVertexNormals()
+
+        const material = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, fog: false, side: THREE.DoubleSide })
+        const p = positionWorld
+        const big = texture(noises.perlin, p.xz.mul(0.006)).r, mid = texture(noises.perlin, p.xz.mul(0.031)).r
+        const fine = texture(noises.perlin, p.xz.mul(0.17).add(p.y.mul(0.09))).r
+        const height = p.y.add(big.sub(0.5).mul(34)).add(fine.sub(0.5).mul(9))
+        const steep = smoothstep(0.86, 0.62, normalWorld.y.add(fine.sub(0.5).mul(0.22)))
+        const meadow = mix(color('#56792a'), color('#7d8f36'), mid)
+        const woods = mix(color('#2b4a24'), color('#46602c'), fine)
+        const strata = texture(noises.perlin, vec2(p.x.add(p.z).mul(0.045), p.y.mul(0.032))).r
+        const rock = mix(color('#4f545b'), color('#80858a'), strata.mul(0.6).add(mid.mul(0.4))).mul(fine.mul(0.6).add(0.7))
+        let ground = mix(meadow, woods, smoothstep(5, 18, height))
+        ground = mix(ground, rock, smoothstep(46, 68, height).max(steep.mul(smoothstep(8, 30, height))))
+        const snow = smoothstep(72, 88, height).mul(smoothstep(0.55, 0.8, normalWorld.y))
+        material.colorNode = haze(mix(ground, color('#f1f0ee'), snow))
+        material.emissiveNode = color(HAZE).mul(smoothstep(200, 700, positionView.length()).mul(0.16))
+        const mesh = new THREE.Mesh(geometry, material)
+        mesh.frustumCulled = false
+        scene.add(mesh)
+    }
+
+    // pinares y manchas de árboles en las laderas bajas
+    forests(scene, map)
     {
         const rand = mulberry32(77)
         const R = (a, b) => a + rand() * (b - a)
-
-        const items = []
-        for(let i = 0; i < 3800; i++)
+        const clumps = valueNoise(5)
+        const sectors = Array.from({ length: 10 }, () => [])
+        let total = 0
+        for(let guard = 0; total < 9000 && guard < 60000; guard++)
         {
-            const a = R(0, Math.PI * 2)
-            // más densos a lo lejos, en bosquetes
-            const clump = Math.sin(a * 7) * 6 + Math.sin(a * 17 + 2) * 4
-            const r = WORLD_RADIUS + 4 + Math.pow(rand(), 0.8) * 95 + clump
-            const pine = rand() < 0.45
-            items.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, size: pine ? R(8, 15) : R(6, 11), tile: pine ? 3 : (rand() < 0.07 ? 2 : Math.floor(rand() * 2)) })
+            const a = R(0, Math.PI * 2), r = WORLD_RADIUS - 8 + Math.pow(rand(), 1.5) * 150
+            const x = Math.cos(a) * r, z = Math.sin(a) * r
+            if(land(x, z) < 0.6 || z > coastZ(x) - 8) continue
+            const h = mountainHeight(x, z)
+            if(h > 42 + rand() * 14 || fbm(clumps, x * 0.028, z * 0.028, 3) < 0.47) continue
+            const pine = rand() < 0.75
+            sectors[Math.floor(a / (Math.PI * 2) * 10) % 10].push({ x, z, y: h - 0.7, size: pine ? R(5, 10) : R(4, 7), tile: pine ? 3 : Math.floor(rand() * 2) })
+            total++
         }
-        scene.add(billboards(map, items))
+        for(const items of sectors) if(items.length) scene.add(billboards(map, items, false, true))
+    }
 
-        // tres sierras, cada una más clara y azulada (perspectiva aérea); sin niebla para que no desaparezcan
-        for(const [radius, height, seed, near, far] of [[430, 62, 1, '#5d6b55', '#c9b29a'], [560, 110, 2, '#7a8090', '#dcc0a8'], [720, 165, 3, '#9a9bb4', '#e8c9ab']])
+    // dos sierras lejanas, cada una más clara y azulada (perspectiva aérea)
+    ridges(scene)
+    {
+        for(const [radius, height, seed, near, far] of [[640, 130, 2, '#7a8496', '#d5c0b0'], [800, 185, 3, '#9a9cb6', '#e3c6ae']])
         {
-            const segs = 180
-            const positions = [], index = []
-            const r2 = mulberry32(seed)
-            const phase = [r2() * 6, r2() * 6, r2() * 6]
+            const segs = 360, positions = [], index = []
+            const noise = valueNoise(seed)
             for(let i = 0; i <= segs; i++)
             {
-                const a = i / segs * Math.PI * 2
-                const h = height * (0.55 + 0.25 * Math.sin(a * 3 + phase[0]) + 0.16 * Math.sin(a * 8 + phase[1]) + 0.07 * Math.sin(a * 23 + phase[2]))
-                positions.push(Math.cos(a) * radius, -2, Math.sin(a) * radius, Math.cos(a) * radius, h, Math.sin(a) * radius)
+                const a = i / segs * Math.PI * 2, x = Math.cos(a) * radius, z = Math.sin(a) * radius
+                const h = height * (0.25 + 0.85 * (1 - Math.abs(fbm(noise, Math.cos(a) * 5 + 9, Math.sin(a) * 5 + 9, 5) * 2 - 1))) * land(x, z)
+                positions.push(x, -2, z, x, h - 1, z)
                 if(i < segs) { const b = i * 2; index.push(b, b + 2, b + 1, b + 1, b + 2, b + 3) }
             }
             const g = new THREE.BufferGeometry()
             g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
             g.setIndex(index)
             const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false })
-            mat.colorNode = Fn(() =>
-            {
-                const p = positionWorld
-                const woods = sin(p.x.mul(0.047).add(p.z.mul(0.031))).add(sin(p.z.mul(0.083).sub(p.x.mul(0.059)).add(p.y.mul(0.11)))).mul(0.018)
-                return mix(color(far), color(near).add(woods), smoothstep(0, height * 0.7, p.y))
-            })()
-            const ridge = new THREE.Mesh(g, mat)
-            ridge.frustumCulled = false
-            scene.add(ridge)
+            mat.colorNode = Fn(() => mix(color(far), color(near), smoothstep(0, height * 0.75, positionWorld.y)))()
+            const mesh = new THREE.Mesh(g, mat)
+            mesh.frustumCulled = false
+            scene.add(mesh)
         }
     }
 }

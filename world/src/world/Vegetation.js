@@ -3,6 +3,9 @@ import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, un
 import { mulberry32, distanceToShapes } from './shapes.js'
 import { WORLD_RADIUS, FIELDS, PENS, TUNNEL } from '../config.js'
 import { cells, cull } from './Chunks.js'
+import { pineGeometry } from './Pine.js'
+import { coastZ, SAND } from './coast.js'
+import { valueNoise, fbm } from './noise.js'
 import { billboards } from './Horizon.js'
 
 // Materiales de nodos a partir de los del .glb, para poder moverlos con el viento del juego
@@ -50,7 +53,7 @@ export class Vegetation
     }
 
     // Colocación por muestreo con rechazo: fuera de claros y senderos, sin amontonarse
-    scatter(count, { seed, minDistance, minRadius = 7, maxRadius = WORLD_RADIUS - 4, clearance = 1.5, keepOut = [] })
+    scatter(count, { seed, minDistance, minRadius = 7, maxRadius = WORLD_RADIUS - 4, clearance = 1.5, keepOut = [], accept = null })
     {
         const rand = mulberry32(seed)
         const out = []
@@ -60,6 +63,8 @@ export class Vegetation
             const a = rand() * Math.PI * 2
             const r = Math.sqrt(minRadius * minRadius + rand() * (maxRadius * maxRadius - minRadius * minRadius))
             const x = Math.cos(a) * r, z = Math.sin(a) * r
+            if(z > coastZ(x) - SAND - 3) continue
+            if(accept && !accept(x, z, rand())) continue
             if(distanceToShapes(this.shapes, x, z) < clearance) continue
             if(Math.hypot(x - TUNNEL.x, z - TUNNEL.z) < 27) continue
             if([...FIELDS, ...PENS].some(f => Math.abs(x - f.x) < f.w / 2 + 3 && Math.abs(z - f.z) < f.d / 2 + 3)) continue
@@ -108,24 +113,52 @@ export class Vegetation
 
     buildTrees()
     {
-        const kinds = ['oak', 'birch', 'cherry']
-        const trunkRadius = { oak: 0.45, birch: 0.3, cherry: 0.36 }
-        const all = this.scatter(620, { seed: 11, minDistance: 6.6, minRadius: 10, clearance: 3.0 })
+        const kinds = ['oak', 'birch', 'cherry', 'pine']
+        const trunkRadius = { oak: 0.45, birch: 0.3, cherry: 0.36, pine: 0.3 }
+        const pine = pineGeometry()
+        this.assets.trees.pine = { trunk: { geometry: pine.trunk, material: this.assets.trees.oak.trunk.material }, canopy: { geometry: pine.canopy } }
+
+        // bosques en manchas, con praderas abiertas entre medias
+        const groves = valueNoise(21), species = valueNoise(83)
+        const density = (x, z) => fbm(groves, x * 0.024, z * 0.024, 3)
+        const all = this.scatter(760, { seed: 11, minDistance: 4.6, minRadius: 10, maxRadius: WORLD_RADIUS - 8, clearance: 3.0,
+            accept: (x, z, r) => (z < 100 && density(x, z) > 0.57) || r < (Math.hypot(x, z) < 50 ? 0.16 : 0.025) })
+
         const materials = {}, sizes = {}
         for(const kind of kinds)
         {
             const src = this.assets.trees[kind]
             const trunkMat = barkLike(src.trunk.material)
             trunkMat.positionNode = this.swayNode(2.0, 6.0, 0.1)
-            const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : 0.16)
-            canopyMat.positionNode = this.swayNode(2.2, 7.0, 0.5)
+            let canopyMat
+            if(kind === 'pine')
+            {
+                canopyMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })
+                canopyMat.normalNode = normalViewGeometry.normalize()
+                canopyMat.emissiveNode = attribute('color', 'vec3').mul(0.12)
+                canopyMat.positionNode = this.swayNode(2.2, 9.0, 0.28)
+                sizes[kind] = 9.6
+            }
+            else
+            {
+                canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : 0.16)
+                canopyMat.positionNode = this.swayNode(2.2, 7.0, 0.5)
+                src.canopy.geometry.computeBoundingBox()
+                const box = src.canopy.geometry.boundingBox
+                sizes[kind] = Math.max(box.max.y, box.max.x - box.min.x) * 1.02
+            }
             materials[kind] = [trunkMat, canopyMat]
-            src.canopy.geometry.computeBoundingBox()
-            const box = src.canopy.geometry.boundingBox
-            sizes[kind] = Math.max(box.max.y, box.max.x - box.min.x) * 1.02
         }
-        const tiles = { oak: 0, birch: 1, cherry: 2 }
-        all.forEach((it, i) => it.kind = kinds[i % kinds.length])
+        const tiles = { oak: 0, birch: 1, cherry: 2, pine: 3 }
+        // cada bosque tiene una especie dominante; pinares hacia el norte y los montes, cerezos sueltos junto a las casas
+        const mix = mulberry32(8)
+        for(const it of all)
+        {
+            const s = fbm(species, it.x * 0.016, it.z * 0.016, 2) + (it.z < -55 || Math.hypot(it.x, it.z) > 150 ? 0.24 : 0)
+            const roll = mix()
+            it.kind = roll < 0.05 ? 'cherry' : s > 0.6 ? (roll < 0.9 ? 'pine' : 'birch') : s < 0.4 ? (roll < 0.75 ? 'birch' : 'oak') : (roll < 0.82 ? 'oak' : 'birch')
+            if(Math.hypot(it.x, it.z) < 55 && roll > 0.72) it.kind = 'cherry'
+        }
         for(const cell of cells(all, 40))
         {
             const meshes = []
@@ -136,7 +169,7 @@ export class Vegetation
                 const src = this.assets.trees[kind]
                 for(const [part, material] of [[src.trunk, materials[kind][0]], [src.canopy, materials[kind][1]]])
                 {
-                    const mesh = this.makeInstanced(part.geometry.clone(), material, items, { scale: [0.85, 1.25] })
+                    const mesh = this.makeInstanced(part.geometry.clone(), material, items, { scale: [0.75, 1.3] })
                     mesh.castShadow = true; mesh.receiveShadow = true
                     meshes.push(mesh)
                 }

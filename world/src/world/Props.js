@@ -18,7 +18,7 @@ export function buildSignpost({ scene, colliders })
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.28, 4), wood)
     cap.position.y = 3.22; cap.rotation.y = Math.PI / 4; group.add(cap)
 
-    const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS, { name: 'Estación', ...STATION }]
+    const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS, { name: 'Estación', ...STATION }, { name: 'Playa', x: -18, z: 140 }]
     places.forEach((zone, i) =>
     {
         const dx = zone.x - px, dz = zone.z - pz
@@ -30,7 +30,7 @@ export function buildSignpost({ scene, colliders })
         board.position.set(0, 0, 0.98)
         board.castShadow = true
         const holder = new THREE.Group()
-        holder.position.y = 3.0 - i * 0.42
+        holder.position.y = 3.0 - i * 0.36
         holder.rotation.y = yaw
         holder.add(board)
         group.add(holder)

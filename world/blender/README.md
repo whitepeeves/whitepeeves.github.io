@@ -11,3 +11,5 @@ npx @gltf-transform/cli optimize out/cabin.glb ../public/models/cabin.glb --comp
 
 - `bl_common.py`: materiales, primitivas con biseles (`Builder`), UV, oclusión horneada y exportación. Usar esto para activos nuevos.
 - Ejes: el juego usa x derecha, y arriba, z hacia el frente; en Blender es `(x, -z, y)` (función `P` de `build_cabin.py`).
+
+- Estación y tren de vapor: ver `README-estacion-tren.md` (medidas, colisiones, animación y capturas).

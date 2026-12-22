@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { day } from './daylight.js'
 import { AVENUE, AVENUE_CIRCLES, AVENUE_BOXES, AVENUE_HOUSES, avenueWorld } from './avenue.js'
 import { PLANS } from './houses.js'
 import { cull } from './Chunks.js'
@@ -71,6 +72,6 @@ export class Street
 
     update(elapsed)
     {
-        for(const m of this.glass) m.emissiveIntensity = 1.0 + Math.sin(elapsed * 6.1) * 0.03
+        for(const m of this.glass) m.emissiveIntensity = 0.65 + day.night.value * 0.85 + Math.sin(elapsed * 6.1) * 0.03
     }
 }

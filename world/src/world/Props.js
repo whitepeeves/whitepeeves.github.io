@@ -79,8 +79,8 @@ export function buildLamps({ scene, colliders, quality })
         hood.position.set(bulb.position.x, 2.45, bulb.position.z)
         group.add(pole, arm, bulb, hood)
         colliders.circles.push({ x: s.x, z: s.z, r: 0.1 })
-        lamps.push(bulb)
+        lamps.push({ x: bulb.position.x, y: bulb.position.y, z: bulb.position.z })
     })
     batch(group, { cell: 50, distance: 120 })
-    return { group, glow }
+    return { group, glow, lamps }
 }

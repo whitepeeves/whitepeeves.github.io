@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { uniform, dot, normalize, normalWorld, positionWorld, materialColor, texture, uv, vec2, vec3, float, time, smoothstep, mix, color, positionLocal, sin, hash, instanceIndex, attribute } from 'three/tsl'
+import { day } from './daylight.js'
 import { loadModel } from './glb.js'
 import { PLANS, onFace } from './houses.js'
 import { carve } from './carve.js'
@@ -609,7 +610,7 @@ export class Interiors
         for(let k = 0; k < 2; k++)
         {
             const h = lit[k]?.h, lamp = this.lights[k], fire = this.lights[k + 2]
-            lamp.power.value = h ? h.lampOn * 0.22 : 0; if(h) lamp.position.value.copy(h.lamp)
+            lamp.power.value = h ? h.lampOn * (0.2 + day.night.value * 0.12) : 0; if(h) lamp.position.value.copy(h.lamp)
             const flicker = 0.85 + Math.sin(elapsed * 11 + k) * 0.08 + Math.sin(elapsed * 23.7) * 0.07 + Math.sin(elapsed * 5.1) * 0.06
             fire.power.value = h?.fire ? 2.1 * flicker : 0; if(h?.fire) fire.position.value.copy(h.fire)
         }

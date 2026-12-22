@@ -77,7 +77,7 @@ export function buildPaths()
     // de cada aldea a su andén
     // carretera a la Calle Mayor, desde la estación, y salida hacia la aldea del este
     paths.push(
-        { points: spline([[STATION.x, STATION.z], [8, 56], [14, 70], [27, AVENUE.z]]), r: 1.4 },
+        { points: spline([[STATION.x + 5, STATION.z - 4], [11.5, 43], [13.5, 50], [16, 62], [27, AVENUE.z]]), r: 1.4 },
         { points: spline([[85, AVENUE.z], [98, 74], [111, 70], east]), r: 1.3 },
     )
     for(const h of halts().slice(1)) paths.push({ points: [[h.hub.x, h.hub.z], [h.x + h.nx * 4.5, h.z + h.nz * 4.5]], r: 1.1 })

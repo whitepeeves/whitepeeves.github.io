@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { attribute, texture, vec2, vec3, float, time, normalize, smoothstep, mix, sin, uniform, positionWorld, positionLocal, uv, color, abs, instanceIndex, hash, fract, positionView } from 'three/tsl'
+import { day } from './daylight.js'
 import { RIVER, BANK, FALLS, bedProfile, riverAt } from './river.js'
 import { shadeWater, rippleNormals } from './water.js'
 import { albedo, fromLibrary } from './materials.js'
@@ -15,7 +16,7 @@ export class River
         this.scene = scene
         this.colliders = colliders
         this.noises = noises
-        this.sun = uniform(sunDirection.clone().normalize())
+        this.sun = day.sun
         this.environment = assets.environment
         this.rand = mulberry32(777)
         this.stones = []
@@ -93,9 +94,10 @@ export class River
         const lace = texture(perlin, vec2(along.x.mul(1.9), along.y.mul(1.1).sub(time.mul(1.0))).add(swirl)).r
         const fall = smoothstep(9, 1.5, positionWorld.xz.sub(vec2(FALLS.x, FALLS.z)).length())
         const foam = smoothstep(0.55, 0.95, lace.mul(0.65).add(rock.mul(0.75)).add(streak.mul(0.2)).add(smoothstep(0.14, 0.0, depth).mul(0.22)).add(fall.mul(0.6)).sub(0.12))
+        const bubbles = texture(perlin, vec2(along.x.mul(6.5), along.y.mul(5.2).sub(time.mul(3.4)))).r, froth = foam.mul(smoothstep(0.25, 0.75, bubbles.mul(0.7).add(foam.mul(0.45))).mul(0.6).add(0.32))
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
         material.colorNode = shadeWater({
-            normal, depth, bed, absorb: [0.72, 0.31, 0.4], scatter: color('#33503f'), foam: foam.mul(0.85),
+            normal, depth, bed, absorb: [0.72, 0.31, 0.4], scatter: color('#33503f'), foam: froth.mul(0.9),
             sunDirection: this.sun, environment: this.environment, banks: float(0.85), causticScale: 0.3,
         })
         material.opacityNode = smoothstep(0.0, 0.16, depth).mul(0.93).max(foam.mul(0.8).mul(smoothstep(0.0, 0.05, depth)))
@@ -156,7 +158,7 @@ export class River
             const fine = texture(perlin, vec2(c.x.mul(width * 1.9).add(seed), fallen.mul(1.3).sub(time.mul(1.25)))).r
             const white = strands.mul(0.6).add(fine.mul(0.55))
             m.colorNode = mix(color('#7fa7a6'), color('#f4f9fa'), smoothstep(0.32, 0.68, white.add(c.y.mul(0.15))))
-            m.emissiveNode = color('#dfeef2').mul(smoothstep(0.5, 0.9, white)).mul(0.16)
+            m.emissiveNode = color('#dfeef2').mul(smoothstep(0.5, 0.9, white)).mul(0.16).mul(day.ambient)
             const side = smoothstep(0.0, 0.1, c.x).mul(smoothstep(1.0, 0.9, c.x))
             m.opacityNode = smoothstep(0.3, 0.62, white.add(float(1).sub(c.y).mul(0.28))).mul(side.mul(0.75).add(0.25)).mul(smoothstep(0.0, 0.04, c.y)).mul(0.94)
             const mesh = new THREE.Mesh(geo, m); mesh.renderOrder = 3; mesh.receiveShadow = true
@@ -174,7 +176,7 @@ export class River
         sprite.positionNode = centre
         sprite.scaleNode = life.mul(3.2).add(1.4)
         const puff = smoothstep(0.5, 0.05, uv().sub(0.5).length())
-        sprite.colorNode = color('#eef5f6')
+        sprite.colorNode = color('#eef5f6').mul(day.ambient)
         sprite.opacityNode = puff.mul(sin(life.mul(3.14159))).mul(0.2)
         const cloud = new THREE.InstancedMesh(quad, sprite, 34); cloud.frustumCulled = false; cloud.renderOrder = 4
         g.add(cloud)

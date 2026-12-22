@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Fn, uv, attribute, texture, vec2, float, color, mix, positionWorld, positionView, smoothstep, normalWorld } from 'three/tsl'
+import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
 import { coastZ } from './coast.js'
@@ -10,8 +11,7 @@ import { albedo } from './materials.js'
 
 // Los límites del valle: una cordillera con relieve, pinares en las laderas y sierras azules al fondo.
 // Por el sur queda abierto al mar.
-const HAZE = '#cdc6cc'
-const haze = (node) => mix(node, color(HAZE), smoothstep(150, 750, positionView.length()).mul(0.8))
+const haze = (node) => mix(node, day.haze, smoothstep(150, 750, positionView.length()).mul(0.8))
 
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 // 0 en el sector del mar, 1 donde hay montaña
@@ -45,7 +45,8 @@ export function billboards(map, items, crossed = false, far = false)
     const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5, fog: !far })
     const sample = texture(map, vec2(uv().x.add(attribute('tile', 'float')).mul(0.25), uv().y))
     const shade = sample.rgb.mul(mix(float(0.55), float(0.95), smoothstep(0, 0.8, uv().y)))
-    material.colorNode = far ? haze(shade) : shade
+    const seen = shade.mul(day.ambient)
+    material.colorNode = far ? haze(seen) : seen
     material.opacityNode = sample.a
     const mesh = new THREE.InstancedMesh(geometry, material, count)
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color()
@@ -121,7 +122,7 @@ export class Horizon
         ground = mix(ground, rock.mul(crag), smoothstep(34, 52, height).max(steep.mul(smoothstep(8, 30, height))))
         const snow = smoothstep(56, 70, height).mul(smoothstep(0.55, 0.8, normalWorld.y))
         material.colorNode = haze(mix(ground, color('#f1f0ee'), snow))
-        material.emissiveNode = color(HAZE).mul(smoothstep(200, 700, positionView.length()).mul(0.16))
+        material.emissiveNode = day.haze.mul(smoothstep(200, 700, positionView.length()).mul(0.16))
         const mesh = new THREE.Mesh(geometry, material)
         mesh.frustumCulled = false
         scene.add(mesh)
@@ -169,7 +170,7 @@ export class Horizon
             g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
             g.setIndex(index)
             const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false })
-            mat.colorNode = Fn(() => mix(color(far), color(near), smoothstep(0, height * 0.75, positionWorld.y)))()
+            mat.colorNode = Fn(() => mix(mix(color(far), day.haze, 0.35), color(near), smoothstep(0, height * 0.75, positionWorld.y)).mul(day.ambient))()
             const mesh = new THREE.Mesh(g, mat)
             mesh.frustumCulled = false
             scene.add(mesh)

@@ -1,7 +1,7 @@
 // Entrada: teclado (WASD y flechas), ratón (arrastrar o bloqueo de puntero) y táctil (joystick + arrastre).
 export class Controls
 {
-    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape })
+    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime })
     {
         this.canvas = canvas
         this.cameraRig = cameraRig
@@ -26,6 +26,7 @@ export class Controls
             else if(e.code === 'KeyE' || e.code === 'Enter') onInteract?.()
             else if(e.code === 'KeyM' || e.code === 'Tab') { onMenu?.(); e.preventDefault() }
             else if(e.code === 'KeyV' || e.code === 'KeyC') cameraRig.toggle()
+            else if(e.code === 'KeyT') onTime?.()
             else if(e.code === 'KeyR' || e.code === 'Home') onReset?.()
         })
         addEventListener('keyup', (e) =>

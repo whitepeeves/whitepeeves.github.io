@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { texture, triplanarTexture, positionWorld, color, mix, normalWorld, float } from 'three/tsl'
+import { day } from './daylight.js'
 import { TUNNEL } from '../config.js'
 import { batch } from './batch.js'
 import { mulberry32, trackSamples, buildPaths, halts } from './shapes.js'
@@ -180,10 +181,10 @@ export class Railway
         const cliff = tri(assets.dirtColor, 0.16).mul(color('#d8d2c6')).add(color('#1c1b18'))
         const meadow = mix(color('#5b8a2c'), color('#93ad3e'), tri(assets.forestColor, 0.12).g.mul(2.2))
         rock.colorNode = mix(cliff, meadow, normalWorld.y.smoothstep(0.2, 0.6))
-        rock.emissiveNode = rock.colorNode.mul(0.12)
+        rock.emissiveNode = rock.colorNode.mul(0.12).mul(day.ambient)
         const ashlar = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
         ashlar.colorNode = tri(assets.dirtColor, 0.7).mul(color('#e4e0d6')).add(color('#26251f'))
-        ashlar.emissiveNode = ashlar.colorNode.mul(0.14)
+        ashlar.emissiveNode = ashlar.colorNode.mul(0.14).mul(day.ambient)
         const dark = new THREE.MeshBasicNodeMaterial({ color: '#050505', side: THREE.BackSide, fog: false })
         const nearest = line.reduce((best, f, i) => Math.hypot(f.x - TUNNEL.x, f.z - TUNNEL.z) < Math.hypot(line[best].x - TUNNEL.x, line[best].z - TUNNEL.z) ? i : best, 0)
         const half = TUNNEL.length / 2
@@ -264,7 +265,7 @@ export class Railway
         const glow = paint('#ffe2a8', { emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.8 })
         const face = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
         face.colorNode = ashlar.colorNode.mul(0.8)
-        for(const h of halts())
+        for(const h of halts().slice(1)) // el del pueblo es la estación (Train.js)
         {
             const g = new THREE.Group()
             g.position.set(h.x, 0, h.z); g.rotation.y = h.yaw          // +Z local: desde la vía hacia la aldea

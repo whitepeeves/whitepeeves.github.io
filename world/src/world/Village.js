@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu'
+import { color } from 'three/tsl'
+import { day } from './daylight.js'
 import { HOUSES } from '../config.js'
 import { cull } from './Chunks.js'
 import { PLANS } from './houses.js'
@@ -20,7 +22,8 @@ export class Village
         this.smoke = []
         this.blades = []
         this.glass = new Set()
-        const smokeMat = new THREE.MeshBasicNodeMaterial({ color: '#d9d9d9', transparent: true, depthWrite: false })
+        const smokeMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
+        smokeMat.colorNode = color('#d9d9d9').mul(day.ambient)
         const puffGeometry = new THREE.IcosahedronGeometry(0.2, 2)
 
         for(const house of HOUSES)
@@ -81,6 +84,6 @@ export class Village
             puff.scale.setScalar(0.7 + t * 2.2)
             puff.material.opacity = Math.sin(Math.min(t * 1.4, 1) * Math.PI) * 0.24 * (1 - t * 0.5)
         }
-        for(const m of this.glass) m.emissiveIntensity = 0.8 + Math.sin(elapsed * 7.3) * 0.02
+        for(const m of this.glass) m.emissiveIntensity = 0.55 + day.night.value * 0.85 + Math.sin(elapsed * 7.3) * 0.02
     }
 }

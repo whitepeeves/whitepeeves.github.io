@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { Fn, vec2, vec3, float, uniform, normalize, positionLocal, dot, max, pow, mix, smoothstep, texture, time } from 'three/tsl'
+import { Fn, vec2, vec3, float, uniform, normalize, positionLocal, dot, max, pow, mix, smoothstep, texture, time, floor, hash, fract, length, sin } from 'three/tsl'
+import { day } from './daylight.js'
 import { valueNoise } from './noise.js'
 
 // Cielo con degradado, sol y dos capas de nubes: cúmulos con volumen (su sombra sale de mirar la densidad
@@ -65,7 +66,7 @@ export class Sky
         this.horizon = new THREE.Color('#d6e8ee')
         this.zenith = new THREE.Color('#4a8bd4')
 
-        const sunDir = uniform(sunDirection.clone().normalize())
+        const sunDir = day.disc, moonDir = vec3(0.45, 0.72, 0.42).normalize()
         const horizonU = uniform(this.horizon)
         const zenithU = uniform(this.zenith)
         const clouds = cloudTexture()
@@ -77,9 +78,16 @@ export class Sky
             const h = dir.y.max(0)
             const sky = mix(horizonU, zenithU, pow(h, 0.55))
             const s = max(dot(dir, sunDir), 0)
-            const glow = pow(s, 18).mul(0.35).add(pow(s, 220).mul(2.2))
+            const glow = pow(s, 18).mul(0.35).add(pow(s, 220).mul(2.2)).add(smoothstep(0.99955, 0.9997, s).mul(9)).mul(smoothstep(-0.12, 0.05, sunDir.y))
             const sunColor = vec3(1.0, 0.86, 0.62)
-            const base = sky.add(sunColor.mul(glow))
+            // de noche: estrellas que titilan, Vía Láctea y luna llena
+            const cell = dir.mul(210), id = floor(cell), rnd = hash(id.x.add(500).mul(1009).add(id.y.add(500).mul(9176)).add(id.z.add(500)))
+            const star = smoothstep(0.42, 0.05, length(fract(cell).sub(0.5))).mul(smoothstep(0.984, 1.0, rnd)).mul(sin(time.mul(rnd.mul(5).add(1.5)).add(rnd.mul(90))).mul(0.3).add(0.7))
+            const river = pow(max(float(1).sub(dot(dir, vec3(0.62, 0.35, -0.7).normalize()).abs().mul(3.2)), 0), 2).mul(texture(clouds, dir.xz.mul(0.35)).r)
+            const mo = max(dot(dir, moonDir), 0), face = texture(clouds, dir.xz.mul(3.3)).r
+            const moon = smoothstep(0.99962, 0.99972, mo).mul(face.mul(0.55).add(0.6)).mul(1.5).add(pow(mo, 900).mul(0.35)).add(pow(mo, 26).mul(0.07))
+            const heavens = vec3(0.85, 0.92, 1.0).mul(star.mul(1.6).add(river.mul(0.055))).add(vec3(0.95, 0.97, 1.0).mul(moon)).mul(day.night).mul(smoothstep(0.0, 0.12, dir.y))
+            const base = sky.add(sunColor.mul(glow)).add(heavens)
 
             const plane = dir.xz.div(dir.y.max(0).add(0.16))
             const drift = vec2(time.mul(0.0021), time.mul(0.0008))
@@ -88,7 +96,7 @@ export class Sky
             const c1 = texture(clouds, plane.mul(vec2(0.05, 0.19)).add(drift.mul(0.4))).r
             const c2 = texture(clouds, plane.mul(vec2(0.17, 0.62)).add(c1.mul(0.25))).b
             const cirrus = smoothstep(0.52, 0.86, c1.mul(0.7).add(c2.mul(0.3))).mul(0.5)
-            const high = mix(base, vec3(1.0, 0.92, 0.86), cirrus.mul(smoothstep(0.05, 0.3, dir.y)))
+            const high = mix(base, vec3(1.0, 0.92, 0.86).mul(day.ambient), cirrus.mul(smoothstep(0.05, 0.3, dir.y)))
 
             // cúmulos
             const uv = plane.mul(0.13).add(drift)
@@ -99,9 +107,9 @@ export class Sky
             const toSun = sunDir.xz.normalize()
             const ahead = density(uv.add(toSun.mul(0.028))).sub(0.1)
             const shadow = smoothstep(0.4, 0.68, ahead).mul(0.75).add(smoothstep(0.5, 0.76, raw).mul(0.3)).min(1)
-            const lit = vec3(1.08, 0.98, 0.9)
-            const dark = mix(vec3(0.5, 0.52, 0.68), horizonU, float(1).sub(h).mul(0.45))
-            const rim = pow(s, 6).mul(float(1).sub(smoothstep(0.45, 0.64, raw))).mul(1.3)
+            const lit = mix(vec3(1.08, 0.98, 0.9), vec3(1.05, 1.04, 1.02), smoothstep(0.5, 0.95, sunDir.y)).mul(day.ambient)
+            const dark = mix(vec3(0.5, 0.52, 0.68).mul(day.ambient), horizonU, float(1).sub(h).mul(0.45))
+            const rim = smoothstep(-0.1, 0.05, sunDir.y).mul(pow(s, 6)).mul(float(1).sub(smoothstep(0.45, 0.64, raw))).mul(1.3)
             const body = mix(lit, dark, shadow).add(vec3(1.0, 0.66, 0.36).mul(rim))
             // cerca del horizonte las nubes se funden con la bruma
             const fade = smoothstep(0.0, 0.16, dir.y)

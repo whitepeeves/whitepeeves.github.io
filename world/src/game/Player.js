@@ -49,7 +49,7 @@ export class Player
     // altura del suelo: calle, monte, puentes y cauce del río
     groundAt(x, z)
     {
-        const home = this.interiors?.floorAt(x, z)
+        const home = this.interiors?.floorAt(x, z) ?? this.train?.floorAt(x, z)
         if(home != null) return home
         const high = Math.max(avenueHeight(x, z), peakHeight(x, z))
         if(high > 0) return high
@@ -58,6 +58,7 @@ export class Player
 
     update(dt, input, camYaw)
     {
+        if(this.riding) { this.grounded = true; this.character.update(dt, { speed: 0, grounded: true, vy: 0, turnRate: 0 }); return }
         const forward = new THREE.Vector2(-Math.sin(camYaw), -Math.cos(camYaw))
         const right = new THREE.Vector2(Math.cos(camYaw), -Math.sin(camYaw))
         const wish = forward.multiplyScalar(input.y).add(right.multiplyScalar(input.x))
@@ -87,6 +88,7 @@ export class Player
         }
         if(!this.grounded) this.velocity.y -= GRAVITY * dt
 
+        const from = { x: this.position.x, z: this.position.z }
         this.position.x += this.velocity.x * dt
         this.position.z += this.velocity.z * dt
         this.position.y += this.velocity.y * dt
@@ -115,7 +117,12 @@ export class Player
         }
 
         // suelo: el llano, las tablas del muelle o la ladera (cuesta abajo, los pies no se despegan)
-        const floor = jetty ? 0.34 : this.groundAt(this.position.x, this.position.z)
+        let floor = jetty ? 0.34 : this.groundAt(this.position.x, this.position.z)
+        // un escalón más alto que la rodilla no se sube andando: hay que saltar
+        if(!jetty && floor - this.position.y > 0.48 && this.groundAt(from.x, from.z) <= this.position.y + 0.1)
+        {
+            this.position.x = from.x; this.position.z = from.z; floor = this.groundAt(from.x, from.z)
+        }
         const above = this.position.y - floor
         if(above <= 0 || (this.grounded && this.velocity.y <= 0 && above < 0.8))
         {

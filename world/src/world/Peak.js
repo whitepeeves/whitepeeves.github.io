@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { attribute, positionWorld, positionLocal, positionView, normalWorldGeometry, transformNormalToView, normalize, texture, color, mix, smoothstep, float, vec2, vec3, time, sin, uniform, uv, materialColor, cameraPosition, floor, hash, length, fract, step, cos, varying } from 'three/tsl'
+import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
 import { PLANS } from './houses.js'
 import { batch } from './batch.js'
@@ -148,7 +149,7 @@ export class Peak
         const dot2 = smoothstep(0.42, 0.12, length(fract(cell).sub(0.5)))
         const twinkle = step(0.55, fract(chance.mul(137).add(view.x.mul(9)).add(view.z.mul(7))))
         const glint = step(0.975, chance).mul(dot2).mul(twinkle)
-        material.emissiveNode = color('#ffffff').mul(glint.mul(snowy).mul(smoothstep(30, 6, positionView.length())).mul(1.4)).add(color('#8fa3c8').mul(snowy.mul(0.05)))
+        material.emissiveNode = color('#ffffff').mul(glint.mul(snowy).mul(smoothstep(30, 6, positionView.length())).mul(1.4).mul(day.shine)).add(color('#8fa3c8').mul(snowy.mul(0.05)).mul(day.ambient))
         const mesh = new THREE.Mesh(g, material)
         mesh.receiveShadow = true
         mesh.castShadow = true
@@ -440,7 +441,7 @@ export class Peak
             material.positionNode = at.add(right.mul(px)).add(upward.mul(py))
             const near = smoothstep(0.35, 1.6, varying(away)), far = smoothstep(span * 0.5, span * 0.32, varying(away))
             const shape = texture(flake, uv().mul(0.5).add(vec2(floor(varying(seed.x).mul(2)).mul(0.5), floor(varying(seed.z).mul(2)).mul(0.5)))).r
-            material.colorNode = mix(color('#dfe8f6'), color('#ffffff'), varying(seed.y))
+            material.colorNode = mix(color('#dfe8f6'), color('#ffffff'), varying(seed.y)).mul(day.ambient.mul(0.85).add(0.15))
             material.opacityNode = shape.mul(near).mul(far).mul(opacity).mul(ground ? this.amount.mul(0.6).add(smoothstep(0.55, 1, this.gust).mul(0.7)).clamp(0, 1) : this.amount)
             const mesh = new THREE.InstancedMesh(geometry, material, count); mesh.frustumCulled = false; mesh.renderOrder = 8
             const m = new THREE.Matrix4(); for(let i = 0; i < count; i++) mesh.setMatrixAt(i, m)
@@ -473,11 +474,11 @@ export class Peak
         // ventisca: la niebla blanca se cierra cuando nieva arriba
         const veil = wanted * up
         this.veil = (this.veil ?? 0) + (veil - (this.veil ?? 0)) * Math.min(1, dt * 1.5)
-        const fog = this.scene.fog; this.clear ??= { near: fog.near, far: fog.far, color: fog.color.clone() }
+        const fog = this.scene.fog; this.clear ??= { near: fog.near, far: fog.far }; const plain = this.daylight?.fogClear ?? fog.color; fog.color.copy(plain); WHITEOUT.set('#d3dbe8').multiply(day.ambient.value)
         if(this.veil > 0.002 || this.fogged)
         {
             fog.near = THREE.MathUtils.lerp(this.clear.near, 6, this.veil); fog.far = THREE.MathUtils.lerp(this.clear.far, 85 - wind.gust * 30, this.veil)
-            fog.color.copy(this.clear.color).lerp(WHITEOUT, this.veil); this.fogged = this.veil > 0.002
+            fog.color.lerp(WHITEOUT, this.veil); this.fogged = this.veil > 0.002
         }
         const near = peakDistance(camera.position.x, camera.position.z) < PEAK.radius + 12
         if(near) this.center.value.copy(camera.position)

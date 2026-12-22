@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { attribute, positionLocal, smoothstep, vec3, normalViewGeometry, normalWorld, texture, uv, color, mix, sin } from 'three/tsl'
+import { day } from './daylight.js'
 import { cells, cull } from './Chunks.js'
 import { HAMLETS } from '../config.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
@@ -393,7 +394,7 @@ export class Flora
             const f = smoothstep(0, 0.55, positionLocal.y).mul(sway)
             material.positionNode = positionLocal.add(vec3(w.x, 0, w.y).mul(f))
         }
-        if(glow) material.emissiveNode = attribute('color', 'vec3').mul(glow)
+        if(glow) material.emissiveNode = attribute('color', 'vec3').mul(glow).mul(day.ambient)
         mesh.receiveShadow = true
         mesh.computeBoundingSphere()
         mesh.userData.total = items.length

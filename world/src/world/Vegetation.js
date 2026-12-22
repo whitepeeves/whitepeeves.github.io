@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry, cameraPosition } from 'three/tsl'
+import { day } from './daylight.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
 import { WORLD_RADIUS, FIELDS, PENS, TUNNEL } from '../config.js'
 import { cells, cull } from './Chunks.js'
@@ -30,7 +31,7 @@ function leafMaterial(src, glow)
     // normales del volumen de la copa también en la cara trasera (sin invertirse)
     m.normalNode = normalViewGeometry.normalize()
     // un poco de luz atravesando las hojas
-    m.emissiveNode = texture(src.map).rgb.mul(attribute('color').rgb).mul(glow)
+    m.emissiveNode = texture(src.map).rgb.mul(attribute('color').rgb).mul(glow).mul(day.ambient)
     return m
 }
 
@@ -247,7 +248,7 @@ export class Vegetation
             seed.z.sub(0.5).mul(span).add(sin(time.mul(0.23).add(seed.x.mul(25))).mul(1.4)).add(time.mul(0.12)).mod(span).sub(span / 2).add(this.motesCenter.z))
         // junto a la cámara se encogen: si no, una sola mota taparía media pantalla
         material.positionNode = positionLocal.mul(smoothstep(1.6, 5, drift.sub(cameraPosition).length()).mul(0.7)).add(drift)
-        material.colorNode = color('#fff3c4')
+        material.colorNode = color('#fff3c4').mul(day.ambient)
         material.opacityNode = float(0.55)
         const mesh = new THREE.InstancedMesh(geometry, material, count)
         mesh.frustumCulled = false

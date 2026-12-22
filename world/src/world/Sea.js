@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Fn, positionWorld, positionView, texture, vec2, vec3, float, color, mix, smoothstep, sin, cos, time, cameraPosition, normalize, dot, max, pow, reflect, uniform, attribute, positionLocal } from 'three/tsl'
+import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
 import { coastZ, SAND, JETTY } from './coast.js'
 import { shadeWater, rippleNormals } from './water.js'
@@ -11,7 +12,7 @@ export class Sea
 {
     constructor({ scene, noises, colliders, sunDirection, assets })
     {
-        this.sunDirection = uniform(sunDirection.clone().normalize())
+        this.sunDirection = day.sun
         this.environment = assets.environment
         this.water(scene, noises)
         this.boats(scene, colliders, assets)
@@ -177,7 +178,7 @@ export class Sea
         tower.add(model)
         const H = 15.3 // la linterna queda a 1,6 + H + 1,4
         const beamMaterial = new THREE.MeshBasicNodeMaterial({ color: '#fff0c2', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
-        beamMaterial.opacityNode = float(0.11).mul(smoothstep(-24, -2, positionLocal.x.abs().negate()))
+        beamMaterial.opacityNode = day.night.mul(0.2).add(0.05).mul(smoothstep(-24, -2, positionLocal.x.abs().negate()))
         this.beam = new THREE.Group(); this.beam.position.y = 1.6 + H + 1.4; g.add(this.beam)
         for(const s of [-1, 1])
         {

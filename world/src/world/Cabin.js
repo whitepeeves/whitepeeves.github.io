@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu'
+import { color } from 'three/tsl'
+import { day } from './daylight.js'
 import { signTexture } from './textures.js'
 import { PLANS } from './houses.js'
 
@@ -50,7 +52,8 @@ export class Cabin
 
         // humo de la chimenea
         this.chimneyTop = new THREE.Vector3(2.3, 7.05, -1.1)
-        const smokeMat = new THREE.MeshBasicNodeMaterial({ color: '#d9d9d9', transparent: true, depthWrite: false })
+        const smokeMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
+        smokeMat.colorNode = color('#d9d9d9').mul(day.ambient)
         for(let i = 0; i < 7; i++)
         {
             const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 2), smokeMat.clone())
@@ -90,7 +93,7 @@ export class Cabin
         const flicker = 1 + Math.sin(elapsed * 9.1) * 0.025 + Math.sin(elapsed * 23.3) * 0.015
         this.lanternLight.intensity = 12 * flicker
         this.lanternMat.emissiveIntensity = 2.2 * flicker
-        if(this.glassMaterial) this.glassMaterial.emissiveIntensity = 0.85 * flicker
+        if(this.glassMaterial) this.glassMaterial.emissiveIntensity = (0.6 + day.night.value * 0.8) * flicker
         this.sign.rotation.x = Math.sin(elapsed * 1.9) * 0.05 * wind.gust + wind.gust * 0.06
     }
 }

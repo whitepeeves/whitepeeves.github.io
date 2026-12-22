@@ -21,6 +21,9 @@ import { Flora } from './world/Flora.js'
 import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
 import { Peak } from './world/Peak.js'
+import { Daylight, day } from './world/daylight.js'
+import { AVENUE_CIRCLES, avenueWorld } from './world/avenue.js'
+import { Train } from './world/Train.js'
 import { Animals } from './world/Animals.js'
 import { Cloths } from './world/Cloth.js'
 import { Farm } from './world/Farm.js'
@@ -39,7 +42,7 @@ import { CameraRig } from './game/CameraRig.js'
 import { Controls } from './game/Controls.js'
 import { UI } from './game/UI.js'
 import { detectQuality, saveQuality, PRESETS } from './game/Quality.js'
-import { SPAWN, CABIN } from './config.js'
+import { SPAWN, CABIN, STATION } from './config.js'
 
 const params = new URLSearchParams(location.search)
 const canvas = document.getElementById('scene')
@@ -156,7 +159,7 @@ async function main()
     const vignette = smoothstep(0.35, 0.95, screenUV.sub(0.5).length()).mul(0.38)
     const grey = lit.rgb.dot(vec3(0.299, 0.587, 0.114))
     post.outputNode = mix(vec3(grey), lit.rgb, float(1.12)).mul(float(1).sub(vignette))
-    buildLamps({ scene, colliders, quality })
+    const lampPosts = buildLamps({ scene, colliders, quality })
     buildSignpost({ scene, colliders })
     const village = new Village({ scene, colliders, assets, interiors })
     new Railway({ scene, colliders, assets })
@@ -172,7 +175,16 @@ async function main()
     cameraRig.obstacles = colliders.boxes
 
     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
+    const train = new Train({ scene, colliders, noises })
+    player.train = train; player.camera = camera
     const fireflies = new Fireflies({ scene, colliders })
+    train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`) }
+    train.onDepart = (name) => { if(train.rider) ui.toast(`Próxima parada: ${name}`) }
+    // farolas del pueblo, de la Calle Mayor y de la estación
+    const lampSpots = [...lampPosts.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-6.35, 2.35], [6.35, 2.35], [0, 2.3]].map(([x, z]) => ({ x: STATION.x + x, y: 3.1, z: STATION.z + z }))]
+    const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
+    daylight.glow(lampPosts.glow, 0.7, 3.2)
+    peak.daylight = daylight
     const state = { mode: 'welcome', time: 0, done: false }
     const lantern = new THREE.Vector3(zone.x - 2, 2.55, zone.z + 5.3)
 
@@ -182,13 +194,16 @@ async function main()
         canvas, cameraRig,
         onInteract: () =>
         {
-            if(ui.isOpen || state.mode !== 'play' || !atCabin()) return
+            if(ui.isOpen || state.mode !== 'play') return
+            if(train.interact(player)) return
+            if(!atCabin()) return
             const left = TOTAL - fireflies.count
             if(left) ui.toast(`Todavía faltan ${left} ${left === 1 ? 'luciérnaga' : 'luciérnagas'}`)
             else win()
         },
         onMenu: () => ui.toggleMenu(),
         onReset: () => resetToStart(),
+        onTime: () => { daylight.skip(3); ui.toast('Pasan las horas…') },
         onEscape: () => { if(state.mode === 'play') ui.escape() },
     })
 
@@ -285,14 +300,20 @@ async function main()
     setProgress(1, 'Listo')
     ui.setReady()
     // los muebles llegan después: no retrasan la entrada
-    interiors.load().then(() => animals.load()).catch(e => console.warn('carga diferida', e))
+    train.load().then(() => interiors.load()).then(() => animals.load()).catch(e => console.warn('carga diferida', e))
 
     // ── Bucle principal
     let last = performance.now()
     let elapsed = 0
-    const sunOffset = sunDirection.clone().multiplyScalar(80)
-    const fromLight = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(sunDirection, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)))
-    const toLight = fromLight.clone().invert()
+    const sunOffset = new THREE.Vector3(), fromLight = new THREE.Quaternion(), toLight = new THREE.Quaternion(), aim = new THREE.Matrix4(), origin = new THREE.Vector3(), upward = new THREE.Vector3(0, 1, 0)
+    let aimed = -1
+    const aimSun = () =>
+    {
+        if(aimed === daylight.version) return
+        aimed = daylight.version
+        sunOffset.copy(day.sun.value).multiplyScalar(80)
+        fromLight.setFromRotationMatrix(aim.lookAt(day.sun.value, origin, upward)); toLight.copy(fromLight).invert()
+    }
     const shadowFocus = new THREE.Vector3()
 
     renderer.setAnimationLoop(() =>
@@ -342,7 +363,8 @@ async function main()
             const angle = Math.atan2(dx * Math.cos(yaw) - dz * Math.sin(yaw), -dx * Math.sin(yaw) - dz * Math.cos(yaw))
             ui.setCompass(angle, `${target.home ? 'Cabaña' : target.high ? 'Arriba' : 'Cerca'} · ${Math.round(target.distance)} m`)
 
-            ui.showPrompt(!ui.isOpen && atCabin() ? (fireflies.count === TOTAL ? 'Soltar las luciérnagas' : `Cabaña · faltan ${TOTAL - fireflies.count}`) : null)
+            const board = ui.isOpen ? null : train.prompt(player)
+            ui.showPrompt(board ? board : !ui.isOpen && atCabin() ? (fireflies.count === TOTAL ? 'Soltar las luciérnagas' : `Cabaña · faltan ${TOTAL - fireflies.count}`) : null)
         }
         if(state.mode === 'welcome' || state.done) fireflies.update(dt, elapsed, player.position, lantern)
 
@@ -353,6 +375,7 @@ async function main()
         village.update(dt, elapsed, wind)
         sea.update(elapsed)
         animals.update(dt, elapsed, player)
+        train.update(dt, elapsed, player, wind)
         cloths.update(dt, wind, player.position)
         street.update(elapsed)
         river.update(dt, player)
@@ -364,6 +387,7 @@ async function main()
         // el sol y su sombra siguen al jugador
         const focus = state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position
         // (se mueve a saltos del tamaño de un píxel de sombra para que los bordes no tiemblen)
+        daylight.update(state.mode === 'welcome' ? 0 : dt, focus); aimSun()
         shadowFocus.copy(focus)
         if(!cascades)
         {
@@ -382,7 +406,7 @@ async function main()
         else renderer.render(scene, camera)
     })
 
-    window.__mundo = { animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
+    window.__mundo = { daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
 }
 
 main().catch((err) =>

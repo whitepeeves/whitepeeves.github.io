@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { positionWorld, cameraPosition, vec2, vec3, float, mix, smoothstep, texture, time, pow, max, dot, normalize, reflect, refract, exp, pmremTexture, color, sin } from 'three/tsl'
+import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
 
 // Óptica del agua, común al río y al mar: fondo refractado con cáusticas, absorción según el grosor,
@@ -68,21 +69,21 @@ export function shadeWater({ normal, depth, bed, absorb, scatter, foam, sunDirec
     const c1 = texture(map, p.mul(causticScale).add(vec2(time.mul(0.021), time.mul(0.013)))).b
     const c2 = texture(map, p.mul(causticScale * 1.37).add(vec2(time.mul(-0.017), time.mul(0.019))).add(0.31)).b
     const caustics = c1.min(c2).mul(2.4).mul(smoothstep(0.02, 0.35, depth)).mul(exp(depth.mul(-0.55)))
-    const light = float(0.62).add(caustics.mul(1.5))
+    const light = day.ambient.mul(0.62).add(day.shine.mul(caustics).mul(1.5))
     const path = depth.mul(float(1).div(down).add(0.9))
     const through = vec3(exp(path.mul(-absorb[0])), exp(path.mul(-absorb[1])), exp(path.mul(-absorb[2])))
-    const body = mix(scatter, bed(p).mul(light), through)
+    const body = mix(vec3(scatter).mul(day.ambient), bed(p).mul(light), through)
 
     // reflejo: el cielo del entorno, tapado por la vegetación de la orilla en los ángulos rasantes
     const bounced = reflect(view.negate(), normal)
     const up = vec3(bounced.x, max(bounced.y, 0.03), bounced.z)
-    const sky = pmremTexture(environment, normalize(up), float(0.08))
+    const sky = pmremTexture(environment, normalize(up), float(0.08)).rgb.mul(day.ambient)
     const leaves = texture(map, vec2(bounced.x.mul(2.1), bounced.z.mul(2.3))).a
-    const trees = mix(color('#1d2b16'), color('#3f5426'), leaves)
+    const trees = mix(color('#1d2b16'), color('#3f5426'), leaves).mul(day.ambient)
     const mirrored = mix(sky, trees, smoothstep(0.42, 0.16, bounced.y.add(leaves.sub(0.5).mul(0.22))).mul(banks))
     const s = max(dot(bounced, sunDirection), 0)
-    const glitter = vec3(1.0, 0.84, 0.6).mul(pow(s, 1600).mul(16).add(pow(s, 220).mul(0.28))).mul(float(1).sub(banks.mul(0.5)))
+    const glitter = day.shine.mul(pow(s, 1600).mul(16).add(pow(s, 220).mul(0.28))).mul(float(1).sub(banks.mul(0.5)))
 
     const water = mix(body, mirrored, fresnel).add(glitter)
-    return mix(water, vec3(0.92, 0.94, 0.93).mul(0.95), foam.clamp(0, 1))
+    return mix(water, vec3(0.92, 0.94, 0.93).mul(0.9).mul(day.ambient), foam.clamp(0, 1))
 }

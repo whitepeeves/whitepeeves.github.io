@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { attribute, positionLocal, smoothstep, vec3, positionWorld, texture, color, mix, sin, normalViewGeometry } from 'three/tsl'
+import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
 import { cells, cull } from './Chunks.js'
 import { FIELDS, PENS } from '../config.js'
@@ -21,7 +22,7 @@ export class Fields
         const wood = fromLibrary('drift')
         // una sola planta moviéndose con el viento del juego; el contraluz atraviesa las hojas
         const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide })
-        material.emissiveNode = attribute('color', 'vec3').mul(0.09)
+        material.emissiveNode = attribute('color', 'vec3').mul(0.09).mul(day.ambient)
         const push = wind.offsetNode(attribute('instOffset', 'vec2')), sway = attribute('sway', 'float')
         material.positionNode = positionLocal.add(vec3(push.x, push.length().mul(-0.12), push.y).mul(sway.mul(sway)).mul(0.62))
 

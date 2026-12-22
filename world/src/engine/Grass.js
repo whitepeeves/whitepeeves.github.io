@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { step, sin, cos, smoothstep, mix, float, mod, texture, transformNormalToView, varying, rotateUV, cameraPosition, positionWorld, vec3, vec2, modelWorldMatrix, Fn, attribute, uniform, atan, length, color, normalize, dot, max, pow } from 'three/tsl'
+import { day } from '../world/daylight.js'
 
 // Césped del portfolio antiguo (World/Grass.js).
 // Se conserva sin cambios: campo de briznas que se reciclan alrededor del jugador (mod sobre el tamaño),
@@ -85,7 +86,7 @@ export class Grass
     setMaterial()
     {
         this.center = uniform(new THREE.Vector2())
-        this.sunDirection = uniform(new THREE.Vector3(-0.72, 0.46, 0.38).normalize())
+        this.sunDirection = day.sun
 
         const corner = attribute('corner', 'vec2')
         // acotados: en briznas de canto, el suavizado de bordes los extrapola y salían píxeles cegadores
@@ -125,7 +126,7 @@ export class Grass
         // luz que atraviesa la hoja al mirar hacia el sol
         const view = normalize(positionWorld.sub(cameraPosition))
         const back = pow(max(dot(view, this.sunDirection), 0), 3)
-        this.material.emissiveNode = tip.mul(back.mul(tipness.mul(tipness)).mul(0.55))
+        this.material.emissiveNode = tip.mul(back.mul(tipness.mul(tipness)).mul(0.55)).mul(day.shine)
 
         this.material.positionNode = Fn(() =>
         {

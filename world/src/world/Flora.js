@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { attribute, positionLocal, smoothstep, vec3, normalViewGeometry } from 'three/tsl'
+import { attribute, positionLocal, smoothstep, vec3, normalViewGeometry, normalWorld, texture, uv, color, mix, sin } from 'three/tsl'
 import { mulberry32, distanceToShapes } from './shapes.js'
 
 // Flores y detalles del suelo (guijarros, hojas caídas, tréboles, matas). Geometría con color por vértice,
@@ -203,9 +203,45 @@ function pebble()
     return source
 }
 
+// helecho: frondes arqueadas con hojitas a los lados
+function fern()
+{
+    const g = new Geo()
+    for(let k = 0; k < 9; k++)
+    {
+        const a = k / 9 * 6.28 + R(-0.25, 0.25), len = R(0.4, 0.75), rise = R(0.45, 0.85), droop = R(0.3, 0.55)
+        const at = t => new V(Math.cos(a) * len * t, t * rise - t * t * droop, Math.sin(a) * len * t)
+        g.blade(new V(0, 0, 0), a, len, 0.012, rise, droop, C('#3d5219'), C('#6d8a2a'), 7)
+        for(let j = 2; j < 11; j++)
+        {
+            const t = j / 11, size = 0.13 * Math.sin(Math.PI * (0.15 + t * 0.82))
+            for(const side of [-1, 1]) g.blade(at(t), a + side * 1.15, size, size * 0.3, size * 0.15, size * 0.35, C('#27481a'), C(j > 8 ? '#8db23c' : '#5b8a2b'), 2)
+        }
+    }
+    return g.build()
+}
+function mushrooms(red)
+{
+    const g = new Geo()
+    for(let k = 0; k < 4; k++)
+    {
+        const s = k === 0 ? 1 : R(0.35, 0.75), x = k ? R(-0.16, 0.16) : 0, z = k ? R(-0.16, 0.16) : 0, h = 0.13 * s
+        g.stem(new V(x, 0, z), new V(x, h, z), 0.024 * s, C('#cdbf9f'), C('#f1e8d4'))
+        const cap = new V(x, h - 0.008, z)
+        g.dome(cap, 0.075 * s, 0.055 * s, C(red ? '#8f140c' : '#7a5230'), C(red ? '#e0301a' : '#b98a56'))
+        if(red) for(let i = 0; i < 9; i++)
+        {
+            const a = R(0, 6.28), e = R(0.35, 1.35)
+            const p = new V(x + Math.cos(a) * Math.cos(e) * 0.077 * s, cap.y + Math.sin(e) * 0.057 * s, z + Math.sin(a) * Math.cos(e) * 0.077 * s)
+            g.dome(p, 0.009 * s, 0.006 * s, C('#efe6cf'), C('#ffffff'))
+        }
+    }
+    return g.build()
+}
+
 export class Flora
 {
-    constructor({ scene, wind, shapes, quality })
+    constructor({ scene, wind, shapes, quality, colliders, bark })
     {
         this.wind = wind
         this.shapes = shapes
@@ -252,7 +288,69 @@ export class Flora
         this.instanced(pebble(), where(1400, -4, 0.25, 1, 36).map(it => ({ ...it, s: rand() < 0.95 ? R(0.018, 0.05) : R(0.08, 0.14) })),
             { roughness: 0.93, lift: 0.004, tints: ['#8d8478', '#a2957f', '#6f675c', '#94806a'] })
 
+        this.instanced(fern(), sized(where(190, 0.6, 30, 6, 44), 0.65, 1.4), { sway: 0.2, roughness: 0.75, glow: 0.1 })
+        this.instanced(mushrooms(true), sized(where(45, 0.5, 30, 6, 42), 0.8, 1.5), { roughness: 0.45, glow: 0.05 })
+        this.instanced(mushrooms(false), sized(where(70, 0.3, 30, 5, 42), 0.7, 1.6), { roughness: 0.65, glow: 0.04 })
+        this.buildDeadWood(colliders, bark, where)
+
         this.applyQuality(quality)
+    }
+
+    // troncos caídos y tocones, con la corteza de los árboles y musgo por arriba
+    buildDeadWood(colliders, bark, where)
+    {
+        const moss = smoothstep(0.25, 0.85, normalWorld.y)
+        const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
+        material.map = bark.map
+        material.normalMap = bark.normalMap
+        material.colorNode = mix(texture(bark.map, uv()).rgb, color('#46611c'), moss.mul(0.7))
+        const wood = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 })
+        const ring = sin(uv().sub(0.5).length().mul(95)).mul(0.5).add(0.5)
+        wood.colorNode = mix(color('#8a6238'), color('#c29a66'), ring)
+
+        const add = (geometry, x, y, z, ry, rz = 0) =>
+        {
+            const mesh = new THREE.Mesh(geometry, [material, wood, wood])
+            mesh.position.set(x, y, z)
+            mesh.rotation.set(0, ry, rz, 'YXZ')
+            mesh.castShadow = mesh.receiveShadow = true
+            this.group.add(mesh)
+            return mesh
+        }
+        const trunk = (r0, r1, len) =>
+        {
+            const g = new THREE.CylinderGeometry(r0, r1, len, 18, 8)
+            const p = g.attributes.position, t = g.attributes.uv
+            for(let i = 0; i < p.count; i++)
+            {
+                const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + Math.sin(a * 5 + p.getY(i) * 3) * 0.06 + Math.sin(a * 11) * 0.03
+                p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k)
+            }
+            // la corteza se repite a lo largo (las tapas conservan su UV para los anillos)
+            for(let i = 0; i < 19 * 9; i++) t.setXY(i, t.getX(i) * 2, t.getY(i) * len * 0.6)
+            g.computeVertexNormals()
+            return g
+        }
+        for(const it of where(9, 2.2, 30, 9, 40))
+        {
+            const len = R(2.4, 4), r = R(0.22, 0.34), yaw = R(0, 3.14)
+            add(trunk(r * 0.85, r, len), it.x, r * 0.8, it.z, yaw, Math.PI / 2)
+            const dx = Math.cos(yaw), dz = -Math.sin(yaw)
+            // muñones de ramas rotas
+            for(let k = 0; k < 4; k++)
+            {
+                const t = R(-0.4, 0.4) * len, tilt = R(-1, 1), stubLen = R(0.2, 0.55), out = r * 0.8 + stubLen * 0.35
+                const stub = add(trunk(r * 0.14, r * 0.3, stubLen), it.x + dx * t + dz * Math.sin(tilt) * out, r * 0.8 + Math.cos(tilt) * out, it.z + dz * t - dx * Math.sin(tilt) * out, yaw, 0)
+                stub.quaternion.setFromUnitVectors(new V(0, 1, 0), new V(dz * Math.sin(tilt), Math.cos(tilt), -dx * Math.sin(tilt)).normalize())
+            }
+            for(let t = -len / 2 + r; t <= len / 2 - r + 0.01; t += r * 1.2) colliders.circles.push({ x: it.x + dx * t, z: it.z + dz * t, r })
+        }
+        for(const it of where(16, 1.4, 30, 8, 42))
+        {
+            const r = R(0.22, 0.4), h = R(0.3, 0.6)
+            add(trunk(r, r * 1.35, h), it.x, h / 2, it.z, R(0, 6.28))
+            colliders.circles.push({ x: it.x, z: it.z, r: r * 1.1 })
+        }
     }
 
     point(inner, outer)

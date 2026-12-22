@@ -17,3 +17,6 @@ La versión portfolio está en la rama `mundo-3d`.
 
 Personaje y animaciones: [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox),
 licencia MIT (copia en `public/models/avatar-LICENSE.md`).
+
+Lejanía: `blender/build_billboards.py` genera `public/tex/treeline.png` a partir de los árboles.
+En calidad baja se desactivan el resplandor y la viñeta.

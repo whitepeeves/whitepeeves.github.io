@@ -12,6 +12,10 @@ import { Cabin } from './world/Cabin.js'
 import { buildShapes } from './world/shapes.js'
 import { buildLamps } from './world/Props.js'
 import { Flora } from './world/Flora.js'
+import { Horizon } from './world/Horizon.js'
+import { Ambient } from './world/Ambient.js'
+import { pass, screenUV } from 'three/tsl'
+import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { Fireflies, TOTAL } from './game/Fireflies.js'
 import { Colliders } from './game/Colliders.js'
 import { Player } from './game/Player.js'
@@ -53,7 +57,7 @@ async function main()
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700)
     const horizon = new THREE.Color('#e8c9a6')
-    scene.fog = new THREE.Fog(horizon, 38, 150)
+    scene.fog = new THREE.Fog(horizon, 45, 230)
 
     // ── Ruido y viento: los del portfolio antiguo
     setProgress(0.15, 'Generando viento…')
@@ -130,7 +134,18 @@ async function main()
     setProgress(0.65, 'Construyendo la cabaña…')
     const zone = ZONES.find(z => z.built)
     const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets })
-    const flora = new Flora({ scene, wind, shapes, quality })
+    const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: assets.trees.oak.trunk.material })
+    new Horizon({ scene, map: assets.treeline })
+    const ambient = new Ambient({ scene })
+
+    // ── Revelado de imagen: resplandor, viñeta y color. En calidad baja se dibuja sin efectos.
+    const post = new THREE.RenderPipeline(renderer)
+    const scenePass = pass(scene, camera, { samples: 4 })
+    const beauty = scenePass.getTextureNode('output')
+    const lit = beauty.add(bloom(beauty, 0.22, 0.4, 0.95))
+    const vignette = smoothstep(0.35, 0.95, screenUV.sub(0.5).length()).mul(0.38)
+    const grey = lit.rgb.dot(vec3(0.299, 0.587, 0.114))
+    post.outputNode = mix(vec3(grey), lit.rgb, float(1.12)).mul(float(1).sub(vignette))
     buildLamps({ scene, colliders, quality })
 
     // ── Personaje, cámara, controles
@@ -288,6 +303,7 @@ async function main()
 
         wind.update(dt)
         cabin.update(dt, elapsed)
+        ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position)
 
         // el sol y su sombra siguen al jugador
         const focus = state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position
@@ -295,7 +311,8 @@ async function main()
         sun.target.position.copy(focus)
         sky.update(camera.position)
 
-        renderer.render(scene, camera)
+        if(quality.effects) post.render()
+        else renderer.render(scene, camera)
     })
 
     window.__mundo = { renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }

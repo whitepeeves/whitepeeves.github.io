@@ -27,11 +27,16 @@ export class Sky
 
             const cloudUv = dir.xz.div(dir.y.add(0.32)).mul(0.28)
             const drift = vec2(time.mul(0.0035), time.mul(0.0012))
-            const n1 = texture(noises.perlin, cloudUv.add(drift)).r
+            const warp = texture(noises.perlin, cloudUv.mul(1.3)).r.sub(0.5).mul(0.22)
+            const n1 = texture(noises.perlin, cloudUv.add(drift).add(warp)).r
             const n2 = texture(noises.perlin, cloudUv.mul(2.7).add(drift.mul(1.6))).r
-            const density = n1.mul(0.68).add(n2.mul(0.32))
+            const n3 = texture(noises.perlin, cloudUv.mul(7.3).add(warp).add(drift.mul(2.4))).r
+            const density = n1.mul(0.6).add(n2.mul(0.27)).add(n3.mul(0.13))
             const cloud = smoothstep(0.5, 0.78, density).mul(smoothstep(0.015, 0.22, dir.y))
-            const cloudShade = mix(vec3(0.82, 0.87, 0.95), vec3(1.0, 0.99, 0.96), smoothstep(0.5, 0.95, density))
+            // panzas en sombra y bordes encendidos hacia el sol
+            const body = mix(vec3(1.0, 0.9, 0.8), vec3(0.6, 0.57, 0.72), smoothstep(0.56, 0.82, density))
+            const rim = pow(s, 4).mul(float(1).sub(smoothstep(0.5, 0.72, density)))
+            const cloudShade = body.add(vec3(1.0, 0.62, 0.34).mul(rim.mul(0.9)))
 
             const base = sky.add(sunColor.mul(glow))
             return mix(base, cloudShade, cloud.mul(0.92))

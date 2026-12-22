@@ -23,7 +23,7 @@ export class Fireflies
         const map = halo()
         this.material = new THREE.SpriteMaterial({ map, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })
         const core = new THREE.SphereGeometry(0.045, 10, 8)
-        const coreMat = new THREE.MeshBasicMaterial({ color: '#fbffc8' })
+        const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fbffc8').multiplyScalar(2.6) })
         this.items = Array.from({ length: TOTAL }, (_, i) =>
         {
             const mesh = new THREE.Group()

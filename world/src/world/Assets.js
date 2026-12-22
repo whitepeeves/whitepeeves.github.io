@@ -31,7 +31,7 @@ export async function loadAssets(onProgress)
     const textures = new THREE.TextureLoader()
     const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks', 'avatar']
     let done = 0
-    const total = files.length + 4
+    const total = files.length + 5
     const tick = () => onProgress?.(++done / total)
 
     const models = await Promise.all(files.map(f => gltf.loadAsync(`${base}models/${f}.glb`).then(m => { tick(); return m })))
@@ -42,11 +42,15 @@ export async function loadAssets(onProgress)
         tick()
         return t
     })))
+    const treeline = await textures.loadAsync(`${base}tex/treeline.png`)
+    treeline.colorSpace = THREE.SRGBColorSpace
+    treeline.anisotropy = 8
+    tick()
     dirtColor.colorSpace = forestColor.colorSpace = THREE.SRGBColorSpace
 
     models.forEach(m => m.scene.updateMatrixWorld(true))
 
-    const assets = { cabin: models[0].scene, hero: models[5], trees: {}, rocks: [], dirtColor, dirtNormal, forestColor, forestNormal }
+    const assets = { treeline, cabin: models[0].scene, hero: models[5], trees: {}, rocks: [], dirtColor, dirtNormal, forestColor, forestNormal }
     ;['oak', 'birch', 'cherry'].forEach((kind, i) =>
     {
         const scene = models[i + 1].scene

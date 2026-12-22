@@ -1,76 +1,41 @@
-import { ZONES } from '../config.js'
 import { PRESETS } from './Quality.js'
-import { profile, identity } from '../content.js'
 
 const $ = (sel) => document.querySelector(sel)
+export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
-// Interfaz HTML sobre el canvas: bienvenida, indicador de interacción, menú de zonas, paneles y calidad.
+// Interfaz HTML sobre el canvas: bienvenida, contador, brújula, pausa, victoria y calidad.
 export class UI
 {
-    constructor({ quality, onEnter, onQuality, onTeleport, onReset, onPanelClose })
+    constructor({ quality, onEnter, onQuality, onReset, onRestart })
     {
         this.onEnter = onEnter
         this.onQuality = onQuality
-        this.onTeleport = onTeleport
-        this.onReset = onReset
-        this.onPanelClose = onPanelClose
-        this.overlay = null // 'menu' | 'panel' | null
+        this.overlay = null // 'menu' | 'win' | null
 
-        $('#welcome-name').textContent = profile.name
-        $('#welcome-tag').textContent = profile.tagline
         $('#enter').addEventListener('click', () => this.onEnter())
-
-        // selector de calidad (bienvenida y menú)
-        const buildQuality = (root) =>
+        document.querySelectorAll('.quality').forEach(root =>
         {
-            root.innerHTML = ''
             for(const q of Object.values(PRESETS))
             {
                 const b = document.createElement('button')
                 b.textContent = q.label
                 b.dataset.q = q.id
-                b.addEventListener('click', () => this.setQuality(q.id, true))
+                b.addEventListener('click', () => this.onQuality(q.id))
                 root.appendChild(b)
             }
-        }
-        document.querySelectorAll('.quality').forEach(buildQuality)
-        this.setQuality(quality.id, false)
+        })
+        this.setQuality(quality.id)
 
-        // botones del HUD
         $('#btn-menu').addEventListener('click', () => this.toggleMenu())
-        $('#btn-home').addEventListener('click', () => this.onReset())
+        $('#btn-home').addEventListener('click', () => onReset())
         $('#menu-close').addEventListener('click', () => this.closeMenu())
-        $('#panel-close').addEventListener('click', () => this.closePanel())
-
-        // lista de zonas
-        const list = $('#zone-list')
-        for(const zone of ZONES)
-        {
-            const li = document.createElement('li')
-            li.innerHTML = `<div><strong>${zone.name}</strong><span>${zone.hint}</span></div>`
-            const go = document.createElement('button')
-            if(zone.built)
-            {
-                go.textContent = 'Ir'
-                go.addEventListener('click', () => { this.closeMenu(); this.onTeleport(zone.id) })
-            }
-            else
-            {
-                go.textContent = 'Pronto'
-                go.disabled = true
-                li.classList.add('soon')
-            }
-            li.appendChild(go)
-            list.appendChild(li)
-        }
-        $('#menu-home').addEventListener('click', () => { this.closeMenu(); this.onReset() })
+        $('#menu-home').addEventListener('click', () => { this.closeMenu(); onReset() })
+        $('#menu-restart').addEventListener('click', () => { this.closeMenu(); onRestart() })
+        $('#win-again').addEventListener('click', () => { this.closeWin(); onRestart() })
+        $('#win-walk').addEventListener('click', () => this.closeWin())
     }
 
-    setQuality(id, notify)
-    {
-        document.querySelectorAll('.quality button').forEach(b => b.classList.toggle('on', b.dataset.q === id))
-        if(notify) this.onQuality(id)
-    }
+    setQuality(id) { document.querySelectorAll('.quality button').forEach(b => b.classList.toggle('on', b.dataset.q === id)) }
 
     setProgress(value, label)
     {
@@ -83,7 +48,7 @@ export class UI
         $('#progress').classList.add('done')
         const btn = $('#enter')
         btn.disabled = false
-        btn.textContent = 'Entrar al mundo'
+        btn.textContent = 'Jugar'
     }
 
     hideWelcome()
@@ -95,95 +60,55 @@ export class UI
         if(matchMedia('(pointer: coarse)').matches) $('#touch-ui').hidden = false
     }
 
-    showLoading(text)
+    setScore(count, total, seconds)
     {
-        const el = $('#loading')
-        el.querySelector('span').textContent = text
-        el.hidden = false
+        const text = `${count} / ${total}`
+        if($('#score-count').textContent !== text) $('#score-count').textContent = text
+        const t = clock(seconds)
+        if($('#score-time').textContent !== t) $('#score-time').textContent = t
     }
-    hideLoading() { $('#loading').hidden = true }
+
+    // angle: radianes respecto al frente de la cámara (positivo a la derecha)
+    setCompass(angle, label)
+    {
+        $('#compass i').style.transform = `rotate(${angle}rad)`
+        if($('#compass span').textContent !== label) $('#compass span').textContent = label
+    }
+
+    toast(text)
+    {
+        const el = $('#toast')
+        el.textContent = text
+        el.hidden = false
+        clearTimeout(this.toastTimer)
+        this.toastTimer = setTimeout(() => { el.hidden = true }, 2600)
+    }
 
     showPrompt(text)
     {
         const el = $('#prompt')
-        if(text)
-        {
-            el.querySelector('.label').textContent = text
-            el.hidden = false
-        }
-        else el.hidden = true
+        if(text) el.querySelector('.label').textContent = text
+        el.hidden = !text
         const btn = $('#touch-ui [data-action="interact"]')
         if(btn) btn.hidden = !text
     }
 
     get isOpen() { return this.overlay !== null }
 
-    toggleMenu() { this.overlay === 'menu' ? this.closeMenu() : this.openMenu() }
-    openMenu()
+    toggleMenu() { if(this.overlay === 'menu') this.closeMenu(); else if(!this.overlay) this.openMenu() }
+    openMenu() { this.overlay = 'menu'; $('#menu').hidden = false; this.onOverlay?.(true) }
+    closeMenu() { if(this.overlay !== 'menu') return; this.overlay = null; $('#menu').hidden = true; this.onOverlay?.(false) }
+    openWin(seconds, best, isRecord)
     {
-        if(this.overlay === 'panel') return
-        this.overlay = 'menu'
-        $('#menu').hidden = false
-        this.onOverlay?.(true)
+        $('#win-time').textContent = clock(seconds)
+        $('#win-best').textContent = isRecord ? '¡Nuevo récord!' : `Tu récord: ${clock(best)}`
+        this.overlay = 'win'; $('#win').hidden = false; this.onOverlay?.(true)
     }
-    closeMenu()
-    {
-        if(this.overlay !== 'menu') return
-        this.overlay = null
-        $('#menu').hidden = true
-        this.onOverlay?.(false)
-    }
+    closeWin() { if(this.overlay !== 'win') return; this.overlay = null; $('#win').hidden = true; this.onOverlay?.(false) }
 
-    openZone(id)
-    {
-        if(id !== 'identidad') return
-        const panel = $('#panel')
-        $('#panel-title').textContent = identity.title
-        const tabs = $('#panel-tabs'), body = $('#panel-body')
-        tabs.innerHTML = ''; body.innerHTML = ''
-
-        const show = (section) =>
-        {
-            tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.id === section.id))
-            let html = `<h3>${section.title}</h3>`
-            if(section.body) html += section.body.map(p => `<p>${p}</p>`).join('')
-            if(section.list) html += `<ul class="bullets">${section.list.map(i => `<li>${i}</li>`).join('')}</ul>`
-            if(section.chips) html += `<div class="chips">${section.chips.map(c => `<span>${c}</span>`).join('')}</div>`
-            if(section.timeline) html += `<ol class="timeline">${section.timeline.map(t => `<li><b>${t.when}</b><span>${t.what}</span></li>`).join('')}</ol>`
-            body.innerHTML = html
-            body.scrollTop = 0
-        }
-        identity.sections.forEach((s, i) =>
-        {
-            const b = document.createElement('button')
-            b.textContent = s.title; b.dataset.id = s.id
-            b.addEventListener('click', () => show(s))
-            tabs.appendChild(b)
-        })
-        show(identity.sections[0])
-
-        this.overlay = 'panel'
-        panel.hidden = false
-        requestAnimationFrame(() => panel.classList.add('open'))
-        this.onOverlay?.(true)
-    }
-
-    closePanel()
-    {
-        if(this.overlay !== 'panel') return
-        const panel = $('#panel')
-        panel.classList.remove('open')
-        setTimeout(() => { panel.hidden = true }, 350)
-        this.overlay = null
-        this.onOverlay?.(false)
-        this.onPanelClose?.()
-    }
-
-    // Esc: cierra lo que haya abierto
     escape()
     {
-        if(this.overlay === 'panel') this.closePanel()
-        else if(this.overlay === 'menu') this.closeMenu()
-        else this.openMenu()
+        if(this.overlay === 'win') this.closeWin()
+        else this.toggleMenu()
     }
 }

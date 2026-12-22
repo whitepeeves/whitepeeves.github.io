@@ -2,8 +2,8 @@ import * as THREE from 'three/webgpu'
 import { Character } from './Character.js'
 import { WORLD_RADIUS } from '../config.js'
 
-const WALK_SPEED = 3.3
-const RUN_SPEED = 6.4
+const WALK_SPEED = 3.1
+const RUN_SPEED = 5.2
 const GRAVITY = 24
 const JUMP_VELOCITY = 7.6
 const RADIUS = 0.38
@@ -12,10 +12,10 @@ const angleDelta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
 export class Player
 {
-    constructor({ scene, colliders })
+    constructor({ scene, colliders, model })
     {
         this.colliders = colliders
-        this.character = new Character()
+        this.character = new Character(model)
         scene.add(this.character.group)
 
         this.position = this.character.group.position

@@ -1,17 +1,19 @@
-# Mundo 3D · Santi Cabrera
+# El bosque de las luciérnagas
 
-Portfolio como mundo 3D en tercera persona (three.js, WebGPU con respaldo WebGL).
+Juego 3D en el navegador (three.js). Encuentra las 15 luciérnagas y suéltalas en el farol de la cabaña lo antes posible.
+El césped y el viento vienen del portfolio antiguo.
 
 ```
 npm install
-npm run dev      # desarrollo
-npm run build    # genera dist/
+npm run dev
 ```
 
-- `src/content.js`: todo el texto visible. Los bloques marcados EDITAR son un borrador.
-- `src/config.js`: posición de las zonas.
-- `src/engine/`: viento (`Wind.js`), ruido (`Noises.js`) y césped (`Grass.js`) del portfolio antiguo.
-- `legacy/`: copias sin tocar de `Wind.js` y `Grass.js` originales, como referencia.
-- Parámetro `?webgl` en la URL fuerza el modo WebGL.
+Controles: WASD o flechas, Shift (correr), Espacio (saltar), ratón (cámara), E (soltar en la cabaña), M o Esc (pausa), R (volver a la entrada).
 
-Licencia del motor de césped y viento original: MIT, © Bruno Simon (ver `LICENSE.md` en la raíz del repo).
+Modelos y texturas: `blender/` (`build_avatar.py`, `build_cabin.py`, `build_nature.py`, `texgen.py`, `ground_tex.py`).
+La versión portfolio está en la rama `mundo-3d`.
+
+## Créditos
+
+Personaje y animaciones: [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox),
+licencia MIT (copia en `public/models/avatar-LICENSE.md`).

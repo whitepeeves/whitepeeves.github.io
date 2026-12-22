@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu'
-import { Fn, vec2, vec3, float, mix, smoothstep, texture, positionWorld, color, step } from 'three/tsl'
+import { Fn, vec3, float, mix, smoothstep, texture, positionWorld, color, transformNormalToView, normalize } from 'three/tsl'
 
 import { Noises } from './engine/Noises.js'
 import { Wind } from './engine/Wind.js'
 import { Grass } from './engine/Grass.js'
 import { createGrassMask } from './engine/GrassMask.js'
 import { Sky } from './world/Sky.js'
+import { loadAssets } from './world/Assets.js'
 import { Vegetation } from './world/Vegetation.js'
 import { Cabin } from './world/Cabin.js'
 import { buildShapes } from './world/shapes.js'
@@ -76,17 +77,29 @@ async function main()
     const shapes = buildShapes()
     const mask = createGrassMask(noises, shapes)
 
-    const groundMat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })
+    setProgress(0.35, 'Cargando modelos…')
+    const assets = await loadAssets(v => setProgress(0.35 + v * 0.2, 'Cargando modelos…'))
+
+    const groundMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 })
     groundMat.colorNode = Fn(() =>
     {
         const p = positionWorld.xz
         const g = mask(p)
         const patch = texture(noises.perlin, p.mul(0.021)).r
         const grassGround = mix(color('#4a7627'), color('#7f9e35'), patch)
-        const grain = texture(noises.perlin, p.mul(1.9)).r
-        const grain2 = texture(noises.perlin, p.mul(0.37)).r
-        const dirt = mix(color('#8d7656'), color('#b09c78'), grain2).mul(float(0.88).add(grain.mul(0.24)))
+        // tierra con piedrecitas, con variación a gran escala para que no se note la repetición
+        const tone = texture(noises.perlin, p.mul(0.09)).r
+        const dirt = texture(assets.dirtColor, p.mul(0.27)).rgb.mul(float(0.86).add(tone.mul(0.3)))
         return mix(dirt, grassGround, smoothstep(0.3, 0.8, g))
+    })()
+    // relieve de la tierra (la UV va en metros sobre el plano XZ)
+    groundMat.normalNode = Fn(() =>
+    {
+        const p = positionWorld.xz
+        const n = texture(assets.dirtNormal, p.mul(0.27)).rgb.mul(2).sub(1)
+        const bump = float(1).sub(smoothstep(0.3, 0.8, mask(p)))
+        // el plano está girado -90° en X: en su espacio local, +Z es arriba
+        return transformNormalToView(normalize(vec3(n.x.mul(bump), n.y.mul(bump).negate(), 1)))
     })()
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), groundMat)
     ground.rotation.x = -Math.PI / 2
@@ -98,13 +111,13 @@ async function main()
     const sky = new Sky({ scene, noises, sunDirection })
 
     // ── Objetos del mundo
-    setProgress(0.5, 'Creando árboles y flores…')
+    setProgress(0.6, 'Creando árboles y flores…')
     const colliders = new Colliders()
-    const vegetation = new Vegetation({ scene, wind, shapes, colliders, quality })
+    const vegetation = new Vegetation({ scene, wind, shapes, colliders, quality, assets })
 
     setProgress(0.65, 'Construyendo la cabaña…')
     const zone = ZONES.find(z => z.built)
-    const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, quality })
+    const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets })
     buildSignpost({ scene, colliders })
     buildLamps({ scene, colliders, quality })
 

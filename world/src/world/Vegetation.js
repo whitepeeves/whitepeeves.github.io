@@ -1,114 +1,37 @@
 import * as THREE from 'three/webgpu'
-import { attribute, positionLocal, smoothstep, vec3, float, mix, color, time, sin, uniform } from 'three/tsl'
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry } from 'three/tsl'
 import { mulberry32, distanceToShapes } from './shapes.js'
 import { WORLD_RADIUS } from '../config.js'
 
-function colorize(geometry, getColor)
+// Materiales de nodos a partir de los del .glb, para poder moverlos con el viento del juego
+function barkLike(src)
 {
-    const pos = geometry.attributes.position
-    const colors = new Float32Array(pos.count * 3)
-    const c = new THREE.Color()
-    for(let i = 0; i < pos.count; i++)
-    {
-        getColor(c, pos.getX(i), pos.getY(i), pos.getZ(i))
-        colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b
-    }
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    return geometry
+    const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })
+    m.map = src.map; m.normalMap = src.normalMap; m.roughnessMap = src.roughnessMap
+    if(m.map) m.map.anisotropy = 8
+    return m
 }
 
-function cleanIndexed(geometry)
+function leafMaterial(src, glow)
 {
-    geometry.deleteAttribute('uv')
-    if(!geometry.index) geometry = mergeVertices(geometry.deleteAttribute('normal') || geometry, 1e-4)
-    geometry.deleteAttribute('uv')
-    return geometry
-}
-
-// Árbol procedural: tronco con raíces y ramas, y copa hecha de varias masas de follaje desplazadas con ruido.
-function buildTreeGeometries(seed, { height = 4.4, canopyScale = 1, palette })
-{
-    const rand = mulberry32(seed)
-    const trunkParts = []
-
-    const trunk = new THREE.CylinderGeometry(0.15, 0.36, height, 10, 8, true)
-    trunk.translate(0, height / 2, 0)
-    {
-        const p = trunk.attributes.position
-        for(let i = 0; i < p.count; i++)
-        {
-            const y = p.getY(i)
-            const bend = Math.sin(y * 0.9 + seed) * 0.12 * (y / height)
-            const flare = 1 + Math.max(0, 0.9 - y) * 0.9
-            p.setX(i, p.getX(i) * flare + bend)
-            p.setZ(i, p.getZ(i) * flare + Math.cos(y * 0.7 + seed) * 0.09 * (y / height))
-        }
-    }
-    trunkParts.push(trunk)
-
-    for(let b = 0; b < 4; b++)
-    {
-        const len = 1.5 + rand() * 1.1
-        const branch = new THREE.CylinderGeometry(0.035, 0.1, len, 6, 1, true)
-        branch.translate(0, len / 2, 0)
-        branch.rotateZ(0.7 + rand() * 0.45)
-        branch.rotateY(rand() * Math.PI * 2)
-        branch.translate(0, height * (0.55 + rand() * 0.3), 0)
-        trunkParts.push(branch)
-    }
-
-    const bark = new THREE.Color(palette.bark)
-    const trunkGeometry = mergeGeometries(trunkParts.map(g =>
-    {
-        const out = cleanIndexed(g)
-        out.computeVertexNormals()
-        return colorize(out, (c, x, y) => c.copy(bark).multiplyScalar(0.8 + Math.sin(x * 14 + y * 3) * 0.08 + Math.min(y / height, 1) * 0.1))
-    }))
-    trunkGeometry.computeVertexNormals()
-
-    // Copa
-    const blobs = []
-    const lightA = new THREE.Color(palette.leafLight)
-    const lightB = new THREE.Color(palette.leafDark)
-    const blobCount = 13
-    for(let i = 0; i < blobCount; i++)
-    {
-        const angle = rand() * Math.PI * 2
-        const ring = i === 0 ? 0 : 0.9 + rand() * 1.3
-        const radius = (1.0 + rand() * 0.75) * canopyScale
-        const cx = Math.cos(angle) * ring * canopyScale
-        const cz = Math.sin(angle) * ring * canopyScale
-        const cy = height + 0.4 + (i === 0 ? 1.4 : rand() * 1.9) * canopyScale
-
-        let g = new THREE.IcosahedronGeometry(radius, 4)
-        g = cleanIndexed(g)
-        const p = g.attributes.position
-        const tint = rand()
-        for(let v = 0; v < p.count; v++)
-        {
-            const x = p.getX(v), y = p.getY(v), z = p.getZ(v)
-            const n = Math.sin(x * 4.1 + seed) * Math.cos(z * 3.7 + y * 2.3) * 0.5 + Math.sin(x * 9 + y * 8 + z * 7) * 0.22
-            const k = 1 + n * 0.28
-            p.setXYZ(v, x * k + cx, y * k * 0.82 + cy, z * k + cz)
-        }
-        g.computeVertexNormals()
-        colorize(g, (c, x, y) =>
-        {
-            const t = THREE.MathUtils.clamp((y - (height + 0.2)) / (3.4 * canopyScale), 0, 1)
-            c.copy(lightB).lerp(lightA, t * 0.85 + tint * 0.15)
-        })
-        blobs.push(g)
-    }
-    const canopyGeometry = mergeGeometries(blobs)
-    return { trunkGeometry, canopyGeometry }
+    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide })
+    m.map = src.map
+    m.map.anisotropy = 4
+    m.alphaTest = 0.45
+    m.vertexColors = true
+    // normales del volumen de la copa también en la cara trasera (sin invertirse)
+    m.normalNode = normalViewGeometry.normalize()
+    // un poco de luz atravesando las hojas
+    m.emissiveNode = texture(src.map).rgb.mul(attribute('color').rgb).mul(glow)
+    return m
 }
 
 export class Vegetation
 {
-    constructor({ scene, wind, shapes, colliders, quality })
+    constructor({ scene, wind, shapes, colliders, quality, assets })
     {
         this.scene = scene
+        this.assets = assets
         this.wind = wind
         this.shapes = shapes
         this.colliders = colliders
@@ -182,64 +105,43 @@ export class Vegetation
 
     buildTrees()
     {
-        const palettes = [
-            { bark: '#5b4630', leafLight: '#6fa03a', leafDark: '#2f5a24' },   // roble
-            { bark: '#a59b88', leafLight: '#9ab548', leafDark: '#486a2a' },   // abedul
-            { bark: '#5a4034', leafLight: '#e58aa5', leafDark: '#b95a79' },   // cerezo
-        ]
-        const heights = [4.4, 5.4, 3.9]
-        const scales = [1.0, 0.82, 0.95]
-
-        const all = this.scatter(70, { seed: 11, minDistance: 6.5, minRadius: 9, clearance: 3.0 })
-        this.treeSets = []
-        palettes.forEach((palette, k) =>
+        const kinds = ['oak', 'birch', 'cherry']
+        const trunkRadius = { oak: 0.45, birch: 0.3, cherry: 0.36 }
+        const all = this.scatter(62, { seed: 11, minDistance: 7, minRadius: 10, clearance: 3.4 })
+        kinds.forEach((kind, k) =>
         {
-            const items = all.filter((_, i) => i % palettes.length === k)
-            const { trunkGeometry, canopyGeometry } = buildTreeGeometries(101 + k * 7, { height: heights[k], canopyScale: scales[k], palette })
+            const items = all.filter((_, i) => i % kinds.length === k)
+            const src = this.assets.trees[kind]
 
-            const trunkMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.95 })
-            trunkMat.positionNode = this.swayNode(2.0, 6.0, 0.12)
-            const canopyMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.82 })
-            canopyMat.positionNode = this.swayNode(heights[k] * 0.55, heights[k] + 3.2, 0.45)
+            const trunkMat = barkLike(src.trunk.material)
+            trunkMat.positionNode = this.swayNode(2.0, 6.0, 0.1)
+            const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : 0.16)
+            canopyMat.positionNode = this.swayNode(2.2, 7.0, 0.5)
 
-            const trunks = this.makeInstanced(trunkGeometry, trunkMat, items, { scale: [0.85, 1.3] })
-            const canopies = this.makeInstanced(canopyGeometry, canopyMat, items, { scale: [0.85, 1.3] })
+            const trunks = this.makeInstanced(src.trunk.geometry.clone(), trunkMat, items, { scale: [0.85, 1.25] })
+            const canopies = this.makeInstanced(src.canopy.geometry.clone(), canopyMat, items, { scale: [0.85, 1.25] })
             for(const mesh of [trunks, canopies]) { mesh.castShadow = true; mesh.receiveShadow = true }
 
-            for(const it of items) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.4 * it.scale })
-            this.treeSets.push({ items, trunks, canopies })
-            this.trees.push(...items)
+            for(const it of items) this.colliders.circles.push({ x: it.x, z: it.z, r: trunkRadius[kind] * it.scale })
         })
     }
 
     buildBushes()
     {
-        const items = this.scatter(60, { seed: 29, minDistance: 3.4, minRadius: 5, clearance: 1.6 })
-        const palette = { bark: '#4d3b29', leafLight: '#86ad3f', leafDark: '#355d2a' }
-
-        const blobs = []
-        const rand = mulberry32(5)
-        for(let i = 0; i < 5; i++)
-        {
-            let g = cleanIndexed(new THREE.IcosahedronGeometry(0.5 + rand() * 0.28, 3))
-            const p = g.attributes.position
-            const cx = (rand() - 0.5) * 0.9, cz = (rand() - 0.5) * 0.9, cy = 0.42 + rand() * 0.25
-            for(let v = 0; v < p.count; v++)
-            {
-                const x = p.getX(v), y = p.getY(v), z = p.getZ(v)
-                const k = 1 + Math.sin(x * 7 + y * 5 + z * 6 + i) * 0.14
-                p.setXYZ(v, x * k + cx, Math.max(y * k * 0.85 + cy, 0.04), z * k + cz)
-            }
-            g.computeVertexNormals()
-            colorize(g, (c, x, y) => c.set(palette.leafDark).lerp(new THREE.Color(palette.leafLight), THREE.MathUtils.clamp(y / 1.0, 0, 1)))
-            blobs.push(g)
-        }
-        const geometry = mergeGeometries(blobs)
-        const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85 })
-        material.positionNode = this.swayNode(0.1, 1.1, 0.25)
-        const mesh = this.makeInstanced(geometry, material, items, { scale: [0.8, 1.5] })
+        // Los arbustos reutilizan la copa del roble, a pequeña escala y apoyada en el suelo
+        const items = this.scatter(55, { seed: 29, minDistance: 3.4, minRadius: 6, clearance: 1.7 })
+        const src = this.assets.trees.oak.canopy
+        const geometry = src.geometry.clone()
+        geometry.computeBoundingBox()
+        const box = geometry.boundingBox
+        geometry.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2)
+        geometry.scale(0.26, 0.24, 0.26)
+        geometry.translate(0, -0.12, 0)
+        const material = leafMaterial(src.material, 0.14)
+        material.positionNode = this.swayNode(0.1, 1.2, 0.22)
+        const mesh = this.makeInstanced(geometry, material, items, { scale: [0.7, 1.25] })
         mesh.castShadow = true; mesh.receiveShadow = true
-        for(const it of items) if(it.scale > 1.1) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.55 * it.scale })
+        for(const it of items) if(it.scale > 0.95) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.6 * it.scale })
     }
 
     buildFlowers()
@@ -283,30 +185,15 @@ export class Vegetation
 
     buildRocks()
     {
-        const items = this.scatter(34, { seed: 63, minDistance: 5, minRadius: 6, clearance: 1.2 })
-        const rand = mulberry32(9)
-        const geoms = []
-        for(let i = 0; i < 3; i++)
+        const items = this.scatter(34, { seed: 63, minDistance: 5, minRadius: 6, clearance: 1.4 })
+        const rocks = this.assets.rocks
+        const material = barkLike(rocks[0].material)
+        for(let k = 0; k < rocks.length; k++)
         {
-            let g = cleanIndexed(new THREE.IcosahedronGeometry(0.55, 3))
-            const p = g.attributes.position
-            for(let v = 0; v < p.count; v++)
-            {
-                const x = p.getX(v), y = p.getY(v), z = p.getZ(v)
-                const n = 1 + Math.sin(x * 5 + i * 3) * Math.cos(z * 4.5 + y * 2) * 0.22 + Math.sin(x * 12 + y * 11 + z * 10) * 0.05
-                p.setXYZ(v, x * n * (1.1 + i * 0.1), Math.max(y * n * 0.7, -0.08), z * n * (0.9 + i * 0.12))
-            }
-            g.computeVertexNormals()
-            colorize(g, (c, x, y, z) => c.set('#8d8b82').multiplyScalar(0.8 + Math.sin(x * 9 + z * 8) * 0.07 + THREE.MathUtils.clamp(y, 0, 0.5) * 0.35))
-            geoms.push(g)
-        }
-        const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.96 })
-        for(let k = 0; k < geoms.length; k++)
-        {
-            const sub = items.filter((_, i) => i % geoms.length === k)
-            const mesh = this.makeInstanced(geoms[k], material, sub, { scale: [0.9, 2.1], sink: -0.05 })
+            const sub = items.filter((_, i) => i % rocks.length === k)
+            const mesh = this.makeInstanced(rocks[k].geometry.clone(), material, sub, { scale: [0.55, 1.6], sink: -0.03 })
             mesh.castShadow = true; mesh.receiveShadow = true
-            for(const it of sub) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.52 * it.scale })
+            for(const it of sub) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.7 * it.scale })
         }
     }
 

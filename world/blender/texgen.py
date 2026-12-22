@@ -335,37 +335,79 @@ def leaf_atlas(name, seed, colors, shape='oval', blossom=None, count=520, size=1
     Image.fromarray((out * 255).astype(np.uint8), 'RGBA').save(f'{OUT}/{name}.png', optimize=False)
     print('ok', name, flush=True)
 
-# ───────────────────────── Avenida: asfalto y losas de acera ─────────────────────────
-def asphalt():
-    """Asfalto: grano fino, áridos claros dispersos y ligera rodada."""
-    n1 = fbm(N, 2.2, 301); n2 = fbm(N, 1.4, 302)
-    rng = np.random.default_rng(303)
-    agg = ndimage.gaussian_filter((rng.random((N, N)) > 0.99).astype(np.float32), 0.9, mode='wrap')
-    agg = np.clip(agg * 4, 0, 1)
-    base = 0.25 + 0.15 * (n1 - 0.5) + 0.08 * (n2 - 0.5)
-    alb = ramp(base, [(0, '#1e1f22'), (0.5, '#34363a'), (1, '#4a4d52')])
-    alb = alb * (1 - agg[..., None]) + hexrgb('#8d8a84')[None, None, :] * agg[..., None] * 0.8
-    h = 0.6 * fbm(N, 1.3, 304) + 0.4 * agg
-    rough = np.clip(0.9 + 0.08 * n2 - 0.1 * agg, 0, 1)
-    save('asphalt', alb, h, rough, nstrength=5)
+# ───────────────────────── Avenida ─────────────────────────
+def setts(name='setts', rows=8, cols=6, seed=501):
+    """Adoquines a rompejuntas, con cantos redondeados, tono por piedra y musgo en las juntas. Tileable."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    X = (xx + (fbm(N, 3.0, seed + 1) - 0.5) * 34) % N
+    Y = (yy + (fbm(N, 3.0, seed + 2) - 0.5) * 34) % N
+    rh = N / rows; row = np.minimum((Y // rh).astype(int), rows - 1); ly = Y - row * rh
+    dx = np.zeros((N, N), np.float32); sid = np.zeros((N, N), int)
+    for r in range(rows):
+        w = rng.uniform(0.75, 1.3, cols); e = np.concatenate([[0], np.cumsum(w / w.sum() * N)])
+        m = row == r; x = (X[m] + rng.uniform(0, N)) % N
+        k = np.clip(np.searchsorted(e, x, side='right') - 1, 0, cols - 1)
+        dx[m] = np.minimum(x - e[k], e[k + 1] - x); sid[m] = r * cols + k
+    dy = np.minimum(ly, rh - ly)
+    R, g = 30.0, 5.0                                    # radio de canto y media junta (px)
+    qx = np.maximum(R - (dx - g), 0); qy = np.maximum(R - (dy - g), 0)
+    d = R - np.sqrt(qx ** 2 + qy ** 2)                  # distancia interior al borde redondeado
+    stone = smoothstep(-1.5, 4, d); dome = np.sqrt(np.clip(d / R, 0, 1))
+    rnd = rng.random(rows * cols)[sid]; warm = rng.random(rows * cols)[sid][..., None]
+    n1 = fbm(N, 2.2, seed + 3); n2 = fbm(N, 1.4, seed + 4)
+    alb = ramp(0.18 + 0.5 * rnd + 0.3 * (n1 - 0.5) + 0.25 * (n2 - 0.5), [(0, '#4b4741'), (0.4, '#77716a'), (0.75, '#9c9488'), (1, '#bdb4a4')])
+    alb *= 1 + (warm - 0.5) * np.array([0.22, 0.04, -0.2], np.float32)
+    alb *= (0.72 + 0.28 * dome)[..., None]
+    joint = ramp(n2, [(0, '#241f18'), (1, '#4d4332')])
+    moss = (smoothstep(0.5, 0.68, fbm(N, 2.4, seed + 5)) * (1 - 0.75 * dome))[..., None]
+    alb = alb * stone[..., None] + joint * (1 - stone[..., None])
+    alb = alb * (1 - 0.7 * moss) + hexrgb('#4c5a26') * (0.7 + 0.6 * n2[..., None]) * 0.7 * moss
+    h = dome * (0.8 + 0.2 * rnd) * stone + 0.10 * n1 + 0.05 * n2
+    save(name, alb, h, np.clip(0.92 - 0.26 * dome * stone + 0.12 * n2, 0, 1), nstrength=5)
 
-def paving(name='paving', tiles=4, seed=311, palette=None):
-    """Losas de hormigón con juntas: `tiles` losas por repetición de textura."""
-    pw = N / tiles
-    xx = np.arange(N)[None, :].astype(np.float32); yy = np.arange(N)[:, None].astype(np.float32)
-    lx = (xx % pw) / pw; ly = (yy % pw) / pw
-    ix = (xx // pw); iy = (yy // pw)
-    rnd = np.abs((np.sin(ix * 12.9898 + iy * 78.233 + seed) * 43758.5453) % 1)
-    gap = smoothstep(0.0, 0.02, lx) * smoothstep(0.0, 0.02, 1 - lx) * smoothstep(0.0, 0.02, ly) * smoothstep(0.0, 0.02, 1 - ly)
-    n1 = fbm(N, 2.4, seed + 1); n2 = fbm(N, 1.6, seed + 2)
-    t = 0.45 + 0.35 * (rnd - 0.5) + 0.25 * (n1 - 0.5) + 0.1 * (n2 - 0.5)
-    pal = palette or [(0.0, '#6f6c66'), (0.5, '#9a968d'), (1.0, '#c4bfb4')]
-    alb = ramp(t, pal) * (0.8 + 0.2 * n2)[..., None]
-    joint = hexrgb('#4b4944')[None, None, :] * (0.85 + 0.3 * n2)[..., None]
-    alb = alb * gap[..., None] + joint * (1 - gap)[..., None]
-    h = 0.6 * gap + 0.15 * n1 * gap
-    rough = np.clip(0.85 + 0.1 * n2, 0, 1)
-    save(name, alb, h, rough, nstrength=4)
+def mottled(name, palette, seed, moss=0.0, cracks=0.0, layers=0.0, rough=0.88, nstrength=4.0):
+    """Material mineral continuo (sillar, pizarra, barro cocido). La variación lenta da un tono distinto a cada
+    pieza cuando se le asigna un desplazamiento UV aleatorio."""
+    big = fbm(N, 3.4, seed); mid = fbm(N, 2.1, seed + 1); fine = fbm(N, 1.3, seed + 2)
+    t = 0.5 + 1.1 * (big - 0.5) + 0.35 * (mid - 0.5) + 0.3 * (fine - 0.5)
+    h = 0.35 * mid + 0.12 * fine
+    if layers:
+        s = fbm(N, 2.2, seed + 3, stretch=(1, 5)); h = h + layers * s; t = t + 0.3 * layers * (s - 0.5)
+    alb = ramp(t, palette) * (0.86 + 0.28 * fine)[..., None]
+    if cracks:
+        c = smoothstep(0.955, 0.995, ridged(fbm(N, 2.6, seed + 4))) * cracks
+        alb *= (1 - 0.55 * c)[..., None]; h = h - 0.3 * c
+    if moss:
+        m = (smoothstep(0.56, 0.74, fbm(N, 2.3, seed + 5)) * moss)[..., None]
+        alb = alb * (1 - m) + hexrgb('#56632d') * (0.7 + 0.6 * fine[..., None]) * m
+    save(name, alb, h, np.clip(rough + 0.16 * (fine - 0.5), 0, 1), nstrength=nstrength)
+
+def plaster(name, palette, seed):
+    """Revoco a la cal: llana, humedad y fisuras finas."""
+    big = fbm(N, 3.2, seed); trowel = fbm(N, 2.6, seed + 1, stretch=(3, 1)); fine = fbm(N, 1.6, seed + 2)
+    crack = smoothstep(0.975, 0.998, ridged(fbm(N, 2.9, seed + 3))) * smoothstep(0.45, 0.6, big)
+    alb = ramp(0.5 + 0.9 * (big - 0.5) + 0.5 * (trowel - 0.5) + 0.12 * (fine - 0.5), palette)
+    alb *= (1 - 0.4 * crack)[..., None]
+    save(name, alb, 0.5 * trowel + 0.05 * fine - 0.12 * crack, np.clip(0.9 + 0.1 * (fine - 0.5), 0, 1), nstrength=3.5)
+
+def timber(name, tone, seed, paint=None, worn=0.5):
+    """Madera maciza sin juntas (veta a lo largo de V): vigas, tablas sueltas. `paint` = pintura desconchada."""
+    g = fbm(N, 2.4, seed, stretch=(1, 16)); f = fbm(N, 1.5, seed + 1, stretch=(1, 9)); warp = fbm(N, 3.3, seed + 2, stretch=(1, 3))
+    big = fbm(N, 3.2, seed + 3, stretch=(1, 2))
+    rings = 0.5 + 0.5 * np.sin((np.arange(N)[None, :] / N * 9 + warp * 5 + g) * 2 * np.pi)
+    split = smoothstep(0.95, 0.99, ridged(fbm(N, 2.5, seed + 4, stretch=(1, 24))))
+    t = 0.5 + 0.8 * (big - 0.5) + 0.7 * (g - 0.5) + 0.22 * (rings - 0.5) + 0.25 * (f - 0.5)
+    alb = ramp(t, [(0, tone[0]), (0.5, tone[1]), (1, tone[2])]) * (1 - 0.6 * split)[..., None]
+    h = 0.4 * g + 0.12 * rings + 0.12 * f - 0.35 * split; rough = 0.82 + 0.14 * (f - 0.5)
+    if paint:
+        chip = fbm(N, 2.0, seed + 5, stretch=(1, 5)) * 0.65 + g * 0.35
+        lo = np.quantile(chip, 1 - 0.16 * worn * 2)
+        p = 1 - smoothstep(lo, lo + 0.02, chip); p = p * (1 - 0.8 * split)
+        col = hexrgb(paint) * (0.82 + 0.3 * big + 0.12 * (g - 0.5))[..., None]
+        alb = alb * (1 - p[..., None]) + col * p[..., None]
+        h = h * (1 - 0.6 * p) + 0.22 * p; rough = rough * (1 - p) + 0.62 * p
+    save(name, alb, h, np.clip(rough, 0, 1), nstrength=4.5)
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
@@ -377,9 +419,22 @@ if __name__ == '__main__':
         'planks': planks, 'planks_dark': lambda: planks('planks_dark', ('#24150b', '#4a2f1b', '#6d4a2e'), 5, 55, 0.2),
         'door': lambda: planks('door', ('#3a0f0b', '#6e2018', '#9a3a2a'), 4, 66),
         'bark_oak': bark_oak, 'bark_birch': bark_birch, 'bark_cherry': bark_cherry, 'rock': rock,
-        'asphalt': asphalt,
-        'paving': lambda: paving('paving'),
-        'curb': lambda: paving('curb', tiles=2, seed=321, palette=[(0.0, '#7d7a73'), (0.5, '#a5a197'), (1.0, '#c9c4b8')]),
+        # avenida
+        'setts': setts,
+        'flag': lambda: mottled('flag', [(0, '#5f5a50'), (0.5, '#8f887a'), (1, '#b9b09d')], 511, moss=0.35, cracks=0.8),
+        'masonry': lambda: mottled('masonry', [(0, '#5c5348'), (0.35, '#887c6b'), (0.65, '#a99a83'), (1, '#c9bba2')], 521, moss=0.25, cracks=0.4, nstrength=6),
+        'slate': lambda: mottled('slate', [(0, '#2f343b'), (0.4, '#4a525b'), (0.7, '#66707a'), (1, '#8a8f90')], 531, moss=0.25, layers=0.5, rough=0.7),
+        'clay': lambda: mottled('clay', [(0, '#6b2f1c'), (0.35, '#9c4a2b'), (0.65, '#bd6a40'), (1, '#d79a6a')], 541, moss=0.22),
+        'plaster_cream': lambda: plaster('plaster_cream', [(0, '#b8a27a'), (0.5, '#dcc9a0'), (1, '#eee0bf')], 551),
+        'plaster_ochre': lambda: plaster('plaster_ochre', [(0, '#9a6430'), (0.5, '#c98f4e'), (1, '#dfae70')], 561),
+        'plaster_white': lambda: plaster('plaster_white', [(0, '#b9b09f'), (0.5, '#ddd6c6'), (1, '#f0ebde')], 571),
+        'timber': lambda: timber('timber', ('#5a3819', '#94643a', '#c59a66'), 581),
+        'timber_dark': lambda: timber('timber_dark', ('#22140b', '#46301f', '#6f5138'), 591),
+        'timber_grey': lambda: timber('timber_grey', ('#56504a', '#8b8478', '#b9b1a2'), 601),
+        'paint_blue': lambda: timber('paint_blue', ('#5a4a3a', '#8a755c', '#b09a7c'), 611, '#3f6b86'),
+        'paint_green': lambda: timber('paint_green', ('#5a4a3a', '#8a755c', '#b09a7c'), 621, '#4f7050'),
+        'paint_red': lambda: timber('paint_red', ('#5a4a3a', '#8a755c', '#b09a7c'), 631, '#8e3528'),
+        'paint_cream': lambda: timber('paint_cream', ('#5a4a3a', '#8a755c', '#b09a7c'), 641, '#e0d2b0'),
         'leaves_oak': lambda: leaf_atlas('leaves_oak', 91, ['#2f5a1e', '#3f7424', '#59892d', '#7da23a'], 'lobed'),
         'leaves_birch': lambda: leaf_atlas('leaves_birch', 92, ['#5f8a27', '#7aa233', '#9dbb44', '#b6cc55'], 'heart', count=640),
         'leaves_cherry': lambda: leaf_atlas('leaves_cherry', 93, ['#4c7d2b', '#5f9333'], 'oval', blossom=['#f7b6c8', '#ee8fae', '#fbd0dc', '#e777a0'], count=300),

@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu'
 import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry } from 'three/tsl'
-import { mulberry32, distanceToShapes, sectors } from './shapes.js'
-import { WORLD_RADIUS } from '../config.js'
+import { mulberry32, distanceToShapes } from './shapes.js'
+import { WORLD_RADIUS, FIELDS } from '../config.js'
+import { cells, cull } from './Chunks.js'
+import { billboards } from './Horizon.js'
 
 // Materiales de nodos a partir de los del .glb, para poder moverlos con el viento del juego
 function barkLike(src)
@@ -59,6 +61,7 @@ export class Vegetation
             const r = Math.sqrt(minRadius * minRadius + rand() * (maxRadius * maxRadius - minRadius * minRadius))
             const x = Math.cos(a) * r, z = Math.sin(a) * r
             if(distanceToShapes(this.shapes, x, z) < clearance) continue
+            if(FIELDS.some(f => Math.abs(x - f.x) < f.w / 2 + 3 && Math.abs(z - f.z) < f.d / 2 + 3)) continue
             let ok = true
             for(const o of out)
                 if(Math.hypot(o.x - x, o.z - z) < minDistance) { ok = false; break }
@@ -106,32 +109,49 @@ export class Vegetation
     {
         const kinds = ['oak', 'birch', 'cherry']
         const trunkRadius = { oak: 0.45, birch: 0.3, cherry: 0.36 }
-        const all = this.scatter(84, { seed: 11, minDistance: 6.6, minRadius: 10, clearance: 3.0 })
-        kinds.forEach((kind, k) =>
+        const all = this.scatter(620, { seed: 11, minDistance: 6.6, minRadius: 10, clearance: 3.0 })
+        const materials = {}, sizes = {}
+        for(const kind of kinds)
         {
-            const items = all.filter((_, i) => i % kinds.length === k)
             const src = this.assets.trees[kind]
-
             const trunkMat = barkLike(src.trunk.material)
             trunkMat.positionNode = this.swayNode(2.0, 6.0, 0.1)
             const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : 0.16)
             canopyMat.positionNode = this.swayNode(2.2, 7.0, 0.5)
-
-            for(const list of sectors(items))
-                for(const [part, material] of [[src.trunk, trunkMat], [src.canopy, canopyMat]])
+            materials[kind] = [trunkMat, canopyMat]
+            src.canopy.geometry.computeBoundingBox()
+            const box = src.canopy.geometry.boundingBox
+            sizes[kind] = Math.max(box.max.y, box.max.x - box.min.x) * 1.02
+        }
+        const tiles = { oak: 0, birch: 1, cherry: 2 }
+        all.forEach((it, i) => it.kind = kinds[i % kinds.length])
+        for(const cell of cells(all, 40))
+        {
+            const meshes = []
+            for(const kind of kinds)
+            {
+                const items = cell.filter(it => it.kind === kind)
+                if(!items.length) continue
+                const src = this.assets.trees[kind]
+                for(const [part, material] of [[src.trunk, materials[kind][0]], [src.canopy, materials[kind][1]]])
                 {
-                    const mesh = this.makeInstanced(part.geometry.clone(), material, list, { scale: [0.85, 1.25] })
+                    const mesh = this.makeInstanced(part.geometry.clone(), material, items, { scale: [0.85, 1.25] })
                     mesh.castShadow = true; mesh.receiveShadow = true
+                    meshes.push(mesh)
                 }
-
-            for(const it of items) this.colliders.circles.push({ x: it.x, z: it.z, r: trunkRadius[kind] * it.scale })
-        })
+                for(const it of items) this.colliders.circles.push({ x: it.x, z: it.z, r: trunkRadius[kind] * it.scale })
+            }
+            // a lo lejos, dos planos cruzados con la silueta de cada árbol
+            const far = billboards(this.assets.treeline, cell.map(it => ({ x: it.x, z: it.z, size: sizes[it.kind] * it.scale, tile: tiles[it.kind] })), true)
+            this.group.add(far)
+            cull(cell, meshes, 85, far)
+        }
     }
 
     buildBushes()
     {
         // Los arbustos reutilizan la copa del roble, a pequeña escala y apoyada en el suelo
-        const items = this.scatter(55, { seed: 29, minDistance: 3.4, minRadius: 6, clearance: 1.7 })
+        const items = this.scatter(420, { seed: 29, minDistance: 3.4, minRadius: 6, clearance: 1.7 })
         const src = this.assets.trees.oak.canopy
         const geometry = src.geometry.clone()
         geometry.computeBoundingBox()
@@ -141,24 +161,29 @@ export class Vegetation
         geometry.translate(0, -0.12, 0)
         const material = leafMaterial(src.material, 0.14)
         material.positionNode = this.swayNode(0.1, 1.2, 0.22)
-        for(const list of sectors(items))
+        for(const list of cells(items, 48))
         {
             const mesh = this.makeInstanced(geometry.clone(), material, list, { scale: [0.7, 1.25] })
             mesh.castShadow = true; mesh.receiveShadow = true
+            cull(list, [mesh], 65)
         }
         for(const it of items) if(it.scale > 0.95) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.6 * it.scale })
     }
 
     buildRocks()
     {
-        const items = this.scatter(34, { seed: 63, minDistance: 5, minRadius: 6, clearance: 1.4 })
+        const items = this.scatter(200, { seed: 63, minDistance: 5, minRadius: 6, clearance: 1.4 })
         const rocks = this.assets.rocks
         const material = barkLike(rocks[0].material)
         for(let k = 0; k < rocks.length; k++)
         {
             const sub = items.filter((_, i) => i % rocks.length === k)
-            const mesh = this.makeInstanced(rocks[k].geometry.clone(), material, sub, { scale: [0.55, 1.6], sink: -0.03 })
-            mesh.castShadow = true; mesh.receiveShadow = true
+            for(const list of cells(sub, 80))
+            {
+                const mesh = this.makeInstanced(rocks[k].geometry.clone(), material, list, { scale: [0.55, 1.6], sink: -0.03 })
+                mesh.castShadow = true; mesh.receiveShadow = true
+                cull(list, [mesh], 100)
+            }
             for(const it of sub) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.7 * it.scale })
         }
     }

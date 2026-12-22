@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { signTexture, plankTexture } from './textures.js'
-import { HOUSES, CABIN, STATION, SPAWN } from '../config.js'
+import { HAMLETS, CABIN, STATION, SPAWN } from '../config.js'
 import { buildPaths } from './shapes.js'
 
 // Poste de señales del punto de inicio y farolas a lo largo del sendero principal.
@@ -18,7 +18,7 @@ export function buildSignpost({ scene, colliders })
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.28, 4), wood)
     cap.position.y = 3.22; cap.rotation.y = Math.PI / 4; group.add(cap)
 
-    const places = [{ name: 'Refugio', ...CABIN }, ...HOUSES, { name: 'Apeadero', ...STATION }]
+    const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS, { name: 'Apeadero', ...STATION }]
     places.forEach((zone, i) =>
     {
         const dx = zone.x - px, dz = zone.z - pz

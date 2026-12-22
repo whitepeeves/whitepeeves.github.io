@@ -4,7 +4,7 @@ import { Fn, texture } from 'three/tsl'
 // Mapa de dónde crece la hierba (1) y dónde hay tierra, camino o vía (0).
 // Se pinta una vez en una textura a partir de las formas: así puede haber muchos caminos curvos
 // sin que el césped cueste más. Los bordes se rompen con ruido.
-const SIZE = 1024, EXTENT = 170
+const SIZE = 2048, EXTENT = 430
 
 function valueNoise(scale, seed)
 {

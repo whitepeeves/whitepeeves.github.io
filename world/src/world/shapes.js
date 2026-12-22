@@ -1,4 +1,5 @@
-import { SPAWN, CABIN, HOUSES, STATION, TRACK_RADIUS } from '../config.js'
+import * as THREE from 'three/webgpu'
+import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, TRACK_POINTS } from '../config.js'
 
 // Punto a `d` metros por delante de una casa
 export const front = (h, d) => [h.x + Math.sin(h.rot) * d, h.z + Math.cos(h.rot) * d]
@@ -29,13 +30,21 @@ function winding(a, b, bend)
     return spline([a, side(0.3, 1), side(0.7, -0.45), b])
 }
 
+// El trazado de la vía, muestreado cada metro
+export function trackSamples(step = 1)
+{
+    const curve = new THREE.CatmullRomCurve3(TRACK_POINTS.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal')
+    curve.arcLengthDivisions = 2000
+    return curve.getSpacedPoints(Math.round(curve.getLength() / step))
+}
+
 // Todos los caminos del pueblo, como polilíneas
 export function buildPaths()
 {
     const spawn = [SPAWN.x, SPAWN.z]
     const cabin = [CABIN.x, CABIN.z + 5.5]
     const station = [STATION.x, STATION.z]
-    const [timber, brick, mill, stone] = HOUSES.map(h => front(h, 7.6))
+    const [timber, brick, mill, stone] = HOUSES.slice(0, 4).map(h => front(h, 7.6))
     const paths = [
         { points: winding(spawn, cabin, 0.6), r: 1.35 },
         { points: winding(spawn, station, -2.5), r: 1.35 },
@@ -48,6 +57,18 @@ export function buildPaths()
         { points: winding(mill, stone, -7), r: 0.9 },
         { points: winding(stone, [CABIN.x - 6, CABIN.z + 3], -3), r: 0.9 },
     ]
+    // carreteras a las aldeas de fuera (cruzan la vía por pasos a nivel)
+    const [west, east, north] = HAMLETS.map(h => [h.x, h.z])
+    paths.push(
+        { points: spline([stone, [-52, -6], [-78, 4], [-102, 32], west]), r: 1.3 },
+        { points: spline([timber, [56, -30], [88, -28], [122, -10], [134, 26], east]), r: 1.3 },
+        { points: spline([[CABIN.x + 6, CABIN.z], [14, -52], [2, -84], north]), r: 1.3 },
+    )
+    for(const h of HOUSES.slice(4))
+    {
+        const hub = HAMLETS.reduce((a, b) => Math.hypot(a.x - h.x, a.z - h.z) < Math.hypot(b.x - h.x, b.z - h.z) ? a : b)
+        paths.push({ points: [[hub.x, hub.z], front(h, 7.6)], r: 1.1 })
+    }
     return paths
 }
 
@@ -57,6 +78,7 @@ export function buildShapes()
     const shapes = []
     shapes.push({ type: 'circle', x: SPAWN.x, z: SPAWN.z, r: 3.6, soft: 1.0 })
     shapes.push({ type: 'circle', x: CABIN.x, z: CABIN.z + 1.5, r: 6.8, soft: 1.1 })
+    for(const h of HAMLETS) shapes.push({ type: 'circle', x: h.x, z: h.z, r: 8, soft: 2, strength: 0.92 })
     for(const h of HOUSES)
     {
         const [x, z] = front(h, 1.5)
@@ -71,12 +93,12 @@ export function buildShapes()
             shapes.push({ type: 'path', ax, az, bx, bz, r: path.r, soft: 0.8, strength: 0.96 })
         }
 
-    const n = 110
-    for(let i = 0; i < n; i++)
-    {
-        const a = i / n * Math.PI * 2, b = (i + 1) / n * Math.PI * 2
-        shapes.push({ type: 'path', ax: Math.cos(a) * TRACK_RADIUS, az: Math.sin(a) * TRACK_RADIUS, bx: Math.cos(b) * TRACK_RADIUS, bz: Math.sin(b) * TRACK_RADIUS, r: 1.7, soft: 0.8 })
-    }
+    const track = trackSamples(4)
+    for(let i = 0; i < track.length - 1; i++)
+        shapes.push({ type: 'path', ax: track[i].x, az: track[i].z, bx: track[i + 1].x, bz: track[i + 1].z, r: 1.7, soft: 0.8 })
+    // sembrados (sin césped)
+    for(const f of FIELDS)
+        shapes.push({ type: 'path', ax: f.x - f.w / 2 + f.d / 2, az: f.z, bx: f.x + f.w / 2 - f.d / 2, bz: f.z, r: f.d / 2, soft: 1.2 })
     return shapes
 }
 

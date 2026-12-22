@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { HOUSES } from '../config.js'
+import { cull } from './Chunks.js'
 
 // Las casas del pueblo: colocación, ventanas encendidas, humo, aspas del molino y colisiones.
 // Colisiones en coordenadas locales de cada casa: cajas [x, z, medio ancho, medio fondo, alto] y círculos [x, z, radio].
@@ -15,19 +16,21 @@ export class Village
     constructor({ scene, colliders, assets })
     {
         this.smoke = []
+        this.blades = []
         this.glass = new Set()
         const smokeMat = new THREE.MeshBasicNodeMaterial({ color: '#d9d9d9', transparent: true, depthWrite: false })
         const puffGeometry = new THREE.IcosahedronGeometry(0.2, 2)
 
         for(const house of HOUSES)
         {
-            const model = assets.village.getObjectByName(house.id)
+            const model = assets.village.getObjectByName(house.id).clone(true)
             const group = new THREE.Group()
             group.position.set(house.x, 0, house.z)
             group.rotation.y = house.rot
             model.position.set(0, 0, 0)
             group.add(model)
             scene.add(group)
+            cull([house], [group], 170)
 
             const cos = Math.cos(house.rot), sin = Math.sin(house.rot)
             const world = (x, z) => ({ x: house.x + x * cos + z * sin, z: house.z - x * sin + z * cos })
@@ -41,11 +44,12 @@ export class Village
             {
                 // pivote en el eje (mismo punto que HUB en build_village.py)
                 const blades = model.getObjectByName('mill_blades')
-                this.blades = new THREE.Group()
-                this.blades.position.set(0, 7.95, 2.5)
-                model.add(this.blades)
-                model.updateMatrixWorld(true)
-                this.blades.attach(blades)
+                const pivot = new THREE.Group()
+                pivot.position.set(0, 7.95, 2.5)
+                model.add(pivot)
+                group.updateMatrixWorld(true)
+                pivot.attach(blades)
+                this.blades.push(pivot)
             }
 
             if(house.smoke) for(let i = 0; i < 6; i++)
@@ -60,7 +64,7 @@ export class Village
 
     update(dt, elapsed)
     {
-        if(this.blades) this.blades.rotation.z = -elapsed * 0.55
+        this.blades.forEach((b, i) => b.rotation.z = -elapsed * 0.55 - i)
         for(const puff of this.smoke)
         {
             const data = puff.userData

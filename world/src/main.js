@@ -11,6 +11,8 @@ import { Vegetation } from './world/Vegetation.js'
 import { Cabin } from './world/Cabin.js'
 import { buildShapes } from './world/shapes.js'
 import { Village } from './world/Village.js'
+import { Fields } from './world/Fields.js'
+import { updateChunks } from './world/Chunks.js'
 import { Railway } from './world/Railway.js'
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import { buildLamps, buildSignpost } from './world/Props.js'
@@ -58,9 +60,9 @@ async function main()
     renderer.setSize(innerWidth, innerHeight)
 
     const scene = new THREE.Scene()
-    const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700)
+    const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 1400)
     const horizon = new THREE.Color('#e8c9a6')
-    scene.fog = new THREE.Fog(horizon, 45, 230)
+    scene.fog = new THREE.Fog(horizon, 55, 300)
 
     // ── Ruido y viento: los del portfolio antiguo
     setProgress(0.15, 'Generando viento…')
@@ -131,7 +133,7 @@ async function main()
         const n = mix(texture(assets.dirtNormal, p.mul(0.33)).rgb, texture(assets.forestNormal, p.mul(0.36)).rgb, g).mul(2).sub(1)
         return transformNormalToView(normalize(vec3(n.x, n.y.negate(), n.z)))
     })()
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), groundMat)
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat)
     ground.rotation.x = -Math.PI / 2
     ground.receiveShadow = true
     scene.add(ground)
@@ -165,6 +167,7 @@ async function main()
     buildSignpost({ scene, colliders })
     const village = new Village({ scene, colliders, assets })
     new Railway({ scene, colliders, assets })
+    new Fields({ scene, colliders, wind, assets })
 
     // ── Personaje, cámara, controles
     setProgress(0.78, 'Despertando al personaje…')
@@ -344,6 +347,7 @@ async function main()
         sun.position.copy(shadowFocus).add(sunOffset)
         sun.target.position.copy(shadowFocus)
         sky.update(camera.position)
+        updateChunks(camera.position)
 
         if(quality.effects) post.render()
         else renderer.render(scene, camera)

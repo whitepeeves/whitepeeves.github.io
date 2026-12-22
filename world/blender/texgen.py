@@ -335,6 +335,38 @@ def leaf_atlas(name, seed, colors, shape='oval', blossom=None, count=520, size=1
     Image.fromarray((out * 255).astype(np.uint8), 'RGBA').save(f'{OUT}/{name}.png', optimize=False)
     print('ok', name, flush=True)
 
+# ───────────────────────── Avenida: asfalto y losas de acera ─────────────────────────
+def asphalt():
+    """Asfalto: grano fino, áridos claros dispersos y ligera rodada."""
+    n1 = fbm(N, 2.2, 301); n2 = fbm(N, 1.4, 302)
+    rng = np.random.default_rng(303)
+    agg = ndimage.gaussian_filter((rng.random((N, N)) > 0.99).astype(np.float32), 0.9, mode='wrap')
+    agg = np.clip(agg * 4, 0, 1)
+    base = 0.25 + 0.15 * (n1 - 0.5) + 0.08 * (n2 - 0.5)
+    alb = ramp(base, [(0, '#1e1f22'), (0.5, '#34363a'), (1, '#4a4d52')])
+    alb = alb * (1 - agg[..., None]) + hexrgb('#8d8a84')[None, None, :] * agg[..., None] * 0.8
+    h = 0.6 * fbm(N, 1.3, 304) + 0.4 * agg
+    rough = np.clip(0.9 + 0.08 * n2 - 0.1 * agg, 0, 1)
+    save('asphalt', alb, h, rough, nstrength=5)
+
+def paving(name='paving', tiles=4, seed=311, palette=None):
+    """Losas de hormigón con juntas: `tiles` losas por repetición de textura."""
+    pw = N / tiles
+    xx = np.arange(N)[None, :].astype(np.float32); yy = np.arange(N)[:, None].astype(np.float32)
+    lx = (xx % pw) / pw; ly = (yy % pw) / pw
+    ix = (xx // pw); iy = (yy // pw)
+    rnd = np.abs((np.sin(ix * 12.9898 + iy * 78.233 + seed) * 43758.5453) % 1)
+    gap = smoothstep(0.0, 0.02, lx) * smoothstep(0.0, 0.02, 1 - lx) * smoothstep(0.0, 0.02, ly) * smoothstep(0.0, 0.02, 1 - ly)
+    n1 = fbm(N, 2.4, seed + 1); n2 = fbm(N, 1.6, seed + 2)
+    t = 0.45 + 0.35 * (rnd - 0.5) + 0.25 * (n1 - 0.5) + 0.1 * (n2 - 0.5)
+    pal = palette or [(0.0, '#6f6c66'), (0.5, '#9a968d'), (1.0, '#c4bfb4')]
+    alb = ramp(t, pal) * (0.8 + 0.2 * n2)[..., None]
+    joint = hexrgb('#4b4944')[None, None, :] * (0.85 + 0.3 * n2)[..., None]
+    alb = alb * gap[..., None] + joint * (1 - gap)[..., None]
+    h = 0.6 * gap + 0.15 * n1 * gap
+    rough = np.clip(0.85 + 0.1 * n2, 0, 1)
+    save(name, alb, h, rough, nstrength=4)
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     which = sys.argv[1:] or ['all']
@@ -345,6 +377,9 @@ if __name__ == '__main__':
         'planks': planks, 'planks_dark': lambda: planks('planks_dark', ('#24150b', '#4a2f1b', '#6d4a2e'), 5, 55, 0.2),
         'door': lambda: planks('door', ('#3a0f0b', '#6e2018', '#9a3a2a'), 4, 66),
         'bark_oak': bark_oak, 'bark_birch': bark_birch, 'bark_cherry': bark_cherry, 'rock': rock,
+        'asphalt': asphalt,
+        'paving': lambda: paving('paving'),
+        'curb': lambda: paving('curb', tiles=2, seed=321, palette=[(0.0, '#7d7a73'), (0.5, '#a5a197'), (1.0, '#c9c4b8')]),
         'leaves_oak': lambda: leaf_atlas('leaves_oak', 91, ['#2f5a1e', '#3f7424', '#59892d', '#7da23a'], 'lobed'),
         'leaves_birch': lambda: leaf_atlas('leaves_birch', 92, ['#5f8a27', '#7aa233', '#9dbb44', '#b6cc55'], 'heart', count=640),
         'leaves_cherry': lambda: leaf_atlas('leaves_cherry', 93, ['#4c7d2b', '#5f9333'], 'oval', blossom=['#f7b6c8', '#ee8fae', '#fbd0dc', '#e777a0'], count=300),

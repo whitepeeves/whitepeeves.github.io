@@ -3,6 +3,7 @@ import { Character } from './Character.js'
 import { WORLD_RADIUS } from '../config.js'
 import { coastZ, JETTY } from '../world/coast.js'
 import { PEAK, peakHeight, peakDistance, walkable, nearestPath, PATH_HALF } from '../world/terrain.js'
+import { avenueHeight } from '../world/avenue.js'
 
 const WALK_SPEED = 3.1
 const RUN_SPEED = 5.2
@@ -100,7 +101,7 @@ export class Player
         }
 
         // suelo: el llano, las tablas del muelle o la ladera (cuesta abajo, los pies no se despegan)
-        const floor = jetty ? 0.34 : peakHeight(this.position.x, this.position.z)
+        const floor = jetty ? 0.34 : Math.max(avenueHeight(this.position.x, this.position.z), peakHeight(this.position.x, this.position.z))
         const above = this.position.y - floor
         if(above <= 0 || (this.grounded && this.velocity.y <= 0 && above < 0.8))
         {

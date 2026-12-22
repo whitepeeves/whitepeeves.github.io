@@ -12,7 +12,8 @@ import { Cabin } from './world/Cabin.js'
 import { buildShapes } from './world/shapes.js'
 import { Village } from './world/Village.js'
 import { Fields } from './world/Fields.js'
-import { updateChunks } from './world/Chunks.js'
+import { updateChunks, reach } from './world/Chunks.js'
+import { lodReady } from './world/lod.js'
 import { Railway } from './world/Railway.js'
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import { buildLamps, buildSignpost } from './world/Props.js'
@@ -21,6 +22,7 @@ import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
 import { Peak } from './world/Peak.js'
 import { Farm } from './world/Farm.js'
+import { Street } from './world/Street.js'
 import { SAND } from './world/coast.js'
 import { Ambient } from './world/Ambient.js'
 import { pass, screenUV } from 'three/tsl'
@@ -54,7 +56,7 @@ async function main()
 
     // ── Renderer (WebGPU con respaldo automático a WebGL2)
     setProgress(0.05, 'Iniciando gráficos…')
-    const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: params.has('webgl') })
+    const renderer = new THREE.WebGPURenderer({ canvas, antialias: quality.id !== 'low', forceWebGL: params.has('webgl') })
     await renderer.init()
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.05
@@ -111,6 +113,7 @@ async function main()
     const mask = createGrassMask(shapes)
 
     setProgress(0.35, 'Cargando modelos…')
+    await lodReady
     const assets = await loadAssets(v => setProgress(0.35 + v * 0.2, 'Cargando modelos…'))
 
     const groundMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 })
@@ -158,7 +161,8 @@ async function main()
     // ── Objetos del mundo
     setProgress(0.6, 'Creando árboles y flores…')
     const colliders = new Colliders()
-    const vegetation = new Vegetation({ scene, wind, shapes, colliders, quality, assets })
+    const street = new Street({ scene, colliders, assets })
+    const vegetation = new Vegetation({ scene, wind, shapes, colliders, quality, assets, planted: street.trees })
 
     setProgress(0.65, 'Construyendo la cabaña…')
     const zone = CABIN
@@ -240,12 +244,30 @@ async function main()
         resetToStart()
     }
 
+    // Resolución adaptable: si el equipo no llega, se dibuja con menos píxeles; si va sobrado, se recupera
+    let resolution = quality.scale, frames = 0, spent = 0
+    function applyResolution()
+    {
+        renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatio) * resolution)
+        renderer.setSize(innerWidth, innerHeight)
+    }
+    function adapt(dt)
+    {
+        frames++; spent += dt
+        if(spent < 2) return
+        const fps = frames / spent
+        frames = 0; spent = 0
+        const next = fps < 28 ? Math.max(0.6, resolution - 0.1) : fps > 50 ? Math.min(quality.scale, resolution + 0.1) : resolution
+        if(Math.abs(next - resolution) > 0.01) { resolution = next; applyResolution() }
+    }
+
     function applyQuality(q)
     {
         quality = q
         saveQuality(q.id)
-        renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio))
-        renderer.setSize(innerWidth, innerHeight)
+        resolution = q.scale
+        applyResolution()
+        reach.near = q.near; reach.lod = q.lod; reach.shadow = q.reach; reach.shadows = q.shadows
         sun.castShadow = q.shadows
         if(sun.shadow.mapSize.x !== q.shadowMap)
         {
@@ -297,6 +319,7 @@ async function main()
     renderer.setAnimationLoop(() =>
     {
         const now = performance.now()
+        if(state.mode === 'play' && !document.hidden) adapt(Math.min((now - last) / 1000, 0.25))
         const dt = Math.min((now - last) / 1000, 0.05)
         last = now
         elapsed += dt
@@ -348,6 +371,7 @@ async function main()
         fields.update(elapsed)
         sea.update(elapsed)
         farm.update(dt, elapsed)
+        street.update(elapsed)
         peak.update(dt, elapsed, camera, player)
         ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position)
 

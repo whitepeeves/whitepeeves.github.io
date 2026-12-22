@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, TRACK_POINTS, HALTS, PENS } from '../config.js'
+import { AVENUE, AVENUE_HOUSES, avenueWorld } from './avenue.js'
 
 // Punto a `d` metros por delante de una casa
 export const front = (h, d) => [h.x + Math.sin(h.rot) * d, h.z + Math.cos(h.rot) * d]
@@ -90,6 +91,11 @@ export function buildPaths()
         paths.push({ points: [[hub.x, hub.z], front(h, 7.6)], r: 1.1 })
     }
     // de cada aldea a su andén
+    // carretera a la Calle Mayor, desde la estación, y salida hacia la aldea del este
+    paths.push(
+        { points: spline([[STATION.x, STATION.z], [8, 56], [14, 70], [27, AVENUE.z]]), r: 1.4 },
+        { points: spline([[85, AVENUE.z], [98, 74], [111, 70], east]), r: 1.3 },
+    )
     for(const h of halts().slice(1)) paths.push({ points: [[h.hub.x, h.hub.z], [h.x + h.nx * 4.5, h.z + h.nz * 4.5]], r: 1.1 })
     return paths
 }
@@ -110,6 +116,8 @@ export function buildShapes()
     }
     shapes.push({ type: 'circle', x: STATION.x, z: STATION.z, r: 6.5, soft: 1.2, strength: 0.95 })
 
+    shapes.push({ type: 'path', ax: AVENUE.x - 27, az: AVENUE.z, bx: AVENUE.x + 27, bz: AVENUE.z, r: 5.7, soft: 0.6 })
+    for(const [x, z] of AVENUE_HOUSES) shapes.push({ type: 'circle', ...avenueWorld(x, z), r: 4.6, soft: 0.8, strength: 0.95 })
     for(const path of buildPaths())
         for(let i = 0; i < path.points.length - 1; i++)
         {

@@ -4,9 +4,11 @@ import { mulberry32, distanceToShapes } from './shapes.js'
 import { WORLD_RADIUS, FIELDS, PENS, TUNNEL } from '../config.js'
 import { cells, cull } from './Chunks.js'
 import { coastZ, SAND } from './coast.js'
+import { insideAvenue } from './avenue.js'
 import { valueNoise, fbm } from './noise.js'
 import { PEAK, peakDistance } from './terrain.js'
 import { billboards } from './Horizon.js'
+import { thinCanopy } from './lod.js'
 
 // Materiales de nodos a partir de los del .glb, para poder moverlos con el viento del juego
 function barkLike(src)
@@ -33,8 +35,9 @@ function leafMaterial(src, glow)
 
 export class Vegetation
 {
-    constructor({ scene, wind, shapes, colliders, quality, assets })
+    constructor({ scene, wind, shapes, colliders, quality, assets, planted = [] })
     {
+        this.planted = planted
         this.scene = scene
         this.assets = assets
         this.wind = wind
@@ -65,6 +68,7 @@ export class Vegetation
             const x = Math.cos(a) * r, z = Math.sin(a) * r
             if(z > coastZ(x) - SAND - 3) continue
             if(peakDistance(x, z) < PEAK.radius + 3) continue
+            if(insideAvenue(x, z, 1)) continue
             if(accept && !accept(x, z, rand())) continue
             if(distanceToShapes(this.shapes, x, z) < clearance) continue
             if(Math.hypot(x - TUNNEL.x, z - TUNNEL.z) < 27) continue
@@ -104,7 +108,14 @@ export class Vegetation
             offsets[i * 2] = it.x; offsets[i * 2 + 1] = it.z
             it.scale = sc
         })
-        geometry.setAttribute('instOffset', new THREE.InstancedBufferAttribute(offsets, 2))
+        const offsetAttribute = new THREE.InstancedBufferAttribute(offsets, 2)
+        geometry.setAttribute('instOffset', offsetAttribute)
+        if(geometry.userData.far)
+        {
+            const low = geometry.userData.far.clone()
+            low.setAttribute('instOffset', offsetAttribute)
+            geometry.userData = { far: low }
+        }
         mesh.instanceMatrix.needsUpdate = true
         mesh.computeBoundingSphere()
         this.group.add(mesh)
@@ -135,6 +146,7 @@ export class Vegetation
             const box = src.canopy.geometry.boundingBox
             sizes[kind] = Math.max(box.max.y, box.max.x - box.min.x) * 1.02
             materials[kind] = [trunkMat, canopyMat]
+            src.canopy.geometry.userData.far = thinCanopy(src.canopy.geometry)
         }
         const tiles = { oak: 0, birch: 1, cherry: 2, pine: 3 }
         // cada bosque tiene una especie dominante; pinares hacia el norte y los montes, cerezos sueltos junto a las casas
@@ -146,6 +158,7 @@ export class Vegetation
             it.kind = roll < 0.05 ? 'cherry' : s > 0.6 ? (roll < 0.9 ? 'pine' : 'birch') : s < 0.4 ? (roll < 0.75 ? 'birch' : 'oak') : (roll < 0.82 ? 'oak' : 'birch')
             if(Math.hypot(it.x, it.z) < 55 && roll > 0.72) it.kind = 'cherry'
         }
+        all.push(...this.planted)
         const tint = new THREE.Color()
         for(const cell of cells(all, 40))
         {
@@ -182,6 +195,7 @@ export class Vegetation
         geometry.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2)
         geometry.scale(0.27, 0.25, 0.27)
         geometry.translate(0, -0.12, 0)
+        geometry.userData = { far: thinCanopy(geometry) }
         const material = leafMaterial(src.material, 0.14)
         material.positionNode = this.swayNode(0.1, 1.2, 0.22)
         for(const list of cells(items, 48))
@@ -245,11 +259,6 @@ export class Vegetation
     applyQuality(q)
     {
         this.motes.visible = q.motes
-        for(const mesh of this.meshes)
-        {
-            if(mesh.userData.casts === undefined) mesh.userData.casts = mesh.castShadow
-            mesh.castShadow = mesh.userData.casts && q.shadows
-        }
     }
 
     update(focus)

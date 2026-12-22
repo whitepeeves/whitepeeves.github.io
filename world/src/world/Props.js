@@ -18,7 +18,7 @@ export function buildSignpost({ scene, colliders })
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.28, 4), wood)
     cap.position.y = 3.22; cap.rotation.y = Math.PI / 4; group.add(cap)
 
-    const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS, { name: 'Estación', ...STATION }, { name: 'Playa', x: -18, z: 140 }, { name: 'Cumbre nevada', x: -129, z: -129 }]
+    const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS, { name: 'Estación', ...STATION }, { name: 'Playa', x: -18, z: 140 }, { name: 'Cumbre nevada', x: -129, z: -129 }, { name: 'Calle Mayor', x: 27, z: 73 }]
     places.forEach((zone, i) =>
     {
         const dx = zone.x - px, dz = zone.z - pz

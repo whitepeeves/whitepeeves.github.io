@@ -29,7 +29,7 @@ export async function loadAssets(onProgress)
 {
     const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     const textures = new THREE.TextureLoader()
-    const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks', 'avatar', 'village', 'tree_pine', 'props']
+    const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks', 'avatar', 'village', 'tree_pine', 'props', 'avenue']
     let done = 0
     const total = files.length + 5
     const tick = () => onProgress?.(++done / total)
@@ -74,6 +74,8 @@ export async function loadAssets(onProgress)
         o.material.aoMapIntensity = 0.75
         if(o.material.map) o.material.map.anisotropy = 8
     })
+    assets.avenue = models[9].scene
+    assets.avenue.traverse(o => { if(o.isMesh && o.material.map) o.material.map.anisotropy = 8 })
     assets.props = models[8].scene
     assets.props.traverse(o =>
     {

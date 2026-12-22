@@ -1,0 +1,65 @@
+import * as THREE from 'three/webgpu'
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
+
+// Versiones lejanas de la geometría: mismos vértices (no gastan memoria) y muchos menos triángulos.
+export const lodReady = MeshoptSimplifier.ready
+const cache = new WeakMap()
+
+export function farGeometry(source, ratio = 0.22)
+{
+    if(source.userData.far) return source.userData.far
+    if(cache.has(source)) return cache.get(source)
+    const triangles = source.index ? source.index.count / 3 : 0
+    let out = null
+    if(triangles > 600 && source.groups.length < 2)
+    {
+        const p = source.attributes.position
+        const positions = new Float32Array(p.count * 3)
+        for(let i = 0; i < p.count; i++) positions.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3)
+        const indices = new Uint32Array(source.index.array)
+        const target = Math.max(100, Math.floor(triangles * ratio)) * 3
+        let [result] = MeshoptSimplifier.simplify(indices, positions, 3, target, 0.03)
+        // piezas sueltas (tejas, sillares…): si no se dejan reducir, se agrupan por rejilla
+        if(result.length > target * 2) [result] = MeshoptSimplifier.simplifySloppy(indices, positions, 3, null, target, 0.03)
+        if(result.length && result.length < indices.length * 0.75)
+        {
+            out = new THREE.BufferGeometry()
+            for(const [name, attribute] of Object.entries(source.attributes)) out.setAttribute(name, attribute)
+            out.setIndex(new THREE.BufferAttribute(result, 1))
+            out.boundingSphere = source.boundingSphere
+            out.boundingBox = source.boundingBox
+        }
+    }
+    cache.set(source, out)
+    return out
+}
+
+// Copas lejanas: una de cada tres ramitas, algo más grandes para que la copa siga igual de llena.
+export function thinCanopy(source, keep = 3, grow = 1.55)
+{
+    const p = source.attributes.position, index = source.index.array
+    const parent = Array.from({ length: p.count }, (_, i) => i)
+    const find = i => { while(parent[i] !== i) i = parent[i] = parent[parent[i]]; return i }
+    for(let t = 0; t < index.length; t += 3) { parent[find(index[t + 1])] = find(index[t]); parent[find(index[t + 2])] = find(index[t]) }
+    const cards = new Map()
+    for(let i = 0; i < p.count; i++)
+    {
+        const root = find(i)
+        if(!cards.has(root)) cards.set(root, [])
+        cards.get(root).push(i)
+    }
+    const kept = new Set([...cards.keys()].filter((_, n) => n % keep === 0))
+    const position = new Float32Array(p.count * 3)
+    for(const [root, list] of cards)
+    {
+        const c = [0, 1, 2].map(k => list.reduce((s, i) => s + p.getComponent(i, k), 0) / list.length)
+        for(const i of list) for(let k = 0; k < 3; k++) position[i * 3 + k] = c[k] + (p.getComponent(i, k) - c[k]) * (kept.has(root) ? grow : 1)
+    }
+    const out = new THREE.BufferGeometry()
+    for(const [name, attribute] of Object.entries(source.attributes)) out.setAttribute(name, attribute)
+    out.setAttribute('position', new THREE.BufferAttribute(position, 3))
+    const result = []
+    for(let t = 0; t < index.length; t += 3) if(kept.has(find(index[t]))) result.push(index[t], index[t + 1], index[t + 2])
+    out.setIndex(result)
+    return out
+}

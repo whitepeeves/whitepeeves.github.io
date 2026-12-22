@@ -1,0 +1,65 @@
+import * as THREE from 'three/webgpu'
+import { AVENUE, AVENUE_CIRCLES, AVENUE_BOXES, avenueWorld } from './avenue.js'
+import { cull } from './Chunks.js'
+
+// Coloca la Calle Mayor. Devuelve sus árboles para plantarlos con los del juego (copas buenas, mismo viento).
+export class Street
+{
+    constructor({ scene, colliders, assets })
+    {
+        const model = assets.avenue
+        const group = new THREE.Group()
+        group.position.set(AVENUE.x, 0, AVENUE.z)
+        group.rotation.y = AVENUE.rot
+        group.add(model)
+        scene.add(group)
+
+        const meshes = []
+        model.traverse(o => { if(o.isMesh) meshes.push(o) })
+        const matrix = new THREE.Matrix4(), p = new THREE.Vector3()
+        const spots = mesh => Array.from({ length: mesh.count }, (_, i) =>
+        {
+            mesh.getMatrixAt(i, matrix)
+            p.setFromMatrixPosition(matrix.premultiply(mesh.matrixWorld))
+            return { x: p.x, z: p.z }
+        })
+        group.updateMatrixWorld(true)
+
+        this.trees = []
+        const trunks = meshes.filter(o => o.isInstancedMesh && o.material.name.startsWith('bark_'))
+        for(const trunk of trunks)
+        {
+            const kind = trunk.material.name.slice(5)
+            const list = spots(trunk)
+            list.forEach((s, i) => this.trees.push({ ...s, kind, rand: ((s.x * 7.31 + s.z * 3.17 + i) % 1 + 1) % 1 }))
+            trunk.removeFromParent()
+            // su copa: las mismas posiciones, con hojas
+            const canopy = meshes.find(o => o.isInstancedMesh && o.material.name === 'leaves_' + kind && o.count === trunk.count && spots(o).every((s, i) => Math.hypot(s.x - list[i].x, s.z - list[i].z) < 0.6))
+            canopy?.removeFromParent()
+        }
+
+        this.glass = new Set()
+        model.traverse(o =>
+        {
+            if(!o.isMesh) return
+            const name = o.material.name
+            const glow = name === 'window_glow' || name === 'lamp_glow'
+            o.castShadow = !glow
+            o.receiveShadow = true
+            if(o.isInstancedMesh) o.computeBoundingSphere()
+            if(name === 'window_glow') this.glass.add(o.material)
+            // setos y arbustos: las mismas hojas nuevas que los árboles
+            if(name.startsWith('leaves_')) { o.material.map = assets.trees[name.slice(7)].canopy.material.map; o.material.alphaTest = 0.38; o.material.side = THREE.DoubleSide; o.material.transparent = false }
+        })
+
+        for(const [x, z, r] of AVENUE_CIRCLES) colliders.circles.push({ ...avenueWorld(x, z), r })
+        for(const [x, z, hw, hd, rot] of AVENUE_BOXES) colliders.boxes.push({ ...avenueWorld(x, z), hw, hd, rot: rot + AVENUE.rot, h: hw * hd > 4 ? 6.5 : 1.1 })
+
+        cull([{ x: AVENUE.x - 26, z: AVENUE.z }, { x: AVENUE.x + 26, z: AVENUE.z }], [group], 190)
+    }
+
+    update(elapsed)
+    {
+        for(const m of this.glass) m.emissiveIntensity = 1.0 + Math.sin(elapsed * 6.1) * 0.03
+    }
+}

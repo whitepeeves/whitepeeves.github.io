@@ -59,6 +59,7 @@ export class Cabin
         // colisiones (coordenadas de mundo)
         const boxAt = (bx, bz, hw, hd) => colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot: 0 })
         boxAt(0, 0, W / 2 + 0.42, D / 2 + 0.2)
+        colliders.boxes[colliders.boxes.length - 1].h = 5.8
         for(const sx of [-1, 1])
         {
             boxAt(sx * 2.45, doorZ + 1.35, 0.11, 0.95)                       // barandillas y postes

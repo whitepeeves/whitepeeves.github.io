@@ -43,7 +43,7 @@ export class Fireflies
             const probe = new THREE.Vector3()
             for(let guard = 0; guard < 500; guard++)
             {
-                const a = Math.random() * Math.PI * 2, r = 9 + Math.sqrt(Math.random()) * 33
+                const a = Math.random() * Math.PI * 2, r = 9 + Math.sqrt(Math.random()) * 36
                 probe.set(Math.cos(a) * r, 0, Math.sin(a) * r)
                 if(this.colliders.resolve(probe.clone(), 1.2)) continue
                 if(placed.every(p => p.distanceTo(probe) > (guard < 300 ? 11 : 6))) break

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { attribute, positionLocal, smoothstep, vec3, normalViewGeometry, normalWorld, texture, uv, color, mix, sin } from 'three/tsl'
-import { mulberry32, distanceToShapes } from './shapes.js'
+import { mulberry32, distanceToShapes, sectors } from './shapes.js'
 
 // Flores y detalles del suelo (guijarros, hojas caídas, tréboles, matas). Geometría con color por vértice,
 // instanciada, y movida por el mismo viento que el césped.
@@ -188,7 +188,7 @@ function fallenLeaf()
 }
 function pebble()
 {
-    const source = new THREE.IcosahedronGeometry(1, 2)
+    const source = new THREE.IcosahedronGeometry(1, 1)
     const p = source.attributes.position, colors = []
     for(let i = 0; i < p.count; i++)
     {
@@ -359,7 +359,12 @@ export class Flora
         return [Math.cos(a) * r, Math.sin(a) * r]
     }
 
-    instanced(geometry, items, { sway = 0, roughness, glow = 0, lift = 0, tints = null })
+    instanced(geometry, items, options)
+    {
+        for(const list of sectors(items)) this.sector(geometry.clone(), list, options)
+    }
+
+    sector(geometry, items, { sway = 0, roughness, glow = 0, lift = 0, tints = null })
     {
         const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness, metalness: 0, side: THREE.DoubleSide })
         // la misma normal por las dos caras: los pétalos y hojas no se oscurecen por detrás
@@ -384,7 +389,7 @@ export class Flora
         }
         if(glow) material.emissiveNode = attribute('color', 'vec3').mul(glow)
         mesh.receiveShadow = true
-        mesh.frustumCulled = false
+        mesh.computeBoundingSphere()
         mesh.userData.total = items.length
         this.group.add(mesh)
         this.meshes.push(mesh)

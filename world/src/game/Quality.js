@@ -1,8 +1,8 @@
 // Presets de calidad gráfica. "grass" es la densidad del campo de briznas (subdivisiones por lado).
 export const PRESETS = {
-    low:    { id: 'low',    label: 'Baja',  pixelRatio: 1,   grass: 130, shadows: false, shadowMap: 1024, motes: false, lights: false, effects: false, radius: 20 },
-    medium: { id: 'medium', label: 'Media', pixelRatio: 1.4, grass: 200, shadows: true,  shadowMap: 2048, motes: true,  lights: true,  effects: true,  radius: 24 },
-    high:   { id: 'high',   label: 'Alta',  pixelRatio: 2,   grass: 280, shadows: true,  shadowMap: 3072, motes: true,  lights: true,  effects: true,  radius: 26 },
+    low:    { id: 'low',    label: 'Baja',  pixelRatio: 1,   grass: 130, shadows: true,  cascades: false, shadowMap: 1536, motes: false, lights: false, effects: false, radius: 20 },
+    medium: { id: 'medium', label: 'Media', pixelRatio: 1.4, grass: 200, shadows: true,  cascades: true,  shadowMap: 2048, motes: true,  lights: true,  effects: true,  radius: 24 },
+    high:   { id: 'high',   label: 'Alta',  pixelRatio: 2,   grass: 280, shadows: true,  cascades: true,  shadowMap: 3072, motes: true,  lights: true,  effects: true,  radius: 26 },
 }
 
 export function detectQuality()
@@ -16,7 +16,7 @@ export function detectQuality()
 
     const coarse = matchMedia('(pointer: coarse)').matches
     const cores = navigator.hardwareConcurrency || 4
-    if(coarse || cores <= 4) return PRESETS.low
+    if(coarse || cores <= 2) return PRESETS.low
     return PRESETS.medium
 }
 

@@ -31,6 +31,23 @@ export class CameraRig
         this.targetDistance = THREE.MathUtils.clamp(this.targetDistance + delta, 2.6, 11)
     }
 
+    // Si la cámara quedara dentro de una casa, se acerca al personaje
+    avoid(from, to)
+    {
+        const p = new THREE.Vector3()
+        for(let i = 1; i <= 24; i++)
+        {
+            p.lerpVectors(from, to, i / 24)
+            const inside = this.obstacles?.some(b =>
+            {
+                if(!b.h || p.y > b.h) return false
+                const dx = p.x - b.x, dz = p.z - b.z, c = Math.cos(b.rot), s = Math.sin(b.rot)
+                return Math.abs(dx * c - dz * s) < b.hw + 0.2 && Math.abs(dx * s + dz * c) < b.hd + 0.2
+            })
+            if(inside) { to.lerpVectors(from, to, Math.max(0.12, (i - 1) / 24)); return }
+        }
+    }
+
     update(dt, target, runAmount = 0)
     {
         const wantLook = new THREE.Vector3(target.x, target.y + 1.45, target.z)
@@ -53,6 +70,7 @@ export class CameraRig
                 wantLook.z + Math.cos(this.yaw) * cp * this.distance
             )
             wantPos.y = Math.max(wantPos.y, 0.45)
+            this.avoid(wantLook, wantPos)
         }
 
         const k = this.snap ? 1 : (this.focus ? 3.2 : 12)

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry } from 'three/tsl'
-import { mulberry32, distanceToShapes } from './shapes.js'
+import { mulberry32, distanceToShapes, sectors } from './shapes.js'
 import { WORLD_RADIUS } from '../config.js'
 
 // Materiales de nodos a partir de los del .glb, para poder moverlos con el viento del juego
@@ -96,7 +96,7 @@ export class Vegetation
         })
         geometry.setAttribute('instOffset', new THREE.InstancedBufferAttribute(offsets, 2))
         mesh.instanceMatrix.needsUpdate = true
-        mesh.frustumCulled = false
+        mesh.computeBoundingSphere()
         this.group.add(mesh)
         this.meshes.push(mesh)
         return mesh
@@ -106,7 +106,7 @@ export class Vegetation
     {
         const kinds = ['oak', 'birch', 'cherry']
         const trunkRadius = { oak: 0.45, birch: 0.3, cherry: 0.36 }
-        const all = this.scatter(62, { seed: 11, minDistance: 7, minRadius: 10, clearance: 3.4 })
+        const all = this.scatter(84, { seed: 11, minDistance: 6.6, minRadius: 10, clearance: 3.0 })
         kinds.forEach((kind, k) =>
         {
             const items = all.filter((_, i) => i % kinds.length === k)
@@ -117,9 +117,12 @@ export class Vegetation
             const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : 0.16)
             canopyMat.positionNode = this.swayNode(2.2, 7.0, 0.5)
 
-            const trunks = this.makeInstanced(src.trunk.geometry.clone(), trunkMat, items, { scale: [0.85, 1.25] })
-            const canopies = this.makeInstanced(src.canopy.geometry.clone(), canopyMat, items, { scale: [0.85, 1.25] })
-            for(const mesh of [trunks, canopies]) { mesh.castShadow = true; mesh.receiveShadow = true }
+            for(const list of sectors(items))
+                for(const [part, material] of [[src.trunk, trunkMat], [src.canopy, canopyMat]])
+                {
+                    const mesh = this.makeInstanced(part.geometry.clone(), material, list, { scale: [0.85, 1.25] })
+                    mesh.castShadow = true; mesh.receiveShadow = true
+                }
 
             for(const it of items) this.colliders.circles.push({ x: it.x, z: it.z, r: trunkRadius[kind] * it.scale })
         })
@@ -138,8 +141,11 @@ export class Vegetation
         geometry.translate(0, -0.12, 0)
         const material = leafMaterial(src.material, 0.14)
         material.positionNode = this.swayNode(0.1, 1.2, 0.22)
-        const mesh = this.makeInstanced(geometry, material, items, { scale: [0.7, 1.25] })
-        mesh.castShadow = true; mesh.receiveShadow = true
+        for(const list of sectors(items))
+        {
+            const mesh = this.makeInstanced(geometry.clone(), material, list, { scale: [0.7, 1.25] })
+            mesh.castShadow = true; mesh.receiveShadow = true
+        }
         for(const it of items) if(it.scale > 0.95) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.6 * it.scale })
     }
 

@@ -10,7 +10,10 @@ import { loadAssets } from './world/Assets.js'
 import { Vegetation } from './world/Vegetation.js'
 import { Cabin } from './world/Cabin.js'
 import { buildShapes } from './world/shapes.js'
-import { buildLamps } from './world/Props.js'
+import { Village } from './world/Village.js'
+import { Railway } from './world/Railway.js'
+import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
+import { buildLamps, buildSignpost } from './world/Props.js'
 import { Flora } from './world/Flora.js'
 import { Horizon } from './world/Horizon.js'
 import { Ambient } from './world/Ambient.js'
@@ -23,7 +26,7 @@ import { CameraRig } from './game/CameraRig.js'
 import { Controls } from './game/Controls.js'
 import { UI } from './game/UI.js'
 import { detectQuality, saveQuality, PRESETS } from './game/Quality.js'
-import { SPAWN, ZONES } from './config.js'
+import { SPAWN, CABIN } from './config.js'
 
 const params = new URLSearchParams(location.search)
 const canvas = document.getElementById('scene')
@@ -71,10 +74,22 @@ async function main()
     const sun = new THREE.DirectionalLight('#ffc789', 3.6)
     sun.castShadow = quality.shadows
     sun.shadow.mapSize.set(quality.shadowMap, quality.shadowMap)
+    sun.shadow.bias = -0.00025
+    sun.shadow.normalBias = 0.045
     const sc = sun.shadow.camera
-    sc.left = -34; sc.right = 34; sc.top = 34; sc.bottom = -34; sc.near = 1; sc.far = 160
-    sun.shadow.bias = -0.0004
-    sun.shadow.normalBias = 0.05
+    sc.near = 1; sc.far = 220
+    // en calidad media y alta, dos cascadas: nítidas junto al personaje y presentes también a lo lejos
+    let cascades = null
+    if(quality.cascades)
+    {
+        cascades = new CSMShadowNode(sun, { cascades: 2, maxFar: 90, mode: 'practical', lightMargin: 70 })
+        cascades.fade = true
+        sun.shadow.shadowNode = cascades
+    }
+    else
+    {
+        sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30
+    }
     scene.add(sun, sun.target)
     // luz de relleno desde el lado contrario al sol, sin sombras: da volumen a lo que queda a contraluz
     const fill = new THREE.DirectionalLight('#b9c9ff', 0.8)
@@ -87,7 +102,7 @@ async function main()
     // ── Mapa: claros y senderos → máscara de hierba → suelo y césped
     setProgress(0.3, 'Plantando el césped…')
     const shapes = buildShapes()
-    const mask = createGrassMask(noises, shapes)
+    const mask = createGrassMask(shapes)
 
     setProgress(0.35, 'Cargando modelos…')
     const assets = await loadAssets(v => setProgress(0.35 + v * 0.2, 'Cargando modelos…'))
@@ -132,7 +147,7 @@ async function main()
     const vegetation = new Vegetation({ scene, wind, shapes, colliders, quality, assets })
 
     setProgress(0.65, 'Construyendo la cabaña…')
-    const zone = ZONES.find(z => z.built)
+    const zone = CABIN
     const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets })
     const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: assets.trees.oak.trunk.material })
     new Horizon({ scene, map: assets.treeline })
@@ -147,12 +162,16 @@ async function main()
     const grey = lit.rgb.dot(vec3(0.299, 0.587, 0.114))
     post.outputNode = mix(vec3(grey), lit.rgb, float(1.12)).mul(float(1).sub(vignette))
     buildLamps({ scene, colliders, quality })
+    buildSignpost({ scene, colliders })
+    const village = new Village({ scene, colliders, assets })
+    new Railway({ scene, colliders, assets })
 
     // ── Personaje, cámara, controles
     setProgress(0.78, 'Despertando al personaje…')
     const player = new Player({ scene, colliders, model: assets.hero })
     player.teleport(SPAWN.x, SPAWN.z, Math.PI)
     const cameraRig = new CameraRig(camera)
+    cameraRig.obstacles = colliders.boxes
 
     const fireflies = new Fireflies({ scene, colliders })
     const state = { mode: 'welcome', time: 0, done: false }
@@ -237,6 +256,7 @@ async function main()
         camera.aspect = innerWidth / innerHeight
         camera.updateProjectionMatrix()
         renderer.setSize(innerWidth, innerHeight)
+        if(cascades?.mainFrustum) cascades.updateFrustums()
     })
 
     applyQuality(quality)
@@ -252,6 +272,9 @@ async function main()
     let last = performance.now()
     let elapsed = 0
     const sunOffset = sunDirection.clone().multiplyScalar(80)
+    const fromLight = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(sunDirection, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)))
+    const toLight = fromLight.clone().invert()
+    const shadowFocus = new THREE.Vector3()
 
     renderer.setAnimationLoop(() =>
     {
@@ -303,19 +326,30 @@ async function main()
 
         wind.update(dt)
         cabin.update(dt, elapsed)
+        village.update(dt, elapsed)
         ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position)
 
         // el sol y su sombra siguen al jugador
         const focus = state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position
-        sun.position.copy(focus).add(sunOffset)
-        sun.target.position.copy(focus)
+        // (se mueve a saltos del tamaño de un píxel de sombra para que los bordes no tiemblen)
+        shadowFocus.copy(focus)
+        if(!cascades)
+        {
+            const texel = 60 / sun.shadow.mapSize.x
+            shadowFocus.applyQuaternion(toLight)
+            shadowFocus.x = Math.round(shadowFocus.x / texel) * texel
+            shadowFocus.y = Math.round(shadowFocus.y / texel) * texel
+            shadowFocus.applyQuaternion(fromLight)
+        }
+        sun.position.copy(shadowFocus).add(sunOffset)
+        sun.target.position.copy(shadowFocus)
         sky.update(camera.position)
 
         if(quality.effects) post.render()
         else renderer.render(scene, camera)
     })
 
-    window.__mundo = { renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
+    window.__mundo = { village, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
 }
 
 main().catch((err) =>

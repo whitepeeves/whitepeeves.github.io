@@ -29,7 +29,7 @@ export async function loadAssets(onProgress)
 {
     const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     const textures = new THREE.TextureLoader()
-    const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks', 'avatar']
+    const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks', 'avatar', 'village']
     let done = 0
     const total = files.length + 5
     const tick = () => onProgress?.(++done / total)
@@ -50,7 +50,7 @@ export async function loadAssets(onProgress)
 
     models.forEach(m => m.scene.updateMatrixWorld(true))
 
-    const assets = { treeline, cabin: models[0].scene, hero: models[5], trees: {}, rocks: [], dirtColor, dirtNormal, forestColor, forestNormal }
+    const assets = { treeline, cabin: models[0].scene, hero: models[5], village: models[6].scene, trees: {}, rocks: [], dirtColor, dirtNormal, forestColor, forestNormal }
     ;['oak', 'birch', 'cherry'].forEach((kind, i) =>
     {
         const scene = models[i + 1].scene
@@ -66,6 +66,14 @@ export async function loadAssets(onProgress)
         assets.rocks.push(bake(o))
     })
 
+    models[6].scene.traverse(o =>
+    {
+        if(!o.isMesh) return
+        o.castShadow = !o.material.name.startsWith('window_glow')
+        o.receiveShadow = true
+        o.material.aoMapIntensity = 0.75
+        if(o.material.map) o.material.map.anisotropy = 8
+    })
     models[0].scene.traverse(o =>
     {
         if(!o.isMesh) return

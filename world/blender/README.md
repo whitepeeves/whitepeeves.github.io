@@ -1,0 +1,13 @@
+# Modelos en Blender (sin interfaz, con `bpy`)
+
+```
+pip install bpy numpy scipy pillow      # Python 3.13
+python3 texgen.py                       # texturas PBR en tex/
+python3 build_cabin.py --preview        # out/cabin.glb, out/cabin.blend y render
+python3 build_nature.py --preview       # árboles y rocas
+# comprimir para la web (desde esta carpeta):
+npx @gltf-transform/cli optimize out/cabin.glb ../public/models/cabin.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify false --join false --flatten false --palette false --instance false
+```
+
+- `bl_common.py`: materiales, primitivas con biseles (`Builder`), UV, oclusión horneada y exportación. Usar esto para activos nuevos.
+- Ejes: el juego usa x derecha, y arriba, z hacia el frente; en Blender es `(x, -z, y)` (función `P` de `build_cabin.py`).

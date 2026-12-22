@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { attribute, positionLocal, smoothstep, vec3, positionWorld, texture, color, mix, sin, normalViewGeometry } from 'three/tsl'
 import { mulberry32 } from './shapes.js'
 import { cells, cull } from './Chunks.js'
-import { FIELDS } from '../config.js'
+import { FIELDS, PENS } from '../config.js'
 
 // Sembrados de trigo movidos por el viento, con su valla y pacas de paja.
 function wheat(rand)
@@ -34,6 +34,32 @@ function wheat(rand)
     return g
 }
 
+// Una oveja: lana abultada, cabeza oscura con orejas y cuatro patas
+function sheep(rand, wool, skin)
+{
+    const g = new THREE.Group()
+    const body = new THREE.IcosahedronGeometry(1, 4)
+    const p = body.attributes.position
+    for(let i = 0; i < p.count; i++)
+    {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+        const k = 1 + Math.sin(x * 11) * Math.sin(y * 12) * Math.sin(z * 10) * 0.13 + Math.sin(x * 23 + y * 19 + z * 21) * 0.03
+        p.setXYZ(i, x * k * 0.34, y * k * 0.33, z * k * 0.52)
+    }
+    body.computeVertexNormals()
+    const add = (geometry, material, x, y, z, parent = g) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m }
+    add(body, wool, 0, 0.65, 0)
+    const neck = new THREE.Group(); neck.position.set(0, 0.74, 0.42); g.add(neck)
+    add(new THREE.SphereGeometry(0.14, 16, 12).scale(0.85, 0.95, 1.45), skin, 0, 0.02, 0.19, neck)
+    add(new THREE.SphereGeometry(0.11, 12, 10), wool, 0, 0.12, 0.08, neck)
+    for(const s of [-1, 1]) add(new THREE.SphereGeometry(0.055, 8, 6).scale(2, 0.55, 0.9), skin, s * 0.16, 0.08, 0.14, neck).rotation.z = -s * 0.35
+    for(const s of [-1, 1]) add(new THREE.SphereGeometry(0.018, 8, 6), wool, s * 0.085, 0.07, 0.31, neck)
+    for(const x of [-0.18, 0.18]) for(const z of [-0.29, 0.27]) add(new THREE.CylinderGeometry(0.038, 0.032, 0.45, 8), skin, x, 0.22, z)
+    add(new THREE.SphereGeometry(0.1, 10, 8), wool, 0, 0.68, -0.53)
+    g.userData = { neck, phase: rand() * 9 }
+    return g
+}
+
 export class Fields
 {
     constructor({ scene, colliders, wind, assets })
@@ -50,8 +76,27 @@ export class Fields
         const straw = new THREE.MeshStandardNodeMaterial({ roughness: 1 })
         straw.colorNode = mix(color('#b8953a'), color('#d4b252'), sin(positionWorld.y.mul(60).add(positionWorld.x.mul(23)).add(positionWorld.z.mul(31))).mul(0.5).add(0.5))
 
-        for(const field of FIELDS)
+        this.flock = []
+        const wool = new THREE.MeshStandardNodeMaterial({ color: '#e6dfcd', roughness: 1 })
+        const skin = new THREE.MeshStandardNodeMaterial({ color: '#2e2824', roughness: 0.9 })
+        for(const pen of PENS)
         {
+            for(let i = 0; i < 8; i++)
+            {
+                const s = sheep(rand, wool, skin)
+                const x = pen.x + R(-pen.w / 2 + 1.4, pen.w / 2 - 1.4), z = pen.z + R(-pen.d / 2 + 1.4, pen.d / 2 - 1.4)
+                s.position.set(x, 0, z); s.rotation.y = R(0, 6.28); s.scale.setScalar(R(0.82, 1.08))
+                scene.add(s)
+                this.flock.push(s)
+                cull([{ x, z }], [s], 80)
+                colliders.circles.push({ x, z, r: 0.45 })
+            }
+        }
+
+        for(const field of [...FIELDS, ...PENS.map(p => ({ ...p, pen: true }))])
+        {
+            if(!field.pen)
+            {
             const ground = new THREE.Mesh(new THREE.PlaneGeometry(field.w - 1, field.d - 1).rotateX(-Math.PI / 2), soil)
             ground.position.set(field.x, 0.012, field.z)
             ground.receiveShadow = true
@@ -84,6 +129,7 @@ export class Fields
                 scene.add(mesh)
                 cull(list, [mesh], 55)
             }
+            }
 
             // valla de postes y dos travesaños, con un hueco para entrar
             const fence = new THREE.Group()
@@ -111,7 +157,7 @@ export class Fields
             }
             cull([{ x: field.x - field.w / 2, z: field.z }, { x: field.x + field.w / 2, z: field.z }], [fence], 100)
 
-            for(let i = 0; i < 6; i++)
+            for(let i = 0; i < (field.pen ? 0 : 6); i++)
             {
                 const x = field.x + field.w / 2 + R(1.6, 4), z = field.z + R(-field.d / 2, field.d / 2)
                 const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 1.1, 20), straw)
@@ -120,6 +166,16 @@ export class Fields
                 cull([{ x, z }], [bale], 130)
                 colliders.circles.push({ x, z, r: 0.8 })
             }
+        }
+    }
+
+    // pacen: bajan y levantan la cabeza, cada una a su ritmo
+    update(elapsed)
+    {
+        for(const s of this.flock)
+        {
+            const t = elapsed * 0.35 + s.userData.phase
+            s.userData.neck.rotation.x = Math.max(0, Math.sin(t)) * 1.15 + Math.sin(t * 9) * 0.04
         }
     }
 }

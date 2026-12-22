@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry } from 'three/tsl'
 import { mulberry32, distanceToShapes } from './shapes.js'
-import { WORLD_RADIUS, FIELDS } from '../config.js'
+import { WORLD_RADIUS, FIELDS, PENS, TUNNEL } from '../config.js'
 import { cells, cull } from './Chunks.js'
 import { billboards } from './Horizon.js'
 
@@ -61,7 +61,8 @@ export class Vegetation
             const r = Math.sqrt(minRadius * minRadius + rand() * (maxRadius * maxRadius - minRadius * minRadius))
             const x = Math.cos(a) * r, z = Math.sin(a) * r
             if(distanceToShapes(this.shapes, x, z) < clearance) continue
-            if(FIELDS.some(f => Math.abs(x - f.x) < f.w / 2 + 3 && Math.abs(z - f.z) < f.d / 2 + 3)) continue
+            if(Math.hypot(x - TUNNEL.x, z - TUNNEL.z) < 27) continue
+            if([...FIELDS, ...PENS].some(f => Math.abs(x - f.x) < f.w / 2 + 3 && Math.abs(z - f.z) < f.d / 2 + 3)) continue
             let ok = true
             for(const o of out)
                 if(Math.hypot(o.x - x, o.z - z) < minDistance) { ok = false; break }

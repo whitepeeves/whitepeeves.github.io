@@ -167,7 +167,7 @@ async function main()
     buildSignpost({ scene, colliders })
     const village = new Village({ scene, colliders, assets })
     new Railway({ scene, colliders, assets })
-    new Fields({ scene, colliders, wind, assets })
+    const fields = new Fields({ scene, colliders, wind, assets })
 
     // ── Personaje, cámara, controles
     setProgress(0.78, 'Despertando al personaje…')
@@ -330,6 +330,7 @@ async function main()
         wind.update(dt)
         cabin.update(dt, elapsed)
         village.update(dt, elapsed)
+        fields.update(elapsed)
         ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position)
 
         // el sol y su sombra siguen al jugador

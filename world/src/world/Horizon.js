@@ -21,7 +21,7 @@ export function billboards(map, items, crossed = false)
         const it = items[crossed ? i >> 1 : i]
         const a = Math.atan2(it.z, it.x)
         q.setFromAxisAngle(up, Math.atan2(-Math.cos(a), -Math.sin(a)) + (crossed && i % 2 ? Math.PI / 2 : 0))
-        m.compose(new THREE.Vector3(it.x, -0.2, it.z), q, new THREE.Vector3(it.size, it.size, it.size))
+        m.compose(new THREE.Vector3(it.x, it.y ?? -0.2, it.z), q, new THREE.Vector3(it.size, it.size, it.size))
         mesh.setMatrixAt(i, m)
         tiles[i] = it.tile
         const n = Math.abs(Math.sin(it.x * 12.9 + it.z * 7.3))

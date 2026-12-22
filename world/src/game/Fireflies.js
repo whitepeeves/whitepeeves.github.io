@@ -44,8 +44,8 @@ export class Fireflies
             const probe = new THREE.Vector3()
             for(let guard = 0; guard < 500; guard++)
             {
-                // nueve por el pueblo y dos en cada aldea de fuera
-                const hamlet = i >= 9 ? HAMLETS[(i - 9) % HAMLETS.length] : null
+                // siete por el pueblo y dos en cada aldea de fuera
+                const hamlet = i >= 7 ? HAMLETS[(i - 7) % HAMLETS.length] : null
                 const a = Math.random() * Math.PI * 2, r = hamlet ? 6 + Math.random() * 18 : 9 + Math.sqrt(Math.random()) * 36
                 probe.set((hamlet?.x ?? 0) + Math.cos(a) * r, 0, (hamlet?.z ?? 0) + Math.sin(a) * r)
                 if(this.colliders.resolve(probe.clone(), 1.2)) continue

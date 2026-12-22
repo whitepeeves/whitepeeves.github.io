@@ -19,8 +19,10 @@ MATS += [pbr_material('iron', color=hexc('#2a2a2a'), rough=0.45, metal=0.8),
          pbr_material('paint_green', color=hexc('#3f6b52'), rough=0.65),
          pbr_material('paint_blue', color=hexc('#41657f'), rough=0.65),
          pbr_material('paint_white', color=hexc('#e9e3d4'), rough=0.7),
-         pbr_material('canvas', color=hexc('#d8ccae'), rough=0.9)]
-(STONE, CHIM, PLK, DARK, DOOR, BRICK, PLASTER, TILE, SLATE, SHG, LOG, END, IRON, BRASS, CLAY, PINK, YEL, WHITE, LEAF, IVY, POT, GREEN, BLUE, PWHITE, CANVAS) = range(len(MATS))
+         pbr_material('canvas', color=hexc('#d8ccae'), rough=0.9),
+         pbr_material('barn_red', color=hexc('#8c2f22'), rough=0.82),
+         pbr_material('hay', color=hexc('#c9a640'), rough=1.0)]
+(STONE, CHIM, PLK, DARK, DOOR, BRICK, PLASTER, TILE, SLATE, SHG, LOG, END, IRON, BRASS, CLAY, PINK, YEL, WHITE, LEAF, IVY, POT, GREEN, BLUE, PWHITE, CANVAS, BARN, HAY) = range(len(MATS))
 
 class House:
     """Geometría en coordenadas de juego: x derecha, y arriba, z hacia el frente."""
@@ -582,6 +584,83 @@ h.fence(-5.6, 6.6, -1.4, 6.6); h.fence(1.4, 6.6, 5.6, 6.6); h.fence(-5.6, -3.4, 
 h.box(1.75, 0.55, 6.9, 0.1, 1.1, 0.1, DARK); h.box(1.75, 1.2, 6.9, 0.34, 0.26, 0.45, GREEN, bevel=0.06); h.box(1.75, 1.22, 7.13, 0.2, 0.025, 0.012, IRON, bevel=0)
 houses.append(h)
 
+
+# ═════════ 5. Granero ═════════
+h = House('house_barn', 160)
+W, D, TOP = 9.0, 6.4, 3.5
+h.stones(W, D, 0.4, 2)
+for f, L in (('front', W), ('back', W), ('left', D), ('right', D)):
+    hole = [(0.0, 3.0, 0.4, 3.15)] if f == 'front' else []
+    h.panels(f, W, D, 0.4, TOP, hole, DARK, d=-0.04)
+    n = int(L / 0.26)
+    for k in range(n):
+        u = -L / 2 + (k + 0.5) * L / n
+        if hole and abs(u) < 1.6: continue
+        h.fbox(f, W, D, u, (0.4 + TOP) / 2, 0.02 + random.uniform(-.006, .008), L / n - 0.016, TOP - 0.4 - random.uniform(0, .02), 0.06, BARN, bevel=0.008)
+        for y in (0.6, TOP - 0.25): h.fbox(f, W, D, u, y, 0.056, 0.022, 0.022, 0.012, IRON, bevel=0)
+    for s_ in (-1, 1): h.fbox(f, W, D, s_ * (L / 2 - 0.04), (0.4 + TOP) / 2, 0.075, 0.16, TOP - 0.4, 0.07, PWHITE)
+    h.fbox(f, W, D, 0, TOP - 0.02, 0.085, L + 0.1, 0.16, 0.08, PWHITE)
+for leaf in (-1, 1):
+    u = leaf * 0.75
+    for k in range(6): h.fbox('front', W, D, u - 0.72 + (k + 0.5) * 0.24, 1.76, 0.07, 0.232, 2.68, 0.07, BARN)
+    for du in (-0.7, 0.7): h.fbox('front', W, D, u + du, 1.76, 0.125, 0.13, 2.72, 0.035, PWHITE)
+    for y in (0.48, 1.76, 3.04): h.fbox('front', W, D, u, y, 0.125, 1.5, 0.13, 0.035, PWHITE)
+    for y0, y1 in ((0.48, 1.76), (1.76, 3.04)):
+        for sg in (-1, 1): h.beam((u - sg * 0.68, y0, D / 2 + 0.135), (u + sg * 0.68, y1, D / 2 + 0.135), 0.11, 0.03, PWHITE)
+    for y in (0.8, 2.7): h.fbox('front', W, D, leaf * 1.2, y, 0.155, 0.62, 0.07, 0.02, IRON)
+h.fbox('front', W, D, 0, 3.24, 0.13, 3.5, 0.14, 0.14, DARK)
+for u in (-3.2, 3.2): h.window('front', W, D, u, 1.9, 0.9, 0.9, frame=PWHITE)
+for u in (-2.2, 2.2): h.window('back', W, D, u, 1.9, 0.9, 0.9, frame=PWHITE)
+h.window('left', W, D, 0.0, 1.9, 0.9, 0.9, frame=PWHITE)
+# tejado quebrado de tablillas
+profile = [(D / 2 + 0.55, TOP - 0.1), (D / 2 * 0.62, TOP + 1.85), (0.0, TOP + 2.85)]
+RW = W + 0.7
+for s_ in (-1, 1):
+    for (z0, y0), (z1, y1) in zip(profile, profile[1:]):
+        slab = math.hypot(z0 - z1, y1 - y0); ang = math.atan2(y1 - y0, z0 - z1)
+        h.box(0, (y0 + y1) / 2 - 0.02, s_ * (z0 + z1) / 2, RW, 0.09, slab, DARK, rx=s_ * ang)
+        rows = int(slab / 0.27) + 1
+        for r in range(rows):
+            t = (r + 0.5) / rows
+            x = -RW / 2 - (r % 2) * 0.15
+            while x < RW / 2 - 0.05:
+                a, b = max(x, -RW / 2), min(x + 0.3, RW / 2)
+                if b - a > 0.05:
+                    h.box((a + b) / 2, y0 + (y1 - y0) * t + math.cos(ang) * 0.075, s_ * (z0 + (z1 - z0) * t + math.sin(ang) * 0.075), b - a - 0.015, 0.034, slab / rows * 1.3, SHG, rx=s_ * (ang - 0.07), bevel=0.01)
+                x += 0.3
+        for sx in (-1, 1): h.box(sx * (RW / 2 + 0.02), (y0 + y1) / 2 + 0.06, s_ * (z0 + z1) / 2, 0.1, 0.2, slab + 0.08, PWHITE, rx=s_ * ang)
+h.cyl(0, TOP + 2.95, 0, 0.11, RW, DARK, axis='x', segs=10)
+for sx in (-1, 1):
+    x = sx * (W / 2 - 0.01)
+    pts = [(x, TOP - 0.02, D / 2), (x, TOP - 0.02, -D / 2), (x, TOP + 1.7, -D / 2 * 0.64), (x, TOP + 2.75, 0), (x, TOP + 1.7, D / 2 * 0.64)]
+    h.poly(pts if sx > 0 else pts[::-1], BARN)
+    for k in range(17):
+        z = -D / 2 + 0.2 + k * (D - 0.4) / 16
+        top = TOP + 1.7 + (D / 2 * 0.64 - abs(z)) * 0.52 if abs(z) < D / 2 * 0.64 else TOP + 1.7 * (D / 2 - abs(z)) / (D / 2 * 0.36)
+        if top - TOP > 0.15: h.box(x + sx * 0.02, (TOP + top) / 2, z, 0.03, top - TOP, 0.04, DARK, bevel=0)
+# puerta del pajar con heno y polea
+h.box(W / 2 + 0.03, TOP + 0.85, 0, 0.08, 1.3, 1.25, IRON)
+for dz in (-0.68, 0.68): h.box(W / 2 + 0.09, TOP + 0.85, dz, 0.1, 1.45, 0.12, PWHITE)
+for yy in (0.16, 1.55): h.box(W / 2 + 0.09, TOP + yy, 0, 0.1, 0.12, 1.45, PWHITE)
+h.box(W / 2 + 0.55, TOP + 2.15, 0, 1.2, 0.14, 0.14, DARK)
+h.cyl(W / 2 + 1.05, TOP + 1.97, 0, 0.13, 0.07, IRON, axis='z', segs=14)
+h.box(W / 2 + 1.05, TOP + 1.2, 0, 0.018, 1.5, 0.018, CANVAS, bevel=0)
+for i in range(260):
+    y = TOP + 0.25 + random.random() ** 2 * 0.55
+    h.box(W / 2 + 0.1 + random.uniform(-.05, .14), y, random.uniform(-.55, .55), 0.018, 0.018, random.uniform(.2, .45), HAY, ry=random.uniform(0, 3), rz=random.uniform(-.5, .5), bevel=0)
+# pacas, carro, aperos
+for k, (x, y, z) in enumerate(((-5.3, 0, 1.6), (-5.3, 0, 2.5), (-5.3, 0.5, 2.05), (-5.4, 0, 0.6))):
+    h.box(x, y + 0.26, z, 0.6, 0.5, 0.85, HAY, ry=random.uniform(-.12, .12), bevel=0.09)
+    for dz in (-0.22, 0.22): h.box(x, y + 0.26, z + dz, 0.62, 0.52, 0.025, DARK, bevel=0)
+h.box(3.6, 0.78, 4.9, 2.0, 0.09, 1.1, PLK)
+for dz in (-0.55, 0.55):
+    for yy in (0.95, 1.12): h.box(3.6, yy, 4.9 + dz, 2.0, 0.1, 0.05, PLK)
+    h.wheel(3.2, 0.55, 4.9 + dz * 1.25, 0.55, 'z')
+    h.box(5.1, 0.62, 4.9 + dz * 0.6, 1.3, 0.07, 0.08, DARK, rz=-0.28)
+h.barrel(-2.3, 3.8); h.sack(2.0, 3.7, 9); h.sack(2.5, 3.6, 10); h.woodpile(5.1, -1.4)
+h.lamp('front', W, D, 1.9, 2.6)
+houses.append(h)
+
 # ───── objetos, atlas de oclusión y exportación ─────
 solids, glasses = [], []
 for h in houses:
@@ -598,7 +677,7 @@ def unwrap_multi(obs):
 
 for o in solids: print(o.name, sum(len(p.vertices) - 2 for p in o.data.polygons), 'tris', flush=True)
 if '--preview' in sys.argv:
-    for i, x in enumerate((0, 40, 80, 120)):
+    for i, x in enumerate((0, 40, 80, 120, 160)):
         cam_t = (x, 0, 3.6 if i == 2 else 2.8)
         preview(f'/home/claude/assets/out/village_{i}.png', (x + 11, -15, 6.5), cam_t, size=(640, 480), samples=10, sun_dir=(0.5, -0.7, 0.8))
 else:
@@ -623,7 +702,7 @@ else:
     attach_ao(solids[0], path)
 
     # cada casa, centrada en su origen; las aspas, con el origen en el eje
-    for o, g, x in zip(solids[:4], glasses, (0, 40, 80, 120)):
+    for o, g, x in zip(solids[:5], glasses, (0, 40, 80, 120, 160)):
         for ob in (o, g): ob.data.transform(Matrix.Translation((-x, 0, 0)))
         g.parent = o
     blades.data.transform(Matrix.Translation((-80 - HUB[0], HUB[2], -HUB[1])))

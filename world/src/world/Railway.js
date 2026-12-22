@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { texture, triplanarTexture, positionWorld, color, mix, normalWorld, float } from 'three/tsl'
-import { mulberry32, trackSamples, buildPaths } from './shapes.js'
+import { TUNNEL } from '../config.js'
+import { mulberry32, trackSamples, buildPaths, halts } from './shapes.js'
 import { cells, cull } from './Chunks.js'
-import { plankTexture } from './textures.js'
+import { billboards } from './Horizon.js'
+import { plankTexture, signTexture } from './textures.js'
 
 // Vía del tren: balasto, piedras, traviesas, placas, raíles y poste de telégrafo con cables.
 // Medidas (las mismas que usará el tren): 1,2 m entre centros de raíl y cabeza del raíl a 0,20 m.
@@ -32,13 +34,14 @@ function sweep(track, profile)
     return parts
 }
 
-// puntos del trazado con su tangente y su normal lateral
+// puntos del trazado (circuito cerrado) con su tangente y su normal lateral
 function frames(step)
 {
     const points = trackSamples(step)
+    const n = points.length - 1          // el último repite el primero
     return points.map((p, i) =>
     {
-        const t = points[Math.min(points.length - 1, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize()
+        const t = points[(i + 1) % n].clone().sub(points[(i - 1 + n) % n]).normalize()
         return { p, t, n: new THREE.Vector3(-t.z, 0, t.x), yaw: Math.atan2(t.x, t.z), x: p.x, z: p.z }
     })
 }
@@ -181,11 +184,14 @@ export class Railway
         ashlar.colorNode = tri(assets.dirtColor, 0.7).mul(color('#e4e0d6')).add(color('#26251f'))
         ashlar.emissiveNode = ashlar.colorNode.mul(0.14)
         const dark = new THREE.MeshBasicNodeMaterial({ color: '#050505', side: THREE.BackSide, fog: false })
-        for(const [end, sign] of [[line[0], -1], [line.at(-1), 1]])
+        const nearest = line.reduce((best, f, i) => Math.hypot(f.x - TUNNEL.x, f.z - TUNNEL.z) < Math.hypot(line[best].x - TUNNEL.x, line[best].z - TUNNEL.z) ? i : best, 0)
+        const half = TUNNEL.length / 2
+        const mouths = [line[nearest - half], line[nearest + half]]
+        for(const [end, sign] of [[mouths[0], 1], [mouths[1], -1]])
         {
-            const out = end.t.clone().multiplyScalar(sign)          // hacia fuera de la vía
+            const into = end.t.clone().multiplyScalar(sign)          // hacia dentro del monte
             const portal = new THREE.Group()
-            portal.position.copy(end.p); portal.rotation.y = Math.atan2(out.x, out.z)   // +Z local: hacia dentro del monte
+            portal.position.copy(end.p); portal.rotation.y = Math.atan2(into.x, into.z)
             group.add(portal)
             const part = (geometry, material, x, y, z, rz = 0, shade = 1) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.z = rz; mesh.castShadow = mesh.receiveShadow = true; mesh.scale.multiplyScalar(shade); portal.add(mesh); return mesh }
             const block = (w, h, d, x, y, z, rz) => part(new RoundedBoxGeometry(w, h, d, 1, 0.05), ashlar, x, y, z, rz, R(0.98, 1.02))
@@ -208,35 +214,111 @@ export class Railway
                 }
             block(5.4, 0.3, 1.3, 0, 6.2, 0.2, 0)
             part(new THREE.BoxGeometry(HW * 2, SPRING + HW, 9), dark, 0, (SPRING + HW) / 2, 4.9)
-            // el monte
-            const R0 = 19
-            const hill = new THREE.SphereGeometry(R0, 56, 24, 0, Math.PI * 2, 0, Math.PI / 2)
+            // recorte oscuro para que el monte no tape el hueco
+            part(new THREE.PlaneGeometry(HW * 2, SPRING), new THREE.MeshBasicNodeMaterial({ color: '#050505', fog: false, side: THREE.DoubleSide }), 0, SPRING / 2, 0.75)
+            part(new THREE.CircleGeometry(HW, 24, 0, Math.PI), new THREE.MeshBasicNodeMaterial({ color: '#050505', fog: false, side: THREE.DoubleSide }), 0, SPRING, 0.75)
+            colliders.boxes.push({ x: end.p.x, z: end.p.z, hw: 5.4, hd: 0.8, rot: portal.rotation.y, h: 6 })
+        }
+
+        {
+            // el monte: cubre el tramo entre las dos bocas, con el frente recortado junto a cada una
+            const a = mouths[0].p, b = mouths[1].p
+            const mid = a.clone().add(b).multiplyScalar(0.5), axis = b.clone().sub(a)
+            const reach = axis.length() / 2, R0 = 24
+            const hill = new THREE.SphereGeometry(R0, 72, 30, 0, Math.PI * 2, 0, Math.PI / 2)
             const hp = hill.attributes.position
             for(let i = 0; i < hp.count; i++)
             {
                 const x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i)
-                const k = 1 + Math.sin(x * 0.45 + z * 0.3) * 0.09 + Math.sin(z * 0.8 - x * 0.6) * 0.06 + Math.sin(y * 1.3 + x) * 0.04
+                const k = 1 + Math.sin(x * 0.19 + z * 0.13) * 0.05 + Math.sin(z * 0.31 - x * 0.24) * 0.03 + Math.sin(x * 1.1) * Math.sin(z * 1.3) * 0.008
+                const nx = x * k
                 let nz = z * k
-                const nx = x * k, ny = y * k * 0.72
-                // el frente se recorta para dejar limpia la boca
-                if(nz < -R0 + 3.2 && Math.abs(nx) < 6) nz = -R0 + 3.2
-                hp.setXYZ(i, nx, ny, nz)
+                if(Math.abs(nx) < 6.5) nz = THREE.MathUtils.clamp(nz, -reach + 1.4, reach - 1.4)
+                hp.setXYZ(i, nx, y * k * 0.56, nz)
             }
             hill.computeVertexNormals()
             const mound = new THREE.Mesh(hill, rock)
-            mound.position.set(0, -0.3, R0 - 2.4)
-            mound.receiveShadow = true
-            portal.add(mound)
-            // recorte oscuro para que el monte no tape el hueco
-            part(new THREE.PlaneGeometry(HW * 2, SPRING), new THREE.MeshBasicNodeMaterial({ color: '#050505', fog: false, side: THREE.DoubleSide }), 0, SPRING / 2, 0.75)
-            part(new THREE.CircleGeometry(HW, 24, 0, Math.PI), new THREE.MeshBasicNodeMaterial({ color: '#050505', fog: false, side: THREE.DoubleSide }), 0, SPRING, 0.75)
-            const centre = end.p.clone().addScaledVector(out, R0 - 2.4)
-            colliders.circles.push({ x: centre.x, z: centre.z, r: R0 - 2 })
-            colliders.boxes.push({ x: end.p.x, z: end.p.z, hw: 5.4, hd: 0.8, rot: portal.rotation.y, h: 6 })
+            mound.position.set(mid.x, -0.3, mid.z)
+            mound.rotation.y = Math.atan2(axis.x, axis.z)
+            mound.receiveShadow = mound.castShadow = true
+            group.add(mound)
+            colliders.circles.push({ x: mid.x, z: mid.z, r: reach + 0.5 })
+            // pinos y robles sobre el monte, dejando despejadas las bocas
+            const woods = []
+            for(let i = 0; i < 400 && woods.length < 130; i++)
+            {
+                const angle = R(0, Math.PI * 2), r = Math.sqrt(rand()) * (R0 - 2)
+                const lx = Math.cos(angle) * r, lz = Math.sin(angle) * r
+                if(Math.abs(lx) < 7.5 && Math.abs(lz) > reach - 5) continue
+                const c = Math.cos(mound.rotation.y), s = Math.sin(mound.rotation.y)
+                const pine = rand() < 0.65
+                woods.push({ x: mid.x + lx * c + lz * s, z: mid.z - lx * s + lz * c, y: Math.sqrt(R0 * R0 - r * r) * 0.56 - 1.1, size: pine ? R(3.5, 7) : R(2.5, 4.5), tile: pine ? 3 : Math.floor(rand() * 2) })
+            }
+            group.add(billboards(assets.treeline, woods, true))
+        }
+
+        // apeaderos: andén de piedra con tablones, marquesina, banco, farola, rótulo y señal
+        const paint = (c, o = {}) => new THREE.MeshStandardNodeMaterial({ color: c, roughness: 0.75, ...o })
+        const trim = paint('#e9e4d6'), green = paint('#35604a'), tile = paint('#8f3f2a'), redPaint = paint('#a3261c'), black = paint('#1c1c1e', { metalness: 0.6, roughness: 0.45 })
+        const glow = paint('#ffe2a8', { emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.8 })
+        const face = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
+        face.colorNode = ashlar.colorNode.mul(0.8)
+        for(const h of halts())
+        {
+            const g = new THREE.Group()
+            g.position.set(h.x, 0, h.z); g.rotation.y = h.yaw          // +Z local: desde la vía hacia la aldea
+            group.add(g)
+            const part = (geometry, material, x, y, z, rx = 0, rz = 0) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.set(rx, 0, rz); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh); return mesh }
+            const box = (w, hh, d, material, x, y, z, rx, rz) => part(new RoundedBoxGeometry(w, hh, d, 1, Math.min(0.02, hh * 0.3, d * 0.3, w * 0.3)), material, x, y, z, rx, rz)
+            box(14, 0.47, 1.8, face, 0, 0.235, 2.3)
+            box(14.1, 0.08, 0.3, trim, 0, 0.51, 1.45)
+            for(let x = -6.85; x < 6.9; x += 0.31) box(0.29, 0.07, 1.55, wood, x, 0.505, 2.38)
+            for(const x of [-7.35, 7.35]) box(0.9, 0.24, 1.7, face, x, 0.12, 2.3)
+            // marquesina
+            for(const x of [-2.6, 0, 2.6]) { box(0.14, 2.5, 0.14, green, x, 1.75, 3.0); box(0.08, 0.7, 0.08, green, x, 2.75, 2.72, -0.75) }
+            for(let x = -2.95; x < 3; x += 0.2) box(0.185, 1.55, 0.06, green, x, 1.55, 3.12)
+            box(6.3, 0.12, 0.14, green, 0, 3.02, 3.0)
+            for(let k = 0; k < 6; k++)
+                for(let x = -3.2 + (k % 2) * 0.13; x < 3.2; x += 0.27)
+                    box(0.25, 0.045, 0.36, tile, x, 3.13 + k * 0.075, 1.82 + k * 0.29, -0.25)
+            for(let x = -3.15; x < 3.2; x += 0.18) part(new THREE.ConeGeometry(0.07, 0.22, 3), trim, x, 2.97, 1.74, Math.PI, 0)
+            for(const x of [-1.4, 1.4])
+            {
+                for(const z of [2.72, 2.86, 3.0]) box(1.5, 0.05, 0.11, wood, x, 0.98, z)
+                box(1.5, 0.3, 0.05, wood, x, 1.3, 3.07)
+                for(const s of [-0.65, 0.65]) box(0.07, 0.45, 0.4, black, x + s, 0.76, 2.86)
+            }
+            // farolas y rótulos
+            for(const x of [-5.6, 5.6])
+            {
+                part(new THREE.CylinderGeometry(0.05, 0.08, 2.7, 10), black, x, 1.9, 2.9)
+                box(0.26, 0.3, 0.26, glow, x, 3.38, 2.9)
+                part(new THREE.ConeGeometry(0.27, 0.18, 4), black, x, 3.62, 2.9).rotation.y = Math.PI / 4
+            }
+            const sign = new THREE.MeshStandardNodeMaterial({ map: signTexture(h.name, { width: 768, height: 192, sub: null, font: 'bold 88px Georgia, serif' }), roughness: 0.8 })
+            for(const x of [-4.2, 4.2])
+            {
+                const board = part(new THREE.BoxGeometry(2.1, 0.52, 0.07), [wood, wood, wood, wood, sign, sign], x, 2.0, 3.05)
+                board.castShadow = true
+                for(const s of [-0.85, 0.85]) box(0.08, 1.4, 0.08, black, x + s, 1.2, 3.05)
+            }
+            // equipajes
+            box(0.6, 0.4, 0.35, paint('#6b3f22'), 3.6, 0.76, 2.5); box(0.45, 0.3, 0.3, paint('#2f4a5c'), 3.62, 1.11, 2.5)
+            // semáforo de brazo al final del andén
+            part(new THREE.CylinderGeometry(0.07, 0.11, 5.2, 10), trim, 9.2, 2.6, 1.9)
+            box(1.3, 0.24, 0.06, redPaint, 9.85, 4.8, 1.9, 0, 0.12); box(0.16, 0.25, 0.07, trim, 10.2, 4.84, 1.9, 0, 0.12)
+            part(new THREE.SphereGeometry(0.1, 12, 10), glow, 9.2, 5.32, 1.9)
+            const c = Math.cos(h.yaw), sn = Math.sin(h.yaw)
+            const at = (x, z) => ({ x: h.x + x * c + z * sn, z: h.z - x * sn + z * c })
+            colliders.boxes.push({ ...at(0, 2.35), hw: 7.1, hd: 0.95, rot: h.yaw })
+            colliders.circles.push({ ...at(9.2, 1.9), r: 0.14 })
+            cull([{ x: h.x, z: h.z }], [g], 140)
         }
 
         // telégrafo: postes con cruceta y aisladores, y cables que cuelgan entre ellos
-        const spots = frames(9).slice(2, -2).filter(f => crossings.every(c => c.distanceTo(f.p) > 4.5))
+        const stops = halts()
+        const spots = frames(9).slice(0, -1).filter(f => crossings.every(c => c.distanceTo(f.p) > 4.5)
+            && stops.every(h => Math.hypot(h.x - f.x, h.z - f.z) > 12) && Math.hypot(f.x - TUNNEL.x, f.z - TUNNEL.z) > 23)
         const porcelain = new THREE.MeshStandardNodeMaterial({ color: '#dfe8e4', roughness: 0.25 })
         const post = new THREE.CylinderGeometry(0.07, 0.11, 4.6, 9), arm = new THREE.BoxGeometry(1.1, 0.08, 0.09)
         const cup = new THREE.CylinderGeometry(0.035, 0.05, 0.11, 8), brace = new THREE.BoxGeometry(0.62, 0.04, 0.04)
@@ -255,9 +337,9 @@ export class Railway
             colliders.circles.push({ x: h.base.x, z: h.base.z, r: 0.14 })
         }
         const wire = []
-        for(let i = 0; i < heads.length - 1; i++)
+        for(let i = 0; i < heads.length; i++)
         {
-            const a = heads[i], b = heads[i + 1]
+            const a = heads[i], b = heads[(i + 1) % heads.length]
             if(a.base.distanceTo(b.base) > 22) continue
             for(const x of [-0.46, -0.24, 0.24, 0.46]) for(const y of [4.45, 4.1])
             {

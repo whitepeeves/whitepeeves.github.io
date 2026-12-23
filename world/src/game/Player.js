@@ -65,8 +65,11 @@ export class Player
         const mag = Math.min(1, wish.length())
         if(mag > 0.001) wish.normalize()
 
-        const maxSpeed = (input.run ? RUN_SPEED : WALK_SPEED) * mag
-        const target = new THREE.Vector2(wish.x * maxSpeed, wish.y * maxSpeed)
+        // la nieve honda frena, y contra la ventisca se avanza peor que a favor
+        const snow = this.snow, drag = snow && this.grounded ? snow.drag(this.position.x, this.position.z, this.position.y) : 1
+        const push = snow?.gust(this.sheltered) ?? { x: 0, z: 0 }, against = mag > 0 ? Math.max(-0.12, -(wish.x * push.x + wish.y * push.z)) : 0
+        const maxSpeed = (input.run ? RUN_SPEED : WALK_SPEED) * mag * drag * (1 - against * 0.42)
+        const target = new THREE.Vector2(wish.x * maxSpeed + (mag > 0 ? push.x * 0.3 : 0), wish.y * maxSpeed + (mag > 0 ? push.z * 0.3 : 0))
         const current = new THREE.Vector2(this.velocity.x, this.velocity.z)
         const accel = this.grounded ? (mag > 0 ? 42 : 55) : 14
         const delta = target.sub(current)
@@ -125,6 +128,7 @@ export class Player
 
         // suelo: el llano, las tablas del muelle o la ladera (cuesta abajo, los pies no se despegan)
         let floor = jetty ? 0.34 : this.groundAt(this.position.x, this.position.z)
+        if(!jetty) floor += this.snow?.footing(this.position.x, this.position.z, this.position.y) ?? 0
         // un escalón más alto que la rodilla no se sube andando: hay que saltar
         if(!jetty && floor - this.position.y > 0.48 && this.groundAt(from.x, from.z) <= this.position.y + 0.1)
         {
@@ -160,6 +164,8 @@ export class Player
             grounded: this.grounded,
             vy: this.velocity.y,
             turnRate: this.turnRate,
+            wade: snow && this.grounded ? snow.at(this.position.x, this.position.z, this.position.y) * (1 - snow.trodden(this.position.x, this.position.z) * 0.5) : 0,
+            brace: mag > 0 || push.x || push.z ? push.x * Math.sin(this.heading) + push.z * Math.cos(this.heading) : 0,
         })
     }
 }

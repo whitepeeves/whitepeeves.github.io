@@ -84,7 +84,7 @@ export class Train
         this.cars = CARS.map(spec =>
         {
             const model = used.has(spec.model) ? byName[spec.model].clone(true) : byName[spec.model]; used.add(spec.model)
-            const group = new THREE.Group(); group.add(model); this.scene.add(group)
+            const group = new THREE.Group(); group.add(model); group.userData.noShelter = true; this.scene.add(group)
             const wheels = spec.wheels.map(([name, r]) => ({ o: model.getObjectByName(name), r })).filter(w => w.o), detail = [], small = []
             model.traverse(o => { if(o.isMesh) { const low = farGeometry(o.geometry); if(low) detail.push({ o, high: o.geometry, low }); if(/dirt/.test(o.material.name)) small.push(o) } })
             return { group, model, wheels, detail, small, simple: false }

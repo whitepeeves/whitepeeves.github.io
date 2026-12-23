@@ -17,12 +17,13 @@ const SHAPE = [[-1, 0], [1, 0], [-0.72, 0.55], [0.72, 0.55], [0, 1]]
 
 export class Grass
 {
-    constructor({ scene, noises, wind, mask, radius = 24, subdivisions = 220 })
+    constructor({ scene, noises, wind, mask, snow = null, radius = 24, subdivisions = 220 })
     {
         this.scene = scene
         this.noises = noises
         this.wind = wind
         this.mask = mask
+        this.snow = snow
 
         this.subdivisions = subdivisions
         this.radius = radius
@@ -121,6 +122,7 @@ export class Grass
         const occlusion = mix(float(0.34), float(1.12), smoothstep(0.0, 0.8, tipness).mul(terrainDataGrass.mul(0.5).add(0.5)))
 
         this.material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.78, metalness: 0 })
+        this.material.userData.snow = 'grass'
         this.material.colorNode = tip.mul(occlusion).mul(rib)
         this.material.normalNode = transformNormalToView(normalize(vec3(0, 1, 0).add(bladeFacing.mul(across).mul(0.45))))
         // luz que atraviesa la hoja al mirar hacia el sol
@@ -154,6 +156,7 @@ export class Grass
                 .mul(step(0.972, random).mul(0.45).add(1))
                 .mul(terrainDataGrass)
                 .mul(edgeFade)
+                .mul(this.snow ? this.snow(bladePosition) : 1)
 
             // Shape
             const up = corner.y

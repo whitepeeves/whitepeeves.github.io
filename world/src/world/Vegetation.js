@@ -47,6 +47,7 @@ export class Vegetation
         this.shapes = shapes
         this.colliders = colliders
         this.group = new THREE.Group()
+        this.group.userData.noShelter = true // las ramas no paran la nevada
         scene.add(this.group)
 
         this.meshes = []

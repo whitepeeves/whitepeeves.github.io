@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { Fn, uv, attribute, texture, vec2, float, color, mix, positionWorld, positionView, smoothstep, normalWorld } from 'three/tsl'
+import { snow } from './snowcover.js'
+import { Fn, output, vec3, vec4, uv, attribute, texture, vec2, float, color, mix, positionWorld, positionView, smoothstep, normalWorld } from 'three/tsl'
 import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
@@ -46,7 +47,8 @@ export function billboards(map, items, crossed = false, far = false)
     const sample = texture(map, vec2(uv().x.add(attribute('tile', 'float')).mul(0.25), uv().y))
     const shade = sample.rgb.mul(mix(float(0.55), float(0.95), smoothstep(0, 0.8, uv().y)))
     const seen = shade.mul(day.ambient)
-    material.colorNode = far ? haze(seen) : seen
+    const white = smoothstep(0.35, 0.75, sample.g.mul(1.6).add(uv().y.mul(0.35))).mul(snow.dust).mul(0.8), frosted = mix(seen, vec3(0.80, 0.86, 0.94).mul(day.ambient), white)
+    material.colorNode = far ? mix(haze(frosted), snow.air, snow.murk) : frosted
     material.opacityNode = sample.a
     const mesh = new THREE.InstancedMesh(geometry, material, count)
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color()
@@ -107,7 +109,7 @@ export class Horizon
         geometry.setIndex(index)
         geometry.computeVertexNormals()
 
-        const material = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, fog: false, side: THREE.DoubleSide })
+        const material = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, fog: false, side: THREE.DoubleSide }); material.userData.snow = true; material.outputNode = vec4(mix(output.rgb, snow.air, snow.murk), 1)
         const p = positionWorld
         // en las paredes el ruido se proyecta de lado, para que no se estire en chorretones
         const wall = smoothstep(0.88, 0.68, normalWorld.y)
@@ -127,8 +129,8 @@ export class Horizon
         const crag = mix(stone(0.018), stone(0.07), 0.45).mul(2.1)
         let ground = mix(meadow.mul(turf), woods.mul(turf.mul(0.5).add(0.5)), smoothstep(5, 18, height))
         ground = mix(ground, rock.mul(crag), smoothstep(34, 52, height).max(steep.mul(smoothstep(8, 30, height).max(nearFalls))))
-        const snow = smoothstep(56, 70, height).mul(smoothstep(0.55, 0.8, normalWorld.y))
-        material.colorNode = haze(mix(ground, color('#f1f0ee'), snow))
+        const peaks = smoothstep(56, 70, height).mul(smoothstep(0.55, 0.8, normalWorld.y))
+        material.colorNode = haze(mix(ground, color('#f1f0ee'), peaks))
         material.emissiveNode = day.haze.mul(smoothstep(200, 700, positionView.length()).mul(0.16))
         const mesh = new THREE.Mesh(geometry, material)
         mesh.frustumCulled = false
@@ -178,7 +180,7 @@ export class Horizon
             g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
             g.setIndex(index)
             const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false })
-            mat.colorNode = Fn(() => mix(mix(color(far), day.haze, 0.35), color(near), smoothstep(0, height * 0.75, positionWorld.y)).mul(day.ambient))()
+            mat.colorNode = Fn(() => mix(mix(mix(mix(color(far), day.haze, 0.35), color(near), smoothstep(0, height * 0.75, positionWorld.y)).mul(day.ambient), vec3(0.82, 0.87, 0.95).mul(day.ambient), snow.dust.mul(0.45)), snow.air, snow.murk.max(snow.dust.mul(0.25))))()
             const mesh = new THREE.Mesh(g, mat)
             mesh.frustumCulled = false
             scene.add(mesh)

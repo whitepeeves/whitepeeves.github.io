@@ -25,6 +25,9 @@ import { orchard } from './world/Fields.js'
 import { Castle } from './world/Castle.js'
 import { MiniMap } from './game/MiniMap.js'
 import { Vapour } from './world/Vapour.js'
+import { Snow } from './world/Snow.js'
+import { Weather } from './world/Weather.js'
+import { installSnowCover, snow as snowfield, mapUV, lying } from './world/snowcover.js'
 import { Sound } from './game/Sound.js'
 import { Daylight, day } from './world/daylight.js'
 import { AVENUE_CIRCLES, avenueWorld } from './world/avenue.js'
@@ -87,6 +90,8 @@ async function main()
     setProgress(0.15, 'Generando viento…')
     const noises = new Noises(renderer)
     const wind = new Wind(noises)
+    installSnowCover(noises) // antes de crear ningún material
+    const weather = new Weather()
 
     // ── Luz
     const sunDirection = new THREE.Vector3(-0.72, 0.46, 0.38).normalize()
@@ -133,7 +138,9 @@ async function main()
     scene.environmentIntensity = 0.55
     new Ground({ scene, noises, mask })
 
-    const grass = new Grass({ scene, noises, wind, mask, radius: quality.radius, subdivisions: quality.grass })
+    // la hierba asoma por la nieve hasta que queda enterrada
+    const buried = (p) => float(1).sub(smoothstep(0.02, 0.5, lying(p, snowfield.map.sample(mapUV(p)).level(0))).mul(0.62))
+    const grass = new Grass({ scene, noises, wind, mask, snow: buried, radius: quality.radius, subdivisions: quality.grass })
 
     const sky = new Sky({ scene, noises, sunDirection })
     sky.horizon.set('#f0c49a'); sky.zenith.set('#4a6fb0')
@@ -183,6 +190,8 @@ async function main()
 
     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
     const train = new Train({ scene, colliders, vapour })
+    const snow = new Snow({ scene, renderer, noises, quality, weather, vapour })
+    player.snow = snow; animals.snow = snow; Object.assign(snow, { interiors, river, train })
     player.train = train; player.camera = camera
     const fireflies = new Fireflies({ scene, colliders })
     train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle(); train.whistle() }
@@ -192,7 +201,6 @@ async function main()
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
     daylight.glow(lampPosts.glow, 0.7, 3.2)
     daylight.glow(castle.glow, 0.15, 1.6); daylight.glow(castle.flame, 1.2, 4)
-    peak.daylight = daylight
     const map = new MiniMap({ shapes })
     const sound = new Sound({ shapes })
     ui.setSound(sound.on)
@@ -218,9 +226,11 @@ async function main()
         onTime: () => { daylight.skip(3); ui.toast('Pasan las horas…') },
         onSound: () => ui.onSound(),
         onMap: () => map.toggle(),
+        onWeather: () => { ui.toast(weather.next()); ui.setWeather(weather.kind) },
         onEscape: () => { if(state.mode === 'play') ui.escape() },
     })
 
+    ui.onWeather = (id) => { weather.set(id); ui.setWeather(id) }
     ui.onOverlay = (open) =>
     {
         controls.enabled = !open && state.mode === 'play'
@@ -312,6 +322,7 @@ async function main()
     // ── Compilar shaders antes de dejar entrar
     setProgress(0.9, 'Compilando efectos…')
     cameraRig.update(1, player.position)
+    snow.capture(player.position, 0) // deja compilada la cámara cenital para que la primera nevada no dé un tirón
     await renderer.compileAsync(scene, camera)
     setProgress(1, 'Listo')
     ui.setReady()
@@ -387,7 +398,9 @@ async function main()
 
         // en la cumbre el viento arrecia, y más si nieva
         const high = THREE.MathUtils.smoothstep(player.position.y, 14, 40)
-        wind.update(dt, high * (0.35 + peak.snowing * 0.65))
+        weather.update(dt, state.mode === 'welcome' ? 0 : 1 - day.night.value)
+        wind.force = 1 + weather.storm * (0.9 + weather.surge * 0.7)
+        wind.update(dt, Math.max(high * (0.35 + peak.snowing * 0.65), weather.storm))
         cabin.update(dt, elapsed, wind)
         village.update(dt, elapsed, wind)
         sea.update(elapsed)
@@ -399,13 +412,16 @@ async function main()
         river.fallsRig.update(dt, camera, vapour, elapsed)
         interiors.update(dt, elapsed, player)
         cameraRig.room = interiors.current?.room ?? null
-        peak.update(dt, elapsed, camera, player, wind)
+        peak.update(dt, elapsed)
+        snow.peakFall = THREE.MathUtils.smoothstep(player.position.y, 12, 26) * peak.snowing
         ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position, dt, wind, (x, z) => player.groundAt(x, z))
 
         // el sol y su sombra siguen al jugador
         const focus = state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position
         // (se mueve a saltos del tamaño de un píxel de sombra para que los bordes no tiemblen)
-        daylight.update(state.mode === 'welcome' ? 0 : dt, focus); aimSun()
+        daylight.update(state.mode === 'welcome' ? 0 : dt, focus)
+        const indoors = interiors.current !== null && interiors.current !== undefined
+        snow.atmosphere(dt, { daylight, sky, camera, wind, indoors }); aimSun()
         shadowFocus.copy(focus)
         if(!cascades)
         {
@@ -417,8 +433,8 @@ async function main()
         }
         sun.position.copy(shadowFocus).add(sunOffset)
         sun.target.position.copy(shadowFocus)
-        sound.update(dt, { player, camera, wind, peak, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play' })
-        camera.updateMatrixWorld(); vapour.update(dt, camera, wind)
+        sound.update(dt, { player, camera, wind, peak, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play', snow })
+        camera.updateMatrixWorld(); snow.update(dt, { camera, player, focus, wind, train, animals, indoors, elapsed }); vapour.update(dt, camera, wind)
         map.update({ player, train, fireflies, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
         updateChunks(camera.position)
@@ -427,7 +443,7 @@ async function main()
         else renderer.render(scene, camera)
     })
 
-    window.__mundo = { map, vapour, river, sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
+    window.__mundo = { snow, snowfield, weather, sky, vegetation, map, vapour, river, sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
 }
 
 main().catch((err) =>

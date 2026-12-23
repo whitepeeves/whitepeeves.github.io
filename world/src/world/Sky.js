@@ -70,6 +70,7 @@ export class Sky
         const horizonU = uniform(this.horizon)
         const zenithU = uniform(this.zenith)
         const clouds = cloudTexture()
+        this.overcast = uniform(0); this.veil = uniform(0); this.fog = uniform(new THREE.Color('#d3dbe8'))
 
         const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false })
         material.colorNode = Fn(() =>
@@ -113,7 +114,10 @@ export class Sky
             const body = mix(lit, dark, shadow).add(vec3(1.0, 0.66, 0.36).mul(rim))
             // cerca del horizonte las nubes se funden con la bruma
             const fade = smoothstep(0.0, 0.16, dir.y)
-            return mix(high, mix(horizonU, body, smoothstep(0.02, 0.3, dir.y).mul(0.6).add(0.4)), cover.mul(fade).mul(0.96))
+            const open = mix(high, mix(horizonU, body, smoothstep(0.02, 0.3, dir.y).mul(0.6).add(0.4)), cover.mul(fade).mul(0.96))
+            // cielo de nevada: un techo gris que se mueve despacio, y todo blanco en plena ventisca
+            const lid = mix(this.fog, this.fog.mul(texture(clouds, plane.mul(0.09).add(drift.mul(3))).r.mul(0.5).add(0.5)), smoothstep(0.03, 0.4, dir.y))
+            return mix(mix(open, lid, this.overcast), this.fog, this.veil)
         })()
 
         this.mesh = new THREE.Mesh(new THREE.SphereGeometry(500, 48, 24), material)

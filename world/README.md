@@ -8,7 +8,7 @@ npm install
 npm run dev
 ```
 
-Controles: WASD o flechas, Shift (correr), Espacio (saltar), ratón (cámara), V (primera / tercera persona), E (soltar las luciérnagas, subir al tren), T (pasar las horas), G (mapa), N (sonido), M o Esc (pausa), R (volver a la entrada). En el móvil salen un joystick y botones.
+Controles: WASD o flechas, Shift (correr), Espacio (saltar), ratón (cámara), V (primera / tercera persona), E (soltar las luciérnagas, subir al tren), T (pasar las horas), H (cambiar el tiempo: nevada, ventisca…), G (mapa), N (sonido), M o Esc (pausa), R (volver a la entrada). En el móvil salen un joystick y botones.
 
 Se publica solo: cada push a `mundo-juego` se despliega en Railway (carpeta `world`).
 
@@ -17,10 +17,22 @@ Se publica solo: cada push a `mundo-juego` se despliega en Railway (carpeta `wor
 - `src/engine/`: césped, viento y ruido del portfolio antiguo.
 - `src/config.js`: dónde está cada cosa (casas, aldeas, vía, campos). `src/world/bounds.js`: contorno de los dos valles; `river.js`: río y lago.
 - `src/world/`: terreno, río, mar, cumbre, casas e interiores, tren, animales, cultivos. `Chunks.js` y `lod.js` bajan el detalle de lo lejano; `daylight.js` lleva la hora del día.
+- `src/world/Snow.js`, `snowcover.js` y `Weather.js`: la nieve (ver abajo).
 - `src/game/`: jugador, cámara, controles, luciérnagas, sonido (`Sound.js`, sintetizado, sin archivos) y calidades (`Quality.js`).
 - `public/models/*.glz`: modelos glTF comprimidos. `public/tex/m/`: texturas compartidas.
 - `blender/`: scripts con los que se generaron los modelos. El tren (Mikado RENFE 141F-2111) y la estación, en `blender/README-estacion-tren.md`.
 - La versión portfolio está en la rama `mundo-3d`.
+
+## Nieve
+
+- **Tiempo** (`Weather.js`): un guion que se repite (copos, nevada, nevada intensa, ventisca, deshielo). `STORY` son sus duraciones, `PER_SECOND` lo rápido que cuaja, `MELT` lo que se derrite y `DEEPEST` el máximo.
+- **Mapa cenital**: una cámara oculta mide desde arriba el suelo y los tejados en 96 m. Bajo techo no cuaja, y contra las paredes se amontona. Lo que se mueve lleva `userData.noShelter = true`.
+- **Simulación**: una textura que sigue al jugador guarda lo hundido, el borde levantado y lo apretado. Pisan los huesos de los pies, los animales y el tren; las paredes empinadas se desmoronan, y la nevada y el viento tapan las huellas.
+- **Manto**: malla en anillos que toma su altura de lo anterior. Fuera de él, los materiales se blanquean.
+- **Materiales**: `snowcover.js` añade la nieve a todos los `MeshStandardNodeMaterial`. Para que uno no se nieve: `material.userData.snow = false`.
+- Ojo: WebGPU admite 16 texturas por material y el suelo ya las usa todas.
+- `snow.at(x, z, y)` da el espesor en un punto; `snow.drag()` y `snow.gust()`, el freno y el empuje del viento.
+- La finura de la malla y las huellas (`snow` en `Quality.js`) se fija al cargar: al cambiar de calidad hay que recargar.
 
 ## Créditos
 

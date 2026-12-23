@@ -26,6 +26,7 @@ export class Character
             o.receiveShadow = true
             o.frustumCulled = false
             const m = o.material
+            m.userData.snow = 'body'
             if(m.map) m.map.anisotropy = 8
             if(m.name.includes('opacity')) // pelo y pestañas: recorte por transparencia
             {
@@ -97,10 +98,35 @@ export class Character
 
         this.saved.clear()
         if(this.air > 0.01) this.jumpPose(state.vy)
+        else { this.wade = damp(this.wade ?? 0, state.wade ?? 0, 6, dt); if(this.wade > 0.05 && v > 0.3) this.wadePose() }
+        // contra la ventisca, el cuerpo se inclina hacia el viento
+        this.brace = damp(this.brace ?? 0, state.brace ?? 0, 3, dt); this.body.rotation.x = -this.brace * 0.2
 
         const targetLean = THREE.MathUtils.clamp(-state.turnRate * 0.07, -0.2, 0.2) * clamp01(v / 2)
         this.lean = damp(this.lean, targetLean, 8, dt)
         this.body.rotation.z = this.lean
+    }
+
+    // con nieve por la rodilla se levanta más la pierna que avanza
+    wadePose()
+    {
+        this.group.updateWorldMatrix(true, true)
+        const feet = this.soles ??= ['L', 'R'].map(s => this.model.getObjectByName(`Bip01_${s}_Foot`)), [a, b] = feet.map(f => f.matrixWorld.elements[13])
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.group.getWorldQuaternion(new THREE.Quaternion())), k = Math.min(1, this.wade * 2.4)
+        this.legs.forEach((leg, i) =>
+        {
+            const lift = THREE.MathUtils.smoothstep(i ? b - a : a - b, 0.02, 0.2) * k
+            if(lift < 0.01) return
+            this.bend(leg.thigh, -0.55 * lift, right); this.bend(leg.calf, 0.75 * lift, right)
+        })
+    }
+    bend(b, angle, axis)
+    {
+        if(!b) return
+        this.saved.set(b, b.quaternion.clone())
+        const parent = b.parent.getWorldQuaternion(new THREE.Quaternion())
+        b.quaternion.premultiply(parent.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(axis, angle)).multiply(parent))
+        b.updateWorldMatrix(false, true)
     }
 
     jumpPose(vy)

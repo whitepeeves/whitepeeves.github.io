@@ -32,11 +32,19 @@ export class UI
         $('#menu-home').addEventListener('click', () => { this.closeMenu(); onReset() })
         $('#menu-restart').addEventListener('click', () => { this.closeMenu(); onRestart() })
         $('#menu-sound').addEventListener('click', () => this.onSound?.())
+        for(const [id, label] of [['auto', 'Automático'], ['clear', 'Despejado'], ['snow', 'Nevada'], ['heavy', 'Intensa'], ['blizzard', 'Ventisca']])
+        {
+            const b = document.createElement('button'); b.textContent = label; b.dataset.w = id
+            b.addEventListener('click', () => this.onWeather?.(id)); $('#weather').appendChild(b)
+        }
+        this.setWeather('auto')
         $('#win-again').addEventListener('click', () => { this.closeWin(); onRestart() })
         $('#win-walk').addEventListener('click', () => this.closeWin())
     }
 
     setQuality(id) { document.querySelectorAll('.quality button').forEach(b => b.classList.toggle('on', b.dataset.q === id)) }
+
+    setWeather(id) { document.querySelectorAll('#weather button').forEach(b => b.classList.toggle('on', b.dataset.w === id)) }
 
     setSound(on) { $('#menu-sound').textContent = on ? '♪ Sonido: sí' : '♪ Sonido: no' }
 

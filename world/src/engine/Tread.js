@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { uniform, vec3, vec2, smoothstep, length } from 'three/tsl'
+import { vec3, vec2, smoothstep, length } from 'three/tsl'
+import { uniform } from './Still.js'
 
 // Lo que pisa el jugador se aparta y tarda un momento en levantarse: un rastro de puntos con fuerza decreciente,
 // que leen el césped, las mieses, las flores, los juncos y los arbustos.

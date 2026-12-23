@@ -1,17 +1,17 @@
 import * as THREE from 'three/webgpu'
 import { tread } from '../engine/Tread.js'
-import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry, cameraPosition } from 'three/tsl'
+import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, texture, normalViewGeometry, cameraPosition, positionWorld, mix, vec4, length, normalize, dot, max, pow } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 import { day } from './daylight.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
-import { WORLD_RADIUS, FIELDS, PENS, TUNNEL, CASTLE } from '../config.js'
+import { WORLD_RADIUS, FIELDS, PENS, CASTLE } from '../config.js'
 import { cells, cull } from './Chunks.js'
 import { coastZ, SAND } from './coast.js'
 import { insideAvenue } from './avenue.js'
 import { valueNoise, fbm } from './noise.js'
-import { PEAK, peakDistance } from './terrain.js'
 import { border, BOX } from './bounds.js'
 import { billboards } from './Horizon.js'
-import { thinCanopy } from './lod.js'
+import { thinCanopy, shell } from './lod.js'
 import { fromLibrary } from './materials.js'
 
 // Materiales de nodos a partir de los del .glb, para poder moverlos con el viento del juego
@@ -23,8 +23,10 @@ function barkLike(src)
     return m
 }
 
-function leafMaterial(src, glow)
+function leafMaterial(src, glow, geometry)
 {
+    if(!geometry.boundingBox) geometry.computeBoundingBox()
+    const bb = geometry.boundingBox, low = bb.min.y, high = bb.max.y, wide = Math.max(0.1, (bb.max.x - bb.min.x) / 2)
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide })
     m.map = src.map
     m.map.anisotropy = 4
@@ -32,8 +34,14 @@ function leafMaterial(src, glow)
     m.vertexColors = true
     // normales del volumen de la copa también en la cara trasera (sin invertirse)
     m.normalNode = normalViewGeometry.normalize()
-    // un poco de luz atravesando las hojas
-    m.emissiveNode = texture(src.map).rgb.mul(attribute('color').rgb).mul(glow).mul(day.ambient)
+    // dentro y abajo de la copa llega menos luz; arriba, las hojas nuevas son más claras
+    const leaf = texture(src.map), rise = smoothstep(low, high, positionLocal.y), inner = smoothstep(0.1, 0.75, length(positionLocal.xz).div(wide))
+    const shade = mix(float(0.62), float(1.12), rise.mul(0.65).add(inner.mul(0.35)))
+    // las hojas que casi tocan la cámara se deshacen: al pasar entre ramas no tapan la vista
+    m.colorNode = vec4(leaf.rgb.mul(shade.toVarying()), leaf.a.mul(smoothstep(0.7, 2.6, length(positionWorld.sub(cameraPosition)))))
+    // un poco de luz atravesando las hojas, y mucha más al mirar hacia el sol
+    const back = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), day.sun), 0), 3)
+    m.emissiveNode = leaf.rgb.mul(attribute('color').rgb).mul(day.ambient.mul(glow).add(vec3(1.05, 1.15, 0.45).mul(back.mul(0.55)).mul(day.shine).mul(rise.mul(0.6).add(0.4))))
     return m
 }
 
@@ -74,12 +82,10 @@ export class Vegetation
             let x = Math.cos(a) * r, z = Math.sin(a) * r
             if(east) { x = 90 + rand() * (BOX.x1 - 90); z = BOX.z0 + rand() * (BOX.z1 - BOX.z0); if(Math.hypot(x, z) < maxRadius || border(x, z) > maxRadius - WORLD_RADIUS) continue }
             if(z > coastZ(x) - SAND - 3) continue
-            if(peakDistance(x, z) < PEAK.radius + 3) continue
             if(insideAvenue(x, z, 1)) continue
             if(accept && !accept(x, z, rand())) continue
             if(distanceToShapes(this.shapes, x, z) < clearance) continue
             if(Math.abs(x - CASTLE.x) < CASTLE.w / 2 + 5 && Math.abs(z - CASTLE.z) < CASTLE.d / 2 + 5) continue
-            if(Math.hypot(x - TUNNEL.x, z - TUNNEL.z) < 27) continue
             if([...FIELDS, ...PENS].some(f => Math.abs(x - f.x) < f.w / 2 + 3 && Math.abs(z - f.z) < f.d / 2 + 3)) continue
             let ok = true
             for(const o of out)
@@ -109,7 +115,7 @@ export class Vegetation
         {
             const sc = THREE.MathUtils.lerp(scale[0], scale[1], it.rand)
             q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), it.rand * 40.0)
-            p.set(it.x, sink, it.z)
+            p.set(it.x, sink + (it.y ?? 0), it.z)
             s.set(sc, sc * (0.92 + (it.rand * 7 % 1) * 0.22), sc)
             m.compose(p, q, s)
             mesh.setMatrixAt(i, m)
@@ -120,7 +126,7 @@ export class Vegetation
         geometry.setAttribute('instOffset', offsetAttribute)
         if(geometry.userData.far)
         {
-            const low = geometry.userData.far.clone()
+            const low = shell(geometry.userData.far)
             low.setAttribute('instOffset', offsetAttribute)
             geometry.userData = { far: low }
         }
@@ -134,7 +140,6 @@ export class Vegetation
     buildTrees()
     {
         const kinds = ['oak', 'birch', 'cherry', 'pine']
-        const trunkRadius = { oak: 0.45, birch: 0.3, cherry: 0.36, pine: 0.3 }
 
         // bosques en manchas, con praderas abiertas entre medias
         const groves = valueNoise(21), species = valueNoise(83)
@@ -149,7 +154,7 @@ export class Vegetation
             const src = this.assets.trees[kind]
             const trunkMat = kind === 'birch' ? barkLike(src.trunk.material) : fromLibrary('bark_' + kind)
             trunkMat.positionNode = this.swayNode(2.0, 6.0, 0.1)
-            const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : kind === 'pine' ? 0.12 : 0.2)
+            const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : kind === 'pine' ? 0.12 : 0.2, src.canopy.geometry)
             canopyMat.positionNode = this.swayNode(2.2, kind === 'pine' ? 9.0 : 7.0, kind === 'pine' ? 0.28 : 0.5)
             src.canopy.geometry.computeBoundingBox()
             const box = src.canopy.geometry.boundingBox
@@ -157,7 +162,7 @@ export class Vegetation
             materials[kind] = [trunkMat, canopyMat]
             src.canopy.geometry.userData.far = thinCanopy(src.canopy.geometry)
         }
-        const tiles = { oak: 0, birch: 1, cherry: 2, pine: 3 }
+        this.kinds = kinds; this.treeMaterials = materials; this.treeSizes = sizes
         // cada bosque tiene una especie dominante; pinares hacia el norte y los montes, cerezos sueltos junto a las casas
         const mix = mulberry32(8)
         for(const it of all)
@@ -168,7 +173,14 @@ export class Vegetation
             if(Math.hypot(it.x, it.z) < 55 && roll > 0.72) it.kind = 'cherry'
         }
         all.push(...this.planted)
-        const tint = new THREE.Color()
+        this.plant(all)
+    }
+
+    // árboles de verdad, por zonas, con su silueta para cuando quedan lejos. `y`, la cota del pie
+    plant(all, { distance = 85, scale = [0.75, 1.3], limit = Infinity } = {})
+    {
+        const { kinds, treeMaterials: materials, treeSizes: sizes } = this, trunkRadius = { oak: 0.45, birch: 0.3, cherry: 0.36, pine: 0.3 }, tiles = { oak: 0, birch: 1, cherry: 2, pine: 3 }
+        const tint = new THREE.Color(), distant = []
         for(const cell of cells(all, 40))
         {
             const meshes = []
@@ -179,18 +191,19 @@ export class Vegetation
                 const src = this.assets.trees[kind]
                 for(const [part, material] of [[src.trunk, materials[kind][0]], [src.canopy, materials[kind][1]]])
                 {
-                    const mesh = this.makeInstanced(part.geometry.clone(), material, items, { scale: [0.75, 1.3] })
+                    const mesh = this.makeInstanced(shell(part.geometry), material, items, { scale })
                     mesh.castShadow = true; mesh.receiveShadow = true
-                    if(part === src.canopy) items.forEach((it, i) => mesh.setColorAt(i, tint.setRGB(0.82 + (it.rand * 13 % 1) * 0.36, 0.88 + (it.rand * 5 % 1) * 0.2, 0.8 + (it.rand * 3 % 1) * 0.3)))
+                    if(part === src.canopy) items.forEach((it, i) => { const c = it.tint ?? [1, 1, 1]; mesh.setColorAt(i, tint.setRGB((0.82 + (it.rand * 13 % 1) * 0.36) * c[0], (0.88 + (it.rand * 5 % 1) * 0.2) * c[1], (0.8 + (it.rand * 3 % 1) * 0.3) * c[2])) })
                     meshes.push(mesh)
                 }
                 for(const it of items) this.colliders.circles.push({ x: it.x, z: it.z, r: trunkRadius[kind] * it.scale })
             }
             // a lo lejos, dos planos cruzados con la silueta de cada árbol
-            const far = billboards(this.assets.treeline, cell.map(it => ({ x: it.x, z: it.z, size: sizes[it.kind] * it.scale, tile: tiles[it.kind] })), true)
-            this.group.add(far)
-            cull(cell, meshes, 85, far)
+            const x = cell.reduce((s, i) => s + i.x, 0) / cell.length, z = cell.reduce((s, i) => s + i.z, 0) / cell.length, zone = [x, z, Math.max(...cell.map(i => Math.hypot(i.x - x, i.z - z)))]
+            for(const it of cell) distant.push({ x: it.x, z: it.z, y: it.y === undefined ? undefined : it.y - 0.2, size: sizes[it.kind] * it.scale, tile: tiles[it.kind], tint: it.tint, zone, span: [distance, Math.min(limit, 1e5)] })
+            cull(cell, meshes, distance, {}, limit)
         }
+        for(const sector of cells(distant, 220)) { const far = billboards(this.assets.treeline, sector, true); this.group.add(far); if(limit < Infinity) cull(sector, [far], limit / 0.8) }
     }
 
     buildBushes()
@@ -205,11 +218,11 @@ export class Vegetation
         geometry.scale(0.27, 0.25, 0.27)
         geometry.translate(0, -0.12, 0)
         geometry.userData = { far: thinCanopy(geometry) }
-        const material = leafMaterial(src.material, 0.14)
+        const material = leafMaterial(src.material, 0.14, src.geometry)
         material.positionNode = this.swayNode(0.1, 1.2, 0.22).add(tread.pushNode(attribute('instOffset', 'vec2')).mul(vec3(0.2, -0.16, 0.2)).mul(smoothstep(0, 0.9, positionLocal.y)))
         for(const list of cells(items, 48))
         {
-            const mesh = this.makeInstanced(geometry.clone(), material, list, { scale: [0.7, 1.25] })
+            const mesh = this.makeInstanced(shell(geometry), material, list, { scale: [0.7, 1.25] })
             mesh.castShadow = true; mesh.receiveShadow = true
             cull(list, [mesh], 65)
         }
@@ -225,7 +238,7 @@ export class Vegetation
             const sub = items.filter((_, i) => i % rocks.length === k)
             for(const list of cells(sub, 80))
             {
-                const mesh = this.makeInstanced(rocks[k].geometry.clone(), rocks[k].material, list, { scale: [0.55, 1.6], sink: -0.03 })
+                const mesh = this.makeInstanced(shell(rocks[k].geometry), rocks[k].material, list, { scale: [0.55, 1.6], sink: -0.03 })
                 mesh.castShadow = true; mesh.receiveShadow = true
                 const m = new THREE.Matrix4(); for(let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); this.colliders.addRock(rocks[k].geometry, m) }
                 cull(list, [mesh], 100)

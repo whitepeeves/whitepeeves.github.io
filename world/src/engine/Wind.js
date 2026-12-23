@@ -1,4 +1,5 @@
-import { vec2, Fn, texture, uniform } from 'three/tsl'
+import { vec2, Fn, texture } from 'three/tsl'
+import { uniform } from './Still.js'
 
 // Sistema de viento del portfolio antiguo (Wind.js). La lógica de offsetNode es idéntica:
 // dos capas de ruido Perlin que viajan en la dirección del viento y desplazan cada punto.

@@ -67,7 +67,6 @@ export function buildPaths()
         { points: spline([[CABIN.x + 6, CABIN.z], [14, -52], [2, -84], north]), r: 1.3 },
         { points: spline([[25.5, 56], [16, 66], [0, 70.5], [-13, 77], south]), r: 1.3 },
         { points: spline([south, [-26, 112], [-16, 124], [-20, 134]]), r: 1.2 },
-        { points: spline([[8, -122], [-30, -123], [-68, -132], [-102, -126], [-129, -129]]), r: 1.2 },
     )
     for(const h of HOUSES.slice(4))
     {
@@ -85,6 +84,8 @@ export function buildPaths()
     paths.push(
         { points: spline([east, [146, 78], [176, 80], [208, 74], [238, 68], [251, 60], [254, 42], [257, 22], villa]), r: 1.4 },
         { points: spline([[238, 68], [262, 74], [296, 74], [330, 71], [352, 70], [378, 69], [404, 66], [421, 58], [426, 42], [427, 24], bodega]), r: 1.4 },
+        // de Los Molinos a la boca de la Cañada, camino del desierto
+        { points: spline([[414, -74], [400, -85], [385, -97], [374, -112], [357, -140], [342, -168], [337, -190]]), r: 1.3 },
         { points: spline([villa, [259, -14], [251, -32], [CASTLE.x, CASTLE.z + CASTLE.d / 2 + 3], [CASTLE.x, CASTLE.z + 4]]), r: 1.2 },
         { points: spline([bodega, [422, -26], [412, -52], [414, -74], mills]), r: 1.2 },
         { points: spline([villa, [284, 3], [LAKE_JETTY.x - 6, LAKE_JETTY.z], [LAKE_JETTY.x + 1, LAKE_JETTY.z]]), r: 1.1 },

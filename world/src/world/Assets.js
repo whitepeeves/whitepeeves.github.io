@@ -36,7 +36,8 @@ export async function loadAssets(onProgress)
     const tick = () => onProgress?.(++done / total)
 
     const models = await Promise.all(files.map(f => loadModel(f).then(m => { tick(); return m })))
-    const treeline = await textures.loadAsync(`${base}tex/treeline.png`)
+    const [treeline, relief] = await Promise.all(['treeline', 'treeline_n'].map(n => textures.loadAsync(`${base}tex/${n}.webp`)))
+    treeline.relief = relief; relief.anisotropy = 4
     treeline.colorSpace = THREE.SRGBColorSpace
     treeline.anisotropy = 8
     tick()

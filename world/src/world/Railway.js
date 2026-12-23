@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { texture, triplanarTexture, positionWorld, color, mix, normalWorld, float } from 'three/tsl'
+import { texture, triplanarTexture, positionWorld, color, normalWorld, float, positionView, smoothstep } from 'three/tsl'
 import { day } from './daylight.js'
-import { TUNNEL, STATION } from '../config.js'
+import { TUNNELS, STATION } from '../config.js'
 import { batch } from './batch.js'
+import { TRAILS, TRESTLE } from './wild.js'
 import { mulberry32, trackSamples, buildPaths, halts } from './shapes.js'
 import { cull, reach } from './Chunks.js'
 import { loadModel } from './glb.js'
@@ -15,7 +16,7 @@ import { valueNoise, fbm } from './noise.js'
 import { placeLamps } from './Farolas.js'
 import { plankTexture, signTexture } from './textures.js'
 import { riverMargin } from './river.js'
-import { albedo, tex } from './materials.js'
+import { tex } from './materials.js'
 
 // Vía del tren: balasto, piedras, traviesas, placas, raíles y poste de telégrafo con cables.
 // Carril, traviesas y balasto: Via.js, a tamaño real (ancho ibérico, 1,668 m; cabeza del carril a 0,30 m).
@@ -31,6 +32,9 @@ function frames(step)
         return { p, t, n: new THREE.Vector3(-t.z, 0, t.x), yaw: Math.atan2(t.x, t.z), x: p.x, z: p.z }
     })
 }
+
+// las sendas que pasan por encima de un túnel o por debajo del puente no cruzan la vía
+const walkableOver = (x, z) => TUNNELS.every(t => Math.abs(x - t.x) > 12 || z > t.z0 || z < t.z1) && TRESTLE.points.every(p => Math.hypot(p.x - x, p.z - z) > 9)
 
 export class Railway
 {
@@ -93,7 +97,7 @@ export class Railway
                 colliders.circles.push({ x: at.x + sx * c + sz * s2, z: at.z - sx * s2 + sz * c, r: 0.12 })
             }
         }
-        const roads = buildPaths()
+        const roads = [...buildPaths(), ...TRAILS.map(t => ({ points: t.points.map(p => [p[0], p[1]]), r: Math.max(1.1, t.r) }))]
         const crossings = []
         for(const road of roads)
             for(let i = 1; i < road.points.length; i++)
@@ -103,106 +107,15 @@ export class Railway
                     const den = (bx - ax) * (d.z - c.z) - (bz - az) * (d.x - c.x)
                     if(Math.abs(den) < 1e-6) continue
                     const u = ((c.x - ax) * (d.z - c.z) - (c.z - az) * (d.x - c.x)) / den, v = ((c.x - ax) * (bz - az) - (c.z - az) * (bx - ax)) / den
-                    if(u < 0 || u > 1 || v < 0 || v > 1) continue
+                    if(u < 0 || u > 1 || v < 0 || v > 1 || (az < -150 && !walkableOver(ax, az))) continue
                     const hit = new THREE.Vector3(ax + (bx - ax) * u, 0, az + (bz - az) * u)
                     if(crossings.every(o => o.distanceTo(hit) > 6)) { crossings.push(hit); crossing(hit, line[j], road.r) }
                 }
 
-        // bocas de túnel en los dos extremos
-        const rock = new THREE.MeshStandardNodeMaterial({ roughness: 1 })
-        // proyección en los tres ejes para que la textura no se estire en las laderas
+        // sillería de los andenes; los túneles y el puente están en Tunnels.js
         const tri = (map, scale) => triplanarTexture(texture(map), null, null, float(scale), positionWorld, normalWorld).rgb
-        // ladera de hierba y hojarasca, con la roca asomando donde se empina
-        const speck = tri(albedo('ground_leaf'), 0.031).g, turf = mix(tri(albedo('ground_grass'), 0.23), tri(albedo('ground_leaf'), 0.19), speck.smoothstep(0.16, 0.34)).mul(mix(color('#b9c78a'), color('#e6d9a0'), speck.mul(2)))
-        const crag = tri(albedo('rock'), 0.13).mul(color('#b3a08c')).mul(tri(albedo('rock'), 0.03).g.mul(1.6).add(0.35))
-        rock.colorNode = mix(crag, turf, normalWorld.y.add(speck.sub(0.25).mul(0.9)).smoothstep(0.42, 0.62))
         const ashlar = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
         ashlar.colorNode = tri(assets.dirtColor, 0.7).mul(color('#e4e0d6')).add(color('#26251f'))
-        ashlar.emissiveNode = ashlar.colorNode.mul(0.14).mul(day.ambient)
-        const dark = new THREE.MeshBasicNodeMaterial({ color: '#050505', side: THREE.BackSide, fog: false })
-        const nearest = line.reduce((best, f, i) => Math.hypot(f.x - TUNNEL.x, f.z - TUNNEL.z) < Math.hypot(line[best].x - TUNNEL.x, line[best].z - TUNNEL.z) ? i : best, 0)
-        const half = TUNNEL.length / 2
-        const mouths = [line[nearest - half], line[nearest + half]]
-        for(const [end, sign] of [[mouths[0], 1], [mouths[1], -1]])
-        {
-            const into = end.t.clone().multiplyScalar(sign)          // hacia dentro del monte
-            const portal = new THREE.Group()
-            portal.position.copy(end.p); portal.rotation.y = Math.atan2(into.x, into.z)
-            group.add(portal)
-            const part = (geometry, material, x, y, z, rz = 0, shade = 1) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.z = rz; mesh.castShadow = mesh.receiveShadow = true; mesh.scale.multiplyScalar(shade); portal.add(mesh); return mesh }
-            const block = (w, h, d, x, y, z, rz) => part(new RoundedBoxGeometry(w, h, d, 1, 0.05), ashlar, x, y, z, rz, R(0.98, 1.02))
-            // jambas, dovelas del arco y muros de acompañamiento, sillar a sillar
-            const HW = 2.5, SPRING = 3.4
-            for(const s of [-1, 1])
-                for(let row = 0; row < 8; row++) block(row % 2 ? 0.75 : 0.95, 0.42, 1.1, s * (HW + 0.42), 0.22 + row * 0.44, 0, 0)
-            for(let k = 0; k < 17; k++)
-            {
-                const a = Math.PI * (k + 0.5) / 17
-                block(0.47, k === 8 ? 0.95 : 0.78, 1.15, Math.cos(a) * (HW + 0.36), SPRING + Math.sin(a) * (HW + 0.36), 0, a - Math.PI / 2)
-            }
-            for(let row = 0; row < 19; row++)
-                for(let x = -6.2 + (row % 2) * 0.35; x <= 6.2; x += 0.72)
-                {
-                    const y = 0.22 + row * 0.42
-                    if(Math.abs(x) < HW + 1.1 && Math.hypot(x, Math.max(0, y - SPRING)) < HW + 1.0) continue
-                    if(y > 7.7 - Math.max(0, Math.abs(x) - 3.4) * 1.3) continue
-                    block(0.68, 0.39, 0.5, x, y, 0.45, 0)
-                }
-            block(7, 0.3, 1.3, 0, 7.8, 0.2, 0)
-            part(new THREE.BoxGeometry(HW * 2, SPRING + HW, 9), dark, 0, (SPRING + HW) / 2, 4.9)
-            // recorte oscuro para que el monte no tape el hueco
-            part(new THREE.PlaneGeometry(HW * 2, SPRING), new THREE.MeshBasicNodeMaterial({ color: '#050505', fog: false, side: THREE.DoubleSide }), 0, SPRING / 2, 0.75)
-            part(new THREE.CircleGeometry(HW, 24, 0, Math.PI), new THREE.MeshBasicNodeMaterial({ color: '#050505', fog: false, side: THREE.DoubleSide }), 0, SPRING, 0.75)
-            colliders.boxes.push({ x: end.p.x, z: end.p.z, hw: 6.4, hd: 0.8, rot: portal.rotation.y, h: 7.6 })
-        }
-
-        {
-            // el monte: cubre el tramo entre las dos bocas, con el frente recortado junto a cada una
-            const a = mouths[0].p, b = mouths[1].p
-            const mid = a.clone().add(b).multiplyScalar(0.5), axis = b.clone().sub(a)
-            const reach = axis.length() / 2, R0 = 24
-            const bumps = valueNoise(77), hill = new THREE.SphereGeometry(R0, 150, 60, 0, Math.PI * 2, 0, Math.PI / 2)
-            const hp = hill.attributes.position
-            for(let i = 0; i < hp.count; i++)
-            {
-                const x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i)
-                const u = Math.atan2(z, x), k = 0.94 + (fbm(bumps, x * 0.09 + 7, z * 0.09 + y * 0.12, 4) - 0.5) * 0.42 + Math.sin(u * 3 + 1) * 0.05
-                const nx = x * k
-                let nz = z * k
-                { const lim = reach - 1.4 + Math.pow(Math.max(0, Math.abs(nx) - 5.8), 1.5) * 0.9; nz = THREE.MathUtils.clamp(nz, -lim, lim) }
-                hp.setXYZ(i, nx, y * k * 0.56, nz)
-            }
-            hill.computeVertexNormals()
-            const mound = new THREE.Mesh(hill, rock)
-            mound.position.set(mid.x, -0.3, mid.z)
-            mound.rotation.y = Math.atan2(axis.x, axis.z)
-            mound.receiveShadow = mound.castShadow = true
-            group.add(mound)
-            colliders.circles.push({ x: mid.x, z: mid.z, r: reach + 0.5 })
-            // pinos y robles sobre el monte, dejando despejadas las bocas
-            const woods = []
-            for(let i = 0; i < 400 && woods.length < 130; i++)
-            {
-                const angle = R(0, Math.PI * 2), r = Math.sqrt(rand()) * (R0 - 2)
-                const lx = Math.cos(angle) * r, lz = Math.sin(angle) * r
-                if(Math.abs(lx) < 7.5 && Math.abs(lz) > reach - 5) continue
-                const c = Math.cos(mound.rotation.y), s = Math.sin(mound.rotation.y)
-                const pine = rand() < 0.65
-                woods.push({ x: mid.x + lx * c + lz * s, z: mid.z - lx * s + lz * c, y: Math.sqrt(R0 * R0 - r * r) * 0.56 - 1.1, size: pine ? R(3.5, 7) : R(2.5, 4.5), tile: pine ? 3 : Math.floor(rand() * 2) })
-            }
-            group.add(billboards(assets.treeline, woods, true))
-            // peñas a los lados de cada boca y por la falda
-            const crags = []
-            for(let i = 0; i < 90; i++)
-            {
-                const mouth = i < 44, side = i % 2 ? 1 : -1, end = i % 4 < 2 ? 1 : -1, s = R(0.5, 1.7)
-                const angle = R(0, Math.PI * 2), lx = mouth ? side * R(6.6, 11) : Math.cos(angle) * R(19, 24), lz = mouth ? end * (reach + R(-3, 1.8)) : Math.sin(angle) * R(19, 24)
-                if(!mouth && Math.abs(lx) < 7) continue
-                const c = Math.cos(mound.rotation.y), sn = Math.sin(mound.rotation.y), x = mid.x + lx * c + lz * sn, z = mid.z - lx * sn + lz * c
-                crags.push({ x, z, y: -0.25 * s, s, kind: Math.floor(rand() * assets.boulders.length), rot: R(0, 6.28), rand: rand() }); if(s > 0.8) colliders.circles.push({ x, z, r: s * 0.6, ghost: true })
-            }
-            assets.placeBoulders(scene, crags, 130, colliders)
-        }
 
         // apeaderos: andén de piedra con tablones, marquesina, banco, farola, rótulo y señal
         const paint = (c, o = {}) => new THREE.MeshStandardNodeMaterial({ color: c, roughness: 0.75, ...o })
@@ -267,7 +180,7 @@ export class Railway
         // telégrafo: postes con cruceta y aisladores, y cables que cuelgan entre ellos
         const stops = halts()
         const spots = frames(9).slice(0, -1).filter(f => crossings.every(c => c.distanceTo(f.p) > 4.5)
-            && stops.every(h => Math.hypot(h.x - f.x, h.z - f.z) > 12) && !(f.z > 30 && f.x > STATION.x - 38 && f.x < STATION.x + 40) && Math.hypot(f.x - TUNNEL.x, f.z - TUNNEL.z) > 23 && riverMargin(f.x + f.n.x * 2.8, f.z + f.n.z * 2.8) > 0.4)
+            && stops.every(h => Math.hypot(h.x - f.x, h.z - f.z) > 12) && !(f.z > 30 && f.x > STATION.x - 38 && f.x < STATION.x + 40) && TUNNELS.every(t => Math.abs(f.x - t.x) > 30 || f.z > t.z0 + 24 || f.z < t.z1 - 24) && TRESTLE.points.every(p => Math.hypot(p.x - f.x, p.z - f.z) > 4) && riverMargin(f.x + f.n.x * 2.8, f.z + f.n.z * 2.8) > 0.4)
         const porcelain = new THREE.MeshStandardNodeMaterial({ color: '#dfe8e4', roughness: 0.25 })
         const post = new THREE.CylinderGeometry(0.07, 0.11, 4.6, 9), arm = new THREE.BoxGeometry(1.1, 0.08, 0.09)
         const cup = new THREE.CylinderGeometry(0.035, 0.05, 0.11, 8), brace = new THREE.BoxGeometry(0.62, 0.04, 0.04)
@@ -300,7 +213,9 @@ export class Railway
                 for(let k = 0; k < 8; k++) wire.push(p(k / 8), p((k + 1) / 8))
             }
         }
-        group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicNodeMaterial({ color: '#1d1c1a' })))
+        // una línea nunca mide menos de un píxel: de lejos se aclara, o el tendido parecería una maroma
+        const wires = new THREE.LineBasicNodeMaterial({ color: '#2a2825', transparent: true, depthWrite: false }); wires.opacityNode = smoothstep(120, 6, positionView.length()).mul(0.72).add(0.1)
+        group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), wires))
         batch(group, { cell: 60, distance: 130 })
     }
 

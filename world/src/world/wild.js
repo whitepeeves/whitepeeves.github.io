@@ -1,0 +1,104 @@
+// Todo el relieve de la isla, listo para consultar: la malla, el jugador, los árboles, los animales y la hierba leen de aquí.
+// Las alturas vienen horneadas (public/terrain/isla.bin, ver tools/bake-island.mjs) en una rejilla de 2 m; el plano está en island.js.
+import { border } from './bounds.js'
+import { coastZ } from './coast.js'
+import { trackSamples } from './shapes.js'
+import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS } from '../config.js'
+import { GRID, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST } from './island.js'
+export { GRID, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
+
+const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+const { x0, z0, cell, w, h } = GRID, N = w * h, W = (w - 1) / 2 + 1, H = (h - 1) / 2 + 1
+export const height = new Float32Array(N), trail = new Float32Array(N), rail = new Float32Array(N), coast = new Float32Array(W * H)
+export const TRAILS = [], PONDS = [], PADS = [], SUMMITS = []
+export const pad = (name) => PADS.find(p => p.name === name)
+
+// lo descarga y lo desempaqueta; hay que esperarlo antes de construir nada
+export async function loadIsland(url)
+{
+    let data = await (await fetch(url)).arrayBuffer()
+    if(new Uint8Array(data, 0, 1)[0] === 0x1f) data = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+    const size = new DataView(data).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, size)))
+    TRAILS.push(...head.trails); PONDS.push(...head.ponds); PADS.push(...head.pads); SUMMITS.push(...head.summits)
+    let at = 4 + size; const plane = (n) => { const p = new Uint8Array(data, at, n); at += n; return p }, hi = plane(N), lo = plane(N), t8 = plane(N), r8 = plane(N), s8 = new Int8Array(data, at, W * H), q = new Uint16Array(N)
+    for(let k = 0; k < N; k++)
+    {
+        const z = hi[k] << 8 | lo[k], d = z & 1 ? ~(z >> 1) : z >> 1, left = k % w ? q[k - 1] : 0, top = k >= w ? q[k - w] : 0, both = k % w && k >= w ? q[k - w - 1] : 0
+        q[k] = left + top - both + d; height[k] = q[k] / 240 - 24; trail[k] = t8[k] / 255; rail[k] = r8[k] === 255 ? 99 : r8[k] / 8
+    }
+    for(let k = 0; k < W * H; k++) coast[k] = s8[k]
+    const pts = TRAILS.flatMap(t => t.points.filter((_, i) => i % 3 === 0)), M = 7
+    gaps.fill(999); for(const p of pts) { const ci = Math.floor((p[0] - x0) / 8), cj = Math.floor((p[1] - z0) / 8); for(let b = -M * 2; b <= M * 2; b++) for(let a = -M * 2; a <= M * 2; a++) { const i = ci + a, j = cj + b; if(i < 0 || j < 0 || i >= gapW || j >= gapH) continue; const d = Math.hypot(p[0] - x0 - (i + 0.5) * 8, p[1] - z0 - (j + 0.5) * 8), k = j * gapW + i; if(d < gaps[k]) gaps[k] = d } }
+}
+
+// línea de nieves perpetuas: a ras de mar en el norte, alta en las sierras (gemela de snowlineNode)
+export const snowline = (x, z) => 96 - 128 * coldness(x, z)
+export const eternal = (x, z, y) => { const l = snowline(x, z); return step(l, l + 7, y) * (1 - aridity(x, z)) * (1 - ashes(x, z)) }
+
+// altura en un punto, por el mismo triángulo que se dibuja
+export function sample(x, z)
+{
+    const u = (x - x0) / cell, v = (z - z0) / cell, i = Math.floor(u), j = Math.floor(v)
+    if(i < 0 || j < 0 || i >= w - 1 || j >= h - 1) return -19
+    const a = u - i, b = v - j, k = j * w + i, p = height[k + 1], q = height[k + w]
+    return a + b < 1 ? height[k] + (p - height[k]) * a + (q - height[k]) * b : height[k + w + 1] + (q - height[k + w + 1]) * (1 - a) + (p - height[k + w + 1]) * (1 - b)
+}
+export const mountainHeight = sample
+export const near = (field, x, z) => { const i = Math.round((x - x0) / cell), j = Math.round((z - z0) / cell); return i < 0 || j < 0 || i >= w || j >= h ? 0 : field[j * w + i] }
+// metros hasta la orilla: positivo tierra adentro
+export function shore(x, z) { const u = Math.min(W - 1.001, Math.max(0, (x - x0) / 4)), v = Math.min(H - 1.001, Math.max(0, (z - z0) / 4)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * W + i; return (coast[k] * (1 - a) + coast[k + 1] * a) * (1 - b) + (coast[k + W] * (1 - a) + coast[k + W + 1] * a) * b }
+
+// dentro de un túnel (y por debajo de la bóveda)
+export const BORE = { half: 2.75, spring: 3.3 }
+export function tunnelOf(x, z, y = 0) { if(y > 6.3 || z > -200 || z < -360) return null; for(const t of TUNNELS) if(Math.abs(x - t.x) < BORE.half + 0.9 && z < t.z0 + 2.6 && z > t.z1 - 2.6) return t; return null }
+
+// el puente de caballetes: tramo de vía sobre el barranco
+export const TRESTLE = (() =>
+{
+    const list = trackSamples(0.5).filter(p => p.z < CANYON.z1 && p.z > CANYON.z0 && Math.abs(p.x - canyonX(p.z)) < 12.5)
+    return { a: list[0], b: list[list.length - 1], points: list }
+})()
+const onTrestle = (x, z) => { for(const p of TRESTLE.points) if((p.x - x) ** 2 + (p.z - z) ** 2 < 4.2) return true; return false }
+
+// el llano de los dos valles de siempre, que tiene su propio suelo (Ground.js)
+export const valley = (x, z) => border(x, z) < -12.5 && z < coastZ(x)
+// suelo que se pisa fuera de esos valles (y bajo el mar); null dentro de ellos y en el monte nevado
+export function wildGround(x, z, y = 0)
+{
+    if(valley(x, z)) return null
+    if(tunnelOf(x, z, y)) return 0.02
+    if(y > -1.4 && Math.abs(x - CANYON.x) < 30 && z < -580 && z > -620 && onTrestle(x, z)) return 0.26
+    return sample(x, z)
+}
+
+// a cuánto está un punto del centro de una charca, en radios de su orilla (la misma forma que excava el horneado)
+export const pondGap = (q, x, z) => { const a = Math.atan2(z - q.z, x - q.x); return Math.hypot(x - q.x, z - q.z) / (q.r * (1 + 0.13 * Math.sin(a * 2 + q.x) + 0.08 * Math.sin(a * 5 + 1))) }
+// agua quieta o mar en un punto: a qué altura está la superficie, o null
+export function waterAt(x, z)
+{
+    if(border(x, z) < -12.5 && z < coastZ(x) - 1) return null
+    if(shore(x, z) < 1.5) return 0.02
+    for(const q of PONDS) if(Math.abs(x - q.x) < q.r * 1.4 && Math.abs(z - q.z) < q.r * 1.4 && pondGap(q, x, z) < 1.1) return q.level
+    return null
+}
+// el único límite: donde el agua cubre
+export const DEEP = 1.42
+export const deep = (x, z) => { const l = waterAt(x, z); return l != null && l - sample(x, z) > DEEP }
+
+// lo llano de casas, corrales, campos y plazas
+const flats = [...HOUSES.map(q => ({ x: q.x, z: q.z, r: 9 })), ...HAMLETS.map(q => ({ x: q.x, z: q.z, r: 11 })), { x: 341, z: -513, r: 26 }, ...[...FIELDS, ...PENS].map(f => ({ x: f.x, z: f.z, hx: f.w / 2 + 2, hz: f.d / 2 + 2 }))]
+const inFlat = (f, x, z) => f.r ? Math.hypot(x - f.x, z - f.z) < f.r : Math.abs(x - f.x) < f.hx && Math.abs(z - f.z) < f.hz
+// sitio libre para plantar algo: ni senda, ni vía, ni agua, ni casas
+export const clear = (x, z, r = 2.6) =>
+{
+    const i = Math.round((x - x0) / cell), j = Math.round((z - z0) / cell); if(i < 9 || j < 9 || i >= w - 9 || j >= h - 9) return false
+    const m = Math.ceil(r / cell); for(let b = -m; b <= m; b++) for(let a = -m; a <= m; a++) if(trail[(j + b) * w + i + a] > 0.12) return false
+    if(rail[j * w + i] < r + 3.4 || shore(x, z) < 3 || valley(x, z)) return false
+    for(const q of PONDS) if(Math.hypot(x - q.x, z - q.z) < q.r * 1.16 + r * 0.4) return false
+    for(const q of PADS) if(Math.hypot(x - q.x, z - q.z) < q.r + r) return false
+    return !flats.some(f => inFlat(f, x, z))
+}
+// metros hasta la senda más próxima (rejilla de 8 m, hasta 110)
+const gapW = Math.ceil(w / 4), gapH = Math.ceil(h / 4), gaps = new Float32Array(gapW * gapH)
+export const trailGap = (x, z) => { const i = Math.floor((x - x0) / 8), j = Math.floor((z - z0) / 8); return i < 0 || j < 0 || i >= gapW || j >= gapH ? 999 : gaps[j * gapW + i] }
+export const slope = (x, z, e = 1.5) => Math.hypot(sample(x + e, z) - sample(x - e, z), sample(x, z + e) - sample(x, z - e)) / (2 * e)

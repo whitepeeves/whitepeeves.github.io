@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { attribute, uv, uniform, time, sin, cos, fract, vec2, vec3, vec4, float, mix, smoothstep, positionLocal, positionWorld, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, modelWorldMatrix, instanceIndex, hash, color, texture, max, abs } from 'three/tsl'
+import { attribute, uv, time, sin, cos, fract, vec2, vec3, vec4, float, mix, smoothstep, positionLocal, positionWorld, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, modelWorldMatrix, instanceIndex, hash, color, texture, max, abs } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 import { Palomas } from './animales/Palomas.js'
 
 // El aire de la estación: haces de sol que entran por el cristal, polvo en suspensión que brilla al cruzarlos y palomas.

@@ -1,6 +1,8 @@
 import { Quitanieves } from './Quitanieves.js'
 import * as THREE from 'three/webgpu'
-import { Fn, If, Loop, attribute, texture, uniform, uniformArray, uv, vec2, vec3, vec4, float, int, mix, smoothstep, step, max, min, sin, cos, floor, fract, hash, normalize, positionLocal, positionWorld, positionView, cameraPosition, transformNormalToView, varying } from 'three/tsl'
+import { Fn, If, Loop, attribute, texture, uniformArray, uv, vec2, vec3, vec4, float, int, mix, smoothstep, step, max, min, sin, cos, floor, fract, hash, normalize, positionLocal, positionWorld, positionView, cameraPosition, transformNormalToView, varying } from 'three/tsl'
+import { uniform, refreshAll } from '../engine/Still.js'
+import { eternal, aridity, ashes, waterAt, valley, sample } from './wild.js'
 import { snow, MAP, mapUV, insideMap, lying, snowTint, outsideCoach } from './snowcover.js'
 import { normalOf } from './materials.js'
 import { day } from './daylight.js'
@@ -85,7 +87,7 @@ export class Snow
         s.overrideMaterial = old; s.background = bg; r.shadowMap.enabled = auto
         r.setRenderTarget(this.mapTarget); this.composeMap.render(r)
         THREE.RendererUtils.restoreRendererState(r, state)
-        snow.map.value = this.mapTarget.texture
+        if(snow.map.value !== this.mapTarget.texture) { snow.map.value = this.mapTarget.texture; refreshAll() }
     }
 
     // ── 2. Simulación: r lo hundido (m), g el borde levantado (m), b lo apretada que está
@@ -161,8 +163,8 @@ export class Snow
         const level = attribute('ring', 'float'), S = level.exp2().mul(cell), focus = snow.eye.xz
         const centerOf = (s) => floor(focus.div(s.mul(2)).add(0.5)).mul(s.mul(2))
         const surface = (p) => { const m = snow.map.sample(mapUV(p)).level(0), s = this.stateAt(p), base = lying(p, m); return { m, s, base, top: base.sub(s.r).max(base.mul(0.1).min(0.03)).add(s.g) } }
-        const material = this.material = new THREE.MeshStandardNodeMaterial({ metalness: 0 })
-        material.userData.snow = false
+        const material = this.material = new THREE.MeshStandardNodeMaterial({ metalness: 0 }); material.userData.live = true // alterna de textura en cada paso de la simulación
+        material.userData.snow = false; material.polygonOffset = true; material.polygonOffsetFactor = -1; material.polygonOffsetUnits = -3 // recién cuajada va casi a ras: que no se pelee con el suelo
         const thick = varying(float()), here = varying(vec2()), own = varying(float())
         material.positionNode = Fn(() =>
         {
@@ -173,14 +175,15 @@ export class Snow
             const { m, top } = surface(p)
             thick.assign(top); here.assign(p); own.assign(level)
             // donde casi no hay, la malla se esconde bajo el suelo
-            return vec3(p.x, m.r.add(snow.ref).add(top).add(smoothstep(0, 0.02, top).mul(0.03).sub(0.022)), p.y)
+            return vec3(p.x, m.r.add(snow.ref).add(top).add(smoothstep(0, 0.005, top).mul(0.034).sub(0.022)), p.y)
         })()
         material.maskNode = Fn(() =>
         {
             const s = own.add(0.5).floor().exp2().mul(cell), inner = here.sub(centerOf(s.div(2))).abs(), reach = s.mul(n / 4 - 0.6) // se solapan un poco: sin rendijas
             const hole = own.greaterThan(0.5).and(inner.x.lessThan(reach)).and(inner.y.lessThan(reach))
-            const patchy = texture(this.noises.perlin, here.mul(1.9)).r.mul(0.5).add(texture(this.noises.perlin, here.mul(7.3)).r.mul(0.5))
-            const far = here.sub(focus).length()
+            // motas menudas solo de cerca; de lejos saldrían rayas, así que mandan corros cada vez más grandes
+            const far = here.sub(focus).length(), fleck = (k) => texture(this.noises.perlin, here.mul(k)).r
+            const patchy = mix(mix(fleck(1.9).mul(0.5).add(fleck(7.3).mul(0.5)), fleck(0.9), smoothstep(1.5, 6, far)), fleck(0.21), smoothstep(7, 20, far))
             return hole.not().and(thick.greaterThan(patchy.mul(0.034).add(0.001))).and(insideMap(here).greaterThan(0.02)).and(far.lessThan(this.reach = cell * 2 ** (rings - 1) * n / 2 * 0.97))
         })()
         // relieve por píxel, a partir de las mismas alturas
@@ -262,8 +265,8 @@ export class Snow
     // ── Para el juego: cuánta nieve hay en un punto y cuánto cede
     at(x, z, y = 0)
     {
-        if(this.sheltered || this.weather.depth < 0.001 && y < 14 || this.covered(x, z, y)) return 0
-        const flat = Math.max(this.weather.depth, THREE.MathUtils.smoothstep(y, 14, 21) * 0.24)
+        if(this.sheltered || this.weather.depth < 0.001 && eternal(x, z, y) <= 0 || this.covered(x, z, y)) return 0
+        const flat = Math.max(this.weather.depth * (1 - aridity(x, z)) * (1 - ashes(x, z)), eternal(x, z, y) * 0.24)
         return y < 2 && this.rails ? this.rails.extra(x, z, flat) : flat
     }
     // casas, porches, tren, puentes, agua y orilla del mar
@@ -272,7 +275,7 @@ export class Snow
         const c = this.lastCover ??= { x: 1e9, z: 0, value: false }
         if(Math.abs(c.x - x) + Math.abs(c.z - z) < 0.05) return c.value
         c.x = x; c.z = z
-        return c.value = this.interiors?.floorAt(x, z, y) != null || this.train?.floorAt?.(x, z, y) != null || this.lighthouse?.floorAt(x, z, y) != null || this.railway?.floorAt?.(x, z, y) != null || this.river?.deck(x, z) != null || riverGround(x, z) < -0.3 || z > coastZ(x) - 2
+        return c.value = this.interiors?.floorAt(x, z, y) != null || this.train?.floorAt?.(x, z, y) != null || this.lighthouse?.floorAt(x, z, y) != null || this.railway?.floorAt?.(x, z, y) != null || this.river?.deck(x, z) != null || riverGround(x, z) < -0.3 || !valley(x, z) && (waterAt(x, z) ?? -99) > sample(x, z) - 0.05 || z > coastZ(x) - 2
     }
     cell(x, z) { return Math.round(x / 0.45) * 100003 + Math.round(z / 0.45) }
     // 0 = sin pisar, 1 = ya hay camino abierto
@@ -293,8 +296,10 @@ export class Snow
         this.veil = (this.veil ?? 0) + (thick - (this.veil ?? 0)) * Math.min(1, dt * 1.5)
         const v = this.veil, white = Math.max(high, w.storm * (0.55 + w.surge * 0.45))
         // visibilidad: unos 150 m nevando, 40 en la cumbre y de 14 a 30 en lo peor de la ventisca
-        const far = L(L(clear.far, 170, Math.min(1, v * 1.6)), L(30, 12, w.surge) + (1 - w.storm) * 34, Math.min(1, white))
-        fog.near = L(L(clear.near, 12, Math.min(1, v * 1.6)), 0.5, Math.min(1, white)); fog.far = far
+        // desde lo alto se ve más lejos: los valles no se quedan en blanco vistos desde las cumbres
+        const lift = Math.max(0, camera.position.y - 10), seeNear = clear.near + lift * 4, seeFar = clear.far + lift * 14
+        const far = L(L(seeFar, 170, Math.min(1, v * 1.6)), L(30, 12, w.surge) + (1 - w.storm) * 34, Math.min(1, white))
+        fog.near = L(L(seeNear, 12, Math.min(1, v * 1.6)), 0.5, Math.min(1, white)); fog.far = far
         fog.color.copy(daylight.fogClear)
         this.pale ??= new THREE.Color(); this.pale.set('#d3dbe8').multiply(day.ambient.value); fog.color.lerp(this.pale, Math.min(1, v * 1.3))
         sky.overcast.value = w.cloud; sky.fog.value.copy(fog.color); sky.veil.value = snow.murk.value = Math.min(1, Math.max(0, white * 1.15 + v * 0.45)); snow.air.value.copy(fog.color)
@@ -355,7 +360,11 @@ export class Snow
         // el mapa se rehace al alejarse de donde se tomó
         const on = depth > 0.0005 || w.fall > 0
         const c = this.captured
-        if(on && (!c || Math.hypot(c.x - p.x, c.z - p.z) > 13 || Math.abs(c.y - ground) > 6 || (this.age = (this.age ?? 0) + dt) > 25)) { this.age = 0; this.capture(p, ground) }
+        // tras un salto (al cargar o teletransportarse) el terreno de alrededor aún no está puesto: se vuelve a mirar enseguida
+        const jumped_ = !c || Math.hypot(c.x - p.x, c.z - p.z) > 30
+        if(on && jumped_) this.again = 12
+        const settle = this.again > 0 && --this.again % 5 === 0
+        if(on && (!c || settle || Math.hypot(c.x - p.x, c.z - p.z) > 13 || Math.abs(c.y - ground) > 6 || (this.age = (this.age ?? 0) + dt) > 25)) { this.age = 0; this.capture(p, ground) }
 
         this.rails?.update(dt, { depth: w.depth, trains: train.all ?? [train], focus: p, vapour: this.vapour, captured: this.captured, wind })
         this.stamps.length = 0

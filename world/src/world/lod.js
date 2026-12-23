@@ -3,13 +3,29 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
 
 // Versiones lejanas de la geometría: mismos vértices (no gastan memoria) y muchos menos triángulos.
 export const lodReady = MeshoptSimplifier.ready
-const cache = new WeakMap()
+const cache = new WeakMap(), reduced = new WeakMap()
+
+// La misma geometría con sus propios atributos de instancia: comparte los vértices en vez de copiarlos
+export function shell(source)
+{
+    const out = new THREE.BufferGeometry()
+    for(const [name, attribute] of Object.entries(source.attributes)) out.setAttribute(name, attribute)
+    out.setIndex(source.index); for(const g of source.groups) out.addGroup(g.start, g.count, g.materialIndex)
+    out.boundingBox = source.boundingBox; out.boundingSphere = source.boundingSphere; out.userData = { ...source.userData }
+    return out
+}
 
 export function farGeometry(source, ratio = 0.22)
 {
     if(source.userData.whole) return null // pieza que se rompería al simplificar
     if(source.userData.far) return source.userData.far
     if(cache.has(source)) return cache.get(source)
+    const known = source.index && reduced.get(source.index)
+    if(known !== undefined && known !== null)
+    {
+        let out = null; if(known) { out = shell(source); out.userData = {}; out.setIndex(known) }
+        cache.set(source, out); return out
+    }
     const triangles = source.index ? source.index.count / 3 : 0
     let out = null
     if(triangles > 600 && source.groups.length < 2)
@@ -31,6 +47,7 @@ export function farGeometry(source, ratio = 0.22)
             out.boundingBox = source.boundingBox
         }
     }
+    if(source.index) reduced.set(source.index, out ? out.index : false)
     cache.set(source, out)
     return out
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { PENS, HOUSES } from '../config.js'
 import { mulberry32 } from './shapes.js'
 import { RIVER, riverMargin, riverAt } from './river.js'
+import { sample, PONDS, valley, shore } from './wild.js'
 import { coastZ } from './coast.js'
 import { reach } from './Chunks.js'
 import { cargar } from './animales/modelos.js'
@@ -91,19 +92,19 @@ export class Animals
     {
         const pen = (p, n) => Array.from({ length: n }, () => ({ x: p.x + this.R(-p.w / 2 + 1.6, p.w / 2 - 1.6), z: p.z + this.R(-p.d / 2 + 1.6, p.d / 2 - 1.6), area: { x: p.x, z: p.z, hx: p.w / 2 - 1.2, hz: p.d / 2 - 1.2 } }))
         const field = (x, z, r, n) => Array.from({ length: n }, () => { const a = this.R(0, 6.28), d = Math.sqrt(this.rand()) * r; return { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, area: { x, z, r } } })
-        this.herd('cow', [...pen(PENS[0], 4), ...field(-92, 8, 14, 3), ...pen(PENS[3], 4)]); this.herd('cow_black', [...pen(PENS[0], 3), ...field(-92, 8, 14, 3), ...pen(PENS[3], 2)]); this.herd('bull', field(-108, 14, 8, 1))
-        this.herd('sheep', [...pen(PENS[1], 8), ...field(36, -62, 11, 6), ...pen(PENS[4], 7), ...field(262, -48, 6, 3)], { scale: [0.85, 1.08] }); this.herd('goat', [...pen(PENS[2], 6), ...field(-150, 40, 9, 3)], { scale: [0.8, 1.08] })
-        this.herd('horse', [...field(92, 88, 13, 3), ...field(70, -30, 12, 2), ...field(190, -40, 14, 3), ...field(396, -40, 8, 2)])
-        this.herd('stag', [...field(300, -150, 16, 1), ...field(470, -150, 14, 1), ...field(-25, -165, 14, 1), ...field(110, -140, 16, 1), ...field(-105, -40, 14, 1)]); this.herd('doe', [...field(300, -150, 16, 3), ...field(470, -150, 14, 3), ...field(-25, -165, 14, 3), ...field(110, -140, 16, 3), ...field(-105, -40, 14, 2)], { scale: [0.82, 1] })
+        this.herd('cow', [...pen(PENS[6], 5), ...field(-450, -20, 12, 3), ...pen(PENS[10], 4), ...pen(PENS[5], 4), ...field(130, -580, 14, 4), ...pen(PENS[0], 4), ...field(-92, 8, 14, 3), ...pen(PENS[3], 4)]); this.herd('cow_black', [...pen(PENS[0], 3), ...field(-92, 8, 14, 3), ...pen(PENS[3], 2)]); this.herd('bull', field(-108, 14, 8, 1))
+        this.herd('sheep', [...pen(PENS[7], 9), ...field(-440, -196, 18, 10), ...pen(PENS[8], 7), ...pen(PENS[11], 7), ...field(260, -930, 18, 7), ...pen(PENS[5], 4), ...field(-120, -640, 14, 9), ...pen(PENS[1], 8), ...field(36, -62, 11, 6), ...pen(PENS[4], 7), ...field(262, -48, 6, 3)], { scale: [0.85, 1.08] }); this.herd('goat', [...pen(PENS[9], 7), ...field(690, -520, 10, 4), ...pen(PENS[2], 6), ...field(-150, 40, 9, 3), ...field(30, -308, 9, 4), ...field(206, -300, 8, 4), ...field(-88, -676, 10, 4), ...field(352, -492, 5, 2)], { scale: [0.8, 1.08] })
+        this.herd('horse', [...field(-470, 0, 12, 3), ...field(-560, -230, 18, 5), ...field(820, -40, 16, 4), ...field(92, 88, 13, 3), ...field(70, -30, 12, 2), ...field(190, -40, 14, 3), ...field(396, -40, 8, 2), ...field(-70, -640, 18, 5), ...field(110, -500, 16, 4), ...field(312, -500, 5, 1)])
+        this.herd('stag', [...field(-420, -790, 16, 2), ...field(-560, -680, 16, 1), ...field(60, -1040, 16, 1), ...field(20, -420, 14, 1), ...field(-150, -600, 14, 1), ...field(300, -150, 16, 1), ...field(470, -150, 14, 1), ...field(-25, -165, 14, 1), ...field(110, -140, 16, 1), ...field(-105, -40, 14, 1)]); this.herd('doe', [...field(-420, -790, 16, 4), ...field(60, -1040, 16, 3), ...field(20, -420, 14, 3), ...field(-150, -600, 14, 3), ...field(300, -150, 16, 3), ...field(470, -150, 14, 3), ...field(-25, -165, 14, 3), ...field(110, -140, 16, 3), ...field(-105, -40, 14, 2)], { scale: [0.82, 1] })
         this.herd('dog', [{ x: 3.4, z: -16.5, area: { x: 2, z: -14, r: 7 }, pet: true }, { x: -118, z: 66, area: { x: -114, z: 66, r: 10 } }, { x: 60, z: 73, area: { x: 58, z: 73, r: 5, hx: 24, hz: 2.4 } }])
         this.herd('cat', [{ x: -1.55, z: -20.2, y: 0.52, yaw: 0.4, still: true }, { x: 52.8, z: 77.4, y: 0.15, yaw: 2.6, still: true }, { x: 24.2, z: 20.5, y: 0.4, yaw: -2.2, still: true }, { x: -31.5, z: -9.6, y: 0, yaw: 0.8, still: true }], { distance: 45 })
-        this.herd('rabbit', [...field(275, -70, 9, 3), ...field(392, 30, 9, 3), ...field(180, 100, 9, 2), ...field(18, -52, 9, 3), ...field(-20, 62, 9, 3), ...field(120, 100, 8, 2), ...field(-90, -100, 10, 3)], { distance: 45 })
+        this.herd('rabbit', [...field(-430, 40, 9, 3), ...field(-500, -90, 9, 3), ...field(760, -200, 9, 3), ...field(30, -480, 9, 3), ...field(-40, -580, 9, 3), ...field(285, -498, 10, 3), ...field(400, -575, 9, 2), ...field(275, -70, 9, 3), ...field(392, 30, 9, 3), ...field(180, 100, 9, 2), ...field(18, -52, 9, 3), ...field(-20, 62, 9, 3), ...field(120, 100, 8, 2), ...field(-90, -100, 10, 3)], { distance: 45 })
         const yards = HOUSES.filter(h => h.id === 'house_barn').map(h => ({ x: h.x + Math.sin(h.rot) * 8, z: h.z + Math.cos(h.rot) * 8 }))
         this.herd('hen', yards.flatMap(y => field(y.x, y.z, 5, 8)), { scale: [0.88, 1.08], distance: 45 }); this.herd('rooster', yards.flatMap(y => field(y.x, y.z, 5, 1)), { distance: 45 })
         this.herd('gull', Array.from({ length: 17 }, (_, i) => { const x = i < 9 ? this.R(-85, 40) : this.R(200, 440), z = coastZ(x) - this.R(2, 12); return { x, z, area: { x, z, r: 6 } } }), { distance: 55 })
         // patos: por el río, en grupos
         this.herd('duck', [14, 60, 100, 128, 150].flatMap(i => Array.from({ length: 3 }, () => { const r = RIVER[Math.min(RIVER.length - 40, i + Math.floor(this.R(-5, 5)))], o = this.R(-0.55, 0.55) * r.w; return { x: r.x - r.tz * o, z: r.z + r.tx * o, area: { x: r.x, z: r.z, r: 9 }, y: r.level } })).concat([[318, -30], [352, -62], [326, -84], [350, -10]].flatMap(([x, z]) => Array.from({ length: 4 }, () => ({ x: x + this.R(-5, 5), z: z + this.R(-5, 5), area: { x, z, r: 9 }, y: -0.5 })))), { distance: 55 })
-        this.herd('eagle', [{ sky: { x: 330, z: -50, r: 46, h: 40 } }, { sky: { x: PENS[2].x - 60, z: -120, r: 34, h: 38 } }, { sky: { x: -150, z: -150, r: 26, h: 62 } }, { sky: { x: 90, z: 20, r: 40, h: 34 } }], { scale: [1.5, 1.8], shadow: false, distance: 260 })
+        this.herd('eagle', [{ sky: { x: 130, z: -285, r: 38, h: 96 } }, { sky: { x: 390, z: -640, r: 34, h: 58 } }, { sky: { x: 340, z: -560, r: 26, h: 44 } }, { sky: { x: 330, z: -50, r: 46, h: 40 } }, { sky: { x: PENS[2].x - 60, z: -120, r: 34, h: 38 } }, { sky: { x: -150, z: -150, r: 26, h: 62 } }, { sky: { x: 90, z: 20, r: 40, h: 34 } }], { scale: [1.5, 1.8], shadow: false, distance: 260 })
         this.herd('gull_fly', Array.from({ length: 15 }, (_, i) => ({ sky: { x: -90 + (i * 47) % 160, z: 152 + (i * 13) % 34, r: 8 + (i * 5) % 17, h: 6 + (i * 3) % 12 } })), { scale: [1.4, 1.7], shadow: false, distance: 160 })
     }
 
@@ -111,7 +112,8 @@ export class Animals
     {
         const r = a.area
         if(r.hx ? Math.abs(x - r.x) > r.hx || Math.abs(z - r.z) > r.hz : Math.hypot(x - r.x, z - r.z) > r.r) return false
-        return a.y ? true : riverMargin(x, z) > 0.6 && z < coastZ(x) - 1
+        if(PONDS.some(q => Math.hypot(x - q.x, z - q.z) < q.r * 1.15)) return false
+        return a.y ? true : riverMargin(x, z) > 0.6 && (valley(x, z) ? z < coastZ(x) - 1 : shore(x, z) > 1)
     }
 
     update(dt, elapsed, player)
@@ -136,7 +138,7 @@ export class Animals
                 nearest = Math.min(nearest, d)
                 // los pequeños andan por encima de la nieve; a los grandes les llega a las patas
                 const lift = this.snow && k.gait !== 'fly' && k.gait !== 'swim' && !a.still && !a.fly ? Math.max(this.snow.weather.depth * 0.16, this.snow.weather.depth - k.r * 0.7) : 0
-                ;(a.fly ? h.wing : h.mesh).add(body.pose, a, a.y + lift)
+                ;(a.fly ? h.wing : h.mesh).add(body.pose, a, a.y + lift + (k.gait !== 'fly' && k.gait !== 'swim' && !a.fly && !valley(a.x, a.z) ? Math.max(sample(a.x, a.z), -0.3) : 0))
             }
             const simple = nearest > reach.lod * 0.7; h.mesh.end(simple); h.wing?.end(simple)
         }

@@ -253,7 +253,8 @@ class Train
         const halt = this.railway.floorAt(x, z); if(halt != null) return halt
         if(lx > 33.5 && lx < 36.3 && lz > 7.5 && lz < 15.9) return 0.29 // paso de tablones entre andenes
         if(Math.abs(lx) < 33.5 && lz > 7.5 && lz < 15.9) return 0.12
-        return this.railway.heightAt(x, z)
+        // ni por debajo del puente del barranco ni en el monte que hay sobre los túneles
+        return y < -1.3 || (y > 6.5 && z < -200) ? null : this.railway.heightAt(x, z)
     }
 
     get stopped() { return this.speed < 0.15 }
@@ -473,7 +474,7 @@ export class Convoy
         if(near !== this.active && !this.active.aboard(p) && near.distance < this.active.distance - 4) this.active = near
         // distancia libre hasta la cola del de delante; si se ha acortado, se espera un poco más en la parada
         const order = [...this.all].sort((a, b) => a.s - b.s)
-        order.forEach((t, i) => { const q = order[(i + 1) % n], d = ((q.s - t.s) % L + L) % L || L; t.gap = d - TAIL - AHEAD; t.hold = d < L / n * 0.9 && d < L * 0.45 })
+        order.forEach((t, i) => { const q = order[(i + 1) % n], d = ((q.s - t.s) % L + L) % L || L; t.gap = d - TAIL - AHEAD; t.hold = d < L / n * 0.72 && d < L * 0.45 })
         for(const t of this.all) { t.active = t === this.active; t.update(dt, elapsed, player, wind, t.active ? rig : undefined) }
     }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { Fn, vec2, vec3, float, uniform, normalize, positionLocal, dot, max, pow, mix, smoothstep, texture, time, floor, hash, fract, length, sin } from 'three/tsl'
+import { Fn, vec2, vec3, float, normalize, positionLocal, dot, max, pow, mix, smoothstep, texture, time, floor, hash, fract, length, sin } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 import { day } from './daylight.js'
 import { valueNoise } from './noise.js'
 

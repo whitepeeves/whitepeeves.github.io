@@ -4,6 +4,7 @@ import { cull } from './Chunks.js'
 import { signTexture, plankTexture } from './textures.js'
 import { HAMLETS, CABIN, STATION, SPAWN } from '../config.js'
 import { placeLamps } from './Farolas.js'
+import { wildGround } from './wild.js'
 import { buildPaths } from './shapes.js'
 
 // Poste de señales del punto de inicio y farolas a lo largo del sendero principal.
@@ -21,7 +22,7 @@ export function buildSignpost({ scene, colliders })
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.28, 4), wood)
     cap.position.y = 3.22; cap.rotation.y = Math.PI / 4; group.add(cap)
 
-    const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS.slice(0, 4), { name: 'Valle del Lago', x: 200, z: 70 }, { name: 'Estación', ...STATION }, { name: 'Playa', x: -18, z: 140 }, { name: 'Cumbre nevada', x: -129, z: -129 }, { name: 'Calle Mayor', x: 27, z: 73 }]
+    const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS.slice(0, 4), { name: 'Valle del Lago', x: 200, z: 70 }, { name: 'Estación', ...STATION }, { name: 'Playa', x: -18, z: 140 }, { name: 'Puerto y prado', x: 24, z: -184 }, { name: 'Calle Mayor', x: 27, z: 73 }]
     places.forEach((zone, i) =>
     {
         const dx = zone.x - px, dz = zone.z - pz
@@ -29,7 +30,8 @@ export function buildSignpost({ scene, colliders })
         const tex = signTexture(zone.name, { width: 512, height: 128, sub: null, font: 'bold 56px Georgia, serif' })
         const face = new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.85 })
         // El rótulo se extiende en +Z local y el texto está en sus caras laterales (±X)
-        const board = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 1.7), [face, face, wood, wood, wood, wood])
+        const box = new THREE.BoxGeometry(0.06, 0.36, 1.7); box.clearGroups(); box.addGroup(0, 12, 0); box.addGroup(12, 24, 1) // dos dibujos por tabla, y no seis
+        const board = new THREE.Mesh(box, [face, wood])
         board.position.set(0, 0, 0.98)
         board.castShadow = true
         const holder = new THREE.Group()
@@ -65,6 +67,6 @@ export function buildLamps({ scene, colliders })
     const squares = []
     for(const h of HAMLETS) for(let k = 0; k < 3; k++) { const a = k * 2.094 + 0.6; squares.push({ x: h.x + Math.cos(a) * 7.4, z: h.z + Math.sin(a) * 7.4, turn: -a + Math.PI / 2 }) }
     for(const s of spots) s.turn = -s.toward + Math.PI / 2
-    for(const s of [...spots, ...squares]) colliders.circles.push({ x: s.x, z: s.z, r: 0.2 })
+    for(const s of [...spots, ...squares]) { s.y = wildGround(s.x, s.z) ?? 0; colliders.circles.push({ x: s.x, z: s.z, r: 0.2 }) }
     return [...placeLamps(scene, spots, 'poste'), ...placeLamps(scene, squares, 'brazos')]
 }

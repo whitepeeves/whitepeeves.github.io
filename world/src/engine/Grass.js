@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { step, sin, cos, smoothstep, mix, float, texture, transformNormalToView, varying, cameraPosition, positionWorld, vec3, vec2, Fn, attribute, uniform, length, color, normalize, dot, max, min, pow, If, fract, floor, cross, sign, abs, select } from 'three/tsl'
+import { step, sin, cos, smoothstep, mix, float, texture, transformNormalToView, varying, cameraPosition, positionWorld, vec3, vec2, Fn, attribute, length, color, normalize, dot, max, min, pow, If, fract, floor, cross, sign, abs, select } from 'three/tsl'
+import { uniform } from './Still.js'
 import { day } from '../world/daylight.js'
 import { tread } from './Tread.js'
 import { snow as snowfall } from '../world/snowcover.js'
@@ -37,9 +38,9 @@ const hash = p => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453))
 
 export class Grass
 {
-    constructor({ scene, noises, wind, mask, snow = null, subdivisions = FULL })
+    constructor({ scene, noises, wind, mask, snow = null, land = null, subdivisions = FULL })
     {
-        Object.assign(this, { scene, noises, wind, mask, snow, subdivisions })
+        Object.assign(this, { scene, noises, wind, mask, snow, land, subdivisions })
         this.sunDirection = day.sun
         this.eye = uniform(new THREE.Vector2())           // dónde está quien mira
         this.stout = uniform(this.girth)                  // con menos briznas, algo más anchas
@@ -102,11 +103,16 @@ export class Grass
             const u1 = hash(p.mul(3.17)).toVar(), u2 = hash(p.mul(5.31).add(7)).toVar()
 
             // matas: rejilla deformada; todas las briznas de una mata comparten altura, tono y rumbo
-            const { warp, patch, dry, meadow: field, grown } = prairie(perlin, this.mask, p), cellSize = float(0.62)
+            // fuera de los valles mandan el relieve y el mapa de la isla
+            const isle = this.land?.(p), wild = isle ? isle.wild.toVar() : float(0)
+            const ground = isle ? isle.y.mul(wild).toVar() : float(0)
+            const wear = isle ? mix(this.mask.wear(p), isle.wear, wild) : this.mask.wear(p)
+            const meadowAt = prairie(perlin, { wear: () => wear }, p), { warp, patch, meadow: field, grown } = meadowAt, cellSize = float(0.62)
+            const dry = isle ? max(meadowAt.dry, isle.dry.mul(wild)).toVar() : meadowAt.dry
             const q = p.add(vec2(warp, patch).sub(0.5).mul(0.9)).div(cellSize).toVar(), id = floor(q).toVar()
             const clump = hash(id).toVar(), heart = id.add(vec2(hash(id.add(3.7)), hash(id.add(9.2))).mul(0.6).add(0.2)), out = q.sub(heart).toVar()
 
-            const g = this.mask(p).toVar() // cubierta 0..1
+            const g = (isle ? mix(this.mask(p), isle.cover, wild) : this.mask(p)).toVar() // cubierta 0..1
 
             // altura: a ras donde se pisa, y de ahí a la pradera en unos metros
             const meadow = field.mul(clump.mul(0.75).add(0.62))
@@ -114,6 +120,8 @@ export class Grass
             // espigas: solo en la hierba crecida
             const ear = step(0.955, seedB).mul(step(0.24, tall)).toVar()
             tall.mulAssign(ear.mul(0.5).add(1))
+            // en lo alto, la hierba es más baja
+            tall.mulAssign(mix(float(1), float(0.6), smoothstep(9, 45, ground)))
 
             // la nevada la va enterrando
             if(this.snow) If(snowfall.depth.greaterThan(0.004), () => { tall.mulAssign(this.snow(p)) })
@@ -146,7 +154,7 @@ export class Grass
             // cara de la hoja: su propio rumbo, girado lo justo para no quedar de canto
             const facing = normalize(eyeTo.add(0.001)), own = lean, across0 = vec2(own.y.negate(), own.x), acrossEye = vec2(facing.y.negate(), facing.x)
             const flip = select(dot(across0, acrossEye).lessThan(0), float(-1), float(1)), edgeOn = float(1).sub(abs(dot(across0, acrossEye))), across = normalize(mix(across0.mul(flip), acrossEye, far ? 1 : edgeOn.mul(edgeOn).mul(near ? 0.45 : 0.7))).toVar()
-            const at = vec3(p.x, 0, p.y).add(vec3(along.x, y, along.y)).add(vec3(across.x, 0, across.y).mul(side).mul(broad).mul(profile))
+            const at = vec3(p.x, ground.sub(wild.mul(0.02)), p.y).add(vec3(along.x, y, along.y)).add(vec3(across.x, 0, across.y).mul(side).mul(broad).mul(profile))
 
             // normal de la curva, redondeada a lo ancho y tirando a vertical: el prado se ilumina como un conjunto
             const rise = vec3(tipOffset.x.mul(up).mul(2), tall.mul(drop), tipOffset.y.mul(up).mul(2)), n = normalize(cross(vec3(across.x, 0, across.y), rise)).toVar()

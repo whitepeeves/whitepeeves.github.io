@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu'
-import { attribute, uniform, uniformArray, varying, vec4, float, int, smoothstep, step, max, min, positionWorld, positionGeometry, exp, Fn, Loop, texture } from 'three/tsl'
+import { attribute, uniformArray, varying, vec4, float, int, smoothstep, step, max, min, positionWorld, positionGeometry, exp, Fn, Loop } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { snow, MAP } from './snowcover.js'
 import { fromLibrary } from './materials.js'
+import { refreshAll } from '../engine/Still.js'
+import { aridity, ashes, tunnelOf } from './wild.js'
 
 // La cuña quitanieves y lo que hace con la nieve de la vía.
 //  1. la cuña en V, atornillada al frente de la locomotora cuando hay nieve
@@ -69,6 +71,7 @@ export class Quitanieves
     {
         this.renderer = renderer; this.track = track; const n = this.n = track.length
         this.mark = new Float32Array(n); this.berm = new Float32Array(n); this.depth = 0; this.tick = 0; this.dirty = true
+        this.bare = Float32Array.from(track, p => tunnelOf(p.x, p.z) ? 0 : (1 - aridity(p.x, p.z)) * (1 - ashes(p.x, p.z))) // ni en los túneles ni en el desierto cuaja
         // casillero para saber qué metro de vía hay junto a un punto
         this.grid = new Map(); track.forEach((p, i) => { const k = Math.floor(p.x / 6) * 4096 + Math.floor(p.z / 6); if(!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(i) })
         this.normal = track.map((p, i) => { const a = track[(i + n - 1) % n], b = track[(i + 1) % n], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l] })
@@ -144,12 +147,12 @@ export class Quitanieves
             this.mount(t, true, focus)
             const s = t.s + NOSE - 1.2, box = t.boxes[0], cos = Math.cos(box.rot), sin = Math.sin(box.rot)
             // la nieve que hay por delante carga la hoja; si es poca, apenas forma ola
-            let front = 0; for(let i = 1; i < 5; i++) { const q = (Math.floor(s) + i) % n; front += Math.max(0, depth - this.mark[q]) / 4 }
+            let front = 0; for(let i = 1; i < 5; i++) { const q = (Math.floor(s) + i) % n; front += Math.max(0, depth - this.mark[q]) * this.bare[q] / 4 }
             const brisk = clamp(t.speed / 4, 0, 1), want = Math.min(0.95, front * 1.9), o = t.snowLoad ??= { load: 0, push: 0, from: Math.floor(s) }
             o.load += (want * (0.45 + brisk * 0.55) - o.load) * Math.min(1, dt * (t.speed > 0.1 ? 1.6 : 0.02)); o.push += (Math.min(0.8, front * 1.5) * brisk - o.push) * Math.min(1, dt * 1.8)
             // al pasar: la vía queda limpia y lo apartado se apelmaza en el cordón
             let steps = Math.floor(s) - o.from; if(steps < 0) steps += n; if(steps > 40) { steps = 0 }
-            for(let i = 0; i < steps; i++) { const q = (o.from + i + n) % n, f = Math.max(0, depth - this.mark[q]); if(f > 0.004) { this.berm[q] = Math.min(1.25, this.berm[q] + f * 1.05 * (1 - this.berm[q] / 1.45)); this.mark[q] = depth } }
+            for(let i = 0; i < steps; i++) { const q = (o.from + i + n) % n, f = Math.max(0, depth - this.mark[q]) * this.bare[q]; if(f > 0.004) { this.berm[q] = Math.min(1.25, this.berm[q] + f * 1.05 * (1 - this.berm[q] / 1.45)); this.mark[q] = depth } }
             o.from = Math.floor(s)
             const d = Math.hypot(box.x - focus.x, box.z - focus.z); if(d < MAP * 0.75 && t.speed > 0.02) moving = true
             const slot = k < SLOTS ? k : -1; if(slot >= 0) { this.locos.array[slot].set(box.x, box.z, cos, sin); this.loads.array[slot].set(o.load, o.push, 1, 0) }
@@ -173,7 +176,7 @@ export class Quitanieves
         this.dirty = false; this.at = c; const r = this.renderer, cam = this.camera, state = THREE.RendererUtils.resetRendererState(r)
         cam.position.set(c.x, 95, c.z); cam.lookAt(c.x, 0, c.z); cam.updateMatrixWorld()
         r.setRenderTarget(this.target); r.setClearColor(0x000000, 0); r.clear(); r.render(this.scene, cam); THREE.RendererUtils.restoreRendererState(r, state)
-        snow.rail.value = this.target.texture
+        if(snow.rail.value !== this.target.texture) { snow.rail.value = this.target.texture; refreshAll() }
     }
 
     spray(dt, t, b, cos, sin, front, vapour, wind)

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { uniform, materialColor, normalWorld, vec3 } from 'three/tsl'
 
 const damp = (current, target, lambda, dt) => THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt))
 const clamp = THREE.MathUtils.clamp, clamp01 = v => clamp(v, 0, 1)
@@ -26,6 +27,7 @@ export class Character
         this.layers = new Map()                  // animaciones puestas encima del andar: nombre → { w, time, want, fade }
         this.hands = [0, 0]; this.handAt = [V(), V()]
         this.eye = 1.62
+        this.warmth = uniform(0)
 
         model.traverse(o =>
         {
@@ -35,6 +37,8 @@ export class Character
             o.frustumCulled = false
             const m = o.material
             m.userData.snow = 'body'
+            // luz cálida de las lámparas cuando está bajo techo de noche
+            m.emissiveNode = materialColor.rgb.mul(vec3(1, 0.7, 0.4)).mul(this.warmth).mul(normalWorld.y.mul(0.35).add(0.65))
             // la mochila no trae coordenadas de textura y la nieve las usa para su dibujo
             if(!o.geometry.attributes.uv)
             {

@@ -61,8 +61,8 @@ export class Toys
             put('churn', ...rel(b, -1.4, 6.9)); put('churn', ...rel(b, -0.9, 7.2)); put('bucket', ...rel(b, 1.2, 7.5)); put('barrel', ...rel(b, -2.6, 8.2)); put('pumpkin', ...rel(b, 0.2, 8.6))
         }
         // estación y apeaderos
-        for(const [k, x, z] of [['churn', 3.3, 2.15], ['churn', 3.75, 2.2], ['crate', -0.2, 2.25], ['bucket', 0.4, 2.2]]) put(k, STATION.x + x, STATION.z + z)
-        for(const h of halts().slice(1)) { const o = { x: h.x, z: h.z, rot: h.yaw }; put('crate', ...rel(o, -3.6, 2.35)); put('churn', ...rel(o, 3.0, 2.2)); put('barrel', ...rel(o, 5.0, 2.3)) }
+        for(const [k, x, z, y] of [['churn', -14.4, 5.4, 0], ['churn', -13.9, 5.7, 0], ['crate', 13.6, 5.2, 0], ['crate', 14.3, 5.3, 0], ['crate', 13.95, 5.25, 0.59], ['barrel', 20.2, 5.6, 0], ['bucket', 1.6, 1.4, 0], ['ball', 8, -13.5, -0.9]]) put(k, STATION.x + x, STATION.z + z, 0.9 + y) // andén a 0,90
+        for(const h of halts().slice(1)) { const o = { x: h.x, z: h.z, rot: h.yaw }; put('crate', ...rel(o, -3.6, 3.1)); put('churn', ...rel(o, 3.0, 2.95)); put('barrel', ...rel(o, 5.0, 3.05)) }
         // castillo: pirámide de barriles y cajas en el patio
         for(const [x, y] of [[0, 0], [0.66, 0], [1.32, 0], [0.33, 0.92], [0.99, 0.92]]) put('barrel', CASTLE.x - 9 + x, CASTLE.z + 5.5, y, 0)
         for(const [x, z, y] of [[4, -3, 0], [4.7, -3.1, 0], [4.3, -3, 0.59]]) put('crate', CASTLE.x + x, CASTLE.z + z, y, 0.1); put('ball', CASTLE.x + 1, CASTLE.z + 7); put('bucket', CASTLE.x + 5.6, CASTLE.z + 3.6)
@@ -150,7 +150,7 @@ export class Toys
         // el jugador y los cinco vehículos del tren empujan, pero nada los empuja a ellos
         this.capsule = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -80, 0))
         world.createCollider(R.ColliderDesc.capsule(0.52, 0.33).setFriction(0.3), this.capsule)
-        this.cars = [5.1, 3.1, 3.25, 3.25, 3.25].map(hw => { const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -90, 0)); world.createCollider(R.ColliderDesc.cuboid(hw, 1.5, 1.02), b); return b })
+        this.cars = [7.1, 4.3, 8.3, 8.3, 8.3].map(hw => { const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -90, 0)); world.createCollider(R.ColliderDesc.cuboid(hw, 1.8, 1.42), b); return b })
     }
 
     // parcela de suelo con sus obstáculos
@@ -255,7 +255,7 @@ export class Toys
         {
             this.left -= STEP
             this.capsule.setNextKinematicTranslation({ x: p.x + (now > 0.2 ? v.x / now * 0.05 : 0), y: up, z: p.z + (now > 0.2 ? v.z / now * 0.05 : 0) })
-            train?.boxes.forEach((b, i) => { if(Math.hypot(b.x - p.x, b.z - p.z) < 60) { this.cars[i].setNextKinematicTranslation({ x: b.x, y: 1.85, z: b.z }); this.cars[i].setNextKinematicRotation({ x: 0, y: Math.sin(b.rot / 2), z: 0, w: Math.cos(b.rot / 2) }) } })
+            train?.boxes.forEach((b, i) => { if(Math.hypot(b.x - p.x, b.z - p.z) < 60) { this.cars[i].setNextKinematicTranslation({ x: b.x, y: 2.3, z: b.z }); this.cars[i].setNextKinematicRotation({ x: 0, y: Math.sin(b.rot / 2), z: 0, w: Math.cos(b.rot / 2) }) } })
             this.world.step()
         }
         for(const it of this.items)

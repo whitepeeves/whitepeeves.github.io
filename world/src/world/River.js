@@ -298,38 +298,38 @@ export class River
             if(!boxes.has(name)) boxes.set(name, []); boxes.get(name).push(geo)
         }
         // estribos y pila de sillares, tablero y vigas roblonadas con celosía
-        for(const z of [-L / 2 + 0.9, L / 2 - 0.9]) for(let r = 0; r < 5; r++) for(let k = 0; k < 5; k++) box('stone', 0.82, 0.31, 1.5, -1.7 + k * 0.85 + (r % 2) * 0.05, -1.45 + r * 0.32, z)
-        box('rust', 3.2, 0.1, L, 0, -0.06, 0)
+        for(const z of [-L / 2 + 0.9, L / 2 - 0.9]) for(let r = 0; r < 5; r++) for(let k = 0; k < 6; k++) box('stone', 0.88, 0.31, 1.5, -2.25 + k * 0.9 + (r % 2) * 0.05, -1.45 + r * 0.32, z)
+        box('rust', 4.2, 0.1, L, 0, -0.06, 0)
         // en un vano largo (el viaducto del lago), pilas de sillería con tajamar y arcos de celosía entre ellas
         const spans = L > 18 ? Math.round(L / 9) : 1
         for(let k = 1; k < spans; k++)
         {
             const z = -L / 2 + k * L / spans, c = Math.cos(yaw), s = Math.sin(yaw), foot = bedProfile(riverAt(cx + z * s, cz + z * c)?.d ?? 99, riverAt(cx + z * s, cz + z * c) ?? { w: 0, level: 0, depth: 0 }) - 0.4
             const courses = Math.ceil((-0.28 - foot) / 0.36)
-            for(let r = 0; r < courses; r++) for(let i = 0; i < 5; i++) box('stone', 0.86, 0.34, 1.25 + r * 0.035, -1.76 + i * 0.88 + (r % 2 ? 0.12 : -0.06), -0.45 - r * 0.36, z)
-            box('flag', 4.7, 0.2, 1.6, 0, -0.28, z)
-            for(const e of [-1, 1]) for(let r = 0; r < courses; r++) box('stone', 0.9, 0.34, 0.9, e * 2.35, -0.45 - r * 0.36, z, 0)
+            for(let r = 0; r < courses; r++) for(let i = 0; i < 6; i++) box('stone', 0.92, 0.34, 1.25 + r * 0.035, -2.35 + i * 0.94 + (r % 2 ? 0.12 : -0.06), -0.45 - r * 0.36, z)
+            box('flag', 5.7, 0.2, 1.6, 0, -0.28, z)
+            for(const e of [-1, 1]) for(let r = 0; r < courses; r++) box('stone', 0.9, 0.34, 0.9, e * 2.9, -0.45 - r * 0.36, z, 0)
         }
         if(spans > 1) for(const s of [-1, 1]) for(let k = 0; k < spans; k++) for(let q = 0; q < 6; q++)
         {
             // cercha por encima del tablero
             const a = -L / 2 + (k + q / 6) * L / spans, b = a + L / spans / 6, h0 = 0.45 + Math.sin(q / 6 * Math.PI) * 1.9, h1 = 0.45 + Math.sin((q + 1) / 6 * Math.PI) * 1.9, len = Math.hypot(b - a, h1 - h0)
-            box('rust', 0.16, 0.16, len + 0.06, s * 1.72, (h0 + h1) / 2, (a + b) / 2, -Math.atan2(h1 - h0, b - a))
-            if(q) box('iron', 0.07, h0 - 0.45, 0.07, s * 1.72, (h0 + 0.45) / 2, a)
-            if(q && q < 5) { const d = Math.hypot(b - a, h1 - 0.45); box('iron', 0.05, 0.05, d, s * 1.72, (h1 + 0.45) / 2, (a + b) / 2, -Math.atan2(h1 - 0.45, b - a)) }
+            box('rust', 0.16, 0.16, len + 0.06, s * 2.2, (h0 + h1) / 2, (a + b) / 2, -Math.atan2(h1 - h0, b - a))
+            if(q) box('iron', 0.07, h0 - 0.45, 0.07, s * 2.2, (h0 + 0.45) / 2, a)
+            if(q && q < 5) { const d = Math.hypot(b - a, h1 - 0.45); box('iron', 0.05, 0.05, d, s * 2.2, (h1 + 0.45) / 2, (a + b) / 2, -Math.atan2(h1 - 0.45, b - a)) }
         }
         for(const s of [-1, 1])
         {
-            box('rust', 0.12, 0.62, L, s * 1.72, 0.12, 0); box('iron', 0.3, 0.05, L, s * 1.72, 0.45, 0); box('iron', 0.3, 0.05, L, s * 1.72, -0.2, 0)
-            for(let k = 0; k <= Math.round(L / 0.7); k++) box('iron', 0.2, 0.6, 0.05, s * 1.72, 0.12, -L / 2 + k * L / Math.round(L / 0.7))
-            for(let k = 0; k <= Math.round(L / 2.3); k++) box('iron', 0.05, 0.95, 0.05, s * 1.74, 0.92, -L / 2 + 0.1 + k * (L - 0.2) / Math.round(L / 2.3))
-            for(const y of [0.95, 1.36]) box('iron', 0.035, 0.035, L, s * 1.74, y, 0)
+            box('rust', 0.12, 0.62, L, s * 2.2, 0.12, 0); box('iron', 0.3, 0.05, L, s * 2.2, 0.45, 0); box('iron', 0.3, 0.05, L, s * 2.2, -0.2, 0)
+            for(let k = 0; k <= Math.round(L / 0.7); k++) box('iron', 0.2, 0.6, 0.05, s * 2.2, 0.12, -L / 2 + k * L / Math.round(L / 0.7))
+            for(let k = 0; k <= Math.round(L / 2.3); k++) box('iron', 0.05, 0.95, 0.05, s * 2.22, 0.92, -L / 2 + 0.1 + k * (L - 0.2) / Math.round(L / 2.3))
+            for(const y of [0.95, 1.36]) box('iron', 0.035, 0.035, L, s * 2.22, y, 0)
             const cos = Math.cos(yaw), sn = Math.sin(yaw)
-            this.colliders.boxes.push({ x: cx + s * 1.72 * cos, z: cz - s * 1.72 * sn, hw: 0.15, hd: L / 2, rot: yaw })
+            this.colliders.boxes.push({ x: cx + s * 2.2 * cos, z: cz - s * 2.2 * sn, hw: 0.15, hd: L / 2, rot: yaw })
         }
         this.finish(g, boxes)
         cull([{ x: cx, z: cz }], [g], 170 + L)
-        this.bridges.push({ x: cx, z: cz, yaw, half: 1.7, length: L, height: () => 0.06 })
+        this.bridges.push({ x: cx, z: cz, yaw, half: 2.15, length: L, height: () => 0.12 })
     }
 
     finish(group, boxes)

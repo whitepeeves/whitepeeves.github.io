@@ -2,7 +2,6 @@ import { coastZ, SAND } from '../world/coast.js'
 import { riverAt, FALLS } from '../world/river.js'
 import { avenueHeight } from '../world/avenue.js'
 import { distanceToShapes } from '../world/shapes.js'
-import { STATION } from '../config.js'
 
 // Sonido del mundo, sintetizado sobre la marcha: no descarga ni un solo archivo.
 const KEY = 'mundo3d.sound'
@@ -136,8 +135,9 @@ export class Sound
         if(world.interiors.current) return 'wood'
         if(player.lighthouse?.floorAt(x, z, y) != null) return y > 16 && player.lighthouse.room(player.position) ? 'wood' : 'stone'
         if(player.brushing) return 'snow'
-        if(player.railway?.floorAt(x, z) != null) return 'wood'
-        if(world.train.floorAt?.(x, z, y) != null) return Math.hypot(x - STATION.x, z - STATION.z) < 14 && y < 0.95 ? 'stone' : 'wood'
+        if(player.railway?.floorAt(x, z) != null || player.aboard) return 'wood'
+        if(world.train.station.floorAt(x, z) != null) return /despacho|correos/.test(world.train.station.roomId) ? 'wood' : 'stone'
+        if(world.train.floorAt(x, z, y) != null) return y > 0.2 ? 'wood' : 'gravel'
         if(y < -0.55 && riverAt(x, z, 8)) return 'water'
         if(world.snow.at(x, z, y) > 0.015) return 'snow'
         if(avenueHeight(x, z) > 0) return 'stone'
@@ -153,7 +153,7 @@ export class Sound
         set(this.master.gain, !this.on || !playing || document.hidden ? 0 : paused ? 0.25 : 0.85, 0.2)
         if(!this.ready || !playing) return
         // los bucles se reajustan diez veces por segundo; de sobra para el oído
-        const p = player.position, indoors = !!(interiors.current || train.room?.(p) || player.lighthouse?.room(p)), right = this.right ??= { x: 1, z: 0 }
+        const p = player.position, indoors = !!(interiors.current || train.room?.(p) || train.station.room || player.lighthouse?.room(p)), right = this.right ??= { x: 1, z: 0 }
         const yaw = Math.atan2(camera.matrixWorld.elements[8], camera.matrixWorld.elements[10]); right.x = Math.cos(yaw); right.z = -Math.sin(yaw)
         const panTo = (x, z) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) + 4; return clamp((dx * right.x + dz * right.z) / d, -1, 1) * 0.8 }
         if((this.clock += dt) > 0.1)

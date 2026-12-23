@@ -193,16 +193,17 @@ async function main()
     cameraRig.obstacles = colliders.boxes; cameraRig.blocks = [p => lighthouse.blocks(p)]
 
     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
-    const train = new Train({ scene, colliders, vapour })
+    const train = new Train({ scene, colliders, vapour, railway })
     const snow = new Snow({ scene, renderer, noises, quality, weather, vapour })
     player.snow = snow; animals.snow = snow; Object.assign(snow, { interiors, river, train, lighthouse, railway })
     player.train = train; player.camera = camera
     const toys = new Toys({ scene, colliders, assets, player })
     const fireflies = new Fireflies({ scene, colliders })
     train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle(); train.whistle() }
+    train.station.onDoor = () => sound.door()
     train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
     // farolas del pueblo, de la Calle Mayor y de la estación
-    const lampSpots = [...lampPosts.lamps, ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-6.35, 2.35], [6.35, 2.35], [0, 2.3]].map(([x, z]) => ({ x: STATION.x + x, y: 3.1, z: STATION.z + z }))]
+    const lampSpots = [...lampPosts.lamps, ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-24, 3], [-12, 3], [0, 3], [12, 3], [24, 3], [-18, 18.6], [0, 18.6], [18, 18.6], [-5.4, -11.6], [5.4, -11.6]].map(([x, z]) => ({ x: STATION.x + x, y: 4.2, z: STATION.z + z }))]
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
     daylight.glow(lampPosts.glow, 0.7, 3.2)
     daylight.glow(castle.glow, 0.15, 1.6); daylight.glow(castle.flame, 1.2, 4)
@@ -394,7 +395,8 @@ async function main()
                 if(train.aboard(player.position)) hint('tren', 'Estás a bordo: pasea por los coches o siéntate')
             }
             tread.update(dt, player.position, player.terrain(player.position.x, player.position.z), player.speed)
-            cameraRig.room = train.room(player.position) ?? lighthouse.room(player.position) ?? interiors.current?.room ?? null
+            cameraRig.room = train.room(player.position) ?? lighthouse.room(player.position) ?? interiors.current?.room ?? train.station.room
+            { const w = player.character.warmth; w.value += ((cameraRig.room ? 0.12 + day.night.value * 0.5 : 0) - w.value) * Math.min(1, dt * 4) }
             cameraRig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1), player.grounded ? player.speed : 0, player.character.eye)
             player.character.ghost(cameraRig.blend > 0.55 || (!cameraRig.focus && cameraRig.close < 0.52))
             if(cameraRig.first) player.face(cameraRig.yaw + Math.PI)
@@ -434,6 +436,7 @@ async function main()
         village.update(dt, elapsed, wind)
         sea.update(elapsed)
         animals.update(dt, elapsed, player)
+        train.hour = daylight.hour
         if(state.mode === 'welcome') train.update(dt, elapsed, player, wind)
         lighthouse.update(dt, elapsed, player)
         cloths.update(dt, wind, player.position)

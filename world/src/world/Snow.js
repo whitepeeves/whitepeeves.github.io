@@ -62,7 +62,7 @@ export class Snow
         const visit = (o, skip) =>
         {
             skip ||= o.userData.noShelter === true
-            if(o.isMesh && !skip && !o.isSkinnedMesh && o.castShadow && !o.material.transparent && !(o.material.alphaTest > 0)) o.layers.enable(ROOF)
+            if(o.isMesh && !skip && !o.isSkinnedMesh && (o.userData.shelter || o.castShadow && !o.material.transparent && !(o.material.alphaTest > 0))) o.layers.enable(ROOF)
             for(const c of o.children) visit(c, skip)
         }
         visit(this.scene, false)
@@ -360,7 +360,7 @@ export class Snow
             this.feet(player, dt)
             const half = this.size / 2 - 1
             // la quitanieves de la locomotora y las ruedas de los vagones dejan la vía limpia
-            for(const car of train.cars ?? []) { const g = car.group; if(Math.abs(g.position.x - p.x) < half + 6 && Math.abs(g.position.z - p.z) < half + 6) this.stamp(g.position.x, g.position.z, Math.cos(g.rotation.y) * 4.6, -Math.sin(g.rotation.y) * 4.6, 1.35, 0.015, 1.8) }
+            for(const b of train.boxes) if(Math.abs(b.x - p.x) < half + 9 && Math.abs(b.z - p.z) < half + 9) this.stamp(b.x, b.z, Math.cos(b.rot) * (b.hw - 0.4), -Math.sin(b.rot) * (b.hw - 0.4), 1.85, 0.015, 1.8)
             // los animales también dejan rastro
             for(const h of animals.herds) if(h.kind.gait === 'walk' || h.kind.gait === 'hop' || h.kind.gait === 'bird') for(const a of h.items)
             {

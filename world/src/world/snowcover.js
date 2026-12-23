@@ -65,7 +65,7 @@ function cover(mode, double)
     if(mode === 'coach') for(const q of snow.coaches)
     {
         const d = flat.sub(q.xy), lx = d.x.mul(q.z).sub(d.y.mul(q.w)).abs(), lz = d.x.mul(q.w).add(d.y.mul(q.z)).abs()
-        c = c.mul(step(3.12, lx).max(step(1.03, lz)).max(step(3.22, p.y)))
+        c = c.mul(step(8.27, lx).max(step(1.44, lz)).max(step(3.62, p.y)))
     }
     const at = flat.add(vec2(n, fine).sub(0.5).mul(0.5)), m = snow.map.sample(mapUV(at)).level(0)
     c = c.mul(mix(float(1), smoothstep(0.75, 0.35, m.g.add(snow.ref).sub(p.y)), insideMap(flat)))

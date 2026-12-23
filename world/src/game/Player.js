@@ -369,7 +369,7 @@ export class Player
     move(dt, input, wish, state)
     {
         const p = this.position, v = this.velocity, mag = wish.mag
-        const inside = this.interiors?.current || this.aboard || this.lighthouse?.inside(p)
+        const inside = this.interiors?.current || this.aboard || this.lighthouse?.inside(p) || this.train?.station.room
         const now = Math.hypot(v.x, v.z)
 
         // ritmo: el paso se aligera andando recto; con Mayúsculas se corre

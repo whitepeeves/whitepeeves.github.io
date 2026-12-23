@@ -12,7 +12,7 @@ import { day } from './daylight.js'
 import { snow } from './snowcover.js'
 import { pushOut } from '../game/Colliders.js'
 
-// La estación de Las Luciérnagas y su tren: la Mikado RENFE 141F-2111 «Galicia», ténder de fuel y tres coches de 17 m,
+// La estación de Coyote Junction y su tren: la Mikado RENFE 141F-2111 «Galicia», ténder de fuel y tres coches de 17 m,
 // todo a tamaño real (blender/build_estacion.py, build_train.py y build_coches.py; medidas en estacion/README.md).
 // Da la vuelta a los dos valles y para en cada andén: los portillos que dan al andén se abren solos, se sube andando,
 // se recorren los tres coches por dentro (también en marcha) y se puede uno sentar en cualquier banco.
@@ -77,9 +77,9 @@ export class Train
             let best = 0, d = Infinity
             this.track.forEach((p, i) => { const e = Math.hypot(p.x - h.x, p.z - h.z); if(e < d) { d = e; best = i } })
             // en el pueblo, la locomotora asoma por la nave; en los apeaderos, el hueco entre los dos primeros coches queda en medio del andén
-            return { s: (best + (h.name === 'El Bosque' ? 23.5 : 33.17)) % this.length, name: h.name === 'El Bosque' ? 'Las Luciérnagas' : h.name }
+            return { s: (best + (h.main ? 23.5 : 33.17)) % this.length, name: h.name, main: h.main }
         }).sort((a, b) => a.s - b.s)
-        const home = this.stops.findIndex(q => q.name === 'Las Luciérnagas')
+        const home = this.stops.findIndex(q => q.main)
         this.s = this.stops[home].s; this.next = home; this.speed = 0; this.wait = STOP; this.travelled = 0
         this.boxes = CARS.map(({ hw }) => { const b = { x: 0, z: -900, hw, hd: 1.5, rot: 0, h: 4.3, moving: true }; colliders.boxes.push(b); return b })
         this.rider = null

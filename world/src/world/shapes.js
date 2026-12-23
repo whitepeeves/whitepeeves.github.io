@@ -35,8 +35,8 @@ export function halts()
         let nx = -t.z, nz = t.x
         if(nx * (h.x - p.x) + nz * (h.z - p.z) < 0) { nx = -nx; nz = -nz }
         // el pueblo tiene su andén en el centro de la recta
-        const x = h.name === 'El Bosque' ? STATION.x : p.x, z = p.z
-        return { name: h.name, hub: h, x, z, nx, nz, yaw: Math.atan2(nx, nz) }
+        const x = h.main ? STATION.x : p.x, z = p.z
+        return { name: h.name, main: !!h.main, hub: h, x, z, nx, nz, yaw: Math.atan2(nx, nz) }
     })
 }
 

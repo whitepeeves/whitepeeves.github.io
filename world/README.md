@@ -75,3 +75,5 @@ Personaje al saltar y trepar (`src/game/Player.js`, `Character.js`): cada gesto 
 (`path`), dónde agarra la mano y a qué altura va la cadera; `Character.plant` coloca el cuerpo ahí con cinemática inversa. Las rutas se
 calculan con la altura y el fondo reales del obstáculo. `Character.stand` apoya cada pie en lo que tiene debajo, con su inclinación, y
 `Player.balance` lleva el peso hacia dentro del apoyo. En los huesos solo se usan los nombres `Bip01_*`.
+
+La hierba (`engine/Grass.js`) cubre los valles con `GrassMask` y el resto de la isla con `world/meadow.js`, que le da la altura del suelo, cuánta hay, lo lejos que queda lo pisado y lo seca que está. Si cambia el relieve no hay que tocar nada: se calcula al cargar.

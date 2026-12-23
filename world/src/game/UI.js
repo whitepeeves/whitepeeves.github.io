@@ -62,6 +62,8 @@ export class UI
         btn.textContent = 'Jugar'
     }
 
+    setWaiting(label) { const btn = $('#enter'); btn.disabled = true; btn.textContent = label }
+
     hideWelcome()
     {
         const w = $('#welcome')

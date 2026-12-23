@@ -190,6 +190,16 @@ export class Train
         }
     }
 
+    // vuelve al punto `s` del recorrido (partida guardada) y sigue hacia la primera parada que tenga por delante
+    resume(s)
+    {
+        const n = this.length, ahead = (q) => ((q.s - s + 0.2) % n + n) % n
+        this.s = s % n; this.speed = 0; this.wait = 0
+        this.next = this.stops.reduce((best, q, i) => ahead(q) < ahead(this.stops[best]) ? i : best, 0)
+        if(ahead(this.stops[this.next]) < 0.4) { this.s = this.stops[this.next].s; this.wait = STOP }
+        this.place(); this.face()
+    }
+
     // coordenadas del coche y del mundo
     local(c, x, z) { const b = this.boxes[c], dx = x - b.x, dz = z - b.z, k = Math.cos(b.rot), n = Math.sin(b.rot); return [dx * k - dz * n, dx * n + dz * k] }
     world(c, lx, lz) { const b = this.boxes[c], k = Math.cos(b.rot), n = Math.sin(b.rot); return { x: b.x + lx * k + lz * n, z: b.z - lx * n + lz * k } }

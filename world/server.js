@@ -1,0 +1,186 @@
+// Servidor del juego: sirve dist/ y guarda las cuentas (nombre, contraseña cifrada y el sitio donde se quedó cada uno).
+// Los datos viven en una base SQLite dentro del volumen de Railway; sin volumen, en ./datos.
+import { createServer } from 'node:http'
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
+import { extname, join, normalize, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { DatabaseSync } from 'node:sqlite'
+
+const HERE = fileURLToPath(new URL('.', import.meta.url)), DIST = join(HERE, 'dist')
+const DATA = process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.DATOS || join(HERE, 'datos')
+const PORT = Number(process.env.PORT) || 8080, DAY = 86400e3, LASTS = 180 * DAY
+const SECURE = process.env.RAILWAY_ENVIRONMENT_NAME ? '; Secure' : ''
+
+mkdirSync(DATA, { recursive: true })
+const db = new DatabaseSync(join(DATA, 'cuentas.db'))
+db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 4000;
+CREATE TABLE IF NOT EXISTS cuentas (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL, llave TEXT NOT NULL UNIQUE, sal BLOB NOT NULL, clave BLOB NOT NULL, sitio TEXT, creada INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sesiones (ficha BLOB PRIMARY KEY, cuenta INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE, caduca INTEGER NOT NULL);`)
+const Q = {
+    find: db.prepare('SELECT * FROM cuentas WHERE llave = ?'),
+    add: db.prepare('INSERT INTO cuentas (nombre, llave, sal, clave, creada) VALUES (?, ?, ?, ?, ?)'),
+    drop: db.prepare('DELETE FROM cuentas WHERE id = ?'),
+    place: db.prepare('UPDATE cuentas SET sitio = ? WHERE id = ?'),
+    open: db.prepare('INSERT INTO sesiones (ficha, cuenta, caduca) VALUES (?, ?, ?)'),
+    who: db.prepare('SELECT c.*, s.caduca FROM sesiones s JOIN cuentas c ON c.id = s.cuenta WHERE s.ficha = ? AND s.caduca > ?'),
+    extend: db.prepare('UPDATE sesiones SET caduca = ? WHERE ficha = ?'),
+    close: db.prepare('DELETE FROM sesiones WHERE ficha = ?'),
+    sweep: db.prepare('DELETE FROM sesiones WHERE caduca < ?'),
+}
+
+class Fail extends Error { constructor(status, message) { super(message); this.status = status } }
+
+// ── contraseñas: scrypt con sal propia; nunca se guardan ni se escriben en el registro
+let busy = 0
+async function digest(password, salt)
+{
+    if(busy >= 6) throw new Fail(503, 'Hay mucha gente entrando. Prueba en unos segundos.')
+    busy++
+    try { return await new Promise((ok, no) => scrypt(password, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, k) => e ? no(e) : ok(k))) }
+    finally { busy-- }
+}
+const DUMMY = randomBytes(16)
+
+// ── límites por visitante
+const tallies = new Map()
+function spend(key, most, span)
+{
+    const now = Date.now(); let t = tallies.get(key)
+    if(!t || t.until < now) tallies.set(key, t = { n: 0, until: now + span })
+    if(++t.n > most) throw new Fail(429, 'Demasiados intentos. Espera unos minutos y vuelve a probar.')
+}
+setInterval(() => { const now = Date.now(); for(const [k, t] of tallies) if(t.until < now) tallies.delete(k); Q.sweep.run(now) }, 600e3).unref()
+
+// ── sesión: ficha al azar en una galleta que el código de la página no puede leer; en la base solo va su huella
+const mark = (token) => createHash('sha256').update(token).digest()
+const tokenOf = (req) => /(?:^|;\s*)sesion=([\w-]{43})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1]
+const cookie = (token, age) => `sesion=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${SECURE}`
+function session(req, res)
+{
+    const token = tokenOf(req), row = token && Q.who.get(mark(token), Date.now()); if(!row) return null
+    if(row.caduca < Date.now() + LASTS - 7 * DAY) { Q.extend.run(Date.now() + LASTS, mark(token)); res.setHeader('Set-Cookie', cookie(token, LASTS / 1000)) }
+    return row
+}
+function open(res, id) { const token = randomBytes(32).toString('base64url'); Q.open.run(mark(token), id, Date.now() + LASTS); res.setHeader('Set-Cookie', cookie(token, LASTS / 1000)) }
+
+async function body(req)
+{
+    if(!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new Fail(415, 'Formato no válido.')
+    // solo desde la propia página
+    const from = req.headers.origin; if(from) { let host = null; try { host = new URL(from).host } catch { /* origen raro */ } if(host !== (req.headers['x-forwarded-host'] ?? req.headers.host)) throw new Fail(403, 'Petición rechazada.') }
+    const parts = []; let size = 0
+    for await (const c of req) { if((size += c.length) > 4096) throw new Fail(413, 'Demasiados datos.'); parts.push(c) }
+    let data; try { data = JSON.parse(Buffer.concat(parts).toString() || '{}') } catch { throw new Fail(400, 'Formato no válido.') }
+    if(!data || typeof data !== 'object' || Array.isArray(data)) throw new Fail(400, 'Formato no válido.')
+    return data
+}
+function credentials({ nombre, clave })
+{
+    if(typeof nombre !== 'string' || typeof clave !== 'string') throw new Fail(400, 'Escribe un nombre y una contraseña.')
+    nombre = nombre.normalize('NFKC').trim()
+    if(!/^[\p{L}\p{N}_.-]{3,20}$/u.test(nombre)) throw new Fail(400, 'El nombre lleva de 3 a 20 letras o números, sin espacios.')
+    if(clave.length < 8 || clave.length > 128) throw new Fail(400, 'La contraseña necesita al menos 8 caracteres.')
+    return { nombre, llave: nombre.toLowerCase(), clave: clave.normalize('NFKC') }
+}
+// el sitio: posición, hacia dónde mira y, si va en el tren, en qué coche y por dónde va el tren
+function place(d)
+{
+    const num = (v, lo, hi) => { if(typeof v !== 'number' || !(v >= lo && v <= hi)) throw new Fail(400, 'Posición no válida.'); return Math.round(v * 1000) / 1000 }
+    const s = { x: num(d.x, -2000, 2000), y: num(d.y, -50, 500), z: num(d.z, -2000, 2000), giro: num(d.giro, -1e4, 1e4), camara: num(d.camara, -1e4, 1e4) }
+    if(d.tren) s.tren = { s: num(d.tren.s, 0, 1e5), coche: Math.round(num(d.tren.coche, 2, 4)), x: num(d.tren.x, -12, 12), z: num(d.tren.z, -4, 4), giro: num(d.tren.giro, -1e4, 1e4) }
+    return JSON.stringify(s)
+}
+const profile = (row) => ({ nombre: row.nombre, sitio: row.sitio ? JSON.parse(row.sitio) : null })
+
+const API = {
+    'GET /api/salud': () => ({ bien: true }),
+    'GET /api/yo': (req, res) => { const me = session(req, res); return me ? profile(me) : { nombre: null } },
+    'POST /api/cuenta': async (req, res, ip) =>
+    {
+        const { nombre, llave, clave } = credentials(await body(req))
+        spend('nuevas ' + ip, 10, 3600e3)
+        if(Q.find.get(llave)) throw new Fail(409, 'Ese nombre ya está cogido. Prueba con otro.')
+        const salt = randomBytes(16), key = await digest(clave, salt)
+        let id; try { id = Q.add.run(nombre, llave, salt, key, Date.now()).lastInsertRowid } catch(e) { if(/UNIQUE/.test(e.message)) throw new Fail(409, 'Ese nombre ya está cogido. Prueba con otro.'); throw e }
+        open(res, id); return { nombre, sitio: null }
+    },
+    'POST /api/entrar': async (req, res, ip) =>
+    {
+        const { llave, clave } = credentials(await body(req))
+        spend('entrar ' + ip, 30, 900e3); spend('entrar ' + ip + ' ' + llave, 10, 900e3)
+        const row = Q.find.get(llave), key = await digest(clave, row ? row.sal : DUMMY)
+        if(!row || !timingSafeEqual(key, row.clave)) throw new Fail(401, 'El nombre o la contraseña no coinciden.')
+        tallies.delete('entrar ' + ip + ' ' + llave)
+        open(res, row.id); return profile(row)
+    },
+    'POST /api/salir': async (req, res) => { await body(req); const t = tokenOf(req); if(t) Q.close.run(mark(t)); res.setHeader('Set-Cookie', cookie('', 0)); return { nombre: null } },
+    'POST /api/sitio': async (req, res) =>
+    {
+        const data = await body(req), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
+        spend('sitio ' + me.id, 120, 60e3); Q.place.run(place(data), me.id); return { bien: true }
+    },
+    'POST /api/borrar': async (req, res, ip) =>
+    {
+        const { clave } = await body(req), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
+        spend('borrar ' + ip, 10, 900e3)
+        if(typeof clave !== 'string' || clave.length > 128 || !timingSafeEqual(await digest(clave.normalize('NFKC'), me.sal), me.clave)) throw new Fail(401, 'La contraseña no coincide.')
+        Q.drop.run(me.id); res.setHeader('Set-Cookie', cookie('', 0)); return { nombre: null }
+    },
+}
+
+// ── ficheros
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' }
+const zipped = new Map() // los textos se comprimen una vez; los modelos (.glz) y las imágenes ya van comprimidos
+function file(req, res, path)
+{
+    if(path.endsWith('/')) path += 'index.html'
+    const full = normalize(join(DIST, path)), type = TYPES[extname(full)] ?? 'application/octet-stream'
+    let info; try { info = full.startsWith(DIST + sep) && statSync(full) } catch { /* no está */ }
+    if(!info || !info.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('No encontrado') }
+    const tag = `"${info.size.toString(36)}-${Math.round(info.mtimeMs).toString(36)}"`
+    res.setHeader('ETag', tag); res.setHeader('Content-Type', type)
+    res.setHeader('Cache-Control', path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache')
+    if(req.headers['if-none-match']?.includes(tag)) { res.writeHead(304); return res.end() }
+    if(/^text|json/.test(type))
+    {
+        res.setHeader('Vary', 'Accept-Encoding')
+        if(/\bgzip\b/.test(req.headers['accept-encoding'] ?? ''))
+        {
+            let z = zipped.get(full); if(!z) zipped.set(full, z = gzipSync(readFileSync(full), { level: 9 }))
+            res.writeHead(200, { 'Content-Encoding': 'gzip', 'Content-Length': z.length }); return res.end(req.method === 'HEAD' ? undefined : z)
+        }
+    }
+    res.writeHead(200, { 'Content-Length': info.size })
+    if(req.method === 'HEAD') return res.end()
+    createReadStream(full).on('error', () => res.destroy()).pipe(res)
+}
+
+const server = createServer(async (req, res) =>
+{
+    res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin')
+    try
+    {
+        let path; try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname) } catch { throw new Fail(400, 'Dirección no válida.') }
+        if(path.startsWith('/api/'))
+        {
+            res.setHeader('Cache-Control', 'no-store')
+            const run = API[`${req.method} ${path}`]; if(!run) throw new Fail(404, 'No encontrado.')
+            const ip = String(req.headers['x-real-ip'] ?? req.socket.remoteAddress), out = JSON.stringify(await run(req, res, ip))
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); return res.end(out)
+        }
+        if(req.method !== 'GET' && req.method !== 'HEAD') throw new Fail(405, 'No permitido.')
+        if(path.includes('\0')) throw new Fail(400, 'Dirección no válida.')
+        file(req, res, path)
+    }
+    catch(e)
+    {
+        if(!(e instanceof Fail)) console.error(req.method, req.url.split('?')[0], e)
+        if(res.headersSent) return res.destroy()
+        res.writeHead(e.status ?? 500, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ error: e instanceof Fail ? e.message : 'Algo ha fallado. Prueba otra vez.' }))
+    }
+})
+if(!existsSync(DIST)) console.warn('Falta dist/: ejecuta antes «npm run build»')
+server.listen(PORT, () => console.log(`El bosque de las luciérnagas en el puerto ${PORT} · datos en ${DATA}`))
+for(const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { server.close(() => { db.close(); process.exit(0) }); server.closeIdleConnections(); setTimeout(() => process.exit(0), 4000).unref() })

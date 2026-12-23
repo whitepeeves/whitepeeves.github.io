@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Fn, If, Loop, attribute, texture, uniform, uniformArray, uv, vec2, vec3, vec4, float, int, mix, smoothstep, step, max, min, sin, cos, floor, fract, hash, normalize, positionLocal, positionWorld, positionView, cameraPosition, transformNormalToView, varying } from 'three/tsl'
-import { snow, MAP, mapUV, insideMap, lying, snowTint } from './snowcover.js'
+import { snow, MAP, mapUV, insideMap, lying, snowTint, outsideCoach } from './snowcover.js'
 import { normalOf } from './materials.js'
 import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
@@ -35,7 +35,7 @@ export class Snow
         this.overhead = new THREE.OrthographicCamera(-MAP / 2, MAP / 2, MAP / 2, -MAP / 2, 1, 190)
         this.overhead.up.set(0, 0, -1)
         this.heights = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false, blending: THREE.NoBlending })
-        this.heights.colorNode = vec4(positionWorld.y.sub(snow.ref), 0, 0, 1)
+        this.heights.fragmentNode = vec4(positionWorld.y.sub(snow.ref), 0, 0, 1) // no en colorNode: allí se recortan los negativos y lo que queda por debajo subiría hasta la referencia
         const ground = texture(this.floorTarget.texture), roof = texture(this.roofTarget.texture), px = 1 / N
         const m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending })
         m.fragmentNode = Fn(() =>
@@ -238,7 +238,7 @@ export class Snow
                     : wrap(seed.y.mul(tall).sub(this.fallen.mul(seed.x.mul(0.5).add(0.75))), eye.y.add(tall * 0.12), tall)
                 const at = vec3(x, y, z).toVar(), to = cameraPosition.sub(at), away = to.length()
                 // ni dentro de las casas ni bajo un tejado: ahí ya se ha posado
-                const clear = mix(float(1), step(map.g.add(snow.ref), y.add(ground ? 0.9 : 0)), hold)
+                const clear = mix(float(1), step(map.g.add(snow.ref), y.add(ground ? 0.9 : 0)), hold).mul(outsideCoach(vec2(x, z), y))
                 const v = normalize(ground ? vec3(this.speed.x, 0, this.speed.z) : this.speed), side = normalize(to.div(away).cross(v).add(vec3(1e-4, 0, 0)))
                 const s = seed.w.mul(0.9).add(0.55).mul(size), long = float(1).add(this.gale.mul(ground ? 9 : 5 * stretch))
                 alpha.assign(smoothstep(0.3, 1.5, away).mul(smoothstep(span * 0.5, span * 0.36, away)).mul(clear))

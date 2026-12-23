@@ -18,6 +18,25 @@
             <h1>El bosque de las luciérnagas</h1>
             <p class="tag">Encuentra las 20 luciérnagas y llévalas al farol de la cabaña lo antes que puedas. Algunas vuelan alto: salta.</p>
 
+            <div id="cuenta" hidden>
+                <div class="fuera">
+                    <span>¿Guardar tu sitio para la próxima vez?</span>
+                    <div><button type="button" data-modo="nueva">Crear cuenta</button><button type="button" data-modo="entrar">Entrar</button></div>
+                </div>
+                <div class="dentro" hidden>
+                    <span><b class="quien"></b><small class="estado"></small></span>
+                    <div><button type="button" class="salir">Salir</button><button type="button" class="borrar">Borrar</button></div>
+                </div>
+                <form hidden>
+                    <strong class="titulo"></strong>
+                    <p class="ayuda"></p>
+                    <label>Nombre <input name="nombre" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="20" required></label>
+                    <label>Contraseña <input name="clave" type="password" minlength="8" maxlength="128" placeholder="8 caracteres o más" required></label>
+                    <p class="nota" role="alert" hidden></p>
+                    <div><button class="enviar"></button><button type="button" class="cerrar">Cancelar</button></div>
+                </form>
+            </div>
+
             <div class="controls-help">
                 <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Moverte (también flechas)</span></div>
                 <div><kbd>Shift</kbd><span>Correr · las vallas bajas se saltan solas</span></div>
@@ -66,6 +85,7 @@
             <button id="menu-home" class="wide">⌂ Volver a la entrada</button>
             <button id="menu-restart" class="wide">↻ Empezar de nuevo</button>
             <button id="menu-sound" class="wide">♪ Sonido: sí</button>
+            <div id="cuenta-menu"></div>
             <div class="row"><span class="label">Calidad gráfica</span><div class="quality"></div></div>
             <div class="row"><span class="label">Tiempo</span><div id="weather" class="choices"></div></div>
             <a class="credits" href="./creditos.txt" target="_blank" rel="noopener">Créditos de modelos y texturas</a>

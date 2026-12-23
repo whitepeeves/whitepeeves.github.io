@@ -52,6 +52,7 @@ import { Player } from './game/Player.js'
 import { CameraRig } from './game/CameraRig.js'
 import { Controls } from './game/Controls.js'
 import { UI } from './game/UI.js'
+import { Cuenta } from './game/Cuenta.js'
 import { detectQuality, saveQuality, PRESETS } from './game/Quality.js'
 import { SPAWN, CABIN, STATION } from './config.js'
 
@@ -253,7 +254,7 @@ async function main()
     ui.onOverlay = (open) =>
     {
         controls.enabled = !open && state.mode === 'play'
-        if(open) { controls.releasePointer(); ui.showPrompt(null) }
+        if(open) { controls.releasePointer(); ui.showPrompt(null); account.save() }
     }
 
     function win()
@@ -279,6 +280,32 @@ async function main()
         state.time = 0; state.done = false
         resetToStart()
     }
+
+    // ── Cuenta: guarda el sitio donde está el jugador para seguir ahí la próxima vez
+    let world = null // se cumple cuando hay casas y tren: sin ellos no hay suelo en el que dejarlo
+    const placeNow = () =>
+    {
+        if(state.mode !== 'play' || player.action || player.wall || !player.seat && !player.grounded) return null
+        // sentado, se guarda el hueco de delante del asiento
+        const seat = player.seat && (train.follow(player.seat) ?? player.seat), k = seat ? seat.ahead ?? 0.5 : 0
+        const p = seat ? { ...(seat.exit ?? { x: seat.x + Math.sin(seat.rot) * k, z: seat.z + Math.cos(seat.rot) * k }), y: player.position.y } : player.position, c = train.aboard(player.position)
+        const place = { x: p.x, y: p.y, z: p.z, giro: player.heading % (Math.PI * 2), camara: cameraRig.yaw % (Math.PI * 2) }
+        if(c) { const [x, z] = train.local(c, p.x, p.z); place.tren = { s: train.s, coche: c, x, z, giro: (player.heading - train.boxes[c].rot) % (Math.PI * 2) } }
+        return place
+    }
+    function goTo({ x, y, z, giro, camara, tren })
+    {
+        if(tren)
+        {
+            // el tren vuelve a donde iba y el jugador, a su coche
+            train.resume(tren.s)
+            const w = train.world(tren.coche, THREE.MathUtils.clamp(tren.x, -8, 8), THREE.MathUtils.clamp(tren.z, -1.1, 1.1)), turn = train.boxes[tren.coche].rot + tren.giro
+            camara += turn - giro; giro = turn; x = w.x; z = w.z; y = 1.5
+        }
+        player.teleport(x, z, giro, y)
+        cameraRig.yaw = camara; cameraRig.pitch = 0.3; cameraRig.snap = true
+    }
+    const account = new Cuenta({ where: placeNow, onEnter: async (place) => { await world; goTo(place); ui.closeMenu(); ui.toast('Sigues donde lo dejaste') }, onLost: () => ui.toast('Vuelve a entrar en tu cuenta para guardar tu sitio') })
 
     // Resolución adaptable: si el equipo no llega, se dibuja con menos píxeles; si va sobrado, se recupera
     let resolution = quality.scale, frames = 0, spent = 0
@@ -318,13 +345,16 @@ async function main()
         if(cabin.lanternLight) cabin.lanternLight.visible = q.lights
     }
 
-    function enter()
+    async function enter()
     {
-        state.mode = 'play'
         if(sound.on) sound.start()
+        const place = account.place
+        if(place) { ui.setWaiting('Volviendo a tu sitio…'); await world; goTo(place) }
+        state.mode = 'play'
+        account.play()
         ui.hideWelcome()
         controls.enabled = true
-        cameraRig.snap = false
+        cameraRig.snap = !!place
         // el primer encuadre arranca desde la órbita de bienvenida y se suaviza hasta la cámara de juego
     }
 
@@ -346,7 +376,8 @@ async function main()
     setProgress(1, 'Listo')
     ui.setReady()
     // los muebles llegan después: no retrasan la entrada
-    interiors.load().catch(e => { interiors.failed = true; console.warn('interiores', e) }).then(() => train.load()).then(() => animals.load()).then(() => toys.load()).catch(e => console.warn('carga diferida', e))
+    world = interiors.load().catch(e => { interiors.failed = true; console.warn('interiores', e) }).then(() => train.load()).catch(e => console.warn('tren', e))
+    world.then(() => animals.load()).then(() => toys.load()).catch(e => console.warn('carga diferida', e))
 
     // ── Bucle principal
     let last = performance.now()
@@ -415,6 +446,7 @@ async function main()
                 }
             }
             ui.setScore(fireflies.count, TOTAL, state.time)
+            account.update(dt)
 
             const target = fireflies.nearest(player.position) ?? { position: cabin.interactPoint, distance: player.position.distanceTo(cabin.interactPoint), home: true }
             const dx = target.position.x - player.position.x, dz = target.position.z - player.position.z

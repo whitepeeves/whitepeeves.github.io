@@ -145,3 +145,23 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 
 .choices { flex-wrap: wrap; border-radius: 18px; justify-content: center; }
 .choices button { padding: 6px 10px; }
+
+/* Cuenta */
+#cuenta { margin: 0 0 18px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .45); font-size: .86rem; color: #43362a; }
+#cuenta .fuera, #cuenta .dentro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+#cuenta .fuera > div, #cuenta .dentro > div, #cuenta form > div { display: flex; gap: 6px; }
+#cuenta .quien { display: block; font: 700 1rem var(--serif); color: var(--ink); overflow-wrap: anywhere; }
+#cuenta small { font-size: .78rem; }
+#cuenta button { padding: 8px 14px; border: 0; border-radius: 999px; background: rgba(60, 40, 20, .14); color: var(--ink); font: 600 .8rem var(--sans); cursor: pointer; }
+#cuenta button.enviar, #cuenta [data-modo="nueva"] { background: var(--ink); color: var(--paper); }
+#cuenta button:hover { background: var(--accent); color: #fff; }
+#cuenta button:disabled { opacity: .5; cursor: progress; }
+#cuenta form { display: grid; gap: 10px; }
+#cuenta .titulo { font: 700 1.05rem var(--serif); color: var(--ink); }
+#cuenta p { margin: 0; line-height: 1.4; }
+#cuenta label { display: grid; gap: 4px; font-weight: 600; }
+#cuenta input { width: 100%; padding: 10px 12px; border: 1px solid #b9a67a; border-radius: 10px; background: #fffaf0; color: var(--ink); font: 500 16px var(--sans); }
+#cuenta input:focus-visible, #cuenta button:focus-visible { outline: 3px solid rgba(232, 103, 60, .55); outline-offset: 1px; }
+#cuenta .nota { padding: 8px 10px; border-radius: 10px; background: #fbe0d8; color: #7a2a14; }
+#cuenta-menu #cuenta { margin: 14px 0 0; }
+#menu .sheet { overflow: auto; }

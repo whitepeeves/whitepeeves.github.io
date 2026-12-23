@@ -21,8 +21,8 @@ const KEYS = [
     [0.09,  '#ff9250', 1.7,  '#3f5c9c', '#f59a62', '#cba39a', '#d8b4a4'],
     [0.26,  '#ffb473', 3.1,  '#4767a8', '#f4b684', '#cfbab8', '#f3dccb'],
     [0.492, '#ffc789', 3.6,  '#4a6fb0', '#f0c49a', '#cdc6cc', '#ffffff'],
-    [0.75,  '#ffe3bd', 4.0,  '#4276bd', '#d9dcdc', '#c9d3dc', '#ffffff'],
-    [0.95,  '#fff0da', 4.2,  '#3a78c8', '#cfe2ef', '#c6d8e6', '#ffffff'],
+    [0.75,  '#ffe3bd', 3.8,  '#4276bd', '#d9dcdc', '#b9c8d6', '#f1f4f8'],
+    [0.95,  '#fff0da', 3.9,  '#3a78c8', '#cfe2ef', '#aec6da', '#e6edf5'],
 ].map(([y, a, p, ...c]) => ({ y, light: new THREE.Color(a), power: p, zenith: new THREE.Color(c[0]), horizon: new THREE.Color(c[1]), haze: new THREE.Color(c[2]), ambient: new THREE.Color(c[3]) }))
 
 export class Daylight
@@ -69,7 +69,8 @@ export class Daylight
         this.scene.environmentIntensity = 0.55 * (0.3 + 0.7 * (1 - dark)) * (0.55 + 0.45 * Math.min(1, power / 3.6))
         this.hemi.intensity = 0.45 + dark * 0.3; this.hemi.color.set('#a9bff0').lerp(NIGHT_SKY, dark); this.hemi.groundColor.set('#6a6438').lerp(NIGHT_GROUND, dark)
         this.fill.intensity = 0.8 * (1 - dark * 0.72); this.front.intensity = 0.55 * (1 - dark * 0.85)
-        this.renderer.toneMappingExposure = 1.05 + dark * 0.42
+        // a pleno sol se cierra el diafragma, o la nieve y el mar se queman
+        this.renderer.toneMappingExposure = 1.05 + dark * 0.42 - THREE.MathUtils.smoothstep(y, 0.5, 0.92) * 0.3
         for(const g of this.glows) g.material.emissiveIntensity = g.dayLevel + (g.nightLevel - g.dayLevel) * dark
         this.version++
     }

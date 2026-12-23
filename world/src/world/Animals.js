@@ -1,162 +1,91 @@
 import * as THREE from 'three/webgpu'
-import { attribute, positionLocal, positionGeometry, vec3, float, sin, cos, smoothstep, mix, texture, materialColor, color, positionWorld } from 'three/tsl'
-import { loadModel } from './glb.js'
 import { PENS, HOUSES } from '../config.js'
 import { mulberry32 } from './shapes.js'
 import { RIVER, riverMargin, riverAt } from './river.js'
 import { sample, PONDS, valley, shore } from './wild.js'
 import { coastZ } from './coast.js'
 import { reach } from './Chunks.js'
-import { farGeometry } from './lod.js'
+import { cargar } from './animales/modelos.js'
+import { Rebano } from './animales/Rebano.js'
+import { Cuadrupedo } from './animales/Cuadrupedo.js'
+import { Ave, Volador } from './animales/Ave.js'
+import { Gato, Conejo } from './animales/Pequeno.js'
+import { Vuelo } from './animales/Vuelo.js'
+import { clamp, wrap, ease, noise } from './animales/hueso.js'
 
-// Animales: modelos realistas (CC-BY, ver CREDITS.md) instanciados por especie. El movimiento se hace en el
-// sombreador: zancada de las cuatro patas, cabeza que pace o mira, cola, respiración y aleteo.
-// Cada ejemplar tiene su conducta: pastar, pasear por su prado, mirar y huir si te acercas.
+// Animales: modelos realistas (CC-BY, ver CREDITS.md) con esqueleto. Aquí está su conducta: el rebaño pace, se mueve y descansa a la vez,
+// cada uno a su aire; se vigilan, se asustan unos a otros, se echan de noche. Cómo se mueve el cuerpo está en animales/.
 
-// cuello: altura y avance (fracción del cuerpo) desde donde baja la cabeza; bend: cuánto baja al pacer
+// shy: a qué distancia huye de alguien que corre; turn: cuánto gira por segundo; wake: lo que tarda en decidirse
 const KINDS = {
-    cow:       { gait: 'walk', speed: 0.55, run: 1.6, neck: [0.62, 0.52], bend: 0.35, belly: 0.46, shy: 0, r: 0.75 },
-    cow_black: { gait: 'walk', speed: 0.55, run: 1.6, neck: [0.62, 0.5], bend: 0.95, belly: 0.44, shy: 0, r: 0.75 },
-    bull:      { gait: 'walk', speed: 0.5, run: 2, neck: [0.62, 0.5], bend: 0.7, belly: 0.42, shy: 0, r: 0.8 },
-    sheep:     { gait: 'walk', speed: 0.5, run: 2.6, neck: [0.6, 0.52], bend: 0.75, belly: 0.4, shy: 3.2, r: 0.42 },
-    goat:      { gait: 'walk', speed: 0.6, run: 3, neck: [0.6, 0.48], bend: 0.85, belly: 0.42, shy: 3, r: 0.38 },
-    horse:     { gait: 'walk', speed: 0.9, run: 5.5, neck: [0.58, 0.4], bend: 1.05, belly: 0.47, shy: 2.6, r: 0.8 },
-    stag:      { gait: 'walk', speed: 0.8, run: 7, neck: [0.42, 0.42], bend: 0.7, belly: 0.33, shy: 13, r: 0.6 },
-    doe:       { gait: 'walk', speed: 0.8, run: 7, neck: [0.42, 0.42], bend: 0.9, belly: 0.33, shy: 13, r: 0.5 },
-    dog:       { gait: 'walk', speed: 1.3, run: 4.6, neck: [0.6, 0.5], bend: 0.5, belly: 0.42, shy: 0, r: 0.35 },
-    rabbit:    { gait: 'hop', speed: 0.8, run: 5, neck: [0.4, 0.3], bend: 0.25, belly: 0.3, shy: 6, r: 0.2 },
-    hen:       { gait: 'bird', speed: 0.4, run: 2.2, neck: [0.62, 0.35], bend: 1.15, belly: 0.33, shy: 1.6, r: 0.18 },
-    rooster:   { gait: 'bird', speed: 0.45, run: 2.2, neck: [0.6, 0.45], bend: 0.9, belly: 0.25, shy: 1.6, r: 0.2 },
-    cat:       { gait: 'sit', speed: 0, run: 0, neck: [0.62, 0.3], bend: 0.12, belly: 0.1, shy: 0, r: 0.25 },
-    gull:      { gait: 'bird', speed: 0.45, run: 2.4, neck: [0.66, 0.3], bend: 0.7, belly: 0.33, shy: 4, r: 0.2 },
-    duck:      { gait: 'swim', speed: 0.3, run: 1.4, neck: [0.55, 0.4], bend: 0.8, belly: 0, shy: 4, r: 0.25 },
-    eagle:     { gait: 'fly', belly: 0 }, gull_fly: { gait: 'fly', belly: 0 },
+    cow:       { gait: 'walk', speed: 0.55, run: 2.4, shy: 1.5, r: 0.75, turn: 0.8 },
+    cow_black: { gait: 'walk', speed: 0.6, run: 2.6, shy: 1.5, r: 0.75, turn: 0.8 },
+    bull:      { gait: 'walk', speed: 0.55, run: 3, shy: 0, r: 0.8, turn: 0.8 },
+    sheep:     { gait: 'walk', speed: 0.5, run: 3.4, shy: 4, r: 0.42, turn: 2 },
+    goat:      { gait: 'walk', speed: 0.6, run: 3.6, shy: 3.4, r: 0.38, turn: 2.2 },
+    horse:     { gait: 'walk', speed: 1, run: 6, shy: 3.4, r: 0.8, turn: 1.1 },
+    stag:      { gait: 'walk', speed: 0.8, run: 7.5, shy: 13, r: 0.6, turn: 1.8 },
+    doe:       { gait: 'walk', speed: 0.8, run: 7.5, shy: 13, r: 0.5, turn: 2 },
+    dog:       { gait: 'walk', speed: 1.1, run: 5.2, shy: 0, r: 0.35, turn: 3.4 },
+    rabbit:    { gait: 'hop', speed: 0.7, run: 4.6, shy: 6, r: 0.2, turn: 5 },
+    hen:       { gait: 'bird', speed: 0.36, run: 1.9, shy: 1.6, r: 0.18, turn: 4 },
+    rooster:   { gait: 'bird', speed: 0.36, run: 1.9, shy: 1.4, r: 0.2, turn: 4 },
+    cat:       { gait: 'sit', speed: 0, run: 0, shy: 0, r: 0.25, turn: 0 },
+    gull:      { gait: 'bird', speed: 0.42, run: 1.6, shy: 4.5, r: 0.2, turn: 4, wings: 'gull_fly', cruise: 7.5 },
+    duck:      { gait: 'swim', speed: 0.28, run: 1.3, shy: 4, r: 0.25, turn: 1.6 },
+    eagle:     { gait: 'fly' }, gull_fly: { gait: 'fly' },
 }
+// qué hace cada uno: [actividad, peso con el rebaño comiendo, peso con el rebaño descansando, segundos mínimo y máximo]
+const HABITS = {
+    cow: [['graze', 10, 2, 12, 34], ['walk', 2, 0.5, 9, 14], ['look', 2, 2, 3, 8], ['chew', 1.5, 3, 8, 20], ['lie', 0.7, 9, 40, 110], ['lick', 0.8, 1, 3, 6]],
+    sheep: [['graze', 11, 2, 10, 26], ['walk', 2, 0.5, 6, 10], ['look', 2, 2, 2, 6], ['chew', 0.8, 2, 6, 14], ['lie', 0.6, 9, 30, 90], ['shake', 0.4, 0.4, 1, 1.4], ['lick', 0.5, 1, 2, 5]],
+    goat: [['graze', 8, 2, 7, 18], ['walk', 3, 1, 5, 10], ['look', 2.5, 2, 2, 6], ['paw', 0.8, 0.8, 1.5, 3], ['lie', 0.6, 7, 25, 70], ['shake', 0.5, 0.4, 1, 1.4], ['lick', 0.8, 1, 2, 5]],
+    horse: [['graze', 10, 3, 12, 34], ['walk', 2.4, 1, 8, 14], ['look', 2, 2, 3, 8], ['doze', 1.2, 8, 20, 60], ['paw', 0.5, 0.2, 1.6, 3.5], ['lie', 0.15, 2.4, 30, 70], ['roll', 0.12, 0.25, 7, 11], ['shake', 0.5, 0.4, 1, 1.5], ['lick', 0.7, 0.8, 3, 6]],
+    deer: [['graze', 8, 2, 6, 15], ['walk', 2.4, 0.8, 6, 12], ['look', 4, 3, 3, 9], ['lie', 0.4, 8, 30, 80], ['lick', 0.9, 1, 2, 5], ['shake', 0.4, 0.3, 0.9, 1.3]],
+    dog: [['sniff', 5, 2, 4, 10], ['walk', 4, 1.5, 5, 10], ['look', 2, 1, 2, 5], ['sit', 3, 3, 6, 18], ['lie', 1.6, 6, 20, 60], ['nap', 0.6, 5, 25, 70], ['scratch', 1, 1, 2.2, 4], ['shake', 0.7, 0.5, 1.1, 1.6], ['stretch', 0.7, 0.7, 1.8, 2.6], ['bask', 0.4, 0.5, 5, 10]],
+    rabbit: [['graze', 8, 4, 4, 12], ['walk', 4, 1.5, 3, 6], ['stand', 2, 1.5, 2, 5], ['wash', 1.5, 2, 3, 6], ['look', 2, 2, 2, 5], ['lie', 0.5, 4, 14, 40]],
+    hen: [['peck', 9, 3, 4, 12], ['walk', 5, 1.5, 3, 7], ['dig', 3, 0.6, 2, 4.5], ['look', 2, 2, 1, 4], ['preen', 1.4, 2.5, 3, 8], ['nest', 0.6, 7, 14, 45], ['shake', 0.5, 0.5, 0.9, 1.4]],
+    rooster: [['peck', 5, 2, 3, 8], ['walk', 5, 1.5, 4, 8], ['look', 4, 3, 2, 6], ['crow', 1.4, 0.4, 2, 2.8], ['preen', 1.2, 2, 3, 7], ['dig', 1.2, 0.4, 2, 4], ['shake', 0.5, 0.4, 0.9, 1.3]],
+    gull: [['look', 5, 4, 3, 9], ['walk', 4, 1, 3, 7], ['peck', 3, 0.7, 2, 6], ['preen', 3, 3, 4, 11], ['onefoot', 1.6, 6, 12, 40], ['nest', 0.8, 5, 15, 45], ['crow', 0.8, 0.3, 1.8, 3.2], ['shake', 0.5, 0.4, 0.9, 1.3], ['fly', 0.9, 0.15, 1, 1]],
+    duck: [['look', 3, 4, 3, 8], ['walk', 5, 1, 5, 11], ['peck', 3, 1, 2, 6], ['tip', 2.6, 0.5, 2.4, 5], ['preen', 2, 3, 4, 10], ['wiggle', 0.8, 0.4, 0.8, 1.4], ['onefoot', 0.3, 5, 12, 35]],
+    cat: [['look', 5, 2, 5, 14], ['wash', 3, 1, 5, 12], ['nap', 2.5, 8, 20, 70]],
+}
+HABITS.cow_black = HABITS.bull = HABITS.cow; HABITS.stag = HABITS.doe = HABITS.deer
+// lo que cada actividad le pide al cuerpo
+const DO = {
+    graze: { graze: 1 }, sniff: { graze: 1, sniff: 1 }, look: {}, walk: {}, chew: { chew: 1 }, doze: { rest: 1, drowsy: 1, neck: 0.3 }, lie: { lie: 1, chew: 1 }, nap: { lie: 1, flat: 1, sleep: 1 }, bask: { lie: 1, belly: 1, wag: 0.35 }, roll: { lie: 1, belly: 1 }, lick: { groom: 1 }, paw: { paw: 1, neck: 0.35 }, sit: { sit: 1, pant: 0.6 }, scratch: { sit: 1, scratch: 1 },
+    shake: { shake: 1 }, stretch: { bow: 1 }, stand: { stand: 1, alert: 1 }, wash: { groom: 1 }, peck: { peck: 1 }, dig: { scratch: 1 }, preen: { groom: 1 }, nest: { sit: 1 }, crow: { call: 1, flap: 1 }, onefoot: { one: 1, sleep: 1 }, tip: { tip: 1 }, wiggle: { wiggle: 1, shake: 1 }, fly: {},
+}
+const BIG = new Set(['cow', 'cow_black', 'bull', 'horse', 'stag', 'doe', 'sheep', 'goat'])
+const pick = (list, k) => { let sum = 0; for(const h of list) sum += h[k]; let r = Math.random() * sum; for(const h of list) if((r -= h[k]) <= 0) return h; return list[0] }
 
 export class Animals
 {
     constructor({ scene, colliders, player })
     {
         this.scene = scene; this.colliders = colliders; this.player = player
-        this.herds = []
+        this.herds = []; this.groups = new Map(); this.hour = 12; this.idle = 0
         this.rand = mulberry32(5150)
-        this.scratch = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ'), p: new THREE.Vector3(), s: new THREE.Vector3() }
     }
     R(a, b) { return a + this.rand() * (b - a) }
 
-    async load()
-    {
-        const gltf = await loadModel('animals')
-        gltf.scene.updateMatrixWorld(true)
-        this.models = {}
-        for(const child of gltf.scene.children)
-        {
-            const parts = []
-            child.traverse(o =>
-            {
-                if(!o.isMesh) return
-                const g = new THREE.BufferGeometry(), src = o.geometry
-                if(src.index) g.setIndex(src.index)
-                for(const n of ['position', 'normal', 'uv']) if(src.attributes[n])
-                {
-                    const a = src.attributes[n], out = new Float32Array(a.count * a.itemSize)
-                    for(let i = 0; i < a.count; i++) for(let c = 0; c < a.itemSize; c++) out[i * a.itemSize + c] = a.getComponent(i, c)
-                    g.setAttribute(n, new THREE.BufferAttribute(out, a.itemSize))
-                }
-                g.applyMatrix4(o.matrixWorld); g.computeBoundingBox()
-                parts.push({ geometry: g, source: o.material })
-            })
-            // al origen (los modelos iban en fila)
-            const box = new THREE.Box3(); for(const p of parts) box.union(p.geometry.boundingBox)
-            const c = box.getCenter(new THREE.Vector3())
-            for(const p of parts) p.geometry.translate(-c.x, -box.min.y, -c.z)
-            box.translate(new THREE.Vector3(-c.x, -box.min.y, -c.z))
-            this.models[child.name] = { parts, box }
-        }
-        this.populate()
-    }
-
-    // material con la animación de la especie
-    material(name, source, box, geometry)
-    {
-        const k = KINDS[name], H = box.max.y, L = box.max.z, p = positionGeometry
-        const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 })
-        m.map = source.map; m.normalMap = source.normalMap; m.color.copy(source.color); m.side = source.side
-        if(m.map) m.map.anisotropy = 4
-        if(source.alphaTest || source.transparent) { m.alphaTest = 0.4; m.side = THREE.DoubleSide }
-        // vida: fase de la zancada, amplitud, cabeza (0 alta, 1 paciendo) y un azar por ejemplar
-        const life = attribute('life', 'vec4'), phase = life.x, stride = life.y, graze = life.z, seed = life.w
-        let q = vec3(p)
-        if(k.gait === 'fly')
-        {
-            const span = box.max.x, side = p.x.sign(), out = smoothstep(span * 0.1, span, p.x.abs())
-            const flap = sin(phase).mul(stride), bend = sin(phase.sub(0.9)).mul(stride)
-            q = vec3(p.x.mul(float(1).sub(out.mul(flap.abs()).mul(0.12))), p.y.add(out.mul(span).mul(flap.mul(0.55).add(bend.mul(out).mul(0.35)))), p.z)
-        }
-        else
-        {
-            const belly = H * k.belly
-            // centro de las patas delanteras y traseras, medido en el modelo
-            const pos = geometry.attributes.position; let f = 0, fn = 0, b = 0, bn = 0
-            for(let i = 0; i < pos.count; i++) if(pos.getY(i) < H * 0.16) { const z = pos.getZ(i); if(z > 0) { f += z; fn++ } else { b += z; bn++ } }
-            const front = fn ? f / fn : L * 0.5, back = bn ? b / bn : -L * 0.5
-            if(k.gait === 'walk' || k.gait === 'bird' || k.gait === 'hop')
-            {
-                const ahead = k.gait === 'bird' ? float(0) : smoothstep(-0.02, 0.02, p.z.sub((front + back) / 2)), right = smoothstep(-0.005, 0.005, p.x)
-                const pivot = k.gait === 'bird' ? float((f + b) / Math.max(1, fn + bn)) : mix(float(back), float(front), ahead)
-                // paso cruzado: cada pata, un cuarto de ciclo después (en la carrera del conejo van a pares)
-                const turn = phase.add(k.gait === 'hop' ? ahead.mul(2.4) : right.mul(Math.PI).add(k.gait === 'bird' ? 0 : ahead.mul(1.7)))
-                const leg = smoothstep(belly, belly * 0.72, p.y), low = smoothstep(belly * 0.6, 0, p.y)
-                const swing = sin(turn).mul(stride).mul(0.52).mul(leg), knee = cos(turn).max(0).mul(stride).mul(low)
-                const dy = p.y.sub(belly), dz = p.z.sub(pivot)
-                const c = cos(swing), s = sin(swing)
-                q = vec3(q.x, mix(p.y, dy.mul(c).add(dz.mul(s)).add(belly).add(knee.mul(belly * 0.24)), leg), mix(p.z, dz.mul(c).sub(dy.mul(s)).add(pivot).sub(knee.mul(belly * 0.22)), leg))
-                // el cuerpo sube y baja con el paso
-                q = q.add(vec3(0, sin(phase.mul(2)).mul(stride).mul(H * 0.012), 0))
-                if(k.gait === 'hop') q = q.add(vec3(0, sin(phase).max(0).mul(stride).mul(H * 0.55), 0))
-            }
-            // cabeza y cuello: giran hacia abajo alrededor de la cruz
-            const ny = H * k.neck[0], nz = L * k.neck[1]
-            const reachN = smoothstep(nz * 0.72, Math.min(L * 0.96, nz * 1.55), p.z).mul(smoothstep(belly * 0.9, belly * 1.35 + 0.001, p.y))
-            const look = sin(seed.mul(50).add(phase.mul(0.02))).mul(0.0)
-            const nod = graze.mul(k.bend).add(sin(phase).mul(stride).mul(0.06)).mul(reachN)
-            const hy = q.y.sub(ny), hz = q.z.sub(nz), cn = cos(nod), sn = sin(nod)
-            q = vec3(q.x.add(look), hy.mul(cn).sub(hz.mul(sn)).add(ny), hz.mul(cn).add(hy.mul(sn)).add(nz))
-            // cola y respiración
-            const tail = smoothstep(-L * 0.8, -L, p.z).mul(smoothstep(belly * 0.4, H * 0.7, p.y))
-            const beat = attribute('beat', 'float')
-            q = q.add(vec3(sin(beat.mul(2.3).add(seed.mul(20))).mul(tail).mul(H * 0.06), 0, 0))
-            const chest = smoothstep(belly * 0.9, H * 0.6, p.y).mul(smoothstep(L * 0.75, 0, p.z.abs()))
-            q = vec3(q.x.mul(float(1).add(sin(beat.mul(1.7).add(seed.mul(9))).mul(chest).mul(0.014))), q.y, q.z)
-        }
-        // three aplica antes la matriz de cada ejemplar: aquí se suma solo la deformación, girada y a su escala
-        const move = q.sub(p), pose = attribute('pose', 'vec3')
-        m.positionNode = positionLocal.add(vec3(move.x.mul(pose.x).add(move.z.mul(pose.y)), move.y.mul(pose.z), move.z.mul(pose.x).sub(move.x.mul(pose.y))))
-        // pelaje algo distinto en cada ejemplar
-        m.colorNode = materialColor.mul(mix(float(0.86), float(1.1), seed))
-        return m
-    }
+    async load() { this.models = await cargar(); this.populate() }
 
     herd(name, list, { scale = [0.92, 1.08], shadow = true, distance = 75 } = {})
     {
         const model = this.models[name]; if(!model || !list.length) return
-        const life = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4).setUsage(THREE.DynamicDrawUsage), beat = new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1).setUsage(THREE.DynamicDrawUsage), pose = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3).setUsage(THREE.DynamicDrawUsage)
-        const meshes = model.parts.map(({ geometry, source }) =>
+        const kind = KINDS[name], wing = kind.wings && this.models[kind.wings], items = list.map(it =>
         {
-            const material = this.material(name, source, model.box, geometry)
-            const high = geometry.clone(), low = farGeometry(geometry, 0.3)?.clone() ?? high
-            for(const g of [high, low]) { g.setAttribute('life', life); g.setAttribute('beat', beat); g.setAttribute('pose', pose) }
-            const mesh = new THREE.InstancedMesh(high, material, list.length)
-            mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-            mesh.userData.noShelter = true; this.scene.add(mesh); return { mesh, high, low }
-        })
-        const kind = KINDS[name], items = list.map(it =>
-        {
-            const a = { size: this.R(...scale), yaw: this.R(0, 6.28), phase: this.R(0, 6.28), seed: this.rand(), stride: 0, graze: 0, mood: 'graze', until: this.R(0, 8), speed: 0, y: 0, ...it }
-            if(kind.r > 0.5 && kind.gait !== 'fly') { a.body = { x: a.x, z: a.z, r: kind.r }; this.colliders.circles.push(a.body) }
+            const a = { size: this.R(...scale), yaw: this.R(0, 6.28), phase: 0, seed: this.rand(), speed: 0, y: 0, name, until: 0, act: 'look', w: {}, spin: 0, ...it }
+            if(kind.r > 0.5) { a.body = { x: a.x, z: a.z, r: kind.r }; this.colliders.circles.push(a.body) }
+            a.rig = kind.gait === 'fly' ? new Volador(model.rig, a) : name === 'cat' ? new Gato(model.rig, a) : name === 'rabbit' ? new Conejo(model.rig, a) : kind.gait === 'walk' ? new Cuadrupedo(model.rig, a) : new Ave(model.rig, a)
+            if(kind.gait === 'fly') a.path = new Vuelo(a)
+            if(wing) a.wings = new Volador(wing.rig, a)
+            // los que comparten prado son un grupo: comen y descansan más o menos a la vez
+            if(a.area) { const key = `${BIG.has(name) ? '' : name}${Math.round(a.area.x)},${Math.round(a.area.z)}`; let g = this.groups.get(key); if(!g) this.groups.set(key, g = { calm: this.rand() < 0.3 ? 1 : 0, until: this.R(20, 90), items: [], fear: 0 }); g.items.push(a); a.group = g }
             return a
         })
-        this.herds.push({ name, kind, items, meshes, life, beat, pose, distance, simple: false })
+        this.herds.push({ name, kind, items, distance, mesh: new Rebano(this.scene, model, model.rig, items.length, { shadow }), wing: wing ? new Rebano(this.scene, wing, wing.rig, items.length, { shadow }) : null })
     }
 
     populate()
@@ -189,89 +118,150 @@ export class Animals
 
     update(dt, elapsed, player)
     {
-        const { m, q, e, p, s } = this.scratch, eye = player.position
+        if(!this.models) return
+        dt = Math.min(dt, 0.05); const eye = player.position, cam = player.camera; this.night = this.hour < 6.5 || this.hour > 21; this.idle = player.speed > 0.3 ? 0 : this.idle + dt
+        let fx = 0, fz = 0; if(cam) { const e = cam.matrixWorld.elements; fx = -e[8]; fz = -e[10] }
+        for(const g of this.groups.values()) { g.until -= dt; g.fear = Math.max(0, g.fear - dt); if(g.until <= 0) { g.calm = Math.random() < (this.night ? 0.85 : 0.35) ? 1 : 0; g.until = 40 + Math.random() * 110 } }
         for(const h of this.herds)
         {
-            const k = h.kind; let nearest = Infinity, shown = 0
-            for(let i = 0; i < h.items.length; i++)
+            const k = h.kind; let nearest = Infinity; h.mesh.begin(); h.wing?.begin()
+            for(const a of h.items)
             {
-                const a = h.items[i]
-                if(k.gait === 'fly') { this.fly(a, dt, elapsed) }
-                const d = Math.hypot(a.x - eye.x, a.z - eye.z); nearest = Math.min(nearest, d)
-                if(d < h.distance + 15 && k.gait !== 'fly') this.live(a, k, dt, elapsed, eye, d, player)
-                const visible = d < h.distance; if(visible) shown++
+                if(k.gait === 'fly') { a.path.update(dt); a.rig.w = a.path.w }
+                const dx = a.x - eye.x, dz = a.z - eye.z, d = Math.hypot(dx, dz); if(d > h.distance + 8 && !a.fly) { a.awake = false; continue }
+                if(!a.awake) { a.awake = true; this.wake(a, k) }
+                if(k.gait !== 'fly') { if(a.fly) this.flight(a, k, dt, eye); else this.live(a, k, dt, elapsed, eye, d, player) }
+                if(d > h.distance) continue
+                this.ground(a, k)
+                const body = a.fly ? a.wings : a.rig; body.update(dt, a.fly ? a.fly.path.w : k.gait === 'fly' ? a.path.w : a.w); a.phase = (body.phase ?? 0) * (k.gait === 'walk' ? 6.283 : 1)
+                // a la espalda y lejos no se dibujan, pero siguen con lo suyo
+                if(cam && d > 26 && dx * fx + dz * fz < -d * 0.25) continue
+                nearest = Math.min(nearest, d)
                 // los pequeños andan por encima de la nieve; a los grandes les llega a las patas
-                const lift = this.snow && k.gait !== 'fly' && k.gait !== 'swim' && !a.still ? Math.max(this.snow.weather.depth * 0.16, this.snow.weather.depth - k.r * 0.7) : 0
-                p.set(a.x, a.y + lift + (k.gait !== 'fly' && k.gait !== 'swim' && !valley(a.x, a.z) ? Math.max(sample(a.x, a.z), -0.3) : 0), a.z); q.setFromEuler(e.set(a.pitch ?? 0, a.yaw, a.roll ?? 0)); s.setScalar(visible ? a.size : 0)
-                m.compose(p, q, s)
-                for(const { mesh } of h.meshes) mesh.setMatrixAt(i, m)
-                h.life.setXYZW(i, a.phase, a.stride, a.graze, a.seed); h.beat.setX(i, elapsed + a.seed * 30); h.pose.setXYZ(i, Math.cos(a.yaw) * a.size, Math.sin(a.yaw) * a.size, a.size)
+                const lift = this.snow && k.gait !== 'fly' && k.gait !== 'swim' && !a.still && !a.fly ? Math.max(this.snow.weather.depth * 0.16, this.snow.weather.depth - k.r * 0.7) : 0
+                ;(a.fly ? h.wing : h.mesh).add(body.pose, a, a.y + a.g + lift)
             }
-            const simple = nearest > reach.lod + 6
-            for(const part of h.meshes)
-            {
-                part.mesh.visible = shown > 0
-                if(shown) { part.mesh.instanceMatrix.needsUpdate = true; const g = simple ? part.low : part.high; if(part.mesh.geometry !== g) part.mesh.geometry = g }
-            }
-            if(shown) { h.life.needsUpdate = true; h.beat.needsUpdate = true; h.pose.needsUpdate = true }
+            const simple = nearest > reach.lod * 0.7; h.mesh.end(simple); h.wing?.end(simple)
         }
+    }
+
+    // altura y cuesta del terreno bajo el animal: fuera de los dos valles llanos, la isla tiene relieve
+    ground(a, k)
+    {
+        if(k.gait === 'fly' || k.gait === 'swim' || a.still || a.fly || valley(a.x, a.z)) { a.g = a.gx = a.gz = 0; return }
+        const e = Math.max(0.3, k.r); a.g = Math.max(sample(a.x, a.z), -0.3)
+        a.gx = clamp((sample(a.x + e, a.z) - sample(a.x - e, a.z)) / (2 * e), -0.6, 0.6); a.gz = clamp((sample(a.x, a.z + e) - sample(a.x, a.z - e)) / (2 * e), -0.6, 0.6)
+    }
+
+    // al acercarte ya está en mitad de algo, no arranca desde cero
+    wake(a, k) { if(k.gait === 'fly') return; a.fly = null; a.rig.reset(); this.choose(a); if('lie' in a.rig && a.w.lie) { a.rig.lie = 1 } a.until *= Math.random() }
+
+    choose(a, act = null)
+    {
+        const list = HABITS[a.name], h = act ? list.find(q => q[0] === act) ?? [act, 1, 1, 2, 4] : pick(list, a.still ? (this.night ? 2 : 1) : a.group?.calm || this.night ? 2 : 1)
+        if(a.act === h[0] && !act && !/graze|peck|look/.test(h[0])) return this.choose(a, 'look')
+        a.act = h[0]; a.until = h[3] + Math.random() * (h[4] - h[3]); a.w = { ...DO[a.act] }; a.target = null; a.nibble = 1 + Math.random() * 3
+        if(a.act === 'lie' && BIG.has(a.name) && Math.random() < (this.night ? 0.5 : 0.15)) { a.w.chew = 0; a.w.drowsy = 1; if(a.name === 'horse' && Math.random() < 0.6) a.w.flat = 1 }
+        if(a.name === 'rooster' || a.name === 'gull') a.w.flap = a.name === 'rooster' && a.act === 'crow'
+        if(a.act === 'walk')
+        {
+            // van adonde están los demás, no cada uno a una esquina
+            const r = a.area, g = a.group?.items, mate = g && g.length > 2 && Math.random() < 0.55 ? g[Math.floor(Math.random() * g.length)] : null
+            for(let n = 0; n < 14; n++)
+            {
+                const x = mate && n < 6 ? mate.x + (Math.random() - 0.5) * 6 : r.x + (Math.random() - 0.5) * 2 * (r.hx ?? r.r), z = mate && n < 6 ? mate.z + (Math.random() - 0.5) * 6 : r.z + (Math.random() - 0.5) * 2 * (r.hz ?? r.r)
+                if(this.allowed(a, x, z) && Math.hypot(x - a.x, z - a.z) > 1) { a.target = { x, z }; break }
+            }
+            a.gusto = 0.8 + Math.random() * 0.4
+        }
+        if(a.act === 'fly') this.takeOff(a)
     }
 
     live(a, k, dt, t, eye, d, player)
     {
-        if(a.still) { a.graze = 0.5 + Math.sin(t * 0.4 + a.seed * 9) * 0.5; return }
-        a.until -= dt
-        const scared = k.shy && d < k.shy && player.speed > 0.3
-        if(scared) { a.mood = 'flee'; a.until = 1.6 + a.seed; a.target = null }
-        else if(a.pet && d > 3.2 && d < 26 && riverMargin(eye.x, eye.z) > 0) { a.mood = 'follow'; a.until = 0.4 } // el perro del refugio te acompaña
-        if(a.until <= 0)
+        a.until -= dt; const w = a.w, toYou = wrap(Math.atan2(eye.x - a.x, eye.z - a.z) - a.yaw), height = Math.atan2((eye.y ?? 0) + 1.5 - a.y - (a.g ?? 0) - (k.r > 0.5 ? 1.2 : 0.4) * a.size, Math.max(d, 0.8))
+        const see = (far) => { w.lookYaw = Math.abs(toYou) < 2.3 ? clamp(toYou, -1.45, 1.45) : undefined; w.lookPitch = clamp(-height * 0.8, -0.6, 0.6) }
+        if(a.still) { if(a.until <= 0) this.choose(a); if(d < 5 && a.act === 'look') see(); else w.lookYaw = w.lookPitch = undefined; return }
+
+        // ── miedo: primero levanta la cabeza y mira, luego se aparta, y si corres hacia él, huye; los demás se contagian
+        const moving = player.speed > 0.3, fast = player.speed > 3, shy = k.shy * (fast ? 1.25 : 0.75), g = a.group
+        if(k.shy && moving && d < shy && a.act !== 'flee') { this.scare(a, k); if(g) g.fear = Math.max(g.fear, 1.2) }
+        else if(g?.fear > 0 && a.act !== 'flee' && k.shy > 3 && d < shy * 2.6 && Math.random() < dt * 5) this.scare(a, k)
+        else if(k.shy > 1 && moving && d < k.shy * 1.7 + 2 && !/flee|alert|lie|nap|nest/.test(a.act) && Math.random() < dt * 2.5) { this.choose(a, 'alert'); a.w = { alert: 1, neck: -0.12 }; a.until = 2.5 + Math.random() * 3 }
+        if(a.fly) return
+
+        if(a.name === 'dog') this.dog(a, k, dt, d, toYou, eye, player)
+        if(a.until <= 0) { const was = a.act; if(was === 'flee') { this.choose(a, 'alert'); a.w = { alert: 1, neck: -0.12 }; a.until = 3 + Math.random() * 4 } else if(was === 'roll') this.choose(a, 'shake'); else if(/^(nap|bask)$/.test(was)) this.choose(a, 'stretch'); else this.choose(a) }
+
+        let want = 0, aim = a.yaw; const W = a.w
+        if(a.act === 'alert' || (a.act === 'look' && d < 7) || (a.act === 'sit' && d < 9)) see(); else if(!a.pet) W.lookYaw = W.lookPitch = undefined
+        if(a.act === 'flee') { want = k.run * (0.75 + a.seed * 0.25) * (fast || k.shy > 6 ? 1 : 0.45); aim = Math.atan2(a.x - eye.x, a.z - eye.z) + (a.seed - 0.5) * 1.1 + Math.sin(t * (a.name === 'rabbit' ? 5 : 1.3) + a.seed * 9) * (a.name === 'rabbit' ? 0.7 : 0.25); if(a.dodge) aim += a.dodge }
+        else if(a.act === 'follow') { want = a.goal ?? 0; aim = a.yaw + toYou }
+        else if(a.act === 'walk')
         {
-            const roll = Math.random()
-            a.mood = roll < 0.5 ? 'graze' : roll < 0.7 ? 'look' : 'walk'; a.until = a.mood === 'walk' ? 7 : 3 + Math.random() * 8
-            if(a.mood === 'walk')
-                for(let n = 0; n < 12; n++)
-                {
-                    const r = a.area, x = r.x + (Math.random() - 0.5) * 2 * (r.hx ?? r.r), z = r.z + (Math.random() - 0.5) * 2 * (r.hz ?? r.r)
-                    if(this.allowed(a, x, z)) { a.target = { x, z }; break }
-                }
+            if(!a.target) a.until = 0
+            else { const dx = a.target.x - a.x, dz = a.target.z - a.z, q = Math.hypot(dx, dz); if(q < 0.45) { a.until = Math.min(a.until, 0.1); a.target = null } else { want = k.speed * (a.gusto ?? 1) * clamp(q / 0.9, 0.45, 1); aim = Math.atan2(dx, dz) } }
         }
-        let want = 0, aim = a.yaw
-        if(a.mood === 'flee') { want = k.run; aim = Math.atan2(a.x - eye.x, a.z - eye.z) + (a.seed - 0.5) * 0.9 }
-        else if(a.mood === 'follow') { want = d > 6 ? k.run : k.speed * 1.6; aim = Math.atan2(eye.x - a.x, eye.z - a.z) }
-        else if(a.mood === 'walk' && a.target)
+        else if(a.act === 'graze' || a.act === 'sniff' || a.act === 'peck' || a.act === 'dig')
         {
-            const dx = a.target.x - a.x, dz = a.target.z - a.z
-            if(Math.hypot(dx, dz) < 0.5) { a.target = null; a.mood = 'graze'; a.until = 5 + Math.random() * 8 } else { want = k.speed; aim = Math.atan2(dx, dz) }
+            // come, da un par de pasos sin levantar la cabeza y sigue; a ratos la levanta y mastica
+            a.nibble -= dt
+            if(a.nibble < 0) { if(a.stroll) { a.stroll = 0; a.nibble = (a.act === 'sniff' ? 0.6 : 2.5) + Math.random() * 4 } else if(Math.random() < 0.22 && a.act !== 'dig') { a.pause = 1.5 + Math.random() * 2.5; a.nibble = a.pause + 1 } else { a.stroll = 1; a.nibble = 0.7 + Math.random() * (a.act === 'sniff' ? 2.2 : 1.1); a.veer = (Math.random() - 0.5) * 1.3 } }
+            a.pause = Math.max(0, (a.pause ?? 0) - dt); const eat = a.pause > 0 ? 0 : 1; if('graze' in W) { W.graze = eat; W.chew = 1 - eat } else if('peck' in W) W.peck = eat
+            if(a.stroll && eat) { want = k.speed * (a.act === 'sniff' ? 0.75 : 0.5); aim = a.yaw + a.veer * 0.6; const r = a.area; if(!this.allowed(a, a.x + Math.sin(a.yaw) * (k.r + 0.6), a.z + Math.cos(a.yaw) * (k.r + 0.6))) aim = Math.atan2(r.x - a.x, r.z - a.z) }
         }
-        a.speed += (want - a.speed) * Math.min(1, dt * (want > a.speed ? 3.5 : 2.5))
-        let turn = Math.atan2(Math.sin(aim - a.yaw), Math.cos(aim - a.yaw))
-        if(want > 0) a.yaw += Math.sign(turn) * Math.min(Math.abs(turn), dt * (k.r > 0.5 ? 1.7 : 3.6))
+        // echado no se anda: antes hay que levantarse
+        const down = Math.max(a.rig.lie ?? 0, (a.rig.H ?? 0) * 0.9, a.rig.s.sit ?? 0); if(want > 0 && down > 0.12) want = 0
+
+        const turn = wrap(aim - a.yaw); if(Math.abs(turn) > 1 && want > 0) want *= a.act === 'flee' ? 0.6 : 0.45
+        a.speed += clamp(want - a.speed, -dt * (k.run * 0.9 + 0.8), dt * (k.run * 0.55 + 0.5)); if(want === 0 && a.speed < 0.03) a.speed = 0
+        const spin = down > 0.12 || (want === 0 && a.speed === 0) ? 0 : clamp(turn * 2.6, -k.turn, k.turn) * (0.45 + 0.55 * clamp(a.speed / (k.speed + 0.01))); a.spin += (spin - a.spin) * ease(dt, 7); a.yaw += a.spin * dt
         if(a.speed > 0.02)
         {
-            const nx = a.x + Math.sin(a.yaw) * a.speed * dt, nz = a.z + Math.cos(a.yaw) * a.speed * dt
-            if(a.mood === 'follow' ? riverMargin(nx, nz) > 0.3 : this.allowed(a, nx, nz)) { a.x = nx; a.z = nz }
-            else { a.yaw += dt * 3; a.target = null; if(a.mood === 'walk') a.until = 0 }
-            const probe = { x: a.x, z: a.z }, own = a.body; if(own) own.r = 0
+            const v = a.speed * dt * (a.rig.pace ?? 1), nx = a.x + Math.sin(a.yaw) * v, nz = a.z + Math.cos(a.yaw) * v
+            if(a.act === 'follow' ? riverMargin(nx, nz) > 0.3 : this.allowed(a, nx, nz)) { a.x = nx; a.z = nz; a.dodge = (a.dodge ?? 0) * (1 - ease(dt, 0.6)) }
+            else { a.speed *= 1 - ease(dt, 9); a.target = null; if(a.act === 'walk') a.until = 0; a.dodge = (a.seed > 0.5 ? 1 : -1) * 1.9; if(a.act !== 'flee') { const r = a.area; a.spin += clamp(wrap(Math.atan2(r.x - a.x, r.z - a.z) - a.yaw), -1, 1) * dt * 8 } }
+            const px = a.x, pz = a.z, probe = { x: a.x, z: a.z }, own = a.body; if(own) own.r = 0
             this.colliders.resolve(probe, k.r * 0.7); a.x = probe.x; a.z = probe.z
             if(own) { own.r = k.r; own.x = a.x; own.z = a.z }
+            // si choca, cambia de idea en vez de empujar la pared
+            if(Math.hypot(a.x - px, a.z - pz) > v * 0.6) { a.stuck = (a.stuck ?? 0) + dt; if(a.stuck > 0.7) { a.stuck = 0; if(a.act === 'walk') a.until = 0; else a.dodge = (a.dodge > 0 ? -1 : 1) * 1.6 } } else a.stuck = 0
         }
-        const gait = k.gait === 'swim' ? 0 : Math.min(1, a.speed / (k.speed * 1.15)) * (a.speed > k.speed * 1.5 ? 1.35 : 0.85)
-        a.stride += (gait - a.stride) * Math.min(1, dt * 6)
-        // la zancada avanza lo que el animal recorre: las patas no patinan
-        a.phase += dt * a.speed * 6.283 / Math.max(0.16, k.r * (k.gait === 'bird' ? 1.5 : 2.4) * (a.speed > k.speed * 1.6 ? 2 : 1))
-        const bird = k.gait === 'bird', head = a.mood === 'graze' ? (bird ? Math.max(0, Math.sin(t * 5.5 + a.seed * 20)) * (Math.sin(t * 0.7 + a.seed * 30) > -0.3 ? 1 : 0) : 0.86 + Math.sin(t * 1.9 + a.seed * 9) * 0.12) : 0
-        a.graze += (head - a.graze) * Math.min(1, dt * (bird ? 14 : 1.8))
-        if(k.gait === 'swim') { const r = riverAt(a.x, a.z); a.y = (r?.level ?? -0.5) - 0.045 + Math.sin(t * 1.7 + a.seed * 20) * 0.012; a.roll = Math.sin(t * 1.3 + a.seed * 9) * 0.05; if(r && r.d > r.w * 0.8) { a.yaw = Math.atan2(RIVER[0].x * 0 + a.area.x - a.x, a.area.z - a.z) } }
+        // no se pisan unos a otros
+        if(g && !a.body && a.speed > 0.02) for(const o of g.items) if(o !== a) { const dx = a.x - o.x, dz = a.z - o.z, q = Math.hypot(dx, dz), m = k.r * 1.7; if(q < m && q > 1e-3) { a.x += dx / q * (m - q) * dt * 3; a.z += dz / q * (m - q) * dt * 3 } }
+        if(k.gait === 'swim') { const r = riverAt(a.x, a.z); a.y = (r?.level ?? -0.5) - 0.045 + Math.sin(t * 1.7 + a.seed * 20) * 0.012; if(r && r.d > r.w * 0.8) a.spin += clamp(wrap(Math.atan2(a.area.x - a.x, a.area.z - a.z) - a.yaw), -1, 1) * dt * 12 }
     }
 
-    // planean en círculo, ganan altura con las corrientes y aletean a ratos
-    fly(a, dt, t)
+    scare(a, k)
     {
-        const c = a.sky, dir = a.seed > 0.5 ? 1 : -1, w = (c.h > 25 ? 7 : 5.5) / c.r * dir, ang = t * w + a.seed * 40
-        a.x = c.x + Math.cos(ang) * c.r; a.z = c.z + Math.sin(ang) * c.r
-        a.y = c.h + Math.sin(t * 0.23 + a.seed * 20) * c.r * 0.12
-        a.yaw = Math.atan2(-Math.sin(ang) * dir, Math.cos(ang) * dir); a.roll = -dir * 0.32; a.pitch = -Math.cos(t * 0.23 + a.seed * 20) * 0.08
-        const active = Math.max(0, Math.sin(t * 0.45 + a.seed * 30))
-        a.stride += ((active > 0.25 ? 0.85 : 0.06) - a.stride) * Math.min(1, dt * 2); a.phase += dt * (c.h > 25 ? 6.5 : 9)
+        if(k.wings) { a.group && (a.group.fear = 1.5); this.takeOff(a); return }
+        a.act = 'flee'; a.w = { neck: -0.1, tail: k.shy > 6 ? 1.2 : 0.4, alert: 0.6 }; a.until = 1.8 + a.seed * 1.6 + (k.shy > 6 ? 2 : 0); a.target = null; a.dodge = 0
     }
+
+    // el perro del refugio te acompaña: trota a tu lado, se sienta cuando te paras, juega, se tumba si tardas
+    dog(a, k, dt, d, toYou, eye, player)
+    {
+        const water = riverMargin(eye.x, eye.z) > 0 && Math.abs((eye.y ?? 0) - a.y - (a.g ?? 0)) < 2.5, W = a.w; a.joy = Math.max(0, (a.joy ?? 0) - dt)
+        if(!a.pet)
+        {
+            if(d < 7 && d > 1.7 && water && !a.met && this.allowed(a, eye.x, eye.z) && a.act !== 'follow') { this.choose(a, 'follow'); a.until = 5; a.met = 40; a.joy = 14 } // sale a saludarte
+            a.met = Math.max(0, (a.met ?? 0) - dt) || 0
+        }
+        const heel = 1.9 + a.seed * 0.5
+        if((a.pet && d > 3.4 && d < 30 && water) || a.act === 'follow')
+        {
+            if(a.act !== 'follow') { this.choose(a, 'follow'); a.joy = Math.max(a.joy, 6) }
+            a.until = 0.5; a.goal = d < heel ? 0 : clamp(Math.max(player.speed, 0.6) * 0.9 + (d - heel) * 0.9, 0.7, d > 9 ? k.run * 1.25 : k.run); a.w.wag = d < 5 ? 0.6 : 0.2; a.w.pant = 1; a.w.lookYaw = clamp(toYou, -0.8, 0.8)
+            if(d < heel && a.speed < 0.3) { this.choose(a, this.idle > 0.5 ? (Math.random() < 0.3 ? 'stretch' : 'sit') : 'look'); if(this.idle < 0.5) a.until = 1.2 }
+        }
+        else if(a.pet && d < 6 && player.speed > 0.5 && /sit|look|sniff|walk/.test(a.act) && a.until > 2) a.until = 1 + Math.random()
+        if(/^(sit|look|lie|stretch|follow)$/.test(a.act) && d < 6) { a.w.wag = Math.max(a.act === 'follow' ? a.w.wag ?? 0 : 0, a.joy > 0 ? 0.9 : d < 2.2 ? 0.55 : 0.12); a.w.lookYaw = Math.abs(toYou) < 2 ? clamp(toYou, -1.3, 1.3) : undefined; a.w.lookPitch = -clamp(1.0 / Math.max(d, 1), 0, 0.55); a.w.tilt = a.act === 'sit' && d < 3 ? noise(this.idle * 0.35 + a.seed) > 0.35 ? 0.28 : 0 : 0 }
+    }
+
+    takeOff(a)
+    {
+        const land = () => { const r = a.area; for(let n = 0; n < 20; n++) { const x = r.x + (Math.random() - 0.5) * 2 * r.r, z = r.z + (Math.random() - 0.5) * 2 * r.r; if(this.allowed(a, x, z) && Math.hypot(x - this.player.position.x, z - this.player.position.z) > 7) return { x, y: 0, z } } return null }
+        a.fly = { path: new Vuelo(a, { from: { x: a.x, y: a.y, z: a.z }, away: this.player.position, cruise: KINDS[a.name].cruise, land, home: a.area }) }; a.wings.s.brake = 1; this.onWings?.(a)
+    }
+    flight(a, k, dt) { if(a.fly.path.update(dt)) { a.fly = null; a.y = 0; a.speed = 0; a.rig.reset(); this.choose(a, Math.random() < 0.5 ? 'shake' : 'look') } }
 }

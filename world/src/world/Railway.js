@@ -11,6 +11,9 @@ import { cull, reach } from './Chunks.js'
 import { loadModel } from './glb.js'
 import { Luz } from './Luz.js'
 import { Via, GAUGE } from './Via.js'
+import { billboards } from './Horizon.js'
+import { valueNoise, fbm } from './noise.js'
+import { placeLamps } from './Farolas.js'
 import { plankTexture, signTexture } from './textures.js'
 import { riverMargin } from './river.js'
 import { tex } from './materials.js'
@@ -146,13 +149,7 @@ export class Railway
                 box(1.5, 0.3, 0.05, wood, x, 1.3, 3.07)
                 for(const s of [-0.65, 0.65]) box(0.07, 0.45, 0.4, black, x + s, 0.76, 2.86)
             }
-            // farolas y rótulos
-            for(const x of [-5.6, 5.6])
-            {
-                part(new THREE.CylinderGeometry(0.05, 0.08, 2.7, 10), black, x, 1.9, 2.9)
-                box(0.26, 0.3, 0.26, glow, x, 3.38, 2.9)
-                part(new THREE.ConeGeometry(0.27, 0.18, 4), black, x, 3.62, 2.9).rotation.y = Math.PI / 4
-            }
+            // rótulos
             const sign = new THREE.MeshStandardNodeMaterial({ map: signTexture(h.name, { width: 768, height: 192, sub: null, font: '84px Rye, Georgia, serif' }), roughness: 0.8 })
             for(const x of [-4.2, 4.2])
             {
@@ -172,11 +169,13 @@ export class Railway
             const solid = (x, z, hw, hd, extra) => colliders.boxes.push({ ...at(x, z), hw, hd, rot: h.yaw, ...extra })
             solid(0, 3.11, 3.05, 0.07, { h: 3.1 }); for(const x of [-1.4, 1.4]) { solid(x, 2.88, 0.76, 0.2, { top: 1.0 }); for(const u of [-0.38, 0.38]) colliders.seats.push({ ...at(x + u, 2.82), y: 1.005, rot: h.yaw + Math.PI, ahead: 0.55 }) }
             for(const x of [-4.2, 4.2]) solid(x, 3.05, 1.05, 0.06, { base: 1.95 }); solid(3.6, 2.5, 0.3, 0.18, { top: 1.26 })
-            for(const x of [-5.6, 5.6]) colliders.circles.push({ ...at(x, 2.9), r: 0.09 })
+            for(const x of [-5.9, 5.9]) { const q = at(x, 2.75); colliders.circles.push({ ...q, r: 0.2 }); (this.posts ??= []).push({ ...q, y: 0.45, turn: h.yaw, scale: 0.92 }) }
             colliders.circles.push({ ...at(9.2, 1.9), r: 0.14 })
             batch(g)
             cull([{ x: h.x, z: h.z }], [g], 140)
         }
+
+        this.lamps = placeLamps(scene, this.posts)
 
         // telégrafo: postes con cruceta y aisladores, y cables que cuelgan entre ellos
         const stops = halts()

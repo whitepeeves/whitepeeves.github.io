@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { placeLamps } from './Farolas.js'
 import { attribute, positionLocal, vec3, smoothstep } from 'three/tsl'
 import { Mason, stuff } from './mason.js'
 import { Geo } from './Flora.js'
@@ -232,7 +233,8 @@ export class Desert
         k.at(-10.5, 0, 9, 0.9, () => { for(const s of [-1.5, 0, 1.5]) k.log(wood, [s, -0.2, 0], [s, 1.0, 0], 0.07); k.log(wood, [-1.9, 0.95, 0], [1.9, 0.98, 0], 0.06) }); k.at(3.4, 0, -3.6, 0.4, () => { k.box(wood, 1.9, 0.08, 0.4, 0, 0.44, 0); for(const s of [-0.7, 0.7]) k.stone(stone, 0.4, 0.5, 0.4, s, 0.2, 0) }); colliders.seats.push({ ...spot(w, 3.4, -3.6), y: w.position.y + 0.48, rot: w.rotation.y + 0.4 + Math.PI, ahead: 0.55 })
         k.build(w, { distance: 130 })
         // faroles de la plaza
-        const posts = new Mason(405); for(const [x, z] of [[334, -517], [349, -515], [337, -504]]) { const y = sample(x, z); posts.log(wood, [x, y - 0.3, z], [x, y + 2.7, z], 0.07); posts.log(wood, [x, y + 2.55, z], [x + 0.5, y + 2.68, z], 0.035, { sides: 6 }); posts.put(iron, new THREE.ConeGeometry(0.15, 0.12, 6), x + 0.45, y + 2.5, z); posts.put(iron, new THREE.CylinderGeometry(0.1, 0.08, 0.03, 6), x + 0.45, y + 2.18, z); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.05, 0.22, 8), this.glow); m.position.set(x + 0.45, y + 2.32, z); this.scene.add(m); cull([{ x, z }], [m], 130); this.lamps.push({ x: x + 0.45, y: y + 2.3, z }); colliders.circles.push({ x, z, r: 0.1 }) } posts.build(this.scene, { distance: 130 })
+        const posts = [[334, -517], [349, -515], [337, -504]].map(([x, z]) => ({ x, y: sample(x, z), z, turn: x % 6.283 }))
+        this.lamps.push(...placeLamps(this.scene, posts)); for(const { x, z } of posts) colliders.circles.push({ x, z, r: 0.2 })
 
         // ── la aguada del tren, al otro lado de la vía, y el molino de viento que la llena
         const t = put(364, -462.5, 0.1), q = new Mason(406), H = 4.4

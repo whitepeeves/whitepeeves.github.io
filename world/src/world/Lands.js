@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { placeLamps } from './Farolas.js'
 import { texture, uv, vec2, vec3, mix, smoothstep, time, color, attribute, positionLocal, cameraPosition } from 'three/tsl'
 import { Mason, stuff } from './mason.js'
 import { fromLibrary } from './materials.js'
@@ -21,6 +22,7 @@ export class Lands
         this.lamps = []; this.sails = []; this.flags = []; this.glow = new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6 })
         this.bloom = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }); this.bloom.emissiveNode = attribute('color', 'vec3').mul(0.1).mul(day.ambient)
         this.farms(); this.windmills(); this.harbours(); this.lumber(); this.stones(); this.lighthouse(); this.springs(); this.peaks(); this.cypresses(); this.volcano(); this.balloons(); this.offshore(); this.rests()
+        this.lamps = placeLamps(this.scene, this.posts ?? [])
     }
     place(x, z, ry = 0, y = Math.max(0, sample(x, z))) { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; this.scene.add(g); g.updateMatrixWorld(true); return g }
     world(g, x, z) { const v = new V(x, 0, z).applyMatrix4(g.matrixWorld); return { x: v.x, z: v.z } }
@@ -120,7 +122,7 @@ export class Lands
             for(const [u, v] of [[1.5, 0], [-4.8, 28.6], [4.8, 28.6]]) { const w = this.world(g, u, v); this.lamp(w.x, w.z, v > 5 ? 0.6 : 0) }
         }
     }
-    lamp(x, z, y = Math.max(0, sample(x, z))) { const k = new Mason(3), iron = stuff('iron'), wood = stuff('drift'); k.log(wood, [x, y - 0.2, z], [x, y + 2.5, z], 0.065); k.box(iron, 0.4, 0.035, 0.035, x + 0.18, y + 2.42, z); k.put(iron, new THREE.ConeGeometry(0.15, 0.11, 6), x + 0.34, y + 2.32, z); k.build(this.scene, { distance: 120 }); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.05, 0.2, 8), this.glow); m.position.set(x + 0.34, y + 2.17, z); this.scene.add(m); cull([{ x, z }], [m], 160); this.lamps.push({ x: x + 0.34, y: y + 2.15, z }); this.ring(x, z, 0.1) }
+    lamp(x, z, y = Math.max(0, sample(x, z))) { (this.posts ??= []).push({ x, y, z, turn: (x * 7 + z * 3) % 6.283 }); this.ring(x, z, 0.2) }
 
     // ── El claro del leñador, junto al Lago Carmín
     lumber()

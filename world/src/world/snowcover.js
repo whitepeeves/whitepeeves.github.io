@@ -18,6 +18,8 @@ export const snow = {
     center: uniform(new THREE.Vector2()), ref: uniform(0),
     // r: suelo, g: lo más alto, b: cielo abierto 0..1, a: abrigo de paredes 0..1 (alturas respecto a ref)
     map: texture(blank(0, 0, 1, 0)),
+    // vía del tren: r distancia al eje más uno (0: no hay vía), g nieve caída desde el último tren, b cordón a los lados, a ola delante de la cuña
+    rail: texture(blank(0, 0, 0, 0)), railOn: uniform(0),
     noise: null,
     coaches: [0, 1, 2].map(() => uniform(new THREE.Vector4(0, -999, 1, 0))), // x, z y rumbo (cos, sen) de cada coche del tren
 }
@@ -43,7 +45,17 @@ export const lying = (p, m) =>
     const drifts = n.mul(0.62).add(0.66).add(f.sub(0.5).mul(0.16)).add(m.a.mul(0.75))
     const coast = float(152).add(sin(p.x.mul(0.035)).mul(6)).add(sin(p.x.mul(0.11).add(1)).mul(2.5))
     const dry = smoothstep(-0.44, -0.3, y).mul(smoothstep(1.2, 4, coast.sub(p.y))) // ni en el agua ni donde rompen las olas
-    return snow.depth.max(high).mul(drifts).mul(m.b).mul(dry)
+    const base = snow.depth.max(high).mul(drifts).mul(m.b).mul(dry)
+    // por la vía pasa la cuña: corredor limpio en medio y lo apartado en cordones, a terrones y desiguales
+    const r = snow.rail.sample(mapUV(p)).level(0), on = snow.railOn.mul(insideMap(p)).mul(step(0.5, r.r)), lat = mix(float(9), r.r.sub(1), step(0.5, on))
+    const lump = texture(snow.noise, p.mul(0.83)).level(0).r, crumb = texture(snow.noise, p.mul(2.9)).level(0).r
+    const edge = lat.add(f.sub(0.5).mul(0.5)).add(crumb.sub(0.5).mul(0.1)), lane = smoothstep(2.0, 1.72, edge)
+    const crest = smoothstep(1.7, 2.45, edge).mul(smoothstep(5.0, 2.25, lat.add(lump.sub(0.5).mul(1.5)))), free = smoothstep(0.5, 0.3, m.g.sub(m.r)).mul(m.b).mul(dry)
+    const pile = r.b.mul(crest).mul(lump.mul(0.95).add(crumb.mul(0.14)).add(0.4)), wave = r.a.mul(lump.mul(0.5).add(crumb.mul(0.25)).add(0.62))
+    const left = mix(base, base.mul(r.g.div(snow.depth.max(0.004)).clamp(0, 1)), lane.mul(on))
+    // la nieve entera alisa carriles, traviesas y balasto: rellena hasta la cabeza del carril
+    const fill = float(0.31).sub(y).max(0).mul(smoothstep(2.9, 1.5, lat)).mul(smoothstep(0.03, 0.2, left)).mul(free).mul(on)
+    return left.add(fill).add(pile.max(wave).mul(free).mul(on))
 }
 
 export const snowTint = (p) => mix(vec3(0.70, 0.78, 0.90), vec3(0.93, 0.95, 0.98), texture(snow.noise, p.mul(0.13)).r.mul(0.6).add(texture(snow.noise, p.mul(1.7)).r.mul(0.4)))

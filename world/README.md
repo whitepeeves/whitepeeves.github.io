@@ -61,3 +61,7 @@ Personaje al saltar y trepar (`src/game/Player.js`, `Character.js`): cada gesto 
 (`path`), dónde agarra la mano y a qué altura va la cadera; `Character.plant` coloca el cuerpo ahí con cinemática inversa. Las rutas se
 calculan con la altura y el fondo reales del obstáculo. `Character.stand` apoya cada pie en lo que tiene debajo, con su inclinación, y
 `Player.balance` lleva el peso hacia dentro del apoyo. En los huesos solo se usan los nombres `Bip01_*`.
+
+Trenes (`src/world/Train.js`): `Convoy` lleva tres (cuatro si la vuelta pasa de 2,2 km), repartidos a distancias iguales; hacia fuera se comporta como el más
+cercano al jugador, y si el de delante está cerca se espera en la parada. `Bajos.js` son bastidores, bojes, frenos y depósitos. De lejos se usa `solidFar`
+(lod.js), que no abre agujeros. `Quitanieves.js`: la cuña, la nieve que queda en cada metro de vía y los cordones de los lados; `snowcover.lying` los suma al manto.

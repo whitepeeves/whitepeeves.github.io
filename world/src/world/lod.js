@@ -64,3 +64,23 @@ export function thinCanopy(source, keep = 3, grow = 1.55)
     out.setIndex(result)
     return out
 }
+
+// Para máquinas: quita triángulos sin mover ninguna chapa más de unos milímetros por metro. Nada de agrupar por rejilla, que abre agujeros.
+const fine = new WeakMap()
+export function solidFar(source, error = 0.0016)
+{
+    if(fine.has(source)) return fine.get(source)
+    let out = null
+    if(source.index && source.index.count > 1800 && source.groups.length < 2)
+    {
+        const p = source.attributes.position, positions = new Float32Array(p.count * 3)
+        for(let i = 0; i < p.count; i++) positions.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3)
+        const [result] = MeshoptSimplifier.simplify(new Uint32Array(source.index.array), positions, 3, Math.floor(source.index.count / 3 * 0.18) * 3, error)
+        if(result.length && result.length < source.index.count * 0.85)
+        {
+            out = new THREE.BufferGeometry(); for(const [name, a] of Object.entries(source.attributes)) out.setAttribute(name, a)
+            out.setIndex(new THREE.BufferAttribute(result, 1)); out.boundingSphere = source.boundingSphere; out.boundingBox = source.boundingBox
+        }
+    }
+    fine.set(source, out); return out
+}

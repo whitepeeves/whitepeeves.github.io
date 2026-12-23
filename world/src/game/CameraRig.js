@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu'
-import { peakHeight } from '../world/terrain.js'
+import { wildGround, valley, waterAt } from '../world/wild.js'
 import { riverGround } from '../world/river.js'
 
-const groundHeight = (x, z) => { const h = peakHeight(x, z); return h > 0 ? h : Math.max(riverGround(x, z), -0.35) }
+// el suelo, o el agua que lo cubre (el barranco baja de cota cero y está seco)
+const groundHeight = (x, z, y) => { const w = wildGround(x, z, y); if(w != null) return Math.max(w, (waterAt(x, z) ?? -99) - 0.35); return Math.max(riverGround(x, z), -0.35) }
 
 const damp = (a, b, lambda, dt) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-lambda * dt))
 
@@ -53,13 +54,13 @@ export class CameraRig
     carry(move, yaw) { move(this.position); move(this.lookAt); this.yaw += yaw }
 
     // Si la cámara quedara dentro de una casa, se acerca al personaje
-    avoid(from, to)
+    avoid(from, to, floor = null, y = 0)
     {
-        const p = new THREE.Vector3()
+        const p = new THREE.Vector3(), far = from.distanceTo(to) + 1, near = this.obstacles?.filter(b => b.h && Math.abs(b.x - from.x) < far + b.hw + b.hd && Math.abs(b.z - from.z) < far + b.hw + b.hd) // solo lo que está al alcance
         for(let i = 1; i <= 24; i++)
         {
             p.lerpVectors(from, to, i / 24)
-            const inside = this.blocks?.some(f => f(p)) || this.obstacles?.some(b =>
+            const inside = this.blocks?.some(f => f(p)) || near?.some(b =>
             {
                 if(!b.h || p.y > b.h) return false
                 const dx = p.x - b.x, dz = p.z - b.z, c = Math.cos(b.rot), s = Math.sin(b.rot)
@@ -67,6 +68,9 @@ export class CameraRig
             })
             if(inside) { to.lerpVectors(from, to, Math.max(0.12, (i - 1) / 24)); return }
         }
+        // en el monte, una loma o una pared de roca tampoco se cuela entre la cámara y el personaje
+        if(!floor || valley(from.x, from.z) && valley(to.x, to.z)) return
+        for(let i = 2; i <= 24; i++) { p.lerpVectors(from, to, i / 24); if(floor(p.x, p.z, y) > p.y - 0.22) { to.lerpVectors(from, to, Math.max(0.14, (i - 1.5) / 24)); return } }
     }
 
     // Dentro de una casa la cámara no atraviesa paredes ni techo
@@ -114,8 +118,8 @@ export class CameraRig
                 wantLook.y + Math.sin(this.pitch) * this.distance,
                 wantLook.z + Math.cos(this.yaw) * cp * this.distance
             )
-            wantPos.y = Math.max(wantPos.y, floor(wantPos.x, wantPos.z) + 0.6)
-            const clip = () => { if(this.room) this.confine(wantLook, wantPos); else this.avoid(wantLook, wantPos) }
+            { const need = floor(wantPos.x, wantPos.z, target.y) + 0.6 - wantPos.y; if(need > 0) wantPos.y += Math.min(need, 1.6) } // lo que falte lo resuelve avoid(), acercándola
+            const clip = () => { if(this.room) this.confine(wantLook, wantPos); else this.avoid(wantLook, wantPos, floor, target.y) }
             clip()
             // en sitios estrechos, cámara al hombro: el cuerpo se queda a un lado y se ve por dónde se va
             const tight = THREE.MathUtils.clamp(1 - (wantPos.distanceTo(wantLook) - 0.5) / 1.9, 0, 1)
@@ -143,7 +147,7 @@ export class CameraRig
         // al cruzar una puerta la cámara no atraviesa la pared mientras se recoloca
         if(this.room && !this.focus) { const from = new THREE.Vector3(target.x, target.y + Math.max(0.7, eyes * 0.9), target.z); this.confine(from, this.position) }
         this.close = Math.hypot(this.position.x - target.x, this.position.y - target.y - eyes * 0.85, this.position.z - target.z)
-        if(!this.focus) this.position.y = Math.max(this.position.y, floor(this.position.x, this.position.z) + 0.5)
+        if(!this.focus) this.position.y = Math.max(this.position.y, floor(this.position.x, this.position.z, target.y) + 0.5)
         // primera persona: ojos del personaje, con un leve balanceo al andar
         this.blend = jump ? (this.first ? 1 : 0) : damp(this.blend, this.first && !this.focus ? 1 : 0, 9, dt)
         if(this.blend < 0.002) this.blend = 0; else if(this.blend > 0.998) this.blend = 1

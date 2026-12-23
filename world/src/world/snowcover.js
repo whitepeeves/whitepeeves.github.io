@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu'
-import { If, uv, texture, uniform, vec2, vec3, float, mix, smoothstep, positionWorld, normalWorldGeometry, faceDirection, sin, step, diffuseContribution, roughness, metalness } from 'three/tsl'
+import { If, uv, texture, vec2, vec3, float, mix, smoothstep, positionWorld, normalWorldGeometry, faceDirection, sin, step, diffuseContribution, roughness, metalness } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 import { SAND } from './coast.js'
+import { aridNode, ashNode, snowlineNode, eternalNode, tunnelShade } from './wildnodes.js'
 
 // Lo que comparten el manto de nieve, los copos y todos los materiales del mundo:
 // cuánta nieve hay y el mapa cenital que dice dónde puede caer (nada bajo un tejado, un porche o un puente).
@@ -38,25 +40,26 @@ export const lying = (p, m) =>
     const n = texture(snow.noise, p.mul(0.043)).level(0).r, f = texture(snow.noise, p.mul(0.31)).level(0).r
     const y = m.r.add(snow.ref)
     // en la cumbre hay nieve siempre
-    const high = smoothstep(14, 21, y.add(n.sub(0.5).mul(5))).mul(0.24)
+    const line = snowlineNode(p), high = smoothstep(line, line.add(7), y.add(n.sub(0.5).mul(5))).mul(0.24)
     // el viento la reparte: ventisqueros al abrigo de las paredes, menos en lo expuesto
     const drifts = n.mul(0.62).add(0.66).add(f.sub(0.5).mul(0.16)).add(m.a.mul(0.75))
     const coast = float(152).add(sin(p.x.mul(0.035)).mul(6)).add(sin(p.x.mul(0.11).add(1)).mul(2.5))
     const dry = smoothstep(-0.44, -0.3, y).mul(smoothstep(1.2, 4, coast.sub(p.y))) // ni en el agua ni donde rompen las olas
-    return snow.depth.max(high).mul(drifts).mul(m.b).mul(dry)
+    return snow.depth.max(high).mul(drifts).mul(m.b).mul(dry).mul(aridNode(p).oneMinus()).mul(ashNode(p).oneMinus())
 }
 
 export const snowTint = (p) => mix(vec3(0.70, 0.78, 0.90), vec3(0.93, 0.95, 0.98), texture(snow.noise, p.mul(0.13)).r.mul(0.6).add(texture(snow.noise, p.mul(1.7)).r.mul(0.4)))
 
 // Nieve posada en cualquier material: se añade en el sombreador estándar, así que vale para casas, árboles, vías, animales…
 // material.userData.snow: false (nunca), 'body' (personaje), 'ground' (deja paso al manto cerca de la cámara) o 'grass'
+const lies = (mode) => mode === 'body' ? snow.body : mode === 'relief' ? snow.dust : snow.dust.max(eternalNode(positionWorld.xz, positionWorld.y).mul(0.78)) // el monte pinta la suya
 function cover(mode, double)
 {
     const p = positionWorld, flat = p.xz
     // sobre el personaje, el dibujo va pegado a la ropa y no al mundo
     const n = mode === 'body' ? texture(snow.noise, uv().mul(3)).r : texture(snow.noise, flat.mul(0.83).add(p.y.mul(0.37))).r, fine = mode === 'body' ? texture(snow.noise, uv().mul(11)).r : texture(snow.noise, flat.mul(3.1).add(p.y.mul(1.3))).r
     const up = mode === 'grass' ? float(0.75) : double ? normalWorldGeometry.y.mul(faceDirection) : normalWorldGeometry.y // tejas de dos caras: cuenta la que se ve
-    const amount = mode === 'body' ? snow.body : snow.dust
+    const amount = lies(mode)
     // primero cuaja lo llano y luego va subiendo por las pendientes
     const edge = mix(float(1.25), float(0.38), amount)
     let c = smoothstep(edge.sub(0.12), edge.add(0.14), up.add(n.sub(0.5).mul(0.5)).add(fine.sub(0.5).mul(0.22))).mul(smoothstep(0, 0.12, amount))
@@ -66,6 +69,8 @@ function cover(mode, double)
         const side = mode === 'body' ? uv().mul(5) : vec2(p.x.add(p.z), p.y), blot = texture(snow.noise, side.mul(0.9)).r.mul(0.5).add(texture(snow.noise, side.mul(3.7)).r.mul(0.5))
         c = c.max(smoothstep(0.35, 0.95, normalWorldGeometry.xz.dot(snow.wind).negate()).mul(snow.plaster).mul(smoothstep(0.42, 0.62, blot)).mul(mode === 'body' ? 0.55 : 0.75))
     }
+    // en el desierto no cuaja
+    if(mode !== 'body') c = c.mul(aridNode(flat).oneMinus()).mul(ashNode(flat).oneMinus())
     // el suelo ya usa las 16 texturas que admite WebGPU, así que no consulta el mapa: de cerca lo tapa el manto, que sí lo hace
     if(mode === 'ground') return c.mul(smoothstep(17, 21, flat.sub(snow.eye.xz).length())).clamp(0, 1)
     // los coches se mueven y no salen en el mapa cenital: su techo se tiene en cuenta aquí
@@ -73,7 +78,12 @@ function cover(mode, double)
     const at = flat.add(vec2(n, fine).sub(0.5).mul(0.5)), m = snow.map.sample(mapUV(at)).level(0)
     c = c.mul(mix(float(1), smoothstep(0.75, 0.35, m.g.add(snow.ref).sub(p.y)), insideMap(flat)))
     // en las copas se queda a puñados, con huecos verdes
-    if(mode === 'leaf') c = c.max(smoothstep(0.5, 0.7, fine.mul(0.55).add(n.mul(0.45))).mul(smoothstep(-0.7, 0.4, up)).mul(amount).mul(0.8)).mul(smoothstep(0.3, 0.62, fine.mul(0.6).add(n.mul(0.4))).mul(0.75).add(0.12))
+    if(mode === 'leaf')
+    {
+        // grano menudo entre las hojas, para que de cerca no salgan lunares
+        const grit = texture(snow.noise, vec2(p.x.add(p.y.mul(0.6)), p.z.sub(p.y.mul(0.8))).mul(8.7)).r, load = fine.mul(0.28).add(n.mul(0.32)).add(grit.mul(0.4))
+        c = c.max(smoothstep(0.42, 0.62, load).mul(smoothstep(-0.7, 0.4, up)).mul(amount).mul(0.8)).mul(smoothstep(0.34, 0.56, load).mul(0.8).add(0.1))
+    }
     if(mode === 'grass') c = c.mul(smoothstep(-0.05, 0.5, p.y.sub(m.r).sub(snow.ref)).mul(0.42).add(0.3))
     return c.clamp(0, 1)
 }
@@ -90,9 +100,11 @@ export function installSnowCover(noises)
     {
         variants.call(this, builder)
         const kind = mode(this)
+        // dentro de los túneles no llega más luz que la de los faroles
+        if(this.fog !== false) diffuseContribution.mulAssign(tunnelShade(positionWorld))
         if(kind === false) return
         // sin nieve no cuesta nada
-        If((kind === 'body' ? snow.body : snow.dust).greaterThan(0.001), () =>
+        If(lies(kind).greaterThan(0.001), () =>
         {
             const c = cover(kind, this.side === THREE.DoubleSide && kind === true).toVar()
             roughness.assign(mix(roughness, float(0.78), c))

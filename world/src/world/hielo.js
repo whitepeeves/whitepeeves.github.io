@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { attribute, positionLocal, uniform, vec3, color, mix, smoothstep, normalView, positionViewDirection, float } from 'three/tsl'
+import { attribute, positionLocal, vec3, color, mix, smoothstep, normalView, positionViewDirection, float } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 
 // Carámbanos: gotas de hielo irregulares, gruesas donde nacen y con anillos de cada deshielo. Salen a rachas (unos juntos y largos, otros
 // apenas un botón) y crecen con la nieve: `growth` va de 0 (nada) a 1.

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
-import { texture, uv, attribute, uniform, vec2, vec3, float, mix, color, materialColor, materialRoughness, vertexColor, positionWorld, positionLocal, normalWorld, smoothstep } from 'three/tsl'
+import { texture, uv, attribute, vec2, vec3, float, mix, color, materialColor, materialRoughness, vertexColor, positionWorld, positionLocal, normalWorld, smoothstep } from 'three/tsl'
 import { worn, dull } from './desgaste.js'
+import { uniform } from '../engine/Still.js'
 
 // Materiales y luz horneada de la estación, los coches y la vía. Los modelos solo traen el nombre del material:
 // las texturas son las de la biblioteca (tex/m) y la luz va en un mapa por pieza: R oclusión, G lámparas, B claridad de las ventanas.

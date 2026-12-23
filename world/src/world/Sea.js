@@ -1,8 +1,11 @@
 import * as THREE from 'three/webgpu'
+import { wildGround } from './wild.js'
+import { riverGround } from './river.js'
 import { Fn, positionWorld, positionView, texture, vec2, vec3, float, color, mix, smoothstep, sin, cos, time, cameraPosition, normalize, dot, max, pow, reflect, uniform, attribute, positionLocal } from 'three/tsl'
 import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
 import { coastZ, SAND, JETTY } from './coast.js'
+import { COAST, shore as distance } from './wild.js'
 import { LIGHTHOUSE } from './Lighthouse.js'
 import { LAKE_JETTY } from '../config.js'
 import { cull } from './Chunks.js'
@@ -27,21 +30,20 @@ export class Sea
         // franjas paralelas a la orilla ("shore" = distancia mar adentro), tupidas donde se ven las olas
         const offsets = [-1.6, -1, -0.4, 0.2, 0.8, 1.4, 2, 2.8]
         for(let d = 3.6; d < 46; d += 1.2) offsets.push(d)
-        offsets.push(50, 58, 70, 90, 130, 200, 420, 900)
-        const columns = []
-        for(let x = -900; x < -150; x += 25) columns.push(x)
-        for(let x = -150; x < 550; x += 1.75) columns.push(x)
-        for(let x = 550; x <= 1250; x += 25) columns.push(x)
-        const position = [], shore = [], index = []
-        for(const x of columns)
-            for(const d of offsets) { position.push(x, 0.035 + Math.min(0.03, Math.max(0, d) * 0.003), coastZ(x) + d); shore.push(d) }
+        offsets.push(50, 58, 70, 90, 130, 200, 420, 1000, 2600)
+        // la orilla entera, a pasos de 1,75 m en la playa del sur y de 5 en el resto; cada franja se aparta de ella
+        // siguiendo una costa tanto más suave cuanto más lejos, para que no se cruce consigo misma en las calas
+        const line = [], P = COAST, all = P.length
+        for(let i = 0; i < all; i++) { const a = P[i], b = P[(i + 1) % all], south = a[0] >= -150 && b[0] <= 560 && a[1] > 130 && b[1] > 130, n = south ? 3 : 1; for(let k = 0; k < n; k++) { const x = a[0] + (b[0] - a[0]) * k / n; line.push([x, south ? coastZ(x) : a[1]]) } }
+        const m = line.length, smooth = (r) => line.map((_, i) => { let x = 0, z = 0; for(let k = -r; k <= r; k++) { const q = line[(i + k + m) % m]; x += q[0]; z += q[1] } return [x / (2 * r + 1), z / (2 * r + 1)] })
+        const position = [], shore = [], index = [], bands = offsets.map(d =>
+        {
+            const r = d < 3 ? 1 : Math.min(60, Math.round(2 + d * 0.32)), L = smooth(r), base = d < 3 ? line : L
+            return line.map((_, i) => { const a = L[(i - 1 + m) % m], b = L[(i + 1) % m], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = base[i][0] - (b[1] - a[1]) / l * d, z = base[i][1] + (b[0] - a[0]) / l * d; return [x, z] })
+        })
+        for(let i = 0; i <= m; i++) offsets.forEach((d, j) => { const [x, z] = bands[j][i % m]; position.push(x, 0.035 + Math.min(0.03, Math.max(0, d) * 0.003), z); shore.push(d < 3 ? d : d > 100 ? d : Math.max(1, -distance(x, z))) })
         const n = offsets.length
-        for(let i = 0; i < columns.length - 1; i++)
-            for(let j = 0; j < n - 1; j++)
-            {
-                const a = i * n + j, b = a + n
-                index.push(a, a + 1, b, a + 1, b + 1, b)
-            }
+        for(let i = 0; i < m; i++) for(let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + n; index.push(a, a + 1, b, a + 1, b + 1, b) }
         const g = new THREE.BufferGeometry()
         g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
         g.setAttribute('shore', new THREE.Float32BufferAttribute(shore, 1))
@@ -53,7 +55,7 @@ export class Sea
 
         // olas de Gerstner que entran hacia la playa: [dirección x, z, longitud, altura]
         const waves = [[0.1, -1, 11, 0.13], [-0.38, -0.92, 6.3, 0.07], [0.52, -0.85, 3.9, 0.035]]
-        const amplitude = smoothstep(0.5, 14, attribute('shore', 'float')).mul(smoothstep(260, 90, positionLocal.z))
+        const amplitude = smoothstep(0.5, 14, attribute('shore', 'float')).mul(smoothstep(110, 40, attribute('shore', 'float')))
         const phase = (w) => { const k = Math.PI * 2 / w[2], len = Math.hypot(w[0], w[1]); return { k, x: w[0] / len, z: w[1] / len, speed: Math.sqrt(9.8 * k) } }
         let displaced = positionLocal
         for(const w of waves)
@@ -83,8 +85,10 @@ export class Sea
             const r3 = texture(ripples, p.mul(0.023).add(vec2(time.mul(0.006), time.mul(-0.009)))).xy.sub(0.5)
             const detail = r1.mul(0.55).add(r2.mul(0.35)).add(r3.mul(0.6))
             const distance = positionView.length()
-            const calm = smoothstep(350, 30, distance).mul(0.75).add(0.25)
-            const normal = normalize(vec3(sx.negate().add(detail.x.mul(calm)), 1, sz.negate().add(detail.y.mul(calm))))
+            const calm = smoothstep(350, 30, distance).mul(0.8).add(smoothstep(1400, 300, distance).mul(0.2))
+            // de lejos y desde lo alto las olas no caben en un píxel: se aplanan para que no hagan aguas
+            const swell = smoothstep(430, 110, distance).toVar(); crest = crest.mul(swell)
+            const normal = normalize(vec3(sx.negate().mul(swell).add(detail.x.mul(calm)), 1, sz.negate().mul(swell).add(detail.y.mul(calm))))
 
             // espuma: burbujas a dos escalas, rompientes que avanzan y la lámina de la orilla
             const n1 = texture(noises.perlin, p.mul(0.045).add(vec2(time.mul(0.012), time.mul(-0.02)))).r
@@ -152,6 +156,8 @@ export class Sea
         const paint = (c, o = {}) => new THREE.MeshStandardNodeMaterial({ color: c, roughness: 0.8, ...o })
         const add = (geometry, material, x, y, z, parent = scene) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m }
 
+        // la arena, o el fondo donde desemboca el río y donde la playa se mete en el agua
+        const bottom = (x, z) => wildGround(x, z) ?? riverGround(x, z)
         const stones = new THREE.Group(); scene.add(stones)
         // rocas en los extremos de la playa, y conchas y piedrecitas por la arena
         for(let i = 0; i < 130; i++)
@@ -159,7 +165,7 @@ export class Sea
             const x = i % 3 === 2 ? R(478, 545) : (i % 2 ? 1 : -1) * R(72, 125), z = coastZ(x) + R(-9, 5), s = R(0.3, 1.9)
             const off = Math.hypot(x - LIGHTHOUSE.x, z - LIGHTHOUSE.z); if(off < 7.2 + s * 1.6 || (off < 15 && Math.abs(Math.atan2(x - LIGHTHOUSE.x, z - LIGHTHOUSE.z) - LIGHTHOUSE.rot) < 0.75)) continue // el faro y su entrada, despejados
             const source = assets.rocks[i % assets.rocks.length]
-            const rock = add(source.geometry, source.material, x, -s * 0.05, z, stones)
+            const rock = add(source.geometry, source.material, x, bottom(x, z) - s * 0.05, z, stones)
             rock.scale.set(s * 1.25, s * R(0.9, 1.7), s * R(0.9, 1.5)); rock.rotation.y = R(0, 6)
             if(s > 0.7) colliders.circles.push({ x, z, r: s * 0.95, ghost: true })
             rock.updateMatrixWorld(true); if(s > 0.4) colliders.addRock(source.geometry, rock.matrixWorld)
@@ -171,7 +177,7 @@ export class Sea
         for(let i = 0; i < 3000; i++)
         {
             const x = i < 1500 ? R(-80, 80) : R(130, 470), z = coastZ(x) - Math.pow(rand(), 1.6) * (SAND - 3), s = R(0.02, 0.06)
-            m.compose(new THREE.Vector3(x, s * 0.2, z), q.setFromEuler(e.set(0, R(0, 6), 0)), new THREE.Vector3(s, s * 0.35, s * R(0.6, 1.4)))
+            m.compose(new THREE.Vector3(x, bottom(x, z) + s * 0.2, z), q.setFromEuler(e.set(0, R(0, 6), 0)), new THREE.Vector3(s, s * 0.35, s * R(0.6, 1.4)))
             shells.setMatrixAt(i, m); shells.setColorAt(i, col.set(tones[i % 5]))
         }
         shells.computeBoundingSphere(); shells.receiveShadow = true

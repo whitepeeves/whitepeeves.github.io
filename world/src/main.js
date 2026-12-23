@@ -5,6 +5,7 @@ import { Noises } from './engine/Noises.js'
 import { Wind } from './engine/Wind.js'
 import { Grass } from './engine/Grass.js'
 import { createGrassMask } from './engine/GrassMask.js'
+import { meadowData, meadowNode } from './world/meadow.js'
 import { Sky } from './world/Sky.js'
 import { loadAssets } from './world/Assets.js'
 import { Vegetation } from './world/Vegetation.js'
@@ -19,10 +20,16 @@ import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import { lampMaterials } from './world/Farolas.js'
 import { buildLamps, buildSignpost } from './world/Props.js'
 import { Flora } from './world/Flora.js'
+import { Tunnels } from './world/Tunnels.js'
+import { Highlands } from './world/Highlands.js'
+import { Lands } from './world/Lands.js'
+import { Prairie } from './world/Prairie.js'
+import { Desert } from './world/Desert.js'
+import { aridity, coldness, tunnelOf, TRAILS, PADS, loadIsland } from './world/wild.js'
+import { Mountains } from './world/Mountains.js'
 import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
 import { Lighthouse } from './world/Lighthouse.js'
-import { Peak } from './world/Peak.js'
 import { orchard } from './world/Fields.js'
 import { Castle } from './world/Castle.js'
 import { MiniMap } from './game/MiniMap.js'
@@ -37,6 +44,7 @@ import { Train } from './world/Train.js'
 import { Animals } from './world/Animals.js'
 import { Toys } from './world/Toys.js'
 import { tread } from './engine/Tread.js'
+import { keepStill, placeVisible, refreshAll } from './engine/Still.js'
 import { Cloths } from './world/Cloth.js'
 import { Farm } from './world/Farm.js'
 import { Interiors } from './world/Interiors.js'
@@ -85,9 +93,9 @@ async function main()
     renderer.setSize(innerWidth, innerHeight)
 
     const scene = new THREE.Scene()
-    const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 1700)
+    const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 3600)
     const horizon = new THREE.Color('#e8c9a6')
-    scene.fog = new THREE.Fog(horizon, 90, 520)
+    scene.fog = new THREE.Fog(horizon, 120, 900)
 
     // ── Ruido y viento: los del portfolio antiguo
     setProgress(0.15, 'Generando viento…')
@@ -130,6 +138,7 @@ async function main()
 
     // ── Mapa: claros y senderos → máscara de hierba → suelo y césped
     setProgress(0.3, 'Plantando el césped…')
+    await loadIsland(`${import.meta.env.BASE_URL}terrain/isla.bin`)
     const shapes = buildShapes()
     const mask = createGrassMask(shapes)
 
@@ -144,7 +153,8 @@ async function main()
 
     // la hierba asoma por la nieve hasta que queda enterrada
     const buried = (p) => float(1).sub(smoothstep(0.02, 0.5, lying(p, snowfield.map.sample(mapUV(p)).level(0))).mul(0.62))
-    const grass = new Grass({ scene, noises, wind, mask, snow: buried, subdivisions: quality.grass })
+    const meadow = meadowData()
+    const grass = new Grass({ scene, noises, wind, mask, snow: buried, land: meadowNode(meadow), subdivisions: quality.grass })
 
     const sky = new Sky({ scene, noises, sunDirection })
     sky.horizon.set('#f0c49a'); sky.zenith.set('#4a6fb0')
@@ -161,11 +171,10 @@ async function main()
     const zone = CABIN
     const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets, interiors, vapour })
     const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: assets.trees.oak.trunk.material })
-    new Horizon({ scene, map: assets.treeline, noises })
+    const horizonte = new Horizon({ scene, map: assets.treeline, noises }), mountains = new Mountains({ scene, material: horizonte.material, cover: meadow.cover })
     const sea = new Sea({ scene, noises, colliders, sunDirection, assets })
     const lighthouse = new Lighthouse({ scene, colliders, assets })
     const river = new River({ scene, colliders, assets, noises, sunDirection, wind, mask, detail: quality.vapour })
-    const peak = new Peak({ scene, noises, colliders, assets, interiors, vapour })
     new Farm({ scene, colliders, assets })
     const ambient = new Ambient({ scene })
 
@@ -181,7 +190,10 @@ async function main()
     buildSignpost({ scene, colliders })
     const village = new Village({ scene, colliders, assets, interiors, vapour })
     const railway = new Railway({ scene, colliders, assets })
+    const tunnels = new Tunnels({ scene, colliders, assets, noises }), highlands = new Highlands({ scene, colliders, assets, vegetation, vapour })
+    const prairie = new Prairie({ scene, wind, quality, sunDirection, environment: assets.environment }), desert = new Desert({ scene, colliders, assets, wind, vapour, skin: horizonte.material })
     new Fields({ scene, colliders, wind, assets })
+    const lands = new Lands({ scene, colliders, assets, vapour, vegetation, noises })
     const castle = new Castle({ scene, colliders, assets, noises })
 
     // ── Personaje, cámara, controles
@@ -191,19 +203,20 @@ async function main()
     player.interiors = interiors; player.lighthouse = lighthouse; player.railway = railway
     player.teleport(SPAWN.x, SPAWN.z, Math.PI)
     const cameraRig = new CameraRig(camera)
-    cameraRig.obstacles = colliders.boxes; cameraRig.blocks = [p => lighthouse.blocks(p)]
+    cameraRig.obstacles = colliders.boxes; cameraRig.blocks = [p => lighthouse.blocks(p), p => tunnels.blocks(p, player.position)]
 
     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
     const train = new Train({ scene, colliders, vapour, railway })
     const snow = new Snow({ scene, renderer, noises, quality, weather, vapour })
     player.snow = snow; animals.snow = snow; Object.assign(snow, { interiors, river, train, lighthouse, railway })
+    player.lands = lands; player.onDeep = () => { if(elapsed - (state.deep ?? -99) > 25) { state.deep = elapsed; ui.toast('El agua cubre: mejor dar la vuelta') } }
     player.train = train; player.camera = camera
     const toys = new Toys({ scene, colliders, assets, player })
     train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle(); train.whistle() }
     train.station.onDoor = () => sound.door()
     train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
     // farolas del pueblo, de la Calle Mayor y de la estación
-    const lampSpots = [...lampPosts, ...railway.stops.lamps(), ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-24, 3], [-12, 3], [0, 3], [12, 3], [24, 3], [-18, 18.6], [0, 18.6], [18, 18.6], [-5.4, -11.6], [5.4, -11.6]].map(([x, z]) => ({ x: STATION.x + x, y: 4.2, z: STATION.z + z }))]
+    const lampSpots = [...tunnels.lamps, ...highlands.lamps, ...desert.lamps, ...lands.lamps, ...lampPosts, ...railway.stops.lamps(), ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-24, 3], [-12, 3], [0, 3], [12, 3], [24, 3], [-18, 18.6], [0, 18.6], [18, 18.6], [-5.4, -11.6], [5.4, -11.6]].map(([x, z]) => ({ x: STATION.x + x, y: 4.2, z: STATION.z + z }))]
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
     daylight.glow(lampMaterials().flame, 0.8, 3); daylight.glow(lampMaterials().glass, 0.02, 0.4)
     daylight.glow(castle.glow, 0.15, 1.6); daylight.glow(castle.flame, 1.2, 4)
@@ -301,7 +314,7 @@ async function main()
         quality = q
         saveQuality(q.id)
         resolution = q.scale
-        applyResolution()
+        applyResolution(); refreshAll()
         reach.near = q.near; reach.lod = q.lod; reach.rooms = q.rooms; reach.shadow = q.reach; reach.shadows = q.shadows
         sun.castShadow = q.shadows
         if(sun.shadow.mapSize.x !== q.shadowMap)
@@ -353,7 +366,7 @@ async function main()
 
     // ── Bucle principal
     let last = performance.now()
-    let elapsed = 0, hintClock = 0
+    let elapsed = 0, hintClock = 0, tick = 0
     const sunOffset = new THREE.Vector3(), fromLight = new THREE.Quaternion(), toLight = new THREE.Quaternion(), aim = new THREE.Matrix4(), origin = new THREE.Vector3(), upward = new THREE.Vector3(0, 1, 0)
     let aimed = -1
     const aimSun = () =>
@@ -404,7 +417,8 @@ async function main()
             player.character.ghost(cameraRig.blend > 0.55 || (!cameraRig.focus && cameraRig.close < 0.52))
             if(cameraRig.first) player.face(cameraRig.yaw + Math.PI)
             grass.update(player.position, camera)
-            vegetation.update(player.position)
+            vegetation.update(player.position); desert.update(dt, elapsed, wind, player); lands.update(dt, elapsed, wind)
+            vegetation.motes.visible = quality.motes && player.position.y < 5
 
 
             account.update(dt)
@@ -413,10 +427,10 @@ async function main()
         }
 
         // en la cumbre el viento arrecia, y más si nieva
-        const high = THREE.MathUtils.smoothstep(player.position.y, 14, 40)
+        const high = THREE.MathUtils.smoothstep(player.position.y, 14, 40) * (aridity(player.position.x, player.position.z) > 0.5 ? 0.4 : 1)
         weather.update(dt, state.mode === 'welcome' ? 0 : 1 - day.night.value)
         wind.force = 1 + weather.storm * (0.9 + weather.surge * 0.7)
-        wind.update(dt, Math.max(high * (0.35 + peak.snowing * 0.65), weather.storm))
+        wind.update(dt, Math.max(high * 0.55, weather.storm))
         cabin.update(dt, elapsed, wind)
         village.update(dt, elapsed, wind)
         sea.update(elapsed)
@@ -429,15 +443,15 @@ async function main()
         river.update(dt, player)
         river.fallsRig.update(dt, camera, vapour, elapsed)
         interiors.update(dt, elapsed, player)
-        peak.update(dt, elapsed)
-        snow.peakFall = THREE.MathUtils.smoothstep(player.position.y, 12, 26) * peak.snowing
+        // en la costa del norte siempre cae algún copo
+        snow.peakFall = coldness(player.position.x, player.position.z) * 0.3
         ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position, dt, wind, (x, z) => player.groundAt(x, z))
 
         // el sol y su sombra siguen al jugador
         const focus = state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position
         // (se mueve a saltos del tamaño de un píxel de sombra para que los bordes no tiemblen)
         daylight.update(state.mode === 'welcome' ? 0 : dt, focus)
-        const indoors = cameraRig.room != null || interiors.current != null
+        const indoors = cameraRig.room != null || interiors.current != null || tunnelOf(player.position.x, player.position.z, player.position.y) != null
         snow.atmosphere(dt, { daylight, sky, camera, wind, indoors }); aimSun()
         shadowFocus.copy(focus)
         if(!cascades)
@@ -450,18 +464,26 @@ async function main()
         }
         sun.position.copy(shadowFocus).add(sunOffset)
         sun.target.position.copy(shadowFocus)
-        sound.update(dt, { player, camera, wind, peak, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play', snow })
+        sound.update(dt, { player, camera, wind, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play', snow })
         camera.updateMatrixWorld(); snow.update(dt, { camera, player, focus, wind, train, animals, indoors, elapsed }); vapour.update(dt, camera, wind)
         map.update({ player, train, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
-        updateChunks(camera.position)
+        updateChunks(camera.position); mountains.update(camera.position); tunnels.update(train)
+        place()
+        // las sombras, un fotograma sí y otro no salvo en calidad alta (la cascada lejana, uno de cada cuatro)
+        if(sun.castShadow)
+        {
+            tick++; const every = quality.id === 'high' ? 1 : 2, list = cascades?.lights?.length ? cascades.lights : [sun]
+            list.forEach((l, i) => { const s = l.shadow; if(!s) return; s.autoUpdate = false; if((tick + i) % (every << i) === 0 || tick < 8) s.needsUpdate = true })
+        }
 
         if(quality.effects) post.render()
         else renderer.render(scene, camera)
     }
+    const place = placeVisible(scene); keepStill(renderer, scene)
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { THREE, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
+    window.__mundo = { THREE, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
 }
 
 main().catch((err) =>

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { uniform, materialColor, normalWorld, vec3 } from 'three/tsl'
+import { materialColor, normalWorld, vec3 } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 
 const damp = (current, target, lambda, dt) => THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt))
 const clamp = THREE.MathUtils.clamp, clamp01 = v => clamp(v, 0, 1)

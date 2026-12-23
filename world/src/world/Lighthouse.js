@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { smoothstep, positionLocal, positionWorld, normalWorld, materialColor, uniform, vec3, float, dot, normalize } from 'three/tsl'
+import { smoothstep, positionLocal, positionWorld, normalWorld, materialColor, vec3, float, dot, normalize } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 import { coastZ } from './coast.js'
 import { cull } from './Chunks.js'
 import { day } from './daylight.js'

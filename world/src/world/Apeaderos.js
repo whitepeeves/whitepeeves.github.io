@@ -7,16 +7,16 @@ import { cull } from './Chunks.js'
 import { farGeometry } from './lod.js'
 import { icicles, along, growth } from './hielo.js'
 
-// Las seis paradas pequeñas: un refugio de madera (blender/build_apeadero.py) repetido, con el nombre pintado, el reloj en hora y,
+// Las paradas pequeñas: un refugio de madera (blender/build_apeadero.py) repetido, con el nombre pintado, el reloj en hora y,
 // cuando nieva, carámbanos en los aleros. Ejes: x a lo largo de la vía, z alejándose de ella; andén a 0,54 m.
 export const DECK = 0.54
 const HANDS = [[0, DECK + 2.3, 4.5]]
 // orden de los nombres en carteles_a.webp (blender/tex_carteles.py): dos columnas, y en cada celda el rótulo de tres tablas y debajo la tabla larga
-const NAMES = ['Rancho Bravo', 'Dry Gulch', 'Broken Wheel', 'Silver Lake', 'Whiskey Creek', 'Tumbleweed']
+const NAMES = ['Rancho Bravo', 'Dry Gulch', 'Broken Wheel', 'Silver Lake', 'Whiskey Creek', 'Tumbleweed', 'Dust Devil', 'Eagle Meadow']
 // una tabla con su trozo de pintura por la cara de delante; los cantos toman el color del borde
 function plank(cell, top, strip, c, w, h)
 {
-    const g = new THREE.BoxGeometry(w, h, 0.02), uv = g.attributes.uv, u0 = cell === null ? 0 : cell % 2 * 0.5, us = cell === null ? 1 : 0.5, v0 = cell === null ? c * strip : Math.floor(cell / 2) / 3 + top + c * strip
+    const g = new THREE.BoxGeometry(w, h, 0.02), uv = g.attributes.uv, u0 = cell === null ? 0 : cell % 2 * 0.5, us = cell === null ? 1 : 0.5, v0 = cell === null ? c * strip : Math.floor(cell / 2) / 4 + top + c * strip
     for(let i = 0; i < uv.count; i++) { const face = i >= 16 && i < 20, u = face ? uv.getX(i) : 0.002 + uv.getX(i) * 0.004, v = v0 + (1 - uv.getY(i)) * strip; uv.setXY(i, u0 + (0.001 + u * 0.998) * us, cell === null ? 1 - v : v) }
     return g
 }
@@ -69,12 +69,12 @@ export class Apeaderos
             {
                 for(let c = 0; c < count; c++)
                 {
-                    const hh = H / count, b = plank(k < 0 ? null : n, top, k < 0 ? 1 / count : count === 3 ? 90 / 1200 : 63 / 1200, c, W, hh - 0.004)
+                    const hh = H / count, b = plank(k < 0 ? null : n, top, k < 0 ? 1 / count : count === 3 ? 90 / 1600 : 63 / 1600, c, W, hh - 0.004)
                     b.rotateX((rand() - 0.5) * 0.02).rotateZ((rand() - 0.5) * 0.007).translate((rand() - 0.5) * 0.012, H / 2 - (c + 0.5) * hh, rand() * 0.007).rotateY(turn).translate(x, y, z); planks.push(b)
                 }
             }
             for(const e of [-1, 1]) for(const f of [0, Math.PI]) nail(3, 1.98, 0.52, 0, e * 5.25, DECK + 1.74, 3 + (f ? -0.031 : 0.031), f)
-            nail(2, 3.04, 0.365, 272 / 1200, 0, DECK + 2.68, 2.804, Math.PI)
+            nail(2, 3.04, 0.365, 272 / 1600, 0, DECK + 2.68, 2.804, Math.PI)
             const names = new THREE.Mesh(mergeGeometries(planks), k < 0 ? plain(h.name) : painted); names.receiveShadow = true; g.add(names)
             for(const [x, y, z] of HANDS) { const q = new THREE.Group(); q.position.set(x, y, z); q.rotation.y = Math.PI; const a = new THREE.Mesh(hour, ink), b = new THREE.Mesh(minute, ink); b.position.z = 0.008; q.add(a, b); g.add(q); this.clocks.push({ a, b }) }
             const ice = icicles([...along(-3.5, 3.5, 3.135, 1.69, rand, 0.42), ...along(-3.5, 3.5, 3.02, 5.05, rand, 0.3)], rand); g.add(ice); (this.ice ??= []).push(ice)

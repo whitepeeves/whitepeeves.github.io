@@ -254,7 +254,8 @@ export class Train
         const halt = this.railway.floorAt(x, z); if(halt != null) return halt
         if(lx > 33.5 && lx < 36.3 && lz > 7.5 && lz < 15.9) return 0.29 // paso de tablones entre andenes
         if(Math.abs(lx) < 33.5 && lz > 7.5 && lz < 15.9) return 0.12
-        return this.railway.heightAt(x, z)
+        // ni por debajo del puente del barranco ni en el monte que hay sobre los túneles
+        return y < -1.3 || (y > 6.5 && z < -200) ? null : this.railway.heightAt(x, z)
     }
 
     get stopped() { return this.speed < 0.15 }

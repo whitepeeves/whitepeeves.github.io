@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { aridity, coldness, ashes, autumn } from './wild.js'
 
 // Vida en el aire: mariposas sobre el prado y hojas que caen.
 // hoja con nervio y puntas curvadas
@@ -48,11 +49,12 @@ export class Ambient
         this.leaves = new THREE.InstancedMesh(leafGeo, leafMat, 70)
         this.leaves.frustumCulled = false
         const tint = new THREE.Color(), tints = ['#c4872a', '#a9561c', '#b9a230', '#8a9a30']
+        this.tints = tints.map(c => new THREE.Color(c)); this.cinder = new THREE.Color('#5b5653')
         for(let i = 0; i < 70; i++) this.leaves.setColorAt(i, tint.set(tints[i % 4]))
         scene.add(this.leaves)
         this.state = Array.from({ length: 70 }, (_, i) => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), a: i, rest: 0, live: false }))
         this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler()
-        this.p = new THREE.Vector3(); this.one = new THREE.Vector3(1, 1, 1)
+        this.p = new THREE.Vector3(); this.one = new THREE.Vector3(1, 1, 1); this.small = new THREE.Vector3(0.32, 0.22, 0.32)
     }
 
     update(t, focus, dt, wind, ground)
@@ -73,12 +75,17 @@ export class Ambient
 
         // hojas: caen planeando, el viento las arrastra y a ras de suelo ruedan con las rachas
         const air = { x: 0, z: 0 }
+        // donde no hay árboles no caen hojas; en el bosque de otoño, todas; junto al volcán, pavesas de ceniza
+        const cinder = ashes(focus.x, focus.z), fall = Math.max(cinder * 0.9, Math.min(1, 0.45 + autumn(focus.x, focus.z)) * (1 - Math.max(aridity(focus.x, focus.z), coldness(focus.x, focus.z), cinder)) * (1 - THREE.MathUtils.smoothstep(focus.y ?? 0, 50, 78)))
         for(let i = 0; i < 70; i++)
         {
             const l = this.state[i]
+            if(l.wait > 0) { l.wait -= dt; continue }
             if(!l.live || Math.hypot(l.p.x - focus.x, l.p.z - focus.z) > 22 || l.rest > 14)
             {
                 l.live = true; l.rest = 0
+                if(Math.random() > fall) { l.wait = 1.5 + Math.random() * 2; l.live = false; l.p.set(0, -60, 0); this.leaves.setMatrixAt(i, this.m.makeTranslation(0, -60, 0)); continue }
+                l.ash = cinder > 0.5; this.leaves.setColorAt(i, l.ash ? this.cinder : this.tints[i % 4]); this.leaves.instanceColor.needsUpdate = true
                 l.p.set(focus.x + (Math.random() - 0.5) * 36, (focus.y ?? 0) + 2 + Math.random() * 5, focus.z + (Math.random() - 0.5) * 36); l.v.set(0, 0, 0)
             }
             wind.at(l.p.x, l.p.z, air)
@@ -93,7 +100,7 @@ export class Ambient
             l.rest += down && speed < 0.4 ? dt : 0
             l.a += dt * (down ? speed * 5 : 2.4 + speed)
             this.q.setFromEuler(down && speed < 0.35 ? this.e.set(-Math.PI / 2 + 0.12, 0, l.a) : this.e.set(l.a * 0.9 + i, l.a * 0.6 + i * 2, Math.sin(l.a + i)))
-            this.leaves.setMatrixAt(i, this.m.compose(l.p, this.q, this.one))
+            this.leaves.setMatrixAt(i, this.m.compose(l.p, this.q, l.ash ? this.small : this.one))
         }
         this.leaves.instanceMatrix.needsUpdate = true
     }

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { uniform, dot, normalize, normalWorld, positionWorld, materialColor, texture, uv, vec2, vec3, float, time, smoothstep, mix, color, positionLocal, sin, hash, instanceIndex, attribute } from 'three/tsl'
+import { dot, normalize, normalWorld, positionWorld, materialColor, texture, uv, vec2, vec3, float, time, smoothstep, mix, color, positionLocal, sin, hash, instanceIndex, attribute } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 import { day } from './daylight.js'
 import { loadModel } from './glb.js'
 import { PLANS, onFace } from './houses.js'

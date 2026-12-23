@@ -1,3 +1,4 @@
+import { wildGround, tunnelOf, near as nearest, trail, aridity, slope, valley, shore, waterAt } from '../world/wild.js'
 import { coastZ, SAND } from '../world/coast.js'
 import { riverAt, FALLS } from '../world/river.js'
 import { avenueHeight } from '../world/avenue.js'
@@ -135,6 +136,15 @@ export class Sound
         if(player.brushing) return 'snow'
         if(player.railway?.floorAt(x, z) != null || player.aboard) return 'wood'
         if(world.train.station.floorAt(x, z) != null) return /despacho|correos/.test(world.train.station.roomId) ? 'wood' : 'stone'
+        if(!valley(x, z))
+        {
+            const w = wildGround(x, z, y)
+            if(tunnelOf(x, z, y)) return 'gravel'
+            if(w === 0.26) return 'wood'
+            if((waterAt(x, z) ?? -99) > y + 0.04) return 'water'
+            if(shore(x, z) < 20 && y < 1.4) return 'sand'
+            if(w != null && world.train.floorAt(x, z, y) == null) return world.snow.at(x, z, y) > 0.015 ? 'snow' : nearest(trail, x, z) > 0.4 ? 'gravel' : aridity(x, z) > 0.5 ? (slope(x, z) > 0.8 ? 'stone' : 'sand') : slope(x, z) > 0.8 ? 'stone' : 'grass'
+        }
         if(world.train.floorAt(x, z, y) != null) return y > 0.2 ? 'wood' : 'gravel'
         if(y < -0.55 && riverAt(x, z, 8)) return 'water'
         if(world.snow.at(x, z, y) > 0.015) return 'snow'
@@ -144,7 +154,7 @@ export class Sound
         return y > 2 || distanceToShapes(this.shapes, x, z) < 0.2 ? 'gravel' : 'grass'
     }
 
-    update(dt, { player, camera, wind, peak, train, interiors, river, night, paused, playing, snow })
+    update(dt, { player, camera, wind, train, interiors, river, night, paused, playing, snow })
     {
         const c = this.ctx; if(!c) return
         const t = c.currentTime, set = (param, value, k = 0.35) => param?.setTargetAtTime(value, t, k)
@@ -161,14 +171,14 @@ export class Sound
             set(this.outside.frequency, indoors ? 520 : 16000, 0.18); set(this.outside.gain, 1)
             set(this.wind.gain, (0.05 + gust * gust * 0.32) * (1 + high * 0.9)); set(this.wind.filters[0].frequency, 220 + gust * 420)
             const storm = snow.weather.storm * (0.55 + snow.weather.surge * 0.45), hush = Math.min(1, snow.weather.depth * 4)
-            set(this.howl.gain, high * (0.05 + gust * 0.16) * (0.5 + peak.snowing) + storm * 0.2); set(this.howl.filters[0].frequency, 380 + gust * 420 + storm * 160)
+            set(this.howl.gain, high * (0.05 + gust * 0.16) * 0.8 + storm * 0.2); set(this.howl.filters[0].frequency, 380 + gust * 420 + storm * 160)
             if(storm > 0.02) set(this.wind.gain, (0.05 + gust * gust * 0.32) * (1 + high * 0.9 + storm * 1.3))
             set(this.leaves.gain, gust * gust * 0.05 * (1 - high) * (1 - hush * 0.7))
             const r = riverAt(p.x, p.z, 30), d = r ? Math.max(0, r.d - r.w) : 99, flow = r ? near(d, 0, 28) * (1 - r.still * 0.85) : 0, side = r ? panTo(p.x - r.side * -r.tz * r.d, p.z - r.side * r.tx * r.d) : 0
             set(this.river.gain, flow * 0.2); set(this.babble.gain, flow * flow * (0.1 + Math.random() * 0.06), 0.12); set(this.river.pan, side); set(this.babble.pan, side)
             const f = Math.hypot(p.x - FALLS.x, p.z - FALLS.z); set(this.fall.gain, near(f, 5, 75) * 0.42); set(this.fall.pan, panTo(FALLS.x, FALLS.z))
             // las olas vienen y se van
-            const sea = near(Math.max(0, coastZ(p.x) - p.z), 2, 85), swell = 0.5 + 0.5 * Math.sin(t * 0.72), wash = Math.pow(0.5 + 0.5 * Math.sin(t * 0.72 - 1.1), 3)
+            const sea = near(Math.max(0, valley(p.x, p.z) ? coastZ(p.x) - p.z : shore(p.x, p.z)), 2, 85), swell = 0.5 + 0.5 * Math.sin(t * 0.72), wash = Math.pow(0.5 + 0.5 * Math.sin(t * 0.72 - 1.1), 3)
             set(this.waves.gain, sea * (0.12 + swell * 0.3)); set(this.hiss.gain, sea * wash * 0.075)
             const hearth = indoors && interiors.current && !/granero|molino|taller/.test(interiors.current.plan.theme) ? 1 : 0; set(this.fire.gain, hearth * 0.12)
             if(hearth && Math.random() < 0.3) this.puff({ f: 1500 + Math.random() * 2500, q: 3, gain: 0.02 + Math.random() * 0.05, decay: 0.012, out: this.inside })

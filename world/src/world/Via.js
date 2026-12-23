@@ -55,6 +55,7 @@ export class Via
         const n = Math.max(1, Math.round(length / CHUNK)), size = length / n, rows = Math.round(size / SLEEPER), step = size / rows, R = (a, b) => a + this.rand() * (b - a)
         const q = new THREE.Quaternion(), m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), e = new THREE.Euler()
         const place = (f, off, y, turn, scale = one) => { q.setFromAxisAngle(up, Math.atan2(-f.tz, f.tx) + turn); return m.compose(v.set(f.x - f.tz * off, y, f.z + f.tx * off), q, scale).clone() }
+        const lane = []; this.lanes ??= []
         for(let c = 0; c < n; c++)
         {
             const s0 = c * size, mid = frame(s0 + size / 2), g = new THREE.Group(), far = [], close = [], tiny = []; this.group.add(g)
@@ -81,8 +82,14 @@ export class Via
             for(let k = 0; k + 1 < rows; k += 2) { const s = s0 + (k + 1) * step; if(!skip?.(s)) rocks[Math.floor(this.rand() * 3)].push(place(frame(s), 0, 0, this.rand() < 0.5 ? Math.PI : 0)) }
             for(let j = Math.ceil(s0 / JOINT); j * JOINT < s0 + size; j++) for(const side of [-1, 1]) plates.push(place(frame(j * JOINT), side * GAUGE / 2, 0, 0))
             ties.forEach((l, i) => put(far, 'traviesa' + i, l, tones[i])); put(close, 'sujecion', irons); put(close, 'brida', plates); rocks.forEach((l, i) => put(tiny, 'balasto' + i, l)); grass.forEach((l, i) => put(close, 'hierba' + i, l))
-            const rails = this.rails(frame, s0, size); g.add(rails); g.add(this.bed(frame, s0, size))
-            this.chunks.push({ x: mid.x, z: mid.z, group: g, far, close, tiny, rails })
+            const rails = this.rails(frame, s0, size), bed = this.bed(frame, s0, size)
+            this.chunks.push({ x: mid.x, z: mid.z, group: g, far, close, tiny }); lane.push({ x: mid.x, z: mid.z, rails, bed })
+        }
+        // carriles y balasto, de cuatro en cuatro tramos: son los que se ven de lejos
+        for(let c = 0; c < lane.length; c += 4)
+        {
+            const list = lane.slice(c, c + 4), g = new THREE.Group(); this.group.add(g); const [rails, bed] = ['rails', 'bed'].map(k => { const mesh = new THREE.Mesh(mergeGeometries(list.map(q => q[k].geometry)), list[0][k].material); mesh.receiveShadow = true; g.add(mesh); return mesh })
+            this.lanes.push({ list, group: g, rails })
         }
     }
 
@@ -125,10 +132,11 @@ export class Via
         for(const c of this.chunks)
         {
             const d = Math.hypot(p.x - c.x, p.z - c.z), near = d < 20 + 12 * this.detail, mid = d < 45 + 25 * this.detail
-            if(c.group.visible !== (d < 330)) c.group.visible = d < 330
+            if(c.group.visible !== (d < 170)) c.group.visible = d < 170
             if(c.near !== near) { c.near = near; for(const o of c.tiny) o.visible = near }
-            if(c.mid !== mid) { c.mid = mid; c.rails.castShadow = mid; for(const o of c.close) o.visible = mid }
-            const ties = d < 170; if(c.ties !== ties) { c.ties = ties; for(const o of c.far) o.visible = ties }
+            if(c.mid !== mid) { c.mid = mid; for(const o of c.close) o.visible = mid }
+            const ties = d < 90 + 80 * this.detail; if(c.ties !== ties) { c.ties = ties; for(const o of c.far) o.visible = ties }
         }
+        for(const l of this.lanes) { let d = 1e9; for(const q of l.list) d = Math.min(d, Math.hypot(p.x - q.x, p.z - q.z)); const seen = d < 330, cast = d < 45 + 25 * this.detail; if(l.group.visible !== seen) l.group.visible = seen; if(l.rails.castShadow !== cast) l.rails.castShadow = cast }
     }
 }

@@ -5,6 +5,7 @@ import { round, arrowBoard, woodMaterial, ironMaterial, signMaterial } from './m
 import { fromLibrary } from './materials.js'
 import { HAMLETS, CABIN, STATION, SPAWN } from '../config.js'
 import { placeLamps } from './Farolas.js'
+import { wildGround } from './wild.js'
 import { buildPaths, mulberry32 } from './shapes.js'
 
 // Poste de señales del punto de inicio y farolas a lo largo del sendero principal.
@@ -23,7 +24,7 @@ export function buildSignpost({ scene, colliders })
     const stone = fromLibrary('stone')
     for(let i = 0; i < 9; i++) { const a = i * 0.698 + rand() * 0.3, s = 0.09 + rand() * 0.07, q = add(new THREE.DodecahedronGeometry(s, 1), stone); q.position.set(Math.cos(a) * 0.2, s * 0.35, Math.sin(a) * 0.2); q.rotation.set(rand() * 6, rand() * 6, 0); q.scale.y = 0.75 }
 
-    const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS.slice(0, 4), { name: 'Valle del Lago', x: 200, z: 70 }, { name: 'Estación', ...STATION }, { name: 'Playa', x: -18, z: 140 }, { name: 'Cumbre nevada', x: -129, z: -129 }, { name: 'Calle Mayor', x: 27, z: 73 }]
+    const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS.slice(0, 4), { name: 'Valle del Lago', x: 200, z: 70 }, { name: 'Estación', ...STATION }, { name: 'Playa', x: -18, z: 140 }, { name: 'Puerto y prado', x: 24, z: -184 }, { name: 'Calle Mayor', x: 27, z: 73 }]
     places.forEach((zone, i) =>
     {
         const dx = zone.x - px, dz = zone.z - pz
@@ -63,6 +64,6 @@ export function buildLamps({ scene, colliders })
     const squares = []
     for(const h of HAMLETS) for(let k = 0; k < 3; k++) { const a = k * 2.094 + 0.6; squares.push({ x: h.x + Math.cos(a) * 7.4, z: h.z + Math.sin(a) * 7.4, turn: -a + Math.PI / 2 }) }
     for(const s of spots) s.turn = -s.toward + Math.PI / 2
-    for(const s of [...spots, ...squares]) colliders.circles.push({ x: s.x, z: s.z, r: 0.2 })
+    for(const s of [...spots, ...squares]) { s.y = wildGround(s.x, s.z) ?? 0; colliders.circles.push({ x: s.x, z: s.z, r: 0.2 }) }
     return [...placeLamps(scene, spots, 'poste'), ...placeLamps(scene, squares, 'brazos')]
 }

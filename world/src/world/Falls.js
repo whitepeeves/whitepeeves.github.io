@@ -6,7 +6,7 @@ import { rippleNormals } from './water.js'
 import { albedo, fromLibrary } from './materials.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
-import { mountainHeight } from './Horizon.js'
+import { mountainHeight } from './wild.js'
 
 // La cascada. La roca es una garganta esculpida por fórmula y el agua se calcula encima de ella: cada
 // hilo es una gota simulada que resbala, salta en el labio, rompe en la repisa y cae a la poza. Por eso

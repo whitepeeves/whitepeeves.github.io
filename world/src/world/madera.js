@@ -13,12 +13,11 @@ const all = () =>
     const iron = fromLibrary('iron', { metalness: 0.45 }); iron.color.set('#b7a493'); iron.colorNode = worn(materialColor.rgb, 'iron', 1.2)
     // pintura dada a brocha sobre madera; el color va en los vértices
     const paint = fromLibrary('paint_white'); paint.colorNode = worn(materialColor.rgb.mul(vertexColor().rgb), 'pwood', 0.7)
-    const sheet = (kind, srgb) => { const t = tex(`m/flechas_${kind}.webp`, srgb); t.flipY = false; return t }
-    const sign = new THREE.MeshStandardNodeMaterial({ map: sheet('a', true), normalMap: sheet('n'), roughness: 0.8 })
-    sign.emissiveNode = materialColor.rgb.mul(color('#e6eefb')).mul(day.ambient).mul(0.12)
-    return shared = { wood, iron, paint, sign }
+    const sheet = (name, kind, srgb) => { const t = tex(`m/${name}_${kind}.webp`, srgb); t.flipY = false; return t }
+    const [sign, trail] = ['flechas', 'sendas'].map(name => { const m = new THREE.MeshStandardNodeMaterial({ map: sheet(name, 'a', true), normalMap: sheet(name, 'n'), roughness: 0.8 }); m.emissiveNode = materialColor.rgb.mul(color('#e6eefb')).mul(day.ambient).mul(0.12); return m })
+    return shared = { wood, iron, paint, sign, trail }
 }
-export const woodMaterial = () => all().wood, ironMaterial = () => all().iron, paintMaterial = () => all().paint, signMaterial = () => all().sign
+export const woodMaterial = () => all().wood, ironMaterial = () => all().iron, paintMaterial = () => all().paint, signMaterial = () => all().sign, trailMaterial = () => all().trail
 
 // pieza a lo largo de y: anillos de una sección que se estrechan y se comban. La veta corre a lo largo, a escala real
 function loft(section, L, rand, { from = 0, taper = 1, bend = 0, jitter = 0.0025, point = 0, cuts = [], step = 0.6, smooth = false })
@@ -67,7 +66,7 @@ export function painted(g, pick)
 }
 
 // celdas de flechas_a.webp (blender/tex_carteles.py): dos columnas por seis filas. (s, t) de 0 a 1 desde arriba a la izquierda
-const cellUV = (cell, s, t) => [(cell % 2 + 0.003 + s * 0.994) / 2, (Math.floor(cell / 2) + 0.01 + t * 0.98) / 6]
+const cellUV = (cell, s, t, cols = 2, rows = 6) => [(cell % cols + 0.003 + s * 0.994) / cols, (Math.floor(cell / cols) + 0.01 + t * 0.98) / rows]
 export function signBoard(cell, w, h, d)
 {
     const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv
@@ -75,10 +74,10 @@ export function signBoard(cell, w, h, d)
     return g
 }
 // tabla en flecha a lo largo de z, con el nombre legible por las dos caras (±x)
-export function arrowBoard(cell, L, h, rand)
+export function arrowBoard(cell, L, h, rand, cols, rows)
 {
     const k = () => (rand() - 0.5) * 0.02, q = h / 2, d = 0.016, edge = [[k(), -q], [L - 0.1 + k(), -q + k() * 0.4], [L, k()], [L - 0.1 + k(), q + k() * 0.4], [k(), q]], p = [], uv = []
-    const put = (x, [z, y], s) => { p.push(x, y, z); uv.push(...cellUV(cell, s, THREE.MathUtils.clamp(0.5 - y / h, 0, 1))) }
+    const put = (x, [z, y], s) => { p.push(x, y, z); uv.push(...cellUV(cell, s, THREE.MathUtils.clamp(0.5 - y / h, 0, 1), cols, rows)) }
     for(const x of [d, -d]) for(let i = 1; i < 4; i++) for(const e of x > 0 ? [edge[0], edge[i + 1], edge[i]] : [edge[0], edge[i], edge[i + 1]]) { const s = THREE.MathUtils.clamp(e[0] / L, 0, 1); put(x, e, x > 0 ? 1 - s : s) }
     for(let i = 0; i < 5; i++) { const a = edge[i], b = edge[(i + 1) % 5]; for(const [x, e, s] of [[d, a, 0.002], [d, b, 0.012], [-d, b, 0.012], [d, a, 0.002], [-d, b, 0.012], [-d, a, 0.002]]) put(x, e, s) }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g

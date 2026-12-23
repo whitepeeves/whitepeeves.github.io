@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Luz } from './Luz.js'
-import { uniform, vec3, texture, color } from 'three/tsl'
+import { vec3, texture, color } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 import { Ambiente } from './Ambiente.js'
 import { Interiors } from './Interiors.js'
 import { BOX_TOPS, CIRCLE_TOPS, BENCHES } from './estacionMedidas.js'

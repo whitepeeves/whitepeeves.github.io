@@ -89,6 +89,15 @@ def normal(h, k=1.5):       # relieve → normales, convenio OpenGL
     gx = cv2.Sobel(h, cv2.CV_32F, 1, 0, ksize=3) / 4 * k; gy = cv2.Sobel(h, cv2.CV_32F, 0, 1, ksize=3) / 4 * k; v = np.dstack([-gx, gy, np.ones_like(h)]); v /= np.linalg.norm(v, axis=2, keepdims=True); return (v * .5 + .5)[..., ::-1]
 put8 = lambda p, a, q: cv2.imwrite(p, np.clip(a * 255 + .5, 0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, q])
 
+def sendas():
+    """sendas_{a,n}.webp: los postes de dirección de la isla (Highlands.js). Nombres en src/world/sendas.json; cuatro columnas de celdas de 512 × 96."""
+    names = json.load(open(os.path.join(HERE, '..', 'src', 'world', 'sendas.json'))); rows = -(-len(names) // 4); A = np.zeros((rows * 96, 2048, 3), np.float32); N = np.ones_like(A) * np.float32([1, .5, .5])
+    P = [('#6e1f1a', '#f1dfb4'), ('#e6dfcb', '#3a2116'), ('#24463a', '#f0d890'), ('#c78f2f', '#3b1d10'), ('#1f3d5c', '#eee5cb'), ('#d8c9a0', '#1f4a5e'), ('#4f2412', '#f3dfa6')]
+    for i, t in enumerate(names):
+        bg, fg = P[(i * 3 + i // 7) % 7]; X, Y = i % 4 * 512, i // 4 * 96; c, r = board(t, 1024, 192, bg, fg, planks=1, wear=.24, seed=900 + i * 5, shade=None if bg[1] in 'cde' else '#1c120c', fill=.6, orn=None, style='ninguno')
+        A[Y:Y + 96, X:X + 512] = cv2.resize(c, (512, 96), interpolation=cv2.INTER_AREA); N[Y:Y + 96, X:X + 512] = normal(cv2.resize(r, (512, 96), interpolation=cv2.INTER_AREA))
+    put8(f'{OUT}/sendas_a.webp', A, 86); put8(f'{OUT}/sendas_n.webp', N, 78)
+
 def desgaste(S=1024):
     """desgaste.webp, repetible y repartida de 0 a 1 (umbral = superficie): R desconchones, G churretes y mugre, B variación de tono y brochazos."""
     rng = np.random.default_rng(12); tn = lambda fx, fy: cv2.resize(np.tile(rng.random((fy, fx), np.float32), (3, 3)), (S * 3, S * 3), interpolation=cv2.INTER_CUBIC)[S:2 * S, S:2 * S]
@@ -99,18 +108,19 @@ def desgaste(S=1024):
 if __name__ == '__main__':
     # nombre: fondo, letra, sombra, desgaste, adorno, filete, mano anterior
     HALTS = [('Rancho Bravo', '#6e1f1a', '#f1dfb4', '#2a0f0c', .42, 1, 'simple', '#b9a37c'), ('Dry Gulch', '#c9b892', '#3a2116', None, .92, None, 'ninguno', None), ('Broken Wheel', '#24463a', '#f0d890', '#0f1f1a', .55, 0, 'doble', '#a7b2a0'),
-             ('Silver Lake', '#e6dfcb', '#1f3f5e', '#9aa7ab', .5, 2, 'doble', '#6f8fa3'), ('Whiskey Creek', '#201a17', '#e0a63c', '#7a2a16', .38, 0, 'simple', '#6d2a1c'), ('Tumbleweed', '#c78f2f', '#3b1d10', '#8a5a1c', .62, 1, 'simple', '#4f6a5c')]
-    A = np.zeros((1200, 2048, 3), np.float32); N = np.ones_like(A) * np.float32([1, .5, .5])
+             ('Silver Lake', '#e6dfcb', '#1f3f5e', '#9aa7ab', .5, 2, 'doble', '#6f8fa3'), ('Whiskey Creek', '#201a17', '#e0a63c', '#7a2a16', .38, 0, 'simple', '#6d2a1c'), ('Tumbleweed', '#c78f2f', '#3b1d10', '#8a5a1c', .62, 1, 'simple', '#4f6a5c'),
+             ('Dust Devil', '#a8481f', '#f3e0b0', '#35140a', .5, 0, 'simple', '#d8c9a0'), ('Eagle Meadow', '#2f5236', '#f0e2b4', '#10201a', .45, 2, 'doble', '#8d7a55')]
+    A = np.zeros((1600, 2048, 3), np.float32); N = np.ones_like(A) * np.float32([1, .5, .5])
     for i, (t, bg, fg, sh, wr, o, st, un) in enumerate(HALTS):
         X, Y = i % 2 * 1024, i // 2 * 400
         for (w, h, dy, n, fl) in ((1024, 270, 0, 3, .6), (1024, 126, 272, 2, .74)): c, r = board(t, w, h, bg, fg, planks=n, wear=wr * (1 if n > 2 else .72), seed=40 + i * 7 + n, shade=sh, fill=fl, orn=o, style=st, under=un); A[Y + dy:Y + dy + h, X:X + w] = c; N[Y + dy:Y + dy + h, X:X + w] = normal(r)
         print(t, flush=True)
     put8(f'{OUT}/carteles_a.webp', A, 88); put8(f'{OUT}/carteles_n.webp', N, 82)
     # flechas del poste de la plaza y rótulo del refugio: dos columnas de celdas de 1024 × 216 (Props.js, Cabin.js)
-    FL = [('Refugio', '#6e1f1a', '#f1dfb4', 0.22), ('Granja del oeste', '#24463a', '#f0d890', 0.25), ('Aldea del este', '#1f3d5c', '#eee5cb', 0.22), ('Molino del norte', '#c78f2f', '#3b1d10', 0.28), ('Granja del sur', '#e6dfcb', '#3a2116', 0.28), ('Valle del Lago', '#2b5a6b', '#efe6cb', 0.23), ('Estación', '#4f2412', '#f3dfa6', 0.22), ('Playa', '#d8c9a0', '#1f4a5e', 0.30), ('Cumbre nevada', '#e9e6dc', '#27405a', 0.25), ('Calle Mayor', '#7c2119', '#efdcab', 0.25), ('REFUGIO', '#5b2a16', '#f3dfa6', 0.25), ('¡Ojo al tren!', '#e8e0cc', '#3a1a12', 0.25)]
+    FL = [('Refugio', '#6e1f1a', '#f1dfb4', 0.22), ('Granja del oeste', '#24463a', '#f0d890', 0.25), ('Aldea del este', '#1f3d5c', '#eee5cb', 0.22), ('Molino del norte', '#c78f2f', '#3b1d10', 0.28), ('Granja del sur', '#e6dfcb', '#3a2116', 0.28), ('Valle del Lago', '#2b5a6b', '#efe6cb', 0.23), ('Estación', '#4f2412', '#f3dfa6', 0.22), ('Playa', '#d8c9a0', '#1f4a5e', 0.30), ('Puerto y prado', '#e9e6dc', '#27405a', 0.25), ('Calle Mayor', '#7c2119', '#efdcab', 0.25), ('REFUGIO', '#5b2a16', '#f3dfa6', 0.25), ('¡Ojo al tren!', '#e8e0cc', '#3a1a12', 0.25)]
     A = np.zeros((1296, 2048, 3), np.float32); N = np.ones_like(A) * np.float32([1, .5, .5])
     for i, (t, bg, fg, wr) in enumerate(FL): X, Y = i % 2 * 1024, i // 2 * 216; c, r = board(t, 1024, 216, bg, fg, planks=1 if t != 'REFUGIO' else 2, wear=wr, seed=500 + i * 5, shade=None if bg[1] in 'cde' else '#1c120c', fill=.62, orn=1 if t == 'REFUGIO' else None, style='doble' if t == 'REFUGIO' else 'ninguno'); A[Y:Y + 216, X:X + 1024] = c; N[Y:Y + 216, X:X + 1024] = normal(r)
-    put8(f'{OUT}/flechas_a.webp', A, 86); put8(f'{OUT}/flechas_n.webp', N, 80); desgaste()
+    put8(f'{OUT}/flechas_a.webp', A, 86); put8(f'{OUT}/flechas_n.webp', N, 80); desgaste(); sendas()
     # rótulos de la estación, en su sitio del atlas
     cells = json.load(open(os.path.join(HERE, 'tex', 'st_atlas.json'))); at = cv2.imread(f'{OUT}/st_atlas_a.webp').astype(np.float32) / 255; S = at.shape[0]; nr = np.ones((S, S, 3), np.float32) * np.float32([1, .5, .5]); OS_, LL_ = 'oswald-500', 'limelight-400'; Bl, Wh, Gr, Go, Re, Cr = '#1f3d5c', '#eee5cb', '#24473a', '#ecca7c', '#7c2119', '#efdcab'
     for i, (k, t, bg, fg, f, sh, wr, n, o, st, un, fl) in enumerate([('nombre', 'COYOTE JUNCTION', '#4f2412', '#f3dfa6', 'rye-400', '#1d0c06', .45, 2, 1, 'doble', '#9b8461', .58), ('estacion', 'ESTACIÓN', Gr, Go, LL_, '#0f211a', .42, 2, None, 'simple', '#b7a77f', .62), ('cantina', 'CANTINA', Re, Cr, LL_, '#33100c', .5, 2, None, 'simple', '#c49a4c', .5),

@@ -7,6 +7,7 @@ import { albedo, normalOf } from './materials.js'
 import { floorLayer } from './Snow.js'
 import { reach } from './Chunks.js'
 import { FALLS } from './river.js'
+import { CANOPY } from '../engine/Grass.js'
 import { border } from './bounds.js'
 import { coastZ } from './coast.js'
 import { GRID, height, trail, shore, VOLCANO } from './wild.js'
@@ -21,7 +22,7 @@ export function mountainMaterial(noises)
 {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, fog: false }); m.userData.snow = true
     m.outputNode = vec4(mix(output.rgb, snow.air, snow.murk), 1)
-    const p = positionWorld, flat = p.xz, noise = noises.perlin, land = attribute('land', 'vec3')
+    const p = positionWorld, flat = p.xz, noise = noises.perlin, land = attribute('land', 'vec4')
     const dist = positionView.length(), up = normalWorldGeometry.y, wall = smoothstep(0.86, 0.66, up), across = smoothstep(0.35, 0.65, normalWorldGeometry.x.abs())
     // el ruido, por el eje que domina; la piedra y su relieve, mezclando los dos para que no se vea el corte
     const side = mix(p.xy, p.zy, step(0.5, across)), sided = (map, k) => mix(texture(map, p.xy.mul(k)), texture(map, p.zy.mul(k)), across)
@@ -67,7 +68,10 @@ export function mountainMaterial(noises)
         const gravel = soil.mul(color('#c9c4bb')).mul(crag.g.mul(1.1).add(0.6))
         // ceniza y lava: escoria negra, con vetas rojizas de hierro
         const cinder = crag.g.mul(0.62).add(0.12).mul(mix(color('#4b4644'), color('#6d4a3c'), smoothstep(0.5, 0.74, mid.mul(0.5).add(big.mul(0.5))))), basalt = crag.mul(1.5).mul(mix(color('#3a3a3f'), color('#6a4438'), smoothstep(0.52, 0.8, band)))
-        const low = mix(mix(mix(green, gravel, scree), crust, arid), mix(cinder, green, smoothstep(22, 6, tall).mul(smoothstep(0.3, 0.7, mid.mul(0.6).add(fine.mul(0.4)))).mul(0.6)), ash), high = mix(mix(lichen, red, arid), basalt, ash)
+        // donde hay briznas: a sus pies el suelo va en sombra y de lejos toma el color del prado, para que no se note dónde acaban
+        const dried = max(max(gold, rust.mul(0.6)), arid), sward = mix(color(CANOPY[0]), color(CANOPY[1]), dried).mul(turf.g.mul(1.1).add(0.55)).mul(mix(float(0.78), float(1.08), smoothstep(16, 52, dist)))
+        const grassy = mix(green, sward, land.w.mul(0.75).mul(smoothstep(170, 90, dist).mul(0.6).add(0.4)))
+        const low = mix(mix(mix(grassy, gravel, scree), crust, arid), mix(cinder, green, smoothstep(22, 6, tall).mul(smoothstep(0.3, 0.7, mid.mul(0.6).add(fine.mul(0.4)))).mul(0.6)), ash), high = mix(mix(lichen, red, arid), basalt, ash)
         const edge = land.x.add(grain.sub(0.5).mul(0.55)).add(fine.sub(0.5).mul(0.3)), track = soil.mul(mix(color('#e6dccb'), color('#e9c6a2'), arid)).mul(mix(float(1.12), float(1.4), arid))
         // playa y fondo del mar: arena clara, mojada junto al agua; negra al pie del volcán
         const wet = smoothstep(0.55, 0.05, p.y.add(fine.sub(0.5).mul(0.3))), beach = sandTex.mul(mix(color('#fff3dc'), color('#6b6260'), ash)).mul(wet.mul(0.42).oneMinus())
@@ -101,8 +105,9 @@ export function mountainMaterial(noises)
 const TILE = 40, LEVELS = [1, 2, 4]
 export class Mountains
 {
-    constructor({ scene, material })
+    constructor({ scene, material, cover })
     {
+        this.cover = cover
         this.scene = scene; this.material = material; this.tiles = []; this.made = 0; this.clock = 0
         const { x0, z0, cell, w, h } = GRID
         for(let j = 0; j < h - 1; j += TILE) for(let i = 0; i < w - 1; i += TILE)
@@ -114,7 +119,7 @@ export class Mountains
 
     build(t, k)
     {
-        const { x0, z0, cell, w, h } = GRID, n = TILE / k, row = n + 1, count = row * row + row * 4, pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), land = new Float32Array(count * 3), index = []
+        const { x0, z0, cell, w, h } = GRID, n = TILE / k, row = n + 1, count = row * row + row * 4, pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), land = new Float32Array(count * 4), index = []
         const g = (p, q) => height[Math.min(h - 1, Math.max(0, q)) * w + Math.min(w - 1, Math.max(0, p))]
         const ring = (a, b, r) => (g(a - r, b) + g(a + r, b) + g(a, b - r) + g(a, b + r)) / 4
         const home = (x, z) => border(x, z) < -14 && z < coastZ(x) - 1, e = k > 2 ? 2 : 1
@@ -122,10 +127,10 @@ export class Mountains
         const put = (i, j, drop) =>
         {
             const a = Math.min(w - 1, i), b = Math.min(h - 1, j), x = x0 + a * cell, z = z0 + b * cell, y = g(a, b), under = border(x, z) < 22 && z < coastZ(x) + 1.5
-            const nx = (g(a - e, b) - g(a + e, b)) / (2 * e * cell), nz = (g(a, b - e) - g(a, b + e)) / (2 * e * cell), l = Math.hypot(nx, 1, nz), o = v * 3
+            const nx = (g(a - e, b) - g(a + e, b)) / (2 * e * cell), nz = (g(a, b - e) - g(a, b + e)) / (2 * e * cell), l = Math.hypot(nx, 1, nz), o = v * 3, q = v * 4
             pos[o] = x; pos[o + 1] = (under ? y < 0.06 ? -0.5 : y - 0.04 : y) - drop; pos[o + 2] = z; nor[o] = nx / l; nor[o + 1] = 1 / l; nor[o + 2] = nz / l
             // senda, hondonada (+) o cresta (−), y arena de playa
-            land[o] = trail[b * w + a]; land[o + 1] = Math.max(-1, Math.min(1, ((ring(a, b, 2) - y) / 2 * 0.55 + (ring(a, b, 6) - y) / 6 * 0.45) * -0.9)); land[o + 2] = y > 3.4 ? 0 : Math.min(1, Math.max(0, (26 - shore(x, z)) / 12)) * Math.min(1, Math.max(0, (3.4 - y) / 1.6)); v++
+            land[q] = trail[b * w + a]; land[q + 3] = this.cover[b * w + a]; land[q + 1] = Math.max(-1, Math.min(1, ((ring(a, b, 2) - y) / 2 * 0.55 + (ring(a, b, 6) - y) / 6 * 0.45) * -0.9)); land[q + 2] = y > 3.4 ? 0 : Math.min(1, Math.max(0, (26 - shore(x, z)) / 12)) * Math.min(1, Math.max(0, (3.4 - y) / 1.6)); v++
         }
         for(let j = 0; j <= n; j++) for(let i = 0; i <= n; i++) put(t.i + i * k, t.j + j * k, 0)
         const cut = (x, z) => k === 1 && t.mouth && TUNNELS.some(q => Math.abs(x - q.x) < 7 && ((z < q.z0 + 2.5 && z > q.z0 - 0.5) || (z > q.z1 - 2.5 && z < q.z1 + 0.5)))
@@ -137,7 +142,7 @@ export class Mountains
             const base = v; for(let q = 0; q <= n; q++) { const [i, j] = side(q); put(t.i + i * k, t.j + j * k, [0, 1.6, 3, 0, 6][k]) }
             for(let q = 0; q < n; q++) { const [i, j] = side(q), [i2, j2] = side(q + 1), [x, z] = at(i, j); if(home(x, z)) continue; const a = j * row + i, b = j2 * row + i2, c = base + q; flip ? index.push(a, b, c, b, c + 1, c) : index.push(a, c, b, b, c, c + 1) }
         }
-        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('land', new THREE.BufferAttribute(land, 3)); geo.setIndex(index); geo.computeBoundingSphere()
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('land', new THREE.BufferAttribute(land, 4)); geo.setIndex(index); geo.computeBoundingSphere()
         const mesh = new THREE.Mesh(geo, this.material); mesh.receiveShadow = true; mesh.userData.managed = true; mesh.matrixAutoUpdate = false; mesh.visible = false; if(k === 1) floorLayer(mesh); this.scene.add(mesh); return mesh
     }
 

@@ -59,17 +59,16 @@ export class MiniMap
         for(const q of HOUSES) roof(q.x, q.z, 9, 7, q.rot, '#b5563a')
         for(let k = 0; k < 4; k++) for(const e of [-1, 1]) roof(AVENUE.x - 22 + k * 14.8, AVENUE.z + e * 12.5, 9, 8, 0, '#b5563a')
         roof(CABIN.x, CABIN.z, 9, 8, 0, '#d0462c'); roof(STATION.x, STATION.z + 10.8, 56, 19, 0, '#6f7f86'); roof(STATION.x, STATION.z - 4, 41, 8, 0, '#b5563a'); roof(CASTLE.x, CASTLE.z, CASTLE.w, CASTLE.d, 0, '#8f8a80'); g.fillStyle = '#c9bfa8'; g.fillRect(X(CASTLE.x - 12), Z(CASTLE.z - 9), 24 * K, 18 * K)
-        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Estación', STATION.x, STATION.z + 27], ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Lago Espejo', 337, -46], ['Las Dunas', 342, -533], ...PONDS.map(q => [q.name, q.x, q.z + 4]), ['Refugio del Puerto', pad('refugio').x - 34, pad('refugio').z - 6], ['Mirador', pad('mirador').x, pad('mirador').z - 10], ['Ermita', pad('ermita').x, pad('ermita').z - 14], ['Menhires', pad('menhires').x, pad('menhires').z - 20], ['Faro del Norte', pad('faro del norte').x + 60, pad('faro del norte').z], ['Puerto Viejo', pad('puerto oeste').x, pad('puerto oeste').z + 26], ['Cala Azul', pad('cala').x, pad('cala').z - 20], ['El Volcán', VOLCANO.x, VOLCANO.z - 50], ['Bosque Rojo', -560, -660], ...SUMMITS.map(q => [q.name + ' ▲', q.x, q.z - 8]), ['Barranco Rojo', CANYON.x - 40, -640], ['La Cañada', gorgeX(-290) + 26, -300], ['El Arco', 372, -626], ['Mesetas Rojas', MESAS[0].x, MESAS[0].z], ...TUNNELS.map(t => [t.name, t.x, -330]), ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
+        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Coyote Junction', STATION.x, STATION.z + 27], ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Lago Espejo', 337, -46], ['Las Dunas', 342, -533], ...PONDS.map(q => [q.name, q.x, q.z + 4]), ['Refugio del Puerto', pad('refugio').x - 34, pad('refugio').z - 6], ['Mirador', pad('mirador').x, pad('mirador').z - 10], ['Ermita', pad('ermita').x, pad('ermita').z - 14], ['Menhires', pad('menhires').x, pad('menhires').z - 20], ['Faro del Norte', pad('faro del norte').x + 60, pad('faro del norte').z], ['Puerto Viejo', pad('puerto oeste').x, pad('puerto oeste').z + 26], ['Cala Azul', pad('cala').x, pad('cala').z - 20], ['El Volcán', VOLCANO.x, VOLCANO.z - 50], ['Bosque Rojo', -560, -660], ...SUMMITS.map(q => [q.name + ' ▲', q.x, q.z - 8]), ['Barranco Rojo', CANYON.x - 40, -640], ['La Cañada', gorgeX(-290) + 26, -300], ['El Arco', 372, -626], ['Mesetas Rojas', MESAS[0].x, MESAS[0].z], ...TUNNELS.map(t => [t.name, t.x, -330]), ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
         return c
     }
 
     toggle() { this.open = !this.open; $('#map').hidden = !this.open; this.clock = 9 }
 
     // el marcador de cada cosa que se mueve
-    marks(g, scale, turn, { player, train, fireflies })
+    marks(g, scale, turn, { player, train })
     {
         const dot = (x, z, r, fill, ring = '#2b2118') => { g.beginPath(); g.arc((x - X0) * K * scale, (z - Z0) * K * scale, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = ring; g.stroke() }
-        for(const f of fireflies.items) if(!f.taken) dot(f.home.x, f.home.z, 3.2, '#e9ff4d', '#6d7a12')
         if(train.boxes) for(let i = train.boxes.length - 1; i >= 0; i--) dot(train.boxes[i].x, train.boxes[i].z, i ? 2.6 : 4.4, i ? '#7a1f1a' : '#1d1b1a', '#f5ecd6')
         g.save(); g.translate((player.position.x - X0) * K * scale, (player.position.z - Z0) * K * scale); g.rotate(-player.heading + Math.PI)
         g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7); g.lineTo(0, 3.5); g.lineTo(-6.5, 7); g.closePath(); g.fillStyle = '#e8432c'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff8e6'; g.stroke(); g.restore()

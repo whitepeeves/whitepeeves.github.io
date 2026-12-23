@@ -26,6 +26,13 @@ export const snow = {
 export const mapUV = (p) => p.sub(snow.center).div(MAP).add(0.5)
 export const insideMap = (p) => { const d = p.sub(snow.center).abs(); return smoothstep(MAP * 0.5, MAP * 0.5 - 5, d.x.max(d.y)) }
 
+// 0 bajo el techo de un coche del tren, 1 fuera
+export const outsideCoach = (p, y) => snow.coaches.reduce((k, q) =>
+{
+    const d = p.sub(q.xy), lx = d.x.mul(q.z).sub(d.y.mul(q.w)).abs(), lz = d.x.mul(q.w).add(d.y.mul(q.z)).abs()
+    return k.mul(step(8.27, lx).max(step(1.44, lz)).max(step(3.62, y)))
+}, float(1))
+
 // Espesor de la nieve sin pisar en un punto del suelo; m = muestra del mapa cenital
 export const lying = (p, m) =>
 {
@@ -65,11 +72,7 @@ function cover(mode, double)
     // el suelo ya usa las 16 texturas que admite WebGPU, así que no consulta el mapa: de cerca lo tapa el manto, que sí lo hace
     if(mode === 'ground') return c.mul(smoothstep(17, 21, flat.sub(snow.eye.xz).length())).clamp(0, 1)
     // los coches se mueven y no salen en el mapa cenital: su techo se tiene en cuenta aquí
-    if(mode === 'coach') for(const q of snow.coaches)
-    {
-        const d = flat.sub(q.xy), lx = d.x.mul(q.z).sub(d.y.mul(q.w)).abs(), lz = d.x.mul(q.w).add(d.y.mul(q.z)).abs()
-        c = c.mul(step(8.27, lx).max(step(1.44, lz)).max(step(3.62, p.y)))
-    }
+    if(mode === 'coach') c = c.mul(outsideCoach(flat, p.y))
     const at = flat.add(vec2(n, fine).sub(0.5).mul(0.5)), m = snow.map.sample(mapUV(at)).level(0)
     c = c.mul(mix(float(1), smoothstep(0.75, 0.35, m.g.add(snow.ref).sub(p.y)), insideMap(flat)))
     // en las copas se queda a puñados, con huecos verdes

@@ -4,6 +4,7 @@ import { albedo, normalOf } from './materials.js'
 import { floorLayer } from './Snow.js'
 import { SAND, coastZ } from './coast.js'
 import { border } from './bounds.js'
+import { prairie, CANOPY } from '../engine/Grass.js'
 import { RIVERS, BANK, bedProfile, riverOutline } from './river.js'
 
 // El suelo: pradera, caminos, playa y el cauce del río, con texturas escaneadas a dos escalas para que no se repitan.
@@ -26,17 +27,25 @@ export class Ground
         const wet = smoothstep(0.12, 0.5, below)
 
         const g = mask(p)
-        const isGrass = smoothstep(0.22, 0.72, g.add(big.sub(0.5).mul(0.5)))
+        const { dry: arid, meadow: height, grown, warp } = prairie(perlin, mask, p)
+        // junto a lo pisado la hierba clarea y asoma la tierra
+        const isGrass = smoothstep(0.22, 0.72, g.add(big.sub(0.5).mul(0.5))).mul(mix(smoothstep(0.62, 0.3, warp).mul(0.45).add(0.55), float(1), smoothstep(0, 0.45, grown)))
         const beach = smoothstep(float(SAND + 1.5), float(SAND - 3), inland.add(big.sub(0.5).mul(7)))
         material.colorNode = Fn(() =>
         {
             // tierra de los caminos con corros de grava, y hierba baja bajo las briznas
             const gravel = smoothstep(0.5, 0.72, texture(perlin, p.mul(0.17)).r)
             const dirt = mix(two(pathA, 0.34, 0.083, big.mul(0.5)), two(gravelA, 0.29, 0.071, float(0.35)), gravel.mul(0.75)).mul(float(0.9).add(big.mul(0.28)))
-            const turf = mix(two(grassA, 0.31, 0.047, float(0.4)), two(leafA, 0.27, 0.061, float(0.4)), smoothstep(0.35, 0.65, patch))
-            const far = smoothstep(14, 40, positionView.z.negate())
-            const tone = mix(color('#4d7a2a'), color('#8aa53c'), patch)
-            const meadow = mix(turf.mul(mix(float(1.0), float(1.25), patch)), tone.mul(turf.g.mul(1.6).add(0.45)), far.mul(0.85).add(0.1))
+            const leafy = two(leafA, 0.27, 0.061, float(0.4)), turf = mix(two(grassA, 0.31, 0.047, float(0.4)), leafy, smoothstep(0.35, 0.65, patch).mul(0.6))
+            // de cerca, el pie de la hierba: césped bajo donde se pisa y sombra con hojarasca bajo las matas;
+            // de lejos, el color del prado, moteado como si se vieran las matas
+            const far = smoothstep(16, 52, positionView.z.negate()), tall = smoothstep(0.1, 0.5, height.mul(grown))
+            // a la textura se le suma un grano fino: de cerca, briznas y tierra; tono más pardo cuanto más se pisa
+            const grain = texture(grassA, p.mul(1.13)).g.mul(1.7).add(0.42), speck = texture(perlin, p.mul(1.7)).r
+            const low = turf.mul(grain).mul(mix(mix(color('#d3d8a2'), color('#c6dc92'), grown), color('#f2e3b0'), arid)).mul(speck.mul(0.45).add(1.12)), under = mix(turf, leafy, 0.45).mul(mix(color('#7d7f52'), color('#9c8a58'), arid))
+            const tufts = texture(perlin, p.mul(0.63)).r.mul(0.5).add(texture(perlin, p.mul(0.19).add(0.6)).r.mul(0.5)).sub(0.5).mul(0.7).add(1)
+            const canopy = mix(color(CANOPY[0]), color(CANOPY[1]), arid).mul(mix(float(1.12), tufts, tall.mul(0.7).add(0.3))).mul(turf.g.mul(0.9).add(0.78))
+            const meadow = mix(mix(low, under, tall.mul(0.85)), canopy, far)
             const soil = mix(dirt, meadow, isGrass)
             // arena, mojada y más oscura junto al agua, con rizos del viento
             const ripple = sin(p.y.mul(2.6).add(big.mul(14)).add(p.x.mul(0.15))).mul(0.03)

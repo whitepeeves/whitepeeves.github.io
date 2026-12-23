@@ -153,7 +153,7 @@ export class Railway
                 box(0.26, 0.3, 0.26, glow, x, 3.38, 2.9)
                 part(new THREE.ConeGeometry(0.27, 0.18, 4), black, x, 3.62, 2.9).rotation.y = Math.PI / 4
             }
-            const sign = new THREE.MeshStandardNodeMaterial({ map: signTexture(h.name, { width: 768, height: 192, sub: null, font: 'bold 88px Georgia, serif' }), roughness: 0.8 })
+            const sign = new THREE.MeshStandardNodeMaterial({ map: signTexture(h.name, { width: 768, height: 192, sub: null, font: '84px Rye, Georgia, serif' }), roughness: 0.8 })
             for(const x of [-4.2, 4.2])
             {
                 const board = part(new THREE.BoxGeometry(2.1, 0.52, 0.07), [wood, wood, wood, wood, sign, sign], x, 2.0, 3.05)

@@ -22,6 +22,7 @@ export class Character
         this.lean = 0; this.pitch = 0; this.speed = 0; this.phase = 0
         this.squat = 0; this.squatV = 0          // muelle de las rodillas
         this.sink = 0; this.feet = [0, 0]        // apoyo de los pies
+        this.shift = [V(), V()]; this.tilt = [{ x: 0, z: 0 }, { x: 0, z: 0 }]  // pie recogido hacia lo firme, e inclinado como el suelo
         this.look = { yaw: 0, pitch: 0 }
         this.tired = 0; this.still = 0; this.nextGesture = 7
         this.layers = new Map()                  // animaciones puestas encima del andar: nombre → { w, time, want, fade }
@@ -77,9 +78,15 @@ export class Character
         this.legs = ['L', 'R'].map(s => [bone(`${s}_Thigh`), bone(`${s}_Calf`), bone(`${s}_Foot`)])
         this.arms = ['L', 'R'].map(s => [bone(`${s}_UpperArm`), bone(`${s}_Forearm`), bone(`${s}_Hand`)])
         this.head = bone('Head'); this.neck = bone('Neck'); this.chest = bone('Spine2'); this.spine = bone('Spine1')
+        this.toes = ['L', 'R'].map(s => bone(`${s}_Toe0`))
         this.touched = [this.root, ...this.legs.flat(), ...this.arms.flat(), this.head, this.neck, this.chest, this.spine]
         this.saved = this.touched.map(b => ({ b, q: Q(), p: V() }))
         this.dirty = false
+        // el pie plano, tal como lo apoya estando quieto: de ahí parte cuando lo coloca el juego
+        this.mixer.update(0); this.group.updateWorldMatrix(true, true)
+        this.flat = this.legs.map(leg => leg[2].getWorldQuaternion(Q()).premultiply(this.group.getWorldQuaternion(Q()).invert()))
+        this.ankle = this.legs.reduce((s, leg) => s + leg[2].getWorldPosition(A).y - this.group.position.y, 0) / 2
+        this.stature = this.root.getWorldPosition(A).y - this.group.position.y // altura de la cadera de pie
     }
 
     // en primera persona el cuerpo no se dibuja, pero sigue dando sombra
@@ -93,7 +100,8 @@ export class Character
     // el golpe del aterrizaje: las rodillas ceden y se recuperan
     land(impact) { this.squatV = Math.max(this.squatV, clamp(impact - 1.5, 0, 9) * 0.42) }
 
-    // state: { speed, grounded, turnRate, accel, slope, pose: {name, time, fade} | null, floor(x, z) | null, hands: [{at, w}|null ×2], lookYaw, lookPitch, sitting }
+    // state: { speed, grounded, turnRate, accel, slope, pose: {name, time, fade} | null, floor(x, z) | null, hands: [{at, w}|null ×2], lookYaw, lookPitch, sitting,
+    //   legs: [{ at: suela, w, out: cuánto abre la rodilla, pitch }|null ×2], hip: { y, w } altura de la cadera, bow y bank: inclinación del tronco, wall(lado, y): distancia a la pared }
     update(dt, state)
     {
         // deshacer los retoques antes de que la animación vuelva a escribir los huesos
@@ -186,33 +194,14 @@ export class Character
         this.look.pitch = damp(this.look.pitch, clamp(state.lookPitch ?? 0, -0.45, 0.45) * rest * k, 5, dt)
         for(const [b, s] of [[this.chest, 0.14], [this.neck, 0.36], [this.head, 0.44]]) { turnBone(b, UP, this.look.yaw * s); turnBone(b, right(group), this.look.pitch * s) }
 
-        // pies sobre el terreno
-        const floor = state.floor
-        let low = 0
-        if(floor)
-        {
-            this.legs.forEach((leg, i) =>
-            {
-                leg[2].getWorldPosition(A)
-                let off = clamp(floor(A.x, A.z) - group.position.y, -0.45, 0.45)
-                if(state.sitting) off = floor(A.x, A.z) - group.position.y
-                this.feet[i] = damp(this.feet[i], off, 16, dt)
-                low = Math.min(low, this.feet[i])
-            })
-        }
-        else { this.feet[0] = damp(this.feet[0], 0, 12, dt); this.feet[1] = damp(this.feet[1], 0, 12, dt) }
-        this.sink = damp(this.sink, state.sitting ? 0 : low, 14, dt)
-        const drop = this.squat - this.sink
-        const goals = this.legs.map(leg => leg[2].getWorldPosition(V()))
-        // con nieve honda, el pie que avanza se saca más alto
-        this.wade = damp(this.wade ?? 0, state.wade ?? 0, 6, dt)
-        const pull = [0, 1].map(i => this.wade > 0.05 ? THREE.MathUtils.smoothstep(goals[i].y - goals[1 - i].y, 0.02, 0.18) * Math.min(0.3, this.wade * 0.6) * clamp01(this.speed) * free : 0)
-        if(Math.abs(drop) > 0.002) { this.root.position.y -= drop; group.updateWorldMatrix(false, true) }
-        this.legs.forEach((leg, i) =>
-        {
-            const goal = goals[i]; goal.y += this.feet[i] + pull[i]
-            if(Math.abs(drop) + Math.abs(this.feet[i]) + pull[i] > 0.003) reach(leg, goal, 1)
-        })
+        // el tronco se echa sobre la mano que apoya
+        this.bow = damp(this.bow ?? 0, state.bow ?? 0, 13, dt); this.bank = damp(this.bank ?? 0, state.bank ?? 0, 13, dt)
+        if(this.bow || this.bank) { const f = ahead(group).clone(); for(const [b, s] of [[this.spine, 0.6], [this.chest, 0.4]]) { turnBone(b, right(group), this.bow * s); turnBone(b, f, this.bank * s) } turnBone(this.head, right(group), -this.bow * 0.55) }
+
+        if(state.legs || state.hip) this.plant(dt, state)
+        else this.stand(dt, state, free)
+        if(state.wall) this.cling(state.wall, state.cling ?? 1)
+
         // manos apoyadas
         this.arms.forEach((arm, i) =>
         {
@@ -224,9 +213,110 @@ export class Character
         this.head.getWorldPosition(A)
         this.eye = damp(this.eye, A.y - group.position.y + 0.12, 14, dt)
     }
+
+    // cadera y pies en el sitio que dice el juego: pasar una valla, subirse a algo, auparse
+    plant(dt, state)
+    {
+        const { group } = this, hip = state.hip
+        if(hip)
+        {
+            const lift = (hip.y - this.squat * 0.5 - this.root.getWorldPosition(A).y) * hip.w
+            this.root.position.y += lift; group.updateWorldMatrix(false, true)
+        }
+        const side = right(group).clone(), front = ahead(group).clone(), turn = group.getWorldQuaternion(Q())
+        this.legs.forEach((leg, i) =>
+        {
+            const want = state.legs?.[i]; if(!want || want.w < 0.01) return
+            const out = i ? -1 : 1, goal = V().copy(want.at); goal.y += this.ankle
+            const pole = front.clone().multiplyScalar(1 - (want.out ?? 0) * 0.65).addScaledVector(side, out * (0.12 + (want.out ?? 0))).addScaledVector(UP, 0.35)
+            const pitch = want.pitch ?? 0, flat = turn.clone().multiply(this.flat[i]); q2.setFromAxisAngle(side, -pitch); flat.premultiply(q2)
+            // de puntillas, el talón sube para que la punta siga en su sitio
+            if(pitch < 0) goal.y += Math.sin(-pitch) * 0.13
+            reach(leg, goal, want.w, pole, flat)
+        })
+        // al soltar, los pies vuelven a buscar el suelo desde cero
+        this.feet[0] = this.feet[1] = this.sink = 0; for(const i of [0, 1]) { this.shift[i].set(0, 0, 0); this.tilt[i].x = this.tilt[i].z = 0 }
+    }
+
+    // manos y botas pegadas a la pared que se trepa
+    cling(wall, w)
+    {
+        const { group } = this, side = right(group).clone(), front = ahead(group).clone(), o = group.position
+        const press = (limb, gap) =>
+        {
+            limb[2].getWorldPosition(A); const p = A.clone(), lx = (p.x - o.x) * side.x + (p.z - o.z) * side.z, lz = (p.x - o.x) * front.x + (p.z - o.z) * front.z, d = wall(lx, p.y)
+            if(d === null) return
+            const move = clamp(d - gap - lz, -0.35, 0.35); reach(limb, p.addScaledVector(front, move), w * 0.95)
+        }
+        this.legs.forEach(l => press(l, 0.15)); this.arms.forEach(a => press(a, 0.07))
+    }
+
+    // pies sobre el terreno
+    stand(dt, state, free)
+    {
+        const { group } = this, floor = state.floor, here = group.position, calm = this.speed < 0.7
+        const side = right(group).clone(), front = ahead(group).clone()
+        let low = 0
+        if(floor)
+        {
+            this.legs.forEach((leg, i) =>
+            {
+                leg[2].getWorldPosition(A)
+                let off = floor(A.x, A.z) - here.y, mx = 0, mz = 0, tx = 0, tz = 0
+                if(!state.sitting)
+                {
+                    if(off < -0.34)
+                    {
+                        // debajo no hay nada: parado, el pie se recoge hacia lo firme; andando, pasa por el aire
+                        let found = false
+                        if(calm) for(let t = 0.2; t < 1.7 && !found; t += 0.15)
+                        {
+                            const x = A.x + (here.x - A.x) * t, z = A.z + (here.z - A.z) * t, y = floor(x, z) - here.y
+                            if(y > -0.3) { found = true; off = y; mx = x - A.x; mz = z - A.z }
+                        }
+                        if(!found) off = 0
+                    }
+                    // el pie que avanza ve venir el escalón y se levanta antes de darle
+                    const up = A.y - here.y - this.ankle
+                    if(!calm && up > 0.025) { const f = 0.13 + this.speed * 0.07, next = floor(A.x + front.x * f, A.z + front.z * f) - here.y; if(next > off + 0.05) off = next }
+                    off = clamp(off, -0.34, 0.5)
+                    // inclinación del suelo bajo la suela, solo cuando el pie está abajo
+                    const down = 1 - THREE.MathUtils.smoothstep(A.y - here.y - this.ankle, 0.03, 0.16)
+                    if(down > 0)
+                    {
+                        const x = A.x + mx, z = A.z + mz, h = (f, s) => floor(x + front.x * f + side.x * s, z + front.z * f + side.z * s), rise = h(0.15, 0) - h(-0.05, 0), roll = h(0.06, 0.05) - h(0.06, -0.05)
+                        if(Math.abs(rise) < 0.2) tx = Math.atan2(rise, 0.2) * down
+                        if(Math.abs(roll) < 0.1) tz = Math.atan2(roll, 0.1) * down * 0.7
+                        // en cuesta arriba, la punta no se clava
+                        if(rise > 0 && rise < 0.2) off += rise * 0.35 * down
+                    }
+                }
+                const s = this.shift[i], k = this.tilt[i]
+                s.x = damp(s.x, mx, 12, dt); s.z = damp(s.z, mz, 12, dt); k.x = damp(k.x, clamp(tx, -0.6, 0.6), 18, dt); k.z = damp(k.z, clamp(tz, -0.4, 0.4), 18, dt)
+                this.feet[i] = damp(this.feet[i], off, off > this.feet[i] ? 26 : 16, dt)
+                low = Math.min(low, this.feet[i])
+            })
+        }
+        else for(const i of [0, 1]) { this.feet[i] = damp(this.feet[i], 0, 12, dt); this.shift[i].multiplyScalar(Math.exp(-12 * dt)); this.tilt[i].x *= Math.exp(-12 * dt); this.tilt[i].z *= Math.exp(-12 * dt) }
+        this.sink = damp(this.sink, state.sitting ? 0 : low, 14, dt)
+        const drop = this.squat - this.sink
+        const goals = this.legs.map(leg => leg[2].getWorldPosition(V()))
+        // con nieve honda, el pie que avanza se saca más alto
+        this.wade = damp(this.wade ?? 0, state.wade ?? 0, 6, dt)
+        const pull = [0, 1].map(i => this.wade > 0.05 ? THREE.MathUtils.smoothstep(goals[i].y - goals[1 - i].y, 0.02, 0.18) * Math.min(0.3, this.wade * 0.6) * clamp01(this.speed) * free : 0)
+        if(Math.abs(drop) > 0.002) { this.root.position.y -= drop; group.updateWorldMatrix(false, true) }
+        this.legs.forEach((leg, i) =>
+        {
+            const goal = goals[i].add(this.shift[i]), k = this.tilt[i]; goal.y += this.feet[i] + pull[i]
+            if(Math.abs(drop) + Math.abs(this.feet[i]) + pull[i] + this.shift[i].lengthSq() > 0.003) reach(leg, goal, 1)
+            if(Math.abs(k.x) + Math.abs(k.z) > 0.01) { turnBone(leg[2], side, -k.x); turnBone(leg[2], front, k.z) }
+        })
+    }
 }
 
 const R = V()
+const N = V()
+function ahead(group) { return N.set(0, 0, 1).applyQuaternion(group.getWorldQuaternion(q3)) }
 function right(group) { return R.set(1, 0, 0).applyQuaternion(group.getWorldQuaternion(q3)) }
 
 // gira un hueso alrededor de un eje del mundo
@@ -238,22 +328,36 @@ function turnBone(b, around, angle)
     b.updateWorldMatrix(false, true)
 }
 
-// cinemática inversa de dos huesos: lleva el extremo (pie o mano) a un punto doblando rodilla o codo
-function reach([a, b, c], goal, weight)
+// gira un hueso con un giro dado en el mundo
+function spin(b, turn)
+{
+    b.parent.getWorldQuaternion(q1); b.quaternion.premultiply(q1.clone().invert().multiply(turn).multiply(q1)); b.updateWorldMatrix(false, true)
+}
+
+// cinemática inversa de dos huesos: lleva el extremo (pie o mano) a un punto doblando rodilla o codo.
+// pole: hacia dónde apunta la rodilla (si no, sigue doblando como en la animación); aim: orientación final del extremo.
+function reach([a, b, c], goal, weight, pole = null, aim = null)
 {
     a.getWorldPosition(A); b.getWorldPosition(B); c.getWorldPosition(C)
     T.lerpVectors(C, goal, weight)
-    const end = c.getWorldQuaternion(Q()), lab = A.distanceTo(B), lcb = C.distanceTo(B), lat = clamp(T.distanceTo(A), Math.abs(lab - lcb) + 0.02, lab + lcb - 0.004)
-    ac.subVectors(C, A).normalize(); ab.subVectors(B, A).normalize(); at.subVectors(T, A).normalize()
-    axis.crossVectors(ac, ab)
-    if(axis.lengthSq() < 1e-6) return
-    axis.normalize()
-    const cb = V().subVectors(C, B).normalize(), a0 = Math.acos(clamp(ac.dot(ab), -1, 1)), b0 = Math.acos(clamp(-ab.dot(cb), -1, 1))
-    const a1 = Math.acos(clamp((lab * lab + lat * lat - lcb * lcb) / (2 * lab * lat), -1, 1)), b1 = Math.acos(clamp((lab * lab + lcb * lcb - lat * lat) / (2 * lab * lcb), -1, 1))
-    const swing = Math.acos(clamp(ac.dot(at), -1, 1)), around = V().crossVectors(ac, at)
-    turnBone(a, axis, a1 - a0); turnBone(b, axis, b1 - b0)
-    if(around.lengthSq() > 1e-8) turnBone(a, around.normalize(), swing)
-    // el pie (o la mano) conserva su orientación
+    const end = c.getWorldQuaternion(Q()), lab = A.distanceTo(B), lcb = C.distanceTo(B), lat = clamp(T.distanceTo(A), Math.max(Math.abs(lab - lcb) + 0.02, 0.24), lab + lcb - 0.004)
+    at.subVectors(T, A).normalize()
+    // rodilla de ahora: su desvío respecto a la recta cadera-pie
+    ac.subVectors(C, A).normalize(); ab.subVectors(B, A)
+    axis.copy(ab).addScaledVector(ac, -ab.dot(ac))
+    if(axis.lengthSq() < 1e-8 && !pole) return
+    if(axis.lengthSq() > 1e-8) axis.normalize()
+    // se lleva con el giro de la pierna y, si hay dirección pedida, se mezcla con ella
+    q2.setFromUnitVectors(ac, at); axis.applyQuaternion(q2)
+    if(pole) axis.lerp(ab.copy(pole).normalize(), weight)
+    axis.addScaledVector(at, -axis.dot(at)); if(axis.lengthSq() < 1e-8) return; axis.normalize()
+    const cos = clamp((lab * lab + lat * lat - lcb * lcb) / (2 * lab * lat), -1, 1), sin = Math.sqrt(1 - cos * cos)
+    const knee = V().copy(A).addScaledVector(at, lab * cos).addScaledVector(axis, lab * sin), foot = V().copy(A).addScaledVector(at, lat)
+    spin(a, Q().setFromUnitVectors(ab.subVectors(B, A).normalize(), ac.subVectors(knee, A).normalize()))
+    b.getWorldPosition(B); c.getWorldPosition(C)
+    spin(b, Q().setFromUnitVectors(ab.subVectors(C, B).normalize(), ac.subVectors(foot, B).normalize()))
+    // el pie (o la mano) conserva su orientación, o toma la pedida
+    if(aim) end.slerp(aim, weight)
     c.parent.getWorldQuaternion(q1); c.quaternion.copy(q1.invert().multiply(end)); c.updateWorldMatrix(false, true)
 }
 

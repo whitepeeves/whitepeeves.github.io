@@ -91,8 +91,6 @@ export class Sound
     }
     place(node, pan, out) { const p = pan && this.ctx.createStereoPanner?.(); if(p) { p.pan.value = clamp(pan, -1, 1); node.connect(p).connect(out) } else node.connect(out) }
 
-    chime(n = 0) { if(!this.ready) return; const base = 660 * Math.pow(2, [0, 2, 4, 7, 9][n % 5] / 12); [1, 1.5, 2].forEach((k, i) => this.tone({ f: base * k, gain: 0.09 / (i + 1), decay: 0.9, delay: i * 0.07, out: this.master })) }
-    fanfare() { if(!this.ready) return; [0, 4, 7, 12, 16, 19].forEach((s, i) => [1, 2].forEach(k => this.tone({ f: 392 * k * Math.pow(2, s / 12), gain: 0.09 / k, decay: 1.6, delay: i * 0.13, out: this.master }))) }
     door() { if(!this.ready) return; this.puff({ f: 300, gain: 0.16, decay: 0.09, out: this.master }); for(let i = 0; i < 7; i++) this.tone({ f: 210 + i * 14 + Math.random() * 20, to: 230 + i * 12, type: 'sawtooth', gain: 0.007, attack: 0.02, decay: 0.05, delay: 0.08 + i * 0.055, out: this.master }) }
     whistle() { if(!this.ready || this.trainAt < 0.004) return; const g = 0.11 * Math.sqrt(this.trainAt); for(const [d, l] of [[0, 0.45], [0.75, 1.3]]) for(const f of [523, 622, 784]) this.tone({ f: f * 0.985, to: f, gain: g, attack: 0.08, decay: l, delay: d, type: 'triangle', vibrato: 4, rate: 6, pan: this.trainPan }) }
 

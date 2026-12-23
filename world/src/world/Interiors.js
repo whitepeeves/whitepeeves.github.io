@@ -577,6 +577,39 @@ export class Interiors
     }
 
     // ── cada fotograma ──
+    // Nadie debe quedarse encajado entre muebles: se inunda la planta desde la puerta y, si queda un hueco
+    // sin salida, el mueble más pequeño que lo cierra deja de estorbar.
+    clearPockets(h)
+    {
+        const S = 0.1, W = h.plan.W / 2, D = h.plan.D / 2, front = h.plan.front ?? D, nx = Math.ceil(W * 2 / S), nz = Math.ceil((front + D) / S)
+        const boxes = this.colliders.boxes.filter(b => b !== h.leaf && Math.hypot(b.x - h.e.x, b.z - h.e.z) < Math.hypot(W, D) + 4)
+        const spots = []
+        for(let j = 0; j <= nz; j++) for(let i = 0; i <= nx; i++) spots.push(h.world(-W + i * S, -D + j * S))
+        const gap = (b, p) => { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = p.x - b.x, dz = p.z - b.z; return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - b.hw), Math.max(0, Math.abs(dx * s + dz * c) - b.hd)) }
+        for(let round = 0; round < 14; round++)
+        {
+            const room = new Float32Array(spots.length).fill(9)
+            for(const b of boxes) if(!b.off) for(let k = 0; k < spots.length; k++) room[k] = Math.min(room[k], gap(b, spots[k]))
+            // desde el umbral
+            const seen = new Uint8Array(spots.length), queue = [], di = Math.round((h.plan.door.u + W) / S), cols = nx + 1
+            for(let j = nz; j >= 0 && !queue.length; j--) { const k = j * cols + di; if((nz - j) * S > 0.3 && room[k] > 0.41) { queue.push(k); seen[k] = 1 } }
+            for(let n = 0; n < queue.length; n++) { const k = queue[n], i = k % cols; for(const q of [i > 0 ? k - 1 : -1, i < nx ? k + 1 : -1, k - cols, k + cols]) if(q >= 0 && q < spots.length && !seen[q] && room[q] > 0.41) { seen[q] = 1; queue.push(q) } }
+            const lost = []
+            for(let k = 0; k < spots.length; k++)
+            {
+                if(room[k] < 0.3 || seen[k]) continue
+                const i = k % cols, j = Math.floor(k / cols); if(i < 3 || i > nx - 3 || j < 3 || j > nz - 3) continue
+                let close = false
+                for(let a = -2; a <= 2 && !close; a++) for(let b = -2; b <= 2; b++) if(seen[(j + a) * cols + i + b]) { close = true; break }
+                if(!close) lost.push(k)
+            }
+            if(!lost.length) return
+            const guilty = h.solids.filter(b => !b.off && lost.some(k => gap(b, spots[k]) < 0.6)).sort((a, b) => a.hw * a.hd - b.hw * b.hd)[0]
+            if(!guilty) return
+            guilty.off = true
+        }
+    }
+
     update(dt, elapsed, player)
     {
         const p = player.position
@@ -588,7 +621,7 @@ export class Interiors
             const [lx, lz] = h.local(p.x, p.z), front = h.plan.front ?? h.plan.D / 2, level = Math.abs(p.y - (h.e.y ?? 0)) < 2
             const within = level && Math.abs(lx) < h.plan.W / 2 && Math.abs(lz) < h.plan.D / 2 && lz < front - 0.1
             if(within) inside = h
-            h.want = level && (h.want ? d < 2.9 : d < 1.9)
+            h.want = level && !!(this.items || this.failed) && (h.want ? d < 2.9 : d < 1.9) // cerrada hasta que estén los muebles
             if(h.want || h.open > 0.001)
             {
                 h.open += ((h.want ? 1 : 0) - h.open) * (1 - Math.exp(-dt * 5))
@@ -598,13 +631,22 @@ export class Interiors
             }
             // cristales y muebles: solo cerca
             const show = d < reach.rooms
-            if(show && !h.interior && this.items) this.furnish(h)
+            if(show && !h.interior && this.items) { this.furnish(h); this.clearPockets(h) }
             if(h.interior) h.interior.visible = show
             if((show && !!h.interior) !== h.seen) { h.seen = show && !!h.interior; for(const pane of h.panes ?? []) pane.material = show && h.interior ? pane.userData.swap.near : pane.userData.swap.far }
             for(const pivot of h.hinges) pivot.visible = d < reach.lod + 16
             if(h.mill && show) { h.mill.rotation.y = h.axle.rotation.y = elapsed * 0.7 }
         }
         this.current = inside
+        // salvaguarda: si aun así el jugador empuja encajado entre muebles, se apartan
+        const held = this.held ??= { x: 0, z: 0, t: 0 }
+        if(!inside || player.speed < 1.2 || Math.hypot(p.x - held.x, p.z - held.z) > 0.3) { held.x = p.x; held.z = p.z; held.t = 0 }
+        else if((held.t += dt) > 1.5)
+        {
+            held.t = 0
+            const touching = inside.solids?.filter(b => { if(b.off) return false; const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = p.x - b.x, dz = p.z - b.z; return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - b.hw), Math.max(0, Math.abs(dx * s + dz * c) - b.hd)) < 0.5 }) ?? []
+            if(touching.length > 1) for(const b of touching) b.off = true
+        }
         // las dos casas más cercanas se reparten las lámparas
         const lit = near.filter(n => n.h.interior && n.d < 22).sort((a, b) => (b.h === inside) - (a.h === inside)).slice(0, 2)
         for(let k = 0; k < 2; k++)

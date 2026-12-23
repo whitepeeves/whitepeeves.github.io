@@ -31,11 +31,14 @@ export class UI
         $('#menu-close').addEventListener('click', () => this.closeMenu())
         $('#menu-home').addEventListener('click', () => { this.closeMenu(); onReset() })
         $('#menu-restart').addEventListener('click', () => { this.closeMenu(); onRestart() })
+        $('#menu-sound').addEventListener('click', () => this.onSound?.())
         $('#win-again').addEventListener('click', () => { this.closeWin(); onRestart() })
         $('#win-walk').addEventListener('click', () => this.closeWin())
     }
 
     setQuality(id) { document.querySelectorAll('.quality button').forEach(b => b.classList.toggle('on', b.dataset.q === id)) }
+
+    setSound(on) { $('#menu-sound').textContent = on ? '♪ Sonido: sí' : '♪ Sonido: no' }
 
     setProgress(value, label)
     {

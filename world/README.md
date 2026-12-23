@@ -8,15 +8,24 @@ npm install
 npm run dev
 ```
 
-Controles: WASD o flechas, Shift (correr), Espacio (saltar), ratón (cámara), E (soltar en la cabaña), M o Esc (pausa), R (volver a la entrada).
+Controles: WASD o flechas, Shift (correr), Espacio (saltar), ratón (cámara), V (primera / tercera persona), E (soltar las luciérnagas, subir al tren), T (pasar las horas), N (sonido), M o Esc (pausa), R (volver a la entrada). En el móvil salen un joystick y botones.
 
-Modelos y texturas: `blender/` (`build_avatar.py`, `build_cabin.py`, `build_nature.py`, `texgen.py`, `ground_tex.py`).
-La versión portfolio está en la rama `mundo-3d`.
+Se publica solo: cada push a `mundo-juego` se despliega en Railway (carpeta `world`).
+
+## Cómo está hecho
+
+- `src/engine/`: césped, viento y ruido del portfolio antiguo.
+- `src/world/`: terreno, río, mar, cumbre, casas e interiores, tren, animales, cultivos. `Chunks.js` y `lod.js` bajan el detalle de lo lejano; `daylight.js` lleva la hora del día.
+- `src/game/`: jugador, cámara, controles, luciérnagas, sonido (`Sound.js`, sintetizado, sin archivos) y calidades (`Quality.js`).
+- `public/models/*.glz`: modelos glTF comprimidos. `public/tex/m/`: texturas compartidas.
+- `blender/`: scripts con los que se generaron los modelos.
+- La versión portfolio está en la rama `mundo-3d`.
 
 ## Créditos
 
 Personaje y animaciones: [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox),
 licencia MIT (copia en `public/models/avatar-LICENSE.md`).
+El resto de modelos, animales y texturas, con sus autores y licencias, en `CREDITS.md`.
 
 Lejanía: `blender/build_billboards.py` genera `public/tex/treeline.png` a partir de los árboles.
 En calidad baja se desactivan el resplandor y la viñeta.

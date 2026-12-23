@@ -31,7 +31,7 @@ export function mountainHeight(x, z)
     // la meseta de la que cae la cascada: llana delante, y a la altura del salto por detrás
     const behind = FALLS.z - 5 - z, side = Math.abs(x - FALLS.x)
     if(side > 60 || behind < -40) return base
-    const shelf = 10.4 * step(-1, 5, behind) * (1 - step(13, 40, side))
+    const shelf = 9.1 * step(-1, 5, behind) * (1 - step(13, 40, side))
     return Math.max(base * step(-3, 14, Math.max(behind, side - 16)), shelf)
 }
 
@@ -110,7 +110,8 @@ export class Horizon
         const big = texture(noises.perlin, p.xz.mul(0.006)).r, mid = tri(0.031)
         const fine = tri(0.14)
         const height = p.y.add(big.sub(0.5).mul(34)).add(fine.sub(0.5).mul(9))
-        const steep = smoothstep(0.86, 0.62, normalWorld.y.add(fine.sub(0.5).mul(0.22)))
+        const nearFalls = smoothstep(46, 26, p.xz.sub(vec2(FALLS.x, FALLS.z - 6)).length())
+        const steep = smoothstep(mix(float(0.86), float(0.985), nearFalls), mix(float(0.62), float(0.9), nearFalls), normalWorld.y.add(fine.sub(0.5).mul(0.22)))
         const meadow = mix(color('#56792a'), color('#7d8f36'), mid)
         const woods = mix(color('#2b4a24'), color('#46602c'), fine)
         const strata = tri(0.062)
@@ -119,7 +120,7 @@ export class Horizon
         const rockMap = albedo('rock'), stone = (k) => mix(texture(rockMap, p.xz.mul(k)).rgb, mix(texture(rockMap, vec2(p.x, p.y).mul(k)).rgb, texture(rockMap, vec2(p.z, p.y).mul(k)).rgb, side), wall)
         const crag = mix(stone(0.018), stone(0.07), 0.45).mul(2.1)
         let ground = mix(meadow.mul(turf), woods.mul(turf.mul(0.5).add(0.5)), smoothstep(5, 18, height))
-        ground = mix(ground, rock.mul(crag), smoothstep(34, 52, height).max(steep.mul(smoothstep(8, 30, height))))
+        ground = mix(ground, rock.mul(crag), smoothstep(34, 52, height).max(steep.mul(smoothstep(8, 30, height).max(nearFalls))))
         const snow = smoothstep(56, 70, height).mul(smoothstep(0.55, 0.8, normalWorld.y))
         material.colorNode = haze(mix(ground, color('#f1f0ee'), snow))
         material.emissiveNode = day.haze.mul(smoothstep(200, 700, positionView.length()).mul(0.16))

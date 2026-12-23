@@ -21,6 +21,7 @@ import { Flora } from './world/Flora.js'
 import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
 import { Peak } from './world/Peak.js'
+import { Sound } from './game/Sound.js'
 import { Daylight, day } from './world/daylight.js'
 import { AVENUE_CIRCLES, avenueWorld } from './world/avenue.js'
 import { Train } from './world/Train.js'
@@ -178,13 +179,16 @@ async function main()
     const train = new Train({ scene, colliders, noises })
     player.train = train; player.camera = camera
     const fireflies = new Fireflies({ scene, colliders })
-    train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`) }
-    train.onDepart = (name) => { if(train.rider) ui.toast(`Próxima parada: ${name}`) }
+    train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle() }
+    train.onDepart = (name) => { sound.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
     // farolas del pueblo, de la Calle Mayor y de la estación
     const lampSpots = [...lampPosts.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-6.35, 2.35], [6.35, 2.35], [0, 2.3]].map(([x, z]) => ({ x: STATION.x + x, y: 3.1, z: STATION.z + z }))]
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
     daylight.glow(lampPosts.glow, 0.7, 3.2)
     peak.daylight = daylight
+    const sound = new Sound({ shapes })
+    ui.setSound(sound.on)
+    ui.onSound = () => ui.setSound(sound.toggle())
     const state = { mode: 'welcome', time: 0, done: false }
     const lantern = new THREE.Vector3(zone.x - 2, 2.55, zone.z + 5.3)
 
@@ -204,6 +208,7 @@ async function main()
         onMenu: () => ui.toggleMenu(),
         onReset: () => resetToStart(),
         onTime: () => { daylight.skip(3); ui.toast('Pasan las horas…') },
+        onSound: () => ui.onSound(),
         onEscape: () => { if(state.mode === 'play') ui.escape() },
     })
 
@@ -217,6 +222,7 @@ async function main()
     {
         state.done = true
         fireflies.release(elapsed)
+        sound.fanfare()
         ui.showPrompt(null)
         let best = null
         try { best = Number(localStorage.getItem('luciernagas.record')) || null } catch(e) { /* sin almacenamiento */ }
@@ -277,6 +283,7 @@ async function main()
     function enter()
     {
         state.mode = 'play'
+        if(sound.on) sound.start()
         ui.hideWelcome()
         controls.enabled = true
         cameraRig.snap = false
@@ -300,7 +307,7 @@ async function main()
     setProgress(1, 'Listo')
     ui.setReady()
     // los muebles llegan después: no retrasan la entrada
-    train.load().then(() => interiors.load()).then(() => animals.load()).catch(e => console.warn('carga diferida', e))
+    interiors.load().catch(e => { interiors.failed = true; console.warn('interiores', e) }).then(() => train.load()).then(() => animals.load()).catch(e => console.warn('carga diferida', e))
 
     // ── Bucle principal
     let last = performance.now()
@@ -351,6 +358,7 @@ async function main()
                 state.time += dt
                 if(fireflies.update(dt, elapsed, player.position, lantern))
                 {
+                    sound.chime(fireflies.count)
                     if(fireflies.count === TOTAL) ui.toast('¡Las tienes todas! Vuelve a la cabaña')
                     else ui.toast(`Luciérnaga ${fireflies.count} de ${TOTAL}`)
                 }
@@ -399,6 +407,7 @@ async function main()
         }
         sun.position.copy(shadowFocus).add(sunOffset)
         sun.target.position.copy(shadowFocus)
+        sound.update(dt, { player, camera, wind, peak, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play' })
         sky.update(camera.position)
         updateChunks(camera.position)
 
@@ -406,7 +415,7 @@ async function main()
         else renderer.render(scene, camera)
     })
 
-    window.__mundo = { daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
+    window.__mundo = { sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
 }
 
 main().catch((err) =>

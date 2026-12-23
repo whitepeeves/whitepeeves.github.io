@@ -91,16 +91,20 @@ export class River
         }
         // espuma: en las orillas, tras las piedras y en vetas que arrastra la corriente
         const streak = texture(perlin, vec2(along.x.mul(0.9), along.y.mul(0.16).sub(time.mul(0.2)))).r
-        const lace = texture(perlin, vec2(along.x.mul(1.9), along.y.mul(1.1).sub(time.mul(1.0))).add(swirl)).r
-        const fall = smoothstep(9, 1.5, positionWorld.xz.sub(vec2(FALLS.x, FALLS.z)).length())
-        const foam = smoothstep(0.55, 0.95, lace.mul(0.65).add(rock.mul(0.75)).add(streak.mul(0.2)).add(smoothstep(0.14, 0.0, depth).mul(0.22)).add(fall.mul(0.6)).sub(0.12))
-        const bubbles = texture(perlin, vec2(along.x.mul(6.5), along.y.mul(5.2).sub(time.mul(3.4)))).r, froth = foam.mul(smoothstep(0.25, 0.75, bubbles.mul(0.7).add(foam.mul(0.45))).mul(0.6).add(0.32))
+        const fall = smoothstep(8.5, 2.5, positionWorld.xz.sub(vec2(FALLS.x, FALLS.z)).length())
+        const drift = swirl.mul(1.6)
+        const cells = (k, v) => // hilos de espuma: donde se cruzan dos ruidos que corren a distinto paso
+            smoothstep(0.17, 0.0, texture(perlin, vec2(along.x.mul(k), along.y.mul(k * 0.7).sub(time.mul(v))).add(drift)).r.sub(texture(perlin, vec2(along.x.mul(k * 1.13).add(0.37), along.y.mul(k * 0.8).sub(time.mul(v * 0.8))).sub(drift)).r).abs())
+        const web = cells(0.55, 0.42).mul(0.6).add(cells(1.45, 1.1).mul(0.55))
+        const amount = rock.mul(rock).mul(0.72).add(fall.mul(0.8)).add(smoothstep(0.14, 0.0, depth).mul(0.24)).add(smoothstep(0.58, 0.8, streak).mul(0.2)).clamp(0, 1)
+        const foam = smoothstep(float(1.02).sub(amount), float(1.5).sub(amount.mul(0.85)), web.add(streak.mul(0.35))).mul(smoothstep(0.1, 0.42, amount))
+        const froth = foam
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
         material.colorNode = shadeWater({
             normal, depth, bed, absorb: [0.72, 0.31, 0.4], scatter: color('#33503f'), foam: froth.mul(0.9),
             sunDirection: this.sun, environment: this.environment, banks: float(0.85), causticScale: 0.3,
         })
-        material.opacityNode = smoothstep(0.0, 0.16, depth).mul(0.93).max(foam.mul(0.8).mul(smoothstep(0.0, 0.05, depth)))
+        material.opacityNode = smoothstep(0.0, 0.16, depth).mul(0.93).max(foam.mul(0.85).mul(smoothstep(0.0, 0.05, depth)))
         const mesh = new THREE.Mesh(g, material)
         mesh.renderOrder = 2
         this.scene.add(mesh)
@@ -127,7 +131,7 @@ export class River
         {
             const r = p.s * 0.62
             this.colliders.circles.push({ x: p.x, z: p.z, r })
-            if(p.wet) this.stones.push({ x: p.x, z: p.z, r: r * 0.9 })
+            if(p.wet && p.y + p.s * 1.05 * (0.8 + p.rand * 0.5) > riverAt(p.x, p.z).level + 0.12) this.stones.push({ x: p.x, z: p.z, r: r * 0.9 }) // las hundidas no hacen espuma
         }
     }
 
@@ -137,40 +141,63 @@ export class River
         const g = new THREE.Group(); g.position.set(x, 0, z - 2.2); this.scene.add(g)
         // paredón de roca: caras escaneadas a los lados y detrás
         assets.placeCliff(g, H)
-        // láminas de agua: caen en parábola y se rompen en hebras
-        const perlin = this.noises.perlin, map = rippleNormals()
-        const sheet = (width, out, off, seed) =>
+        // el agua baja en dos saltos: rompe en una repisa y se abre en hebras
+        const perlin = this.noises.perlin
+        const sheet = ({ width, top, bottom, z0, out, off = 0, spread = 0.2, seed, veil = 0 }) =>
         {
-            const rows = 26, cols = 16, pos = [], uvs = [], ix = []
+            const rows = 24, cols = 22, pos = [], uvs = [], ix = [], drop = top - bottom
             for(let j = 0; j <= rows; j++) for(let i = 0; i <= cols; i++)
             {
-                const t = j / rows, u = i / cols - 0.5
-                const top = Math.min(1, t * 6)
-                pos.push(u * width * (1 + t * 0.22) + off, H - 0.35 - Math.pow(Math.max(0, t - 0.06), 1.25) * (H + 0.2) * 1.08, -1.6 + top * 0.9 + Math.sqrt(t) * out + Math.cos(u * 9 + seed) * 0.12)
+                const t = j / rows, u = i / cols - 0.5, lip = Math.min(1, t * 5)
+                // el borde de arriba no es recto: el agua sale por los huecos entre las piedras
+                const edge = Math.sin(u * 13 + seed * 3) * 0.16 + Math.sin(u * 29 + seed) * 0.07
+                pos.push(u * width * (1 + t * spread) + off + Math.sin(t * 3 + seed) * 0.12, top + edge * (1 - t) - Math.pow(Math.max(0, t - 0.05) / 0.95, 1.3) * drop,
+                    z0 - 1.1 + lip * 0.8 + Math.sqrt(t) * out + Math.cos(u * 17 + seed) * 0.16 * lip + Math.cos(u * 41 + seed * 5) * 0.06)
                 uvs.push(i / cols, t)
             }
             for(let j = 0; j < rows; j++) for(let i = 0; i < cols; i++) { const a = j * (cols + 1) + i, b = a + cols + 1; ix.push(a, b, a + 1, a + 1, b, b + 1) }
             const geo = new THREE.BufferGeometry()
             geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); geo.setIndex(ix); geo.computeVertexNormals()
-            const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.25 })
-            const c = uv(), fallen = pow2(c.y)
-            const strands = texture(perlin, vec2(c.x.mul(width * 0.55).add(seed), fallen.mul(0.55).sub(time.mul(0.62)))).r
-            const fine = texture(perlin, vec2(c.x.mul(width * 1.9).add(seed), fallen.mul(1.3).sub(time.mul(1.25)))).r
-            const white = strands.mul(0.6).add(fine.mul(0.55))
-            m.colorNode = mix(color('#7fa7a6'), color('#f4f9fa'), smoothstep(0.32, 0.68, white.add(c.y.mul(0.15))))
-            m.emissiveNode = color('#dfeef2').mul(smoothstep(0.5, 0.9, white)).mul(0.16).mul(day.ambient)
-            const side = smoothstep(0.0, 0.1, c.x).mul(smoothstep(1.0, 0.9, c.x))
-            m.opacityNode = smoothstep(0.3, 0.62, white.add(float(1).sub(c.y).mul(0.28))).mul(side.mul(0.75).add(0.25)).mul(smoothstep(0.0, 0.04, c.y)).mul(0.94)
+            const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.3 })
+            const c = uv(), metres = c.y.mul(drop), across = c.x.mul(width)
+            // al caer, el agua acelera: el dibujo se estira y corre más abajo
+            const fallen = metres.mul(float(1).sub(c.y.mul(0.35)))
+            const wobble = texture(perlin, vec2(across.mul(0.09).add(seed), fallen.mul(0.05).sub(time.mul(0.35)))).r.sub(0.5).mul(0.22)
+            const ropes = texture(perlin, vec2(across.mul(0.2).add(wobble).add(seed), fallen.mul(0.045).sub(time.mul(0.42)))).r
+            const strands = texture(perlin, vec2(across.mul(0.72).add(wobble).add(seed * 1.7), fallen.mul(0.075).sub(time.mul(0.7)))).r
+            const spray = texture(perlin, vec2(across.mul(1.7).add(seed * 2.3), fallen.mul(0.5).sub(time.mul(2.1)))).r
+            const body = ropes.mul(0.75).add(strands.mul(0.6)), white = smoothstep(0.52, 0.86, body.add(spray.mul(0.28)).add(c.y.mul(0.1)).sub(0.12))
+            const glassy = mix(color('#4d7473'), color('#a9c6c6'), strands)
+            m.colorNode = mix(glassy, color('#eef5f6').mul(spray.mul(0.35).add(0.75)), white)
+            m.emissiveNode = color('#dfeef2').mul(white).mul(0.1).mul(day.ambient)
+            // los lados se deshilachan en vez de cortarse en línea recta
+            const side = c.x.mul(float(1).sub(c.x)).mul(4), ragged = smoothstep(0.02, 0.6, side.add(ropes.sub(0.55).mul(1.5)))
+            const gaps = smoothstep(0.42, 0.68, body.add(float(1).sub(c.y).mul(0.2)).add(spray.mul(0.12)).sub(veil))
+            m.opacityNode = gaps.mul(0.78).add(0.12).mul(ragged).mul(smoothstep(0.0, 0.05, c.y)).mul(mix(float(0.72), float(0.96), white))
             const mesh = new THREE.Mesh(geo, m); mesh.renderOrder = 3; mesh.receiveShadow = true
             g.add(mesh)
         }
-        const pow2 = (v) => v.mul(v).mul(0.55).add(v.mul(0.45))
-        sheet(5.2, 2.6, 0, 0.3); sheet(3.4, 3.1, -0.4, 4.1); sheet(1.3, 2.2, 3.4, 7.7)
+        const lip = H - 1.75
+        sheet({ width: 4.6, top: lip, bottom: 3.7, z0: -0.7, out: 0.9, seed: 0.3 })
+        sheet({ width: 3.0, top: lip + 0.08, bottom: 3.6, z0: -0.5, out: 1.35, off: -0.5, seed: 4.1, veil: 0.08 })
+        sheet({ width: 5.6, top: 3.95, bottom: -0.55, z0: 0.75, out: 1.0, spread: 0.12, seed: 2.6 })
+        sheet({ width: 3.6, top: 4.0, bottom: -0.55, z0: 1.0, out: 1.45, off: 0.5, spread: 0.2, seed: 6.4, veil: 0.07 })
+        sheet({ width: 0.9, top: lip - 0.3, bottom: -0.5, z0: -0.4, out: 1.5, off: 4.0, spread: 0.7, seed: 7.7, veil: 0.05 })
+        // el arroyo que llega por arriba, entre piedras
+        const brook = new THREE.PlaneGeometry(4.4, 13, 10, 20); brook.rotateX(-Math.PI / 2)
+        const bp = brook.attributes.position
+        for(let i = 0; i < bp.count; i++) { const t = (6.5 - bp.getZ(i)) / 13; bp.setX(i, bp.getX(i) * (1 - t * 0.35) + Math.sin(t * 3.4) * 1.7); bp.setY(i, t * 0.55) }
+        brook.computeVertexNormals()
+        const bm = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.18 })
+        const ru = texture(perlin, vec2(uv().x.mul(1.4), uv().y.mul(0.9).add(time.mul(0.11)))).r.mul(0.6).add(texture(perlin, vec2(uv().x.mul(3.4), uv().y.mul(3).add(time.mul(0.3)))).r.mul(0.5))
+        bm.colorNode = mix(color('#2f4c4c'), color('#e8f1f2'), smoothstep(0.62, 0.86, ru.add(smoothstep(0.25, 0.0, uv().y).mul(0.14))))
+        bm.opacityNode = smoothstep(0.0, 0.14, uv().x).mul(smoothstep(1.0, 0.86, uv().x)).mul(smoothstep(1.0, 0.8, uv().y)).mul(0.92)
+        const stream = new THREE.Mesh(brook, bm); stream.position.set(0, lip + 0.02, -8.0); stream.renderOrder = 2; stream.receiveShadow = true; g.add(stream)
         // neblina al pie
         const mist = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
         const id = float(instanceIndex), life = fract(time.mul(0.16).add(hash(id)))
         const spread = hash(id.add(31)).sub(0.5)
-        const centre = vec3(spread.mul(8), life.mul(3.6).add(0.1), hash(id.add(77)).mul(3.5).add(1.2).add(life.mul(2.6)))
+        const centre = vec3(spread.mul(8.5), life.mul(3.2).add(smoothstep(0.7, 0.71, hash(id.add(13))).mul(3.6)).add(0.1), hash(id.add(77)).mul(3.2).add(1.4).add(life.mul(2.4)))
         const quad = new THREE.PlaneGeometry(1, 1)
         const sprite = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false })
         sprite.positionNode = centre

@@ -56,3 +56,8 @@ Hierba (`src/engine/Grass.js`): tres campos de briznas alrededor de la cámara (
 Cuentas (`server.js`, `src/game/Cuenta.js`): `npm start` sirve `dist/` y guarda, en una base SQLite, el nombre, la contraseña cifrada (scrypt) y el
 sitio donde está cada jugador (con el tren, si va dentro). En Railway la base vive en el volumen montado en `/data`: sin volumen se perdería en cada
 despliegue. Se construye con `Dockerfile`. En desarrollo, `npm start` y `npm run dev` a la vez.
+
+Personaje al saltar y trepar (`src/game/Player.js`, `Character.js`): cada gesto (`vault`, `hop`, `pull`) dice por dónde pasa cada bota
+(`path`), dónde agarra la mano y a qué altura va la cadera; `Character.plant` coloca el cuerpo ahí con cinemática inversa. Las rutas se
+calculan con la altura y el fondo reales del obstáculo. `Character.stand` apoya cada pie en lo que tiene debajo, con su inclinación, y
+`Player.balance` lleva el peso hacia dentro del apoyo. En los huesos solo se usan los nombres `Bip01_*`.

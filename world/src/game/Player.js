@@ -8,8 +8,10 @@ import { riverGround } from '../world/river.js'
 
 // Velocidades en m/s. Andando recto y a cielo abierto el paso se va aligerando hasta un trote.
 const STROLL = 1.75, JOG = 3.3, RUN = 6, INDOORS = 1.55
-const GRAVITY = 17, LIFT = 13.5, CUT = 27          // caída, subida con el salto mantenido y al soltarlo
-const JUMP = 4.9
+// caída, subida con el salto mantenido y al soltarlo. Se llega a 85 cm, lo justo para las luciérnagas altas, sin quedarse colgado en el aire
+const GRAVITY = 23, LIFT = 18.5, CUT = 34, SOFT = Math.sqrt(17 / GRAVITY) // SOFT: los golpes se miden como con la gravedad de antes
+const JUMP = 5.4
+const HIP = 0.9                                    // altura de la cadera, de pie y con las rodillas sueltas
 const RADIUS = 0.3, NARROW = 0.2
 const STEP = 0.5                                   // escalón que se sube andando
 const CLIMB_WALL = 7                               // hasta esta altura se trepa una pared con agarres
@@ -131,42 +133,43 @@ export class Player
     parkour(dx, dz, { running = false, auto = false } = {})
     {
         if(this.aboard) return false
-        const reach = 0.95 + this.speed * 0.17, o = this.probe(dx, dz, reach)
+        const reach = 1.25 + this.speed * 0.2, o = this.probe(dx, dz, reach)
         if(!o || o.top === Infinity) return false
         const { x, y, z } = this.position, high = o.top - y, yaw = Math.atan2(dx, dz)
         const point = (d) => ({ x: x + dx * d, z: z + dz * d })
         // valla o murete estrecho: se pasa por encima apoyando la mano
         if(high <= 1.4 && o.exit !== undefined && o.depth < 0.95)
         {
-            const land = point(o.exit + 0.42), ground = Math.max(this.terrain(land.x, land.z, y), this.colliders.support(land.x, land.z, y + 0.3))
+            const quick = this.speed > 2.2, D = o.exit + (quick ? 0.85 : 0.6), land = point(D), ground = Math.max(this.terrain(land.x, land.z, y), this.colliders.support(land.x, land.z, y + 0.3))
             if(this.clear(land.x, land.z, ground) && ground > y - 2.4 && !this.forbidden(land.x, land.z))
             {
-                const D = o.exit + 0.42, speed = Math.max(3.1, this.speed)
-                const mid = o.dist + o.depth / 2, grip = point(mid)
-                this.action = { kind: 'vault', t: 0, time: clamp(D / speed, 0.46, 0.78), from: { x, y, z }, to: { ...land, y: Math.max(ground, y - 0.9) }, yaw, s: mid / D, top: o.top, grip: { x: grip.x + dz * 0.26, y: o.top + 0.05, z: grip.z - dx * 0.26 }, out: speed, side: 0 }
+                // corriendo se apura hasta el sitio de batir; solo entonces empieza el gesto
+                const near = o.dist, mark = quick ? 0.72 + this.speed * 0.05 : 0.5, speed = quick ? clamp(this.speed, 2.6, 5.4) : 0
+                if(auto && near > mark + 0.12) return false
+                this.action = { kind: 'vault', t: 0, run: Math.max(0, near - mark), quick, speed, from: { x, y, z }, to: { ...land, y: Math.max(ground, y - 0.9) }, yaw, D, near, far: o.exit, top: o.top, high, out: quick ? speed : 1.1 }
                 return this.begin()
             }
         }
         if(auto && !(high < 0.8 && running)) return false
-        // encima de algo bajo: un cajón, una paca, una roca
-        const stand = point(Math.max(o.at, o.dist + Math.min(0.34, o.depth / 2))), room = o.depth > 0.2
-        if(high <= 1.25 && room)
-        {
-            const top = Math.max(this.colliders.support(stand.x, stand.z, o.top + 0.3), this.terrain(stand.x, stand.z, o.top + 0.3))
-            const spot = top > y + 0.3 ? this.settle(stand.x, stand.z, top) : null
-            if(spot)
-            {
-                const g = point(o.dist + 0.06)
-                this.action = { kind: 'hop', t: 0, time: 0.42 + high * 0.14, from: { x, y, z }, to: spot, yaw, s: 0.62, top: o.top, grip: { x: g.x + dz * 0.24, y: o.top + 0.04, z: g.z - dx * 0.24 }, out: Math.min(this.speed, 2.6) }
-                return this.begin()
-            }
-        }
+        if(high <= 1.25 && this.mount(dx, dz, o, yaw, auto)) return true
         if(auto) return false
         // más alto que la cintura: se agarra al borde y se aúpa; más alto que los brazos, se trepa
-        if(high <= 2.5 && room && this.pull(dx, dz, o, yaw)) return true
+        if(high <= 2.5 && o.dist < 1.1 && o.depth > 0.2 && this.pull(dx, dz, o, yaw)) return true
         if(high < 1.3) return false
         if(high <= CLIMB_WALL && o.dist < 1.1) { this.wall = { yaw, t: 0, stuck: 0 }; this.grounded = false; this.velocity.set(0, 0, 0); this.sound?.('grab'); return true }
         return false
+    }
+
+    // encima de algo bajo: un cajón, una paca, una roca. También en pleno salto, si el canto queda a mano
+    mount(dx, dz, o, yaw, auto = false)
+    {
+        const { x, y, z } = this.position, high = o.top - y, at = Math.max(o.at, o.dist + Math.min(0.34, o.depth / 2)); if(o.depth <= 0.34) return false // en un listón no se sube nadie
+        const sx = x + dx * at, sz = z + dz * at, top = Math.max(this.colliders.support(sx, sz, o.top + 0.3), this.terrain(sx, sz, o.top + 0.3)), spot = top > y + 0.3 ? this.settle(sx, sz, top) : null
+        if(!spot) return false
+        const near = o.dist, mark = 0.36 + this.speed * 0.04, air = !this.grounded
+        if(auto && near > mark + 0.12) return false
+        this.action = { kind: 'hop', t: 0, air, run: air ? 0 : Math.max(0, near - mark - 0.05), quick: this.speed > 2.2, speed: clamp(this.speed, 1.6, 4), from: { x, y, z }, to: spot, yaw, near, top: o.top, high, out: Math.min(this.speed, 2.2) }
+        return this.begin()
     }
 
     begin() { this.velocity.set(0, 0, 0); this.grounded = false; this.windup = -1; this.sound?.('hop'); return true }
@@ -193,16 +196,9 @@ export class Player
         a.t += dt
         const u = clamp(a.t / a.time, 0, 1)
         this.heading += angleDelta(this.heading, a.yaw) * Math.min(1, dt * 14)
-        if(a.kind === 'vault' || a.kind === 'hop')
-        {
-            // parábola que pasa justo por encima del obstáculo con las piernas recogidas
-            const base = lerp(a.from.y, a.to.y, a.s), H = Math.max(0.12, (a.top - (a.kind === 'hop' ? -0.06 : 0.3) - base) / (4 * a.s * (1 - a.s)))
-            p.x = lerp(a.from.x, a.to.x, u); p.z = lerp(a.from.z, a.to.z, u); p.y = lerp(a.from.y, a.to.y, u) + H * 4 * u * (1 - u)
-            state.pose = { name: 'vault', time: lerp(0.06, a.kind === 'hop' ? 0.36 : 0.34, u), fade: 18 }
-            const w = smooth(a.s - 0.42, a.s - 0.08, u) * (1 - smooth(a.s + 0.05, a.s + 0.3, u))
-            state.hands = [w > 0.01 ? { at: a.grip, w } : null, null]
-            if(u >= 1) this.finish(a, a.kind === 'hop' ? 2.2 : 3.2)
-        }
+        if((a.kind === 'vault' || a.kind === 'hop') && a.run > 0) this.approach(a, dt, state)
+        else if(a.kind === 'vault') this.vault(a, dt, state)
+        else if(a.kind === 'hop') this.hop(a, dt, state)
         else if(a.kind === 'mantle')
         {
             const hung = a.hang, k = clamp((a.t - hung) / (a.time - hung), 0, 1)
@@ -222,9 +218,23 @@ export class Player
                 const y = lerp(a.top, a.to.y, k) - lerp(h0, h1, clamp((time - t0) / (t1 - t0), 0, 1))
                 p.y = Math.max(y, a.from.y); const s = smooth(0.22, 0.86, k)
                 p.x = lerp(a.edge.x, a.to.x, s); p.z = lerp(a.edge.z, a.to.z, s)
-                state.pose = k < 0.72 ? { name: 'mantle', time, fade: 12 } : { name: 'jump', time: lerp(0.16, 0.02, (k - 0.72) / 0.28), fade: 7 }
+                state.pose = k < 0.7 ? { name: 'mantle', time, fade: 12 } : { name: 'jump', time: lerp(0.2, 0.02, (k - 0.7) / 0.3), fade: 9 }
+                // una bota arriba, luego la otra, y las piernas estiran
+                const c = Math.cos(a.yaw), n = Math.sin(a.yaw), far = Math.hypot(a.to.x - a.edge.x, a.to.z - a.edge.z), over = a.top + 0.14
+                const put = (d, side, y) => ({ x: a.edge.x + n * d + c * side, y, z: a.edge.z + c * d - n * side })
+                const foot = (t0, side, ahead) =>
+                {
+                    const v = clamp((k - t0) / 0.26, 0, 1); if(v <= 0) return null
+                    const lip = far > 0.4 ? 0.3 : far - 0.1, end = put(far + ahead, side, 0); end.y = Math.max(this.colliders.support(end.x, end.z, a.to.y + 0.3), a.to.y - 0.25)
+                    const at = v < 0.55 ? put(lerp(lip - 0.35, lip + 0.12, v / 0.55), side * 1.5, lerp(a.top - 0.5, over, Math.sin(v / 0.55 * Math.PI / 2))) : { x: 0 }
+                    if(v >= 0.55) { const e = smooth(0.55, 1, v), b = put(lip + 0.12, side * 1.5, over); at.x = lerp(b.x, end.x, e); at.y = lerp(b.y, end.y, e * e); at.z = lerp(b.z, end.z, e) }
+                    return { at, w: smooth(0, 0.35, v), out: 0.55 * (1 - v), pitch: 0 }
+                }
+                state.legs = [foot(0.62, 0.12, -0.05), foot(0.38, -0.11, 0.1)]
+                const up = smooth(0.42, 0.62, k); if(up > 0) state.hip = { y: lerp(a.top + 0.5, a.to.y + HIP, smooth(0.6, 1, k)), w: up }
+                state.bow = 0.35 * (1 - smooth(0.6, 0.95, k)) * up
             }
-            const w = (1 - smooth(0.3, 0.5, k)) * smooth(0, hung, a.t), c = Math.cos(a.yaw), n = Math.sin(a.yaw)
+            const w = (1 - smooth(0.42, 0.62, k)) * smooth(0, hung * 0.7, a.t), c = Math.cos(a.yaw), n = Math.sin(a.yaw)
             if(w > 0.01) state.hands = [1, -1].map(s => ({ at: { x: a.grip.x + c * 0.27 * s, y: a.grip.y, z: a.grip.z - n * 0.27 * s }, w }))
             if(k >= 1) this.finish(a, 0.6)
         }
@@ -242,6 +252,101 @@ export class Player
             if(u >= 1) { this.action = null; if(a.kind === 'sit') { this.seat = a.seat; this.seated = 0 } else { this.grounded = true; this.seat = null } }
         }
         this.speed = Math.hypot(this.velocity.x, this.velocity.z)
+    }
+
+    // carrerilla hasta el sitio de batir: se sigue corriendo de verdad, con los pies en el suelo
+    approach(a, dt, state)
+    {
+        const p = this.position, v = Math.max(a.speed, 1.8), d = Math.min(a.run, v * dt), dx = Math.sin(a.yaw), dz = Math.cos(a.yaw)
+        p.x += dx * d; p.z += dz * d; p.y = damp(p.y, Math.max(this.terrain(p.x, p.z, p.y), this.colliders.support(p.x, p.z, p.y + STEP)), 14, dt)
+        a.run -= d; a.near -= d; a.t = 0; if(a.D) { a.D -= d; a.far -= d }
+        a.from = { x: p.x, y: p.y, z: p.z }; this.velocity.set(dx * v, 0, dz * v); state.stepping = true
+    }
+
+    // dónde están las botas al empezar un gesto, en metros hacia delante y hacia el lado, y cuál va por delante
+    footing(a)
+    {
+        const p = this.position, dx = Math.sin(a.yaw), dz = Math.cos(a.yaw), q = new THREE.Vector3(), lift = this.character.ankle
+        a.feet = this.character.legs.map(leg => { leg[2].getWorldPosition(q); const x = q.x - p.x, z = q.z - p.z; return { d: x * dx + z * dz, s: x * dz - z * dx, y: q.y - lift } })
+        a.lead = a.quick ? (a.feet[0].d > a.feet[1].d ? 1 : 0) : 1   // se bate con la que está plantada delante; pasa primero la que viene de atrás
+    }
+
+    // camino de una bota: [momento, avance, lado, altura]…
+    path(a, keys, u)
+    {
+        let i = 1; while(i < keys.length - 1 && u > keys[i][0]) i++
+        const [t0, d0, s0, y0] = keys[i - 1], [t1, d1, s1, y1] = keys[i], v = clamp((u - t0) / Math.max(1e-4, t1 - t0), 0, 1), e = v * v * (3 - 2 * v)
+        // al subir gana altura antes que avance, y al bajar al revés: así no roza el canto
+        const rise = y1 > y0 ? Math.sin(v * Math.PI / 2) : 1 - Math.cos(v * Math.PI / 2), d = lerp(d0, d1, e), s = lerp(s0, s1, e), dx = Math.sin(a.yaw), dz = Math.cos(a.yaw)
+        return { x: a.from.x + dx * d + dz * s, y: lerp(y0, y1, y1 > y0 ? rise : rise), z: a.from.z + dz * d - dx * s }
+    }
+
+    // saltar una valla: se bate con un pie, la mano se apoya en el canto, la cadera pasa rozando y cada pierna cruza por turno
+    vault(a, dt, state)
+    {
+        if(!a.feet)
+        {
+            this.footing(a); a.t = dt
+            const tall = a.top - a.from.y; a.hand = tall > 0.72
+            a.time = a.quick ? Math.max(a.D / a.speed, 0.44 + tall * 0.16) : 0.62 + tall * 0.34
+            a.peak = a.top + (a.hand ? 0.2 : 0.42); a.peak = Math.max(a.peak, a.from.y + HIP + 0.08)
+        }
+        const p = this.position, u = clamp(a.t / a.time, 0, 1), i = a.lead, j = 1 - i, side = i ? -1 : 1, mid = (a.near + a.far) / 2
+        const x = (v) => a.D * (a.quick ? v : lerp(v, smooth(0.1, 1, v), 0.85)), when = (d, lo, hi) => { let v = lo; while(v < hi && x(v) < d) v += 0.01; return v }
+        // momentos: la primera pierna pasa por delante de la cadera; la otra, recogida, por detrás
+        const m = a.marks ??= (() =>
+        {
+            const a1 = when(a.near - 0.5, a.quick ? 0.2 : 0.36, 0.6), a2 = Math.max(a1 + 0.1, when(a.far - 0.4, 0, 0.72)), b1 = Math.max(a1 + 0.12, when(a.near + 0.12, 0, 0.8)), b2 = Math.max(b1 + 0.1, when(a.far + 0.3, 0, 0.9))
+            return { a1, a2, a3: Math.max(a2 + 0.14, a.quick ? 0.84 : 0.88), b1, b2, off: Math.min(a.quick ? 0.16 : 0.3, b1 - 0.12), cross: when(mid, 0.2, 0.8) }
+        })()
+        const over = a.top + 0.07, ground = a.to.y, F = a.feet
+        const first = this.path(a, [[0, F[i].d, F[i].s, F[i].y], [m.a1 * 0.72, Math.min(a.near - 0.27, lerp(F[i].d, a.near, 0.6)), side * 0.17, a.quick ? lerp(F[i].y, over, 0.72) : over - 0.06], [m.a1, a.near - 0.1, side * 0.16, over + 0.05], [m.a2, a.far + 0.12, side * 0.15, over], [m.a3, a.D + 0.1, side * 0.09, ground], [1, a.D + 0.1, side * 0.09, ground]], u)
+        const second = this.path(a, [[0, F[j].d, F[j].s, F[j].y], [m.off, F[j].d, F[j].s, Math.min(F[j].y, a.from.y + 0.02)], [lerp(m.off, m.b1, 0.7), a.near - 0.26, side * -0.24, over - 0.12], [m.b1, a.near - 0.08, side * -0.24, over + 0.03], [m.b2, a.far + 0.1, side * -0.24, over], [1.12, a.D + 0.3, side * -0.1, ground + 0.05]], u)
+        const w = smooth(0, 0.1, u), leave = 1 - smooth(0.9, 1, u); state.legs = []
+        state.legs[i] = { at: first, w, out: 0.12, pitch: 0.3 * smooth(0.05, m.a1, u) * (1 - smooth(m.a2, m.a3, u)) }
+        state.legs[j] = { at: second, w: w * leave, out: 0.75 * smooth(m.off, m.b1, u) * (1 - smooth(m.b2, 1, u)), pitch: -0.55 * smooth(m.off * 0.5, m.off, u) * (1 - smooth(m.b1, m.b2, u) * 0.6) }
+        // cadera: flexión, por encima del canto, y a recibir
+        const dip = a.quick ? 0.04 : 0.12, start = a.from.y + HIP, end = ground + HIP - 0.1, c = m.cross
+        const y = (u < c ? lerp(start, a.peak, smooth(a.quick ? 0 : 0.12, c, u)) - dip * Math.sin(Math.PI * clamp(u / (c * 0.6), 0, 1)) : lerp(a.peak, end, smooth(c, 0.97, u) ** 1.15))
+        const d = x(u), dx = Math.sin(a.yaw), dz = Math.cos(a.yaw)
+        p.x = a.from.x + dx * d; p.z = a.from.z + dz * d; p.y = y - HIP + 0.1 * u
+        state.hip = { y, w: smooth(0, 0.12, u) }
+        const reach = smooth(m.a1 - 0.22, m.a1 - 0.04, u) * (1 - smooth(m.b1 + 0.02, m.b2 + 0.02, u))
+        if(a.hand) { const g = side * -0.4; state.hands = []; state.hands[j] = { at: { x: a.from.x + dx * mid + dz * g, y: a.top + 0.05, z: a.from.z + dz * mid - dx * g }, w: reach } }
+        state.bow = (a.hand ? 0.62 : 0.3) * smooth(0.04, m.a1, u) * (1 - smooth(m.b2, 1, u)); state.bank = a.hand ? side * 0.28 * reach : 0
+        state.pose = { name: 'vault', time: lerp(0.07, 0.33, u), fade: 14 }
+        if(u >= 1) this.finish(a, a.quick ? 2.4 : 2)
+    }
+
+    // subirse a un cajón, un tronco o una roca: primero un pie arriba, la mano ayuda si es alto, y la otra pierna empuja y sube
+    hop(a, dt, state)
+    {
+        const p = this.position, dx = Math.sin(a.yaw), dz = Math.cos(a.yaw)
+        if(!a.feet)
+        {
+            this.footing(a); a.t = dt; a.lead = a.feet[0].d > a.feet[1].d ? 1 : 0
+            const qx = a.to.x - a.from.x, qz = a.to.z - a.from.z; a.D = qx * dx + qz * dz; a.S = qx * dz - qz * dx
+            a.time = (0.52 + a.high * 0.42) * (a.quick ? 0.8 : 1); a.hand = a.high > 0.58
+            const side = a.lead ? -1 : 1, on = (d, s) => { const x = a.from.x + dx * d + dz * s, z = a.from.z + dz * d - dx * s, y = Math.max(this.colliders.support(x, z, a.to.y + 0.25, 0.02), this.terrain(x, z, a.to.y + 0.25)); return y > a.to.y - 0.3 ? y : a.to.y }
+            a.on = [[a.D + 0.07, a.S + side * 0.1], [a.D - 0.05, a.S - side * 0.1]].map(([d, s]) => [d, s, on(d, s)])
+            const gs = side * -0.3, gx = a.near + 0.1; a.grip = { x: a.from.x + dx * gx + dz * gs, y: on(gx, gs) + 0.04, z: a.from.z + dz * gx - dx * gs }
+        }
+        const u = clamp(a.t / a.time, 0, 1), i = a.lead, j = 1 - i, side = i ? -1 : 1, F = a.feet, [one, two] = a.on, rim = Math.max(a.top, a.to.y) + 0.08
+        const first = this.path(a, [[0, F[i].d, F[i].s, F[i].y], [0.19, Math.min(a.near - 0.26, lerp(F[i].d, a.near, 0.5)), side * 0.14, rim - 0.06], [0.27, a.near - 0.08, side * 0.13, rim + 0.04], [0.44, ...one], [1, ...one]], u)
+        const second = this.path(a, [[0, F[j].d, F[j].s, F[j].y], [0.46, F[j].d, F[j].s, a.air ? F[j].y : a.from.y], [0.64, a.near - 0.24, side * -0.17, rim - 0.14], [0.74, a.near - 0.06, side * -0.16, rim], [0.94, ...two], [1, ...two]], u)
+        const w = smooth(0, 0.12, u); state.legs = []
+        state.legs[i] = { at: first, w, out: 0.18 * (1 - smooth(0.4, 0.8, u)), pitch: 0.2 * smooth(0.05, 0.25, u) * (1 - smooth(0.3, 0.44, u)) }
+        state.legs[j] = { at: second, w, out: 0.35 * smooth(0.46, 0.7, u) * (1 - smooth(0.75, 0.95, u)), pitch: -0.7 * smooth(0.3, 0.48, u) * (1 - smooth(0.62, 0.9, u)) }
+        const start = a.from.y + HIP, plant = Math.max(start + 0.04, a.to.y + 0.3), end = a.to.y + HIP
+        const y = u < 0.44 ? lerp(start, plant, smooth(0.1, 0.44, u)) - 0.06 * Math.sin(Math.PI * clamp(u / 0.3, 0, 1)) : lerp(plant, end, smooth(0.42, 0.97, u))
+        // avanza hasta quedar sobre el pie de arriba
+        const e = lerp(smooth(0, 1, u), u, a.quick ? 0.6 : 0.1), over = smooth(0.2, 0.95, u); p.x = a.from.x + dx * a.D * e + dz * a.S * over; p.z = a.from.z + dz * a.D * e - dx * a.S * over
+        p.y = lerp(a.from.y, a.to.y, smooth(0.15, 0.95, u))
+        state.hip = { y, w: smooth(0, 0.14, u) }
+        if(a.hand) { state.hands = []; state.hands[j] = { at: a.grip, w: smooth(0.1, 0.28, u) * (1 - smooth(0.52, 0.72, u)) } }
+        state.bow = (a.hand ? 0.55 : 0.38) * smooth(0.05, 0.35, u) * (1 - smooth(0.6, 0.98, u)); state.bank = a.hand ? side * 0.16 * smooth(0.1, 0.3, u) * (1 - smooth(0.5, 0.7, u)) : 0
+        state.pose = { name: 'vault', time: lerp(0.06, 0.3, u), fade: 12 }
+        if(u >= 1) this.finish(a, 0.8)
     }
 
     finish(a, impact)
@@ -355,11 +460,13 @@ export class Player
 
         this.character.group.rotation.y = this.heading
         state.speed = this.speed; state.turnRate = this.turnRate; state.grounded = this.grounded || !!this.action
+        const hang = this.wall ? 1 : this.action?.kind === 'mantle' ? 1 - smooth(this.action.hang + 0.25, this.action.hang + 0.55, this.action.t) : 0; state.cling = hang * smooth(0.04, 0.26, (this.wall ?? this.action)?.t ?? 0)
+        if(hang > 0) { const p = this.position, w = this.wall ?? this.action, c = Math.cos(w.yaw), n = Math.sin(w.yaw), C = this.colliders; state.wall = (side, y) => { const x = p.x + c * side, z = p.z - n * side; for(let d = 0; d < 0.95; d += 0.04) if(C.column(x + n * d, z + c * d) > y) return d; return null } }
         state.accel = this.grounded && !this.action ? (this.rate = damp(this.rate ?? 0, clamp((this.speed - before) / Math.max(dt, 1e-3), -14, 12), 9, dt)) : 0
-        if(state.sitting || (this.grounded && !this.action))
+        if(state.sitting || state.stepping || (this.grounded && !this.action))
         {
             const y = this.position.y, base = state.sitting ? (this.seat?.y ?? this.position.y + SEAT) - 0.05 : y
-            state.floor = (x, z) => Math.max(this.terrain(x, z, base), this.colliders.support(x, z, state.sitting ? base - 0.2 : y + 0.45, 0.02))
+            state.floor = (x, z) => Math.max(this.terrain(x, z, base), this.colliders.support(x, z, state.sitting ? base - 0.2 : y + 0.55, state.sitting ? 0.02 : -0.035))
         }
         // la cabeza acompaña a la cámara
         state.lookYaw = angleDelta(this.heading, camYaw + Math.PI); state.lookPitch = camPitch - 0.22; state.lookFree = this.action || this.wall ? 0 : 1
@@ -410,7 +517,7 @@ export class Player
             this.windup -= dt; state.pose = now > 2.4 ? null : { name: 'jump', time: 0.2, fade: 20 }
             if(this.windup < 0)
             {
-                v.y = JUMP + Math.min(0.55, now * 0.1); this.long = now > 2.4; this.grounded = false; this.coyote = 0; this.windup = -1; this.held = true; this.fallFrom = p.y; this.air = 0; this.rose = v.y
+                v.y = JUMP + Math.min(0.3, now * 0.06); this.long = now > 2.4; this.grounded = false; this.coyote = 0; this.windup = -1; this.held = true; this.fallFrom = p.y; this.air = 0; this.rose = v.y
                 this.sound?.('jump')
             }
         }
@@ -418,6 +525,7 @@ export class Player
         if(!this.grounded && this.air > 0.12 && mag > 0.4 && (input.jump || v.y < 1.2) && !this.aboard)
         {
             const o = this.probe(dirX, dirZ, 0.75)
+            if(o && o.top < Infinity && o.top - p.y > 0.28 && o.top - p.y < 1.1 && this.mount(dirX, dirZ, o, Math.atan2(dirX, dirZ))) return
             if(o && o.top < Infinity && o.top - p.y > 0.5 && o.top - p.y < 1.7 && o.depth > 0.2 && this.pull(dirX, dirZ, o, Math.atan2(dirX, dirZ))) { this.action.hang = 0.14; return }
         }
         // corriendo hacia una valla se salta sola
@@ -429,7 +537,7 @@ export class Player
             v.y = Math.max(-26, v.y - (v.y > 0 ? (this.held ? LIFT : CUT) : GRAVITY) * dt); this.air += dt
         }
 
-        this.walk(dt)
+        this.walk(dt); if(this.grounded) this.balance(dt)
         if(snow && this.grounded) state.wade = snow.at(p.x, p.z, p.y) * (1 - snow.trodden(p.x, p.z) * 0.5)
         state.brace = push.x * Math.sin(this.heading) + push.z * Math.cos(this.heading)
 
@@ -439,7 +547,7 @@ export class Player
             const high = p.y - this.groundAt(p.x, p.z), jump = this.air < 1.1 && this.rose > 0
             const u = v.y > 0 ? 0.5 * (1 - v.y / (this.rose || JUMP)) : 0.5 + 0.5 * (1 - clamp(high / 0.75, 0, 1))
             if(this.long && jump) state.pose = { name: 'leap', time: u < 0.5 ? lerp(0.07, 0.21, u * 2) : lerp(0.21, 0.34, u * 2 - 1), fade: 16 }
-            else if(jump) state.pose = { name: 'jump', time: u < 0.5 ? lerp(0.4, 0.62, u * 2) : lerp(0.62, 1.03, u * 2 - 1), fade: 18 }
+            else if(jump) state.pose = { name: 'jump', time: u < 0.5 ? lerp(0.27, 0.62, Math.sqrt(u * 2)) : lerp(0.62, 1.03, u * 2 - 1), fade: 18 }
             else if(this.air > 0.16) state.pose = { name: 'jump', time: 0.75 + Math.sin(this.air * 7) * 0.16, fade: 6 }
         }
 
@@ -520,14 +628,38 @@ export class Player
 
         // suelo: el llano, las tablas del muelle, la ladera o lo que se esté pisando (cuesta abajo, los pies no se despegan)
         const floor = this.groundAt(p.x, p.z), above = p.y - floor
-        if(above <= 0 || (this.grounded && v.y <= 0 && above < 0.5))
+        if(above <= 0 || (this.grounded && v.y <= 0 && above < 0.5 - Math.min(0.26, Math.hypot(v.x, v.z) * 0.05)))
         {
-            if(!this.grounded) this.touch(-v.y)
+            if(!this.grounded) this.touch(-v.y * SOFT)
             // los peldaños se suben con suavidad
             p.y = this.grounded && above < 0 && above > -0.55 ? Math.min(floor, p.y + Math.max(1.6, Math.hypot(v.x, v.z) * 1.5) * dt * (1 - above)) : above > 0.02 && this.grounded ? Math.max(floor, p.y - Math.max(2, Math.hypot(v.x, v.z) * 1.8) * dt) : floor
             v.y = Math.max(0, v.y); this.grounded = true; this.fallFrom = p.y; this.air = 0; this.rose = 0
         }
         else if(above > 0.05) { if(this.grounded) { this.rose = 0; this.fallFrom = p.y; this.air = 0 } this.grounded = false }
+    }
+
+    // encima de algo pequeño: el peso se va hacia dentro del apoyo, y en un listón no hay quien se quede de pie
+    balance(dt)
+    {
+        const p = this.position, C = this.colliders
+        if(this.aboard || p.y - this.terrain(p.x, p.z) < 0.25) return
+        let n = 0, mx = 0, mz = 0, ax = 0, az = 0
+        for(let k = 0; k < 8; k++)
+        {
+            const a = k * Math.PI / 4, x = Math.cos(a), z = Math.sin(a)
+            if(Math.max(C.support(p.x + x * 0.2, p.z + z * 0.2, p.y + 0.4, 0), this.terrain(p.x + x * 0.2, p.z + z * 0.2)) < p.y - 0.3) continue
+            n++; mx += x; mz += z; ax += Math.cos(2 * a); az += Math.sin(2 * a)
+        }
+        if(n === 8) return
+        if(n <= 2 && Math.hypot(mx, mz) < 1.5)
+        {
+            // cae hacia el lado al que mira, de través al listón
+            const t = Math.atan2(az, ax) / 2 + Math.PI / 2, x = Math.cos(t), z = Math.sin(t), v = this.velocity, side = Math.sign((v.x || Math.sin(this.heading) * 0.01) * x + (v.z || Math.cos(this.heading) * 0.01) * z) || 1
+            v.set(x * side * 2.1, 2.1, z * side * 2.1); this.grounded = false; this.fallFrom = p.y; this.air = 0; this.rose = 0
+            return
+        }
+        const l = Math.hypot(mx, mz); if(l < 0.3) return
+        if(this.speed < 0.5) { p.x += mx / l * dt * 0.9; p.z += mz / l * dt * 0.9 }
     }
 
     // aterrizaje: según el golpe, flexión, voltereta o quedarse clavado un momento

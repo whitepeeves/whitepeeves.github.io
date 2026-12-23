@@ -51,3 +51,8 @@ En calidad baja se desactivan el resplandor y la viñeta.
 Hierba (`src/engine/Grass.js`): tres campos de briznas alrededor de la cámara (cerca, medio y lejos). La altura sale de
 `GrassMask.wear`, los metros que hay hasta lo pisado más cercano: a ras en el camino, corta en la linde, crecida a partir de unos
 3,5 m. `prairie()` decide zonas altas, bajas y secas, y la usa también el suelo para que coincidan. Se tumba al paso del jugador (`Tread.js`) y la nieve la entierra.
+
+Personaje al saltar y trepar (`src/game/Player.js`, `Character.js`): cada gesto (`vault`, `hop`, `pull`) dice por dónde pasa cada bota
+(`path`), dónde agarra la mano y a qué altura va la cadera; `Character.plant` coloca el cuerpo ahí con cinemática inversa. Las rutas se
+calculan con la altura y el fondo reales del obstáculo. `Character.stand` apoya cada pie en lo que tiene debajo, con su inclinación, y
+`Player.balance` lleva el peso hacia dentro del apoyo. En los huesos solo se usan los nombres `Bip01_*`.

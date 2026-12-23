@@ -421,7 +421,7 @@ async function main()
         village.update(dt, elapsed, wind)
         sea.update(elapsed)
         animals.update(dt, elapsed, player)
-        train.hour = daylight.hour
+        train.hour = animals.hour = daylight.hour
         if(state.mode === 'welcome') train.update(dt, elapsed, player, wind)
         lighthouse.update(dt, elapsed, player)
         cloths.update(dt, wind, player.position)

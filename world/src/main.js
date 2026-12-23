@@ -16,6 +16,7 @@ import { updateChunks, reach } from './world/Chunks.js'
 import { lodReady } from './world/lod.js'
 import { Railway } from './world/Railway.js'
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
+import { lampMaterials } from './world/Farolas.js'
 import { buildLamps, buildSignpost } from './world/Props.js'
 import { Flora } from './world/Flora.js'
 import { Horizon } from './world/Horizon.js'
@@ -176,7 +177,7 @@ async function main()
     const vignette = smoothstep(0.35, 0.95, screenUV.sub(0.5).length()).mul(0.38)
     const grey = lit.rgb.dot(vec3(0.299, 0.587, 0.114))
     post.outputNode = mix(vec3(grey), lit.rgb, float(1.12)).mul(float(1).sub(vignette))
-    const lampPosts = buildLamps({ scene, colliders, quality })
+    const lampPosts = buildLamps({ scene, colliders })
     buildSignpost({ scene, colliders })
     const village = new Village({ scene, colliders, assets, interiors, vapour })
     const railway = new Railway({ scene, colliders, assets })
@@ -202,9 +203,9 @@ async function main()
     train.station.onDoor = () => sound.door()
     train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
     // farolas del pueblo, de la Calle Mayor y de la estación
-    const lampSpots = [...lampPosts.lamps, ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-24, 3], [-12, 3], [0, 3], [12, 3], [24, 3], [-18, 18.6], [0, 18.6], [18, 18.6], [-5.4, -11.6], [5.4, -11.6]].map(([x, z]) => ({ x: STATION.x + x, y: 4.2, z: STATION.z + z }))]
+    const lampSpots = [...lampPosts, ...railway.lamps, ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-24, 3], [-12, 3], [0, 3], [12, 3], [24, 3], [-18, 18.6], [0, 18.6], [18, 18.6], [-5.4, -11.6], [5.4, -11.6]].map(([x, z]) => ({ x: STATION.x + x, y: 4.2, z: STATION.z + z }))]
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
-    daylight.glow(lampPosts.glow, 0.7, 3.2)
+    daylight.glow(lampMaterials().flame, 0.8, 3); daylight.glow(lampMaterials().glass, 0.02, 0.4)
     daylight.glow(castle.glow, 0.15, 1.6); daylight.glow(castle.flame, 1.2, 4)
     const map = new MiniMap({ shapes })
     const sound = new Sound({ shapes })

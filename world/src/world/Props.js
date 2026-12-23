@@ -3,6 +3,7 @@ import { batch } from './batch.js'
 import { cull } from './Chunks.js'
 import { signTexture, plankTexture } from './textures.js'
 import { HAMLETS, CABIN, STATION, SPAWN } from '../config.js'
+import { placeLamps } from './Farolas.js'
 import { buildPaths } from './shapes.js'
 
 // Poste de señales del punto de inicio y farolas a lo largo del sendero principal.
@@ -42,14 +43,8 @@ export function buildSignpost({ scene, colliders })
     cull([{ x: px, z: pz }], [group], 110)
 }
 
-export function buildLamps({ scene, colliders, quality })
+export function buildLamps({ scene, colliders })
 {
-    const group = new THREE.Group()
-    scene.add(group)
-    const iron = new THREE.MeshStandardNodeMaterial({ color: '#2b2b2b', roughness: 0.5, metalness: 0.7 })
-    const glow = new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.8, roughness: 0.4 })
-    const lamps = []
-
     // una farola cada doce metros en los caminos que salen de la plaza, alternando de lado
     const spots = []
     for(const path of buildPaths().slice(0, 6))
@@ -66,23 +61,10 @@ export function buildLamps({ scene, colliders, quality })
             if(spots.every(s => Math.hypot(s.x - x, s.z - z) > 6)) spots.push({ x, z, toward: Math.atan2(bz - z, bx - x) })
         }
     }
-    // y tres en la plaza de cada aldea
-    for(const h of HAMLETS) for(let k = 0; k < 3; k++) { const a = k * 2.094 + 0.6, x = h.x + Math.cos(a) * 7.4, z = h.z + Math.sin(a) * 7.4; spots.push({ x, z, toward: a + Math.PI }) }
-    spots.forEach(s =>
-    {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 2.4, 8), iron)
-        pole.position.set(s.x, 1.2, s.z); pole.castShadow = true
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.04), iron)
-        arm.position.set(s.x + Math.cos(s.toward) * 0.2, 2.38, s.z + Math.sin(s.toward) * 0.2)
-        arm.rotation.y = -s.toward
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), glow)
-        bulb.position.set(s.x + Math.cos(s.toward) * 0.4, 2.28, s.z + Math.sin(s.toward) * 0.4)
-        const hood = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.12, 12), iron)
-        hood.position.set(bulb.position.x, 2.45, bulb.position.z)
-        group.add(pole, arm, bulb, hood)
-        colliders.circles.push({ x: s.x, z: s.z, r: 0.1 })
-        lamps.push({ x: bulb.position.x, y: bulb.position.y, z: bulb.position.z })
-    })
-    batch(group, { cell: 50, distance: 120 })
-    return { group, glow, lamps }
+    // y tres de dos brazos en la plaza de cada aldea
+    const squares = []
+    for(const h of HAMLETS) for(let k = 0; k < 3; k++) { const a = k * 2.094 + 0.6; squares.push({ x: h.x + Math.cos(a) * 7.4, z: h.z + Math.sin(a) * 7.4, turn: -a + Math.PI / 2 }) }
+    for(const s of spots) s.turn = -s.toward + Math.PI / 2
+    for(const s of [...spots, ...squares]) colliders.circles.push({ x: s.x, z: s.z, r: 0.2 })
+    return [...placeLamps(scene, spots, 'poste'), ...placeLamps(scene, squares, 'brazos')]
 }

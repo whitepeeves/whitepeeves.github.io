@@ -1,3 +1,4 @@
+import { placeLamps } from './Farolas.js'
 import { floorLayer } from './Snow.js'
 import * as THREE from 'three/webgpu'
 import { attribute, positionWorld, positionLocal, positionView, normalWorldGeometry, transformNormalToView, normalize, texture, color, mix, smoothstep, float, vec2, vec3, time, sin, uniform, uv, materialColor, cameraPosition, floor, hash, length, fract, step, cos, varying } from 'three/tsl'
@@ -162,8 +163,7 @@ export class Peak
     {
         const wood = new THREE.MeshStandardNodeMaterial({ color: '#5a432e', roughness: 0.95 })
         const rope = new THREE.MeshStandardNodeMaterial({ color: '#b39a6b', roughness: 0.9 })
-        const lamp = new THREE.MeshStandardNodeMaterial({ color: '#ffe2a0', emissive: new THREE.Color('#ffb648'), emissiveIntensity: 2.2 })
-        const iron = new THREE.MeshStandardNodeMaterial({ color: '#24272b', roughness: 0.5, metalness: 0.7 })
+        const hung = []
         const snow = new THREE.MeshStandardNodeMaterial({ color: SNOW, roughness: 0.8 })
         const post = new THREE.CylinderGeometry(0.07, 0.095, 1.15, 9), cap = new THREE.SphereGeometry(0.1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2)
         const posts = []
@@ -176,12 +176,12 @@ export class Peak
             if(y > PEAK.height * 0.36) this.add(cap, snow, q.x, y + 1.07, q.z)
             if(i % 9 === 4)
             {
-                this.add(new THREE.BoxGeometry(0.2, 0.26, 0.2), lamp, q.x, y + 1.3, q.z).castShadow = false
-                this.add(new THREE.ConeGeometry(0.21, 0.15, 4), iron, q.x, y + 1.51, q.z).rotation.y = Math.PI / 4
+                hung.push({ x: q.x, y: y + 1.09, z: q.z, turn: this.rand() * 6.28 })
             }
             posts.push(v)
             s += 4.4 / ((PEAK.radius - s * (PEAK.radius - PEAK.summit)) * PEAK.turns * Math.PI * 2)
         }
+        placeLamps(this.scene, hung, 'farolillo', { cell: 30, distance: 90 })
         for(let i = 1; i < posts.length; i++)
         {
             const a = posts[i - 1], b = posts[i], mid = a.clone().lerp(b, 0.5); mid.y -= 0.22

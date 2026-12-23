@@ -53,15 +53,15 @@ export class Cabin
         vapour.chimney(this.group, 2.3, 7.05, -1.1)
 
         // colisiones (coordenadas de mundo)
-        const boxAt = (bx, bz, hw, hd) => colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot: 0 })
+        const boxAt = (bx, bz, hw, hd, top) => colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot: 0, top })
         for(const sx of [-1, 1])
         {
             boxAt(sx * 2.45, doorZ + 1.35, 0.11, 0.95)                       // barandillas y postes
-            colliders.circles.push({ x: x + sx * 3.05, z: z + doorZ + 0.65, r: 0.28 })   // macetas
+            colliders.circles.push({ x: x + sx * 3.05, z: z + doorZ + 0.65, r: 0.28, top: 0.6 })   // macetas
         }
-        boxAt(-1.55, doorZ + 0.55, 0.78, 0.3)                                 // banco
-        colliders.circles.push({ x: x + 1.7, z: z + doorZ + 0.7, r: 0.36 })   // barril
-        boxAt(-W / 2 - 0.6, -0.5, 0.4, 0.95)                                  // leñera
+        boxAt(-1.55, doorZ + 0.55, 0.78, 0.3, 0.72); for(const u of [-0.36, 0.36]) colliders.seats.push({ x: x - 1.55 + u, y: 0.73, z: z + doorZ + 0.62, rot: 0, ahead: 0.55 })                                 // banco
+        colliders.circles.push({ x: x + 1.7, z: z + doorZ + 0.7, r: 0.36, top: 1.0 })   // barril
+        boxAt(-W / 2 - 0.6, -0.5, 0.4, 0.95, 1.1)                                  // leñera
 
         this.interactPoint = new THREE.Vector3(x, 0, z + doorZ + 1.5)
     }

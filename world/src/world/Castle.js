@@ -50,7 +50,6 @@ export class Castle
         const curtain = (ax, az, bx, bz, height, out) =>
         {
             const L = Math.hypot(bx - ax, bz - az), n = Math.round(L / 0.95), yaw = -Math.atan2(bz - az, bx - ax), nx = -(bz - az) / L * out, nz = (bx - ax) / L * out
-            let run = null
             for(let i = 0; i < n; i++)
             {
                 const t = (i + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, h = height(t), whole = h > 5.7
@@ -59,8 +58,7 @@ export class Castle
                 if(whole && i % 2) { box('wall', L / n * 0.98, 0.95, 0.5, x + nx * 0.5, h + 0.47, z + nz * 0.5, yaw); box('cap', L / n * 1.04, 0.1, 0.6, x + nx * 0.5, h + 0.98, z + nz * 0.5, yaw) }
                 else if(whole) { box('wall', L / n * 1.02, 0.3, 0.5, x + nx * 0.5, h + 0.14, z + nz * 0.5, yaw); if(i % 4 === 0) box('void', 0.16, 0.95, 0.06, x + nx * 0.76, 2.9, z + nz * 0.76, yaw) }
                 else if(rand() < 0.75) box('wall', R(0.35, 0.7), R(0.25, 0.5), R(0.5, 1.1), x + R(-0.2, 0.2), h + 0.15, z + R(-0.2, 0.2), yaw + R(-0.3, 0.3), 0, R(-0.08, 0.08))
-                if(h > 0.7) { if(run) run.b = t + 0.5 / n; else run = { a: t - 0.5 / n, b: t + 0.5 / n } }
-                if((h <= 0.7 || i === n - 1) && run) { const m = (run.a + run.b) / 2; colliders.boxes.push({ x: CASTLE.x + ax + (bx - ax) * m, z: CASTLE.z + az + (bz - az) * m, hw: (run.b - run.a) * L / 2, hd: 0.95, rot: yaw, h: 5.5 }); run = null }
+                colliders.boxes.push({ x: CASTLE.x + x, z: CASTLE.z + z, hw: L / n / 2 + 0.01, hd: 0.77, rot: yaw, h, top: h + (whole ? 0.02 : 0) })
             }
         }
         const jag = (seed) => (t) => Math.sin(t * 23 + seed) * 0.35 + Math.sin(t * 61 + seed * 2) * 0.22
@@ -110,9 +108,9 @@ export class Castle
 
         // pozo, banco corrido, armero y leña en el patio
         drum(7, 3, 1.0, () => 0.95, 0.28); for(const s of [-1, 1]) box('beam', 0.14, 2.6, 0.14, 7 + s * 0.95, 1.3, 3); box('beam', 2.3, 0.13, 0.13, 7, 2.3, 3); box('shingles', 2.7, 0.07, 1.1, 7, 2.85, 3.42, 0, 0.6); box('shingles', 2.7, 0.07, 1.1, 7, 2.85, 2.58, 0, -0.6)
-        colliders.circles.push({ x: CASTLE.x + 7, z: CASTLE.z + 3, r: 1.1 })
+        colliders.circles.push({ x: CASTLE.x + 7, z: CASTLE.z + 3, r: 1.02 })
         for(let k = 0; k < 16; k++) box('log_side', 0.2, 0.2, 1.6, -W + 2.0 + (k % 6) * 0.22 + (Math.floor(k / 6) % 2) * 0.1, 0.1 + Math.floor(k / 6) * 0.19, 6.5)
-        box('planks', 3.2, 0.1, 0.5, W - 2.2, 0.5, -3, Math.PI / 2); for(const e of [-1.3, 1.3]) box('cap', 0.4, 0.48, 0.45, W - 2.2, 0.24, -3 + e)
+        box('planks', 3.2, 0.1, 0.5, W - 2.2, 0.5, -3, Math.PI / 2); colliders.boxes.push({ x: CASTLE.x + W - 2.2, z: CASTLE.z - 3, hw: 0.25, hd: 1.6, rot: 0, top: 0.55 }); for(const u of [-1, 0, 1]) colliders.seats.push({ x: CASTLE.x + W - 2.25, y: 0.56, z: CASTLE.z - 3 + u, rot: -Math.PI / 2, ahead: 0.55 }); for(const e of [-1.3, 1.3]) box('cap', 0.4, 0.48, 0.45, W - 2.2, 0.24, -3 + e)
         // enlosado del patio, gastado y con huecos
         for(let x = -W + 2.4; x < W - 2; x += 1.32) for(let z = -D + 2.2; z < D - 1.6; z += 1.12) { const worn = Math.sin(x * 0.7) * Math.cos(z * 0.55) + R(-0.5, 0.5), road = Math.abs(x) < 2.2 && z > -1; if(worn > -0.1 || road) box('floor_stone', 1.28, 0.1, 1.08, x + R(-0.02, 0.02), 0.012 + R(-0.012, 0.012), z, R(-0.02, 0.02)) }
 

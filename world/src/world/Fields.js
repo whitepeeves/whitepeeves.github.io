@@ -5,6 +5,7 @@ import { mulberry32 } from './shapes.js'
 import { cells, cull } from './Chunks.js'
 import { FIELDS, PENS } from '../config.js'
 import { wheat, corn, sunflower, cabbage, pumpkin, tomato, lavender, vine } from './crops.js'
+import { tread } from '../engine/Tread.js'
 import { fromLibrary } from './materials.js'
 import { boxGeometry } from './Interiors.js'
 import { batch } from './batch.js'
@@ -27,7 +28,7 @@ export class Fields
         const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide })
         material.emissiveNode = attribute('color', 'vec3').mul(0.09).mul(day.ambient)
         const push = wind.offsetNode(attribute('instOffset', 'vec2')), sway = attribute('sway', 'float')
-        material.positionNode = positionLocal.add(vec3(push.x, push.length().mul(-0.12), push.y).mul(sway.mul(sway)).mul(0.62))
+        material.positionNode = positionLocal.add(vec3(push.x, push.length().mul(-0.12), push.y).mul(sway.mul(sway)).mul(0.62)).add(tread.pushNode(attribute('instOffset', 'vec2')).mul(vec3(0.5, -0.3, 0.5)).mul(sway))
 
         const sow = (make, spots, distance = 62, scale = [0.88, 1.14]) =>
         {
@@ -86,7 +87,7 @@ export class Fields
                     const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t
                     list.push({ x: x - field.x, y: 0.53, z: z - field.z, sx: 0.13, sy: 1.1 + R(-0.05, 0.05), sz: 0.13, ry: yaw + R(-0.1, 0.1) })
                     for(const y of [0.4, 0.68, 0.94]) list.push({ x: x + (bx - ax) / n / 2 - field.x, y: y + R(-0.02, 0.02), z: z + (bz - az) / n / 2 - field.z, sx: length / n + 0.05, sy: 0.11, sz: 0.045, ry: yaw + R(-0.012, 0.012) })
-                    colliders.boxes.push({ x: x + (bx - ax) / n / 2, z: z + (bz - az) / n / 2, hw: length / n / 2, hd: 0.08, rot: yaw })
+                    colliders.boxes.push({ x: x + (bx - ax) / n / 2, z: z + (bz - az) / n / 2, hw: length / n / 2, hd: 0.08, rot: yaw, top: 1.0 })
                 }
             }
             const fence = new THREE.Mesh(boxGeometry(list, (x, y) => 0.75 + Math.min(1, y) * 0.25), wood); fence.position.set(field.x, 0, field.z); fence.castShadow = fence.receiveShadow = true; scene.add(fence)
@@ -101,7 +102,7 @@ export class Fields
                 bale.position.set(x, 0, z); bale.rotation.y = R(0, 3)
                 scene.add(bale)
                 cull([{ x, z }], [bale], 130)
-                colliders.circles.push({ x, z, r: 0.8 })
+                colliders.circles.push({ x, z, r: 0.72, top: 1.42 })
             }
         }
     }

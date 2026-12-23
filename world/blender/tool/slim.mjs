@@ -10,18 +10,19 @@ await MeshoptDecoder.ready; await MeshoptEncoder.ready
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder })
 const doc = await io.read(input)
 const lib = new Set(fs.readdirSync('/home/claude/mundo-3d/public/tex/m').filter(f => f.endsWith('_a.webp')).map(f => f.slice(0, -7)))
-const alias = { masonry: 'stone', clay: 'rooftile', timber: 'planks', timber_dark: 'planks_dark' }
+const alias = { faro_plaster: 'plaster', faro_stone: 'stone_chimney', faro_wood: 'planks_dark', masonry: 'stone', clay: 'rooftile', timber: 'planks', timber_dark: 'planks_dark' }
 const wood = new Set(['planks', 'planks_dark', 'timber', 'timber_dark', 'timber_grey', 'barnwood', 'door', 'drift', 'shingles', 'canvas_', ...[...lib].filter(n => n.startsWith('paint_'))])
 let stripped = 0, turned = 0
 const isAvenue = /avenue/.test(input)
 for(const m of doc.getRoot().listMaterials())
 {
     let name = m.getName().replace(/\.\d+$/, '')
+    if(/station/.test(input) && name === 'brick') continue
     if(!isAvenue && name === 'clay') continue // en las demás casas «clay» es barro liso
     if(!lib.has(alias[name] ?? name)) continue
     if(!m.getBaseColorTexture() && !/^(iron|paint_|canvas|soil)/.test(name)) continue
     m.setBaseColorTexture(null).setNormalTexture(null).setMetallicRoughnessTexture(null)
-    m.setExtras({ lib: alias[name] ?? name }); stripped++
+    m.setExtras({ lib: alias[name] ?? name, ...(/^faro/.test(name) && { id: name }) }); stripped++
 }
 const done = new Set()
 for(const mesh of doc.getRoot().listMeshes()) for(const p of mesh.listPrimitives())

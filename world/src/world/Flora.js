@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { tread } from '../engine/Tread.js'
 import { attribute, positionLocal, smoothstep, vec3, normalViewGeometry, normalWorld, texture, uv, color, mix, sin } from 'three/tsl'
 import { day } from './daylight.js'
 import { cells, cull } from './Chunks.js'
@@ -346,13 +347,13 @@ export class Flora
                 const stub = add(trunk(r * 0.14, r * 0.3, stubLen), it.x + dx * t + dz * Math.sin(tilt) * out, r * 0.8 + Math.cos(tilt) * out, it.z + dz * t - dx * Math.sin(tilt) * out, yaw, 0)
                 stub.quaternion.setFromUnitVectors(new V(0, 1, 0), new V(dz * Math.sin(tilt), Math.cos(tilt), -dx * Math.sin(tilt)).normalize())
             }
-            for(let t = -len / 2 + r; t <= len / 2 - r + 0.01; t += r * 1.2) colliders.circles.push({ x: it.x + dx * t, z: it.z + dz * t, r })
+            for(let t = -len / 2 + r; t <= len / 2 - r + 0.01; t += r * 1.2) colliders.circles.push({ x: it.x + dx * t, z: it.z + dz * t, r, top: r * 1.75 })
         }
         for(const it of where(24, 1.4, 99, 8, 42))
         {
             const r = R(0.22, 0.4), h = R(0.3, 0.6)
             add(trunk(r, r * 1.35, h), it.x, h / 2, it.z, R(0, 6.28))
-            colliders.circles.push({ x: it.x, z: it.z, r: r * 1.1 })
+            colliders.circles.push({ x: it.x, z: it.z, r: r * 1.1, top: h })
         }
     }
 
@@ -392,7 +393,7 @@ export class Flora
         {
             const w = this.wind.offsetNode(attribute('instOffset', 'vec2'))
             const f = smoothstep(0, 0.55, positionLocal.y).mul(sway)
-            material.positionNode = positionLocal.add(vec3(w.x, 0, w.y).mul(f))
+            material.positionNode = positionLocal.add(vec3(w.x, 0, w.y).mul(f)).add(tread.pushNode(attribute('instOffset', 'vec2')).mul(vec3(0.22, -0.14, 0.22)).mul(smoothstep(0, 0.35, positionLocal.y)))
         }
         if(glow) material.emissiveNode = attribute('color', 'vec3').mul(glow).mul(day.ambient)
         mesh.receiveShadow = true

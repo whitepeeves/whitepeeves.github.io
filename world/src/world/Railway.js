@@ -68,6 +68,18 @@ function scattered(group, geometry, material, entries, size, distance, shadow)
 
 export class Railway
 {
+    // piso de los apeaderos: el andén y los peldaños de las puntas
+    floorAt(x, z)
+    {
+        for(const h of this.halts ?? [])
+        {
+            const dx = x - h.x, dz = z - h.z; if(Math.abs(dx) > 9 || Math.abs(dz) > 9) continue
+            const lx = Math.abs(dx * h.c - dz * h.sn), lz = dx * h.sn + dz * h.c
+            if(lz > 1.35 && lz < 3.24 && lx < 7.85) return lx < 7.05 ? 0.54 : 0.24
+        }
+        return null
+    }
+
     constructor({ scene, colliders, assets })
     {
         const rand = mulberry32(555)
@@ -281,9 +293,9 @@ const lay = (profiles, material) =>
                 const angle = R(0, Math.PI * 2), lx = mouth ? side * R(5.4, 10) : Math.cos(angle) * R(19, 24), lz = mouth ? end * (reach + R(-3, 1.8)) : Math.sin(angle) * R(19, 24)
                 if(!mouth && Math.abs(lx) < 7) continue
                 const c = Math.cos(mound.rotation.y), sn = Math.sin(mound.rotation.y), x = mid.x + lx * c + lz * sn, z = mid.z - lx * sn + lz * c
-                crags.push({ x, z, y: -0.25 * s, s, kind: Math.floor(rand() * assets.boulders.length), rot: R(0, 6.28), rand: rand() }); if(s > 0.8) colliders.circles.push({ x, z, r: s * 0.6 })
+                crags.push({ x, z, y: -0.25 * s, s, kind: Math.floor(rand() * assets.boulders.length), rot: R(0, 6.28), rand: rand() }); if(s > 0.8) colliders.circles.push({ x, z, r: s * 0.6, ghost: true })
             }
-            assets.placeBoulders(scene, crags, 130)
+            assets.placeBoulders(scene, crags, 130, colliders)
         }
 
         // apeaderos: andén de piedra con tablones, marquesina, banco, farola, rótulo y señal
@@ -339,7 +351,11 @@ const lay = (profiles, material) =>
             part(new THREE.SphereGeometry(0.1, 12, 10), glow, 9.2, 5.32, 1.9)
             const c = Math.cos(h.yaw), sn = Math.sin(h.yaw)
             const at = (x, z) => ({ x: h.x + x * c + z * sn, z: h.z - x * sn + z * c })
-            colliders.boxes.push({ ...at(0, 2.35), hw: 7.1, hd: 0.95, rot: h.yaw })
+            ;(this.halts ??= []).push({ x: h.x, z: h.z, c, sn })
+            const solid = (x, z, hw, hd, extra) => colliders.boxes.push({ ...at(x, z), hw, hd, rot: h.yaw, ...extra })
+            solid(0, 3.11, 3.05, 0.07, { h: 3.1 }); for(const x of [-1.4, 1.4]) { solid(x, 2.88, 0.76, 0.2, { top: 1.0 }); for(const u of [-0.38, 0.38]) colliders.seats.push({ ...at(x + u, 2.82), y: 1.005, rot: h.yaw + Math.PI, ahead: 0.55 }) }
+            for(const x of [-4.2, 4.2]) solid(x, 3.05, 1.05, 0.06, { base: 1.95 }); solid(3.6, 2.5, 0.3, 0.18, { top: 1.26 })
+            for(const x of [-5.6, 5.6]) colliders.circles.push({ ...at(x, 2.9), r: 0.09 })
             colliders.circles.push({ ...at(9.2, 1.9), r: 0.14 })
             batch(g)
             cull([{ x: h.x, z: h.z }], [g], 140)

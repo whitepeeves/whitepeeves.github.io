@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { tread } from '../engine/Tread.js'
 import { attribute, texture, vec2, vec3, float, time, normalize, smoothstep, mix, sin, uniform, positionWorld, positionLocal, uv, color, abs, instanceIndex, hash, fract, positionView, pow } from 'three/tsl'
 import { day } from './daylight.js'
 import { RIVER, RIVERS, BANK, FALLS, bedProfile, riverAt } from './river.js'
@@ -166,11 +167,11 @@ export class River
         }
         const blocked = [...trackSamples(3).map(p => ({ x: p.x, z: p.z, r: 3 })), ...buildPaths().flatMap(p => p.points.map(([x, z]) => ({ x, z, r: 2.6 })))]
         const list = spots.filter(p => blocked.every(b => Math.hypot(b.x - p.x, b.z - p.z) > b.r + p.s))
-        assets.placeBoulders(this.scene, list, 46)
+        assets.placeBoulders(this.scene, list, 46, this.colliders)
         for(const p of list) if(p.s > 0.42)
         {
             const r = p.s * 0.62
-            this.colliders.circles.push({ x: p.x, z: p.z, r })
+            this.colliders.circles.push({ x: p.x, z: p.z, r, ghost: true })
             if(p.wet && p.y + p.s * 1.05 * (0.8 + p.rand * 0.5) > riverAt(p.x, p.z).level + 0.12) this.stones.push({ x: p.x, z: p.z, r: r * 0.9 }) // las hundidas no hacen espuma
         }
     }
@@ -278,7 +279,10 @@ export class River
         cull([{ x: cx, z: cz }], [g], 170)
         this.bridges.push({ x: cx, z: cz, yaw, half, length: L, height })
         const cos = Math.cos(yaw), sin2 = Math.sin(yaw)
-        for(const s of [-1, 1]) { const off = s * (half - (stone ? 0.12 : 0.02)); this.colliders.boxes.push({ x: cx + off * cos, z: cz - off * sin2, hw: stone ? 0.17 : 0.07, hd: L / 2, rot: yaw }) }
+        const parapets = []
+        for(const s of [-1, 1]) { const off = s * (half - (stone ? 0.12 : 0.02)); this.colliders.boxes.push({ x: cx + off * cos, z: cz - off * sin2, hw: stone ? 0.17 : 0.07, hd: L / 2, rot: yaw }) ; parapets.push([this.colliders.boxes.pop(), stone, height]) }
+        // los pretiles siguen el lomo del puente: en tramos, cada uno con su altura
+        for(const [b, solid, rise] of parapets) for(let k = 0; k < 8; k++) { const t = (k + 0.5) / 8, at = (t - 0.5) * L; this.colliders.boxes.push({ ...b, x: b.x + at * sin2, z: b.z + at * cos, hd: L / 16, top: rise(t) + (solid ? 0.95 : 1.06) }) }
     }
 
     railBridge(a, b)
@@ -393,7 +397,7 @@ export class River
         }
         const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 })
         const offset = attribute('instOffset', 'vec2'), w = wind.offsetNode(offset), t = attribute('lift', 'float')
-        material.positionNode = positionLocal.add(vec3(w.x, 0, w.y).mul(t.mul(t)).mul(0.55))
+        material.positionNode = positionLocal.add(vec3(w.x, 0, w.y).mul(t.mul(t)).mul(0.55)).add(tread.pushNode(offset).mul(vec3(0.45, -0.2, 0.45)).mul(t))
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
         const groups = new Map()
         for(const it of items) { const k = Math.floor(it.z / 40) + ',' + Math.floor(it.x / 60); if(!groups.has(k)) groups.set(k, []); groups.get(k).push(it) }

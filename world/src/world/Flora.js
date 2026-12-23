@@ -411,3 +411,7 @@ export class Flora
         for(const mesh of this.meshes) mesh.count = Math.floor(mesh.userData.total * k)
     }
 }
+
+// para sembrarlas también al otro lado de la cordillera
+export const FLOWERS = { daisy, poppy, buttercup, lavender, bluebell, clover, tuft, fern }
+export { Geo }

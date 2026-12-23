@@ -1,3 +1,4 @@
+import { wildGround, tunnelOf, near as nearest, trail, aridity, slope } from '../world/wild.js'
 import { coastZ, SAND } from '../world/coast.js'
 import { riverAt, FALLS } from '../world/river.js'
 import { avenueHeight } from '../world/avenue.js'
@@ -137,6 +138,13 @@ export class Sound
         if(player.brushing) return 'snow'
         if(player.railway?.floorAt(x, z) != null || player.aboard) return 'wood'
         if(world.train.station.floorAt(x, z) != null) return /despacho|correos/.test(world.train.station.roomId) ? 'wood' : 'stone'
+        if(z < -165)
+        {
+            const w = wildGround(x, z, y)
+            if(tunnelOf(x, z, y)) return 'gravel'
+            if(w === 0.26) return 'wood'
+            if(w != null && world.train.floorAt(x, z, y) == null) return world.snow.at(x, z, y) > 0.015 ? 'snow' : nearest(trail, x, z) > 0.4 ? 'gravel' : aridity(x, z) > 0.5 ? (slope(x, z) > 0.8 ? 'stone' : 'sand') : slope(x, z) > 0.8 ? 'stone' : 'grass'
+        }
         if(world.train.floorAt(x, z, y) != null) return y > 0.2 ? 'wood' : 'gravel'
         if(y < -0.55 && riverAt(x, z, 8)) return 'water'
         if(world.snow.at(x, z, y) > 0.015) return 'snow'

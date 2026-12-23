@@ -27,6 +27,18 @@ Se publica solo: cada push a `mundo-juego` se despliega en Railway (carpeta `wor
 - `blender/`: scripts con los que se generaron los modelos. El tren (Mikado RENFE 141F-2111) y la estación, en `blender/README-estacion-tren.md`.
 - La versión portfolio está en la rama `mundo-3d`.
 
+## Montes, túneles y el otro lado
+
+Al norte de los valles se puede andar por la cordillera y cruzarla: por el puerto se llega al **prado**, y por la Cañada (o en tren) al **desierto**.
+
+- `src/world/wild.js`: todo el relieve, en cálculo puro. Hornea las alturas en una rejilla de 2 m de la que leen la malla, el jugador, los árboles, los animales y la hierba. Ahí están las sendas (`TRAILS`), charcas (`PONDS`), mesetas (`MESAS`), el barranco, la garganta y los rellanos (`PADS`). `sample(x, z)` da la altura; `aridity(x, z)`, cuánto hay de desierto; `open(x, z)`, por dónde se deja andar.
+- `src/world/wildnodes.js`: lo mismo para los sombreadores, y la luz de los túneles. Si cambias `aridity` o `snowline`, cambia también aquí.
+- `Mountains.js`: la malla (teselas finas cerca, bastas lejos) y su material, que es el de toda la cordillera. Lleva unas 13 texturas de las 16 que admite WebGPU.
+- `Tunnels.js`: bóveda, faroles, portadas y el puente de caballetes. Los túneles están en `TUNNELS` (`config.js`), rectos y paralelos al eje z; la vía (`TRACK_POINTS`) tiene que pasar por su centro.
+- `Highlands.js` (bosque, refugio, mirador, ermita, acampada, postes), `Prairie.js` (hierba en cuesta, flores, agua quieta) y `Desert.js` (cactus, arco, oasis, poblado de adobe).
+- `mason.js`: taller de sillares, maderos y piedras; todo lo de un mismo material acaba en una sola malla.
+- En el desierto no cuaja la nieve.
+
 ## Nieve
 
 - **Tiempo** (`Weather.js`): un guion que se repite (copos, nevada, nevada intensa, ventisca, deshielo). `STORY` son sus duraciones, `PER_SECOND` lo rápido que cuaja, `MELT` lo que se derrite y `DEEPEST` el máximo.

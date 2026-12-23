@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu'
+import { wildGround } from '../world/wild.js'
 import { peakHeight } from '../world/terrain.js'
 import { riverGround } from '../world/river.js'
 
-const groundHeight = (x, z) => { const h = peakHeight(x, z); return h > 0 ? h : Math.max(riverGround(x, z), -0.35) }
+const groundHeight = (x, z, y) => { const w = wildGround(x, z, y); if(w != null) return w; const h = peakHeight(x, z); return h > 0 ? h : Math.max(riverGround(x, z), -0.35) }
 
 const damp = (a, b, lambda, dt) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-lambda * dt))
 
@@ -114,7 +115,7 @@ export class CameraRig
                 wantLook.y + Math.sin(this.pitch) * this.distance,
                 wantLook.z + Math.cos(this.yaw) * cp * this.distance
             )
-            wantPos.y = Math.max(wantPos.y, floor(wantPos.x, wantPos.z) + 0.6)
+            wantPos.y = Math.max(wantPos.y, floor(wantPos.x, wantPos.z, target.y) + 0.6)
             const clip = () => { if(this.room) this.confine(wantLook, wantPos); else this.avoid(wantLook, wantPos) }
             clip()
             // en sitios estrechos, cámara al hombro: el cuerpo se queda a un lado y se ve por dónde se va
@@ -143,7 +144,7 @@ export class CameraRig
         // al cruzar una puerta la cámara no atraviesa la pared mientras se recoloca
         if(this.room && !this.focus) { const from = new THREE.Vector3(target.x, target.y + Math.max(0.7, eyes * 0.9), target.z); this.confine(from, this.position) }
         this.close = Math.hypot(this.position.x - target.x, this.position.y - target.y - eyes * 0.85, this.position.z - target.z)
-        if(!this.focus) this.position.y = Math.max(this.position.y, floor(this.position.x, this.position.z) + 0.5)
+        if(!this.focus) this.position.y = Math.max(this.position.y, floor(this.position.x, this.position.z, target.y) + 0.5)
         // primera persona: ojos del personaje, con un leve balanceo al andar
         this.blend = jump ? (this.first ? 1 : 0) : damp(this.blend, this.first && !this.focus ? 1 : 0, 9, dt)
         if(this.blend < 0.002) this.blend = 0; else if(this.blend > 0.998) this.blend = 1

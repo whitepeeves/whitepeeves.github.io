@@ -18,6 +18,13 @@ import { Railway } from './world/Railway.js'
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import { buildLamps, buildSignpost } from './world/Props.js'
 import { Flora } from './world/Flora.js'
+import { Tunnels } from './world/Tunnels.js'
+import { Highlands } from './world/Highlands.js'
+import { Prairie } from './world/Prairie.js'
+import { Desert } from './world/Desert.js'
+import { aridity, tunnelOf, TRAILS } from './world/wild.js'
+import { peakDistance } from './world/terrain.js'
+import { Mountains } from './world/Mountains.js'
 import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
 import { Lighthouse } from './world/Lighthouse.js'
@@ -160,7 +167,7 @@ async function main()
     const zone = CABIN
     const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets, interiors, vapour })
     const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: assets.trees.oak.trunk.material })
-    new Horizon({ scene, map: assets.treeline, noises })
+    const horizonte = new Horizon({ scene, map: assets.treeline, noises }), mountains = new Mountains({ scene, material: horizonte.material })
     const sea = new Sea({ scene, noises, colliders, sunDirection, assets })
     const lighthouse = new Lighthouse({ scene, colliders, assets })
     const river = new River({ scene, colliders, assets, noises, sunDirection, wind, mask, detail: quality.vapour })
@@ -180,6 +187,8 @@ async function main()
     buildSignpost({ scene, colliders })
     const village = new Village({ scene, colliders, assets, interiors, vapour })
     const railway = new Railway({ scene, colliders, assets })
+    const tunnels = new Tunnels({ scene, colliders, assets, noises }), highlands = new Highlands({ scene, colliders, assets, vegetation, vapour })
+    const prairie = new Prairie({ scene, wind, quality, sunDirection, environment: assets.environment }), desert = new Desert({ scene, colliders, assets, wind, vapour, skin: horizonte.material })
     new Fields({ scene, colliders, wind, assets })
     const castle = new Castle({ scene, colliders, assets, noises })
 
@@ -190,7 +199,7 @@ async function main()
     player.interiors = interiors; player.lighthouse = lighthouse; player.railway = railway
     player.teleport(SPAWN.x, SPAWN.z, Math.PI)
     const cameraRig = new CameraRig(camera)
-    cameraRig.obstacles = colliders.boxes; cameraRig.blocks = [p => lighthouse.blocks(p)]
+    cameraRig.obstacles = colliders.boxes; cameraRig.blocks = [p => lighthouse.blocks(p), p => tunnels.blocks(p, player.position)]
 
     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
     const train = new Train({ scene, colliders, vapour, railway })
@@ -203,7 +212,7 @@ async function main()
     train.station.onDoor = () => sound.door()
     train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
     // farolas del pueblo, de la Calle Mayor y de la estación
-    const lampSpots = [...lampPosts.lamps, ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-24, 3], [-12, 3], [0, 3], [12, 3], [24, 3], [-18, 18.6], [0, 18.6], [18, 18.6], [-5.4, -11.6], [5.4, -11.6]].map(([x, z]) => ({ x: STATION.x + x, y: 4.2, z: STATION.z + z }))]
+    const lampSpots = [...tunnels.lamps, ...highlands.lamps, ...desert.lamps, ...lampPosts.lamps, ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-24, 3], [-12, 3], [0, 3], [12, 3], [24, 3], [-18, 18.6], [0, 18.6], [18, 18.6], [-5.4, -11.6], [5.4, -11.6]].map(([x, z]) => ({ x: STATION.x + x, y: 4.2, z: STATION.z + z }))]
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
     daylight.glow(lampPosts.glow, 0.7, 3.2)
     daylight.glow(castle.glow, 0.15, 1.6); daylight.glow(castle.flame, 1.2, 4)
@@ -401,7 +410,8 @@ async function main()
             player.character.ghost(cameraRig.blend > 0.55 || (!cameraRig.focus && cameraRig.close < 0.52))
             if(cameraRig.first) player.face(cameraRig.yaw + Math.PI)
             grass.update(player.position)
-            vegetation.update(player.position)
+            vegetation.update(player.position); prairie.update(player.position, grass); desert.update(dt, elapsed, wind, player)
+            vegetation.motes.visible = quality.motes && player.position.y < 5
 
 
             if(!ui.isOpen && !state.done)
@@ -428,7 +438,7 @@ async function main()
         if(state.mode === 'welcome' || state.done) fireflies.update(dt, elapsed, player.position, lantern)
 
         // en la cumbre el viento arrecia, y más si nieva
-        const high = THREE.MathUtils.smoothstep(player.position.y, 14, 40)
+        const high = THREE.MathUtils.smoothstep(player.position.y, 14, 40) * (aridity(player.position.x, player.position.z) > 0.5 ? 0.4 : 1)
         weather.update(dt, state.mode === 'welcome' ? 0 : 1 - day.night.value)
         wind.force = 1 + weather.storm * (0.9 + weather.surge * 0.7)
         wind.update(dt, Math.max(high * (0.35 + peak.snowing * 0.65), weather.storm))
@@ -445,14 +455,14 @@ async function main()
         river.fallsRig.update(dt, camera, vapour, elapsed)
         interiors.update(dt, elapsed, player)
         peak.update(dt, elapsed)
-        snow.peakFall = THREE.MathUtils.smoothstep(player.position.y, 12, 26) * peak.snowing
+        snow.peakFall = THREE.MathUtils.smoothstep(player.position.y, 12, 26) * peak.snowing * (1 - THREE.MathUtils.smoothstep(peakDistance(player.position.x, player.position.z), 90, 130))
         ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position, dt, wind, (x, z) => player.groundAt(x, z))
 
         // el sol y su sombra siguen al jugador
         const focus = state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position
         // (se mueve a saltos del tamaño de un píxel de sombra para que los bordes no tiemblen)
         daylight.update(state.mode === 'welcome' ? 0 : dt, focus)
-        const indoors = cameraRig.room != null || interiors.current != null
+        const indoors = cameraRig.room != null || interiors.current != null || tunnelOf(player.position.x, player.position.z, player.position.y) != null
         snow.atmosphere(dt, { daylight, sky, camera, wind, indoors }); aimSun()
         shadowFocus.copy(focus)
         if(!cascades)
@@ -469,14 +479,14 @@ async function main()
         camera.updateMatrixWorld(); snow.update(dt, { camera, player, focus, wind, train, animals, indoors, elapsed }); vapour.update(dt, camera, wind)
         map.update({ player, train, fireflies, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
-        updateChunks(camera.position)
+        updateChunks(camera.position); mountains.update(camera.position); tunnels.update(train)
 
         if(quality.effects) post.render()
         else renderer.render(scene, camera)
     }
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { THREE, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
+    window.__mundo = { THREE, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
 }
 
 main().catch((err) =>

@@ -84,7 +84,9 @@ export class Sea
             const detail = r1.mul(0.55).add(r2.mul(0.35)).add(r3.mul(0.6))
             const distance = positionView.length()
             const calm = smoothstep(350, 30, distance).mul(0.75).add(0.25)
-            const normal = normalize(vec3(sx.negate().add(detail.x.mul(calm)), 1, sz.negate().add(detail.y.mul(calm))))
+            // de lejos y desde lo alto las olas no caben en un píxel: se aplanan para que no hagan aguas
+            const swell = smoothstep(430, 110, distance).mul(0.94).add(0.06)
+            const normal = normalize(vec3(sx.negate().mul(swell).add(detail.x.mul(calm)), 1, sz.negate().mul(swell).add(detail.y.mul(calm))))
 
             // espuma: burbujas a dos escalas, rompientes que avanzan y la lámina de la orilla
             const n1 = texture(noises.perlin, p.mul(0.045).add(vec2(time.mul(0.012), time.mul(-0.02)))).r

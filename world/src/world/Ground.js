@@ -62,7 +62,8 @@ export class Ground
         this.material = material
 
         // llano con la zanja del río recortada
-        const S = 900, E = 1250, shape = new THREE.Shape([new THREE.Vector2(-S, -S), new THREE.Vector2(E, -S), new THREE.Vector2(E, S), new THREE.Vector2(-S, S)])
+        // (por el norte acaba bajo la cordillera: más allá el suelo es el de Mountains.js)
+        const NORTH = 262, S = 900, E = 1250, shape = new THREE.Shape([new THREE.Vector2(-S, -S), new THREE.Vector2(E, -S), new THREE.Vector2(E, NORTH), new THREE.Vector2(-S, NORTH)])
         for(const list of RIVERS) shape.holes.push(new THREE.Path(riverOutline(list).map(([x, z]) => new THREE.Vector2(x, -z))))
         const plain = new THREE.ShapeGeometry(shape)
         plain.rotateX(-Math.PI / 2)

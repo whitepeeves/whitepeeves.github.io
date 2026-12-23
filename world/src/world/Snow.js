@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Fn, If, Loop, attribute, texture, uniform, uniformArray, uv, vec2, vec3, vec4, float, int, mix, smoothstep, step, max, min, sin, cos, floor, fract, hash, normalize, positionLocal, positionWorld, positionView, cameraPosition, transformNormalToView, varying } from 'three/tsl'
+import { eternal, aridity } from './wild.js'
 import { snow, MAP, mapUV, insideMap, lying, snowTint } from './snowcover.js'
 import { normalOf } from './materials.js'
 import { day } from './daylight.js'
@@ -260,8 +261,8 @@ export class Snow
     // ── Para el juego: cuánta nieve hay en un punto y cuánto cede
     at(x, z, y = 0)
     {
-        if(this.sheltered || this.weather.depth < 0.001 && y < 14 || this.covered(x, z, y)) return 0
-        return Math.max(this.weather.depth, THREE.MathUtils.smoothstep(y, 14, 21) * 0.24)
+        if(this.sheltered || this.weather.depth < 0.001 && y < 14 || y > 6 && z < -160 && this.weather.depth < 0.001 && eternal(x, z, y) <= 0 || this.covered(x, z, y)) return 0
+        return Math.max(this.weather.depth * (1 - aridity(x, z)), eternal(x, z, y) * 0.24)
     }
     // casas, porches, tren, puentes, agua y orilla del mar
     covered(x, z, y = 0)

@@ -1,5 +1,7 @@
 # Estación y Mikado 141F-2111
 
+> La estación grande, la vía y los coches de 17 m a tamaño real están en [`estacion/README.md`](../estacion/README.md). Lo de aquí es la locomotora, el ténder y la estación pequeña anterior, a vía de 1,20 m.
+
 | Archivo (`public/models/`) | Triángulos | Tamaño | Medidas (m) |
 |---|---|---|---|
 | `station.glb` | 149.004 | 5,9 MB | X ±7,00 · Y hasta 6,54 · Z −2,00 a +3,20 |

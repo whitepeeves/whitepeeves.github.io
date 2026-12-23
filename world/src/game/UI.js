@@ -1,16 +1,15 @@
 import { PRESETS } from './Quality.js'
 
 const $ = (sel) => document.querySelector(sel)
-export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
-// Interfaz HTML sobre el canvas: bienvenida, contador, brújula, pausa, victoria y calidad.
+// Interfaz HTML sobre el canvas: bienvenida, avisos, pausa y calidad.
 export class UI
 {
-    constructor({ quality, onEnter, onQuality, onReset, onRestart })
+    constructor({ quality, onEnter, onQuality, onReset })
     {
         this.onEnter = onEnter
         this.onQuality = onQuality
-        this.overlay = null // 'menu' | 'win' | null
+        this.overlay = null // 'menu' | null
 
         $('#enter').addEventListener('click', () => this.onEnter())
         document.querySelectorAll('.quality').forEach(root =>
@@ -30,7 +29,6 @@ export class UI
         $('#btn-home').addEventListener('click', () => onReset())
         $('#menu-close').addEventListener('click', () => this.closeMenu())
         $('#menu-home').addEventListener('click', () => { this.closeMenu(); onReset() })
-        $('#menu-restart').addEventListener('click', () => { this.closeMenu(); onRestart() })
         $('#menu-sound').addEventListener('click', () => this.onSound?.())
         for(const [id, label] of [['auto', 'Automático'], ['clear', 'Despejado'], ['snow', 'Nevada'], ['heavy', 'Intensa'], ['blizzard', 'Ventisca']])
         {
@@ -38,8 +36,6 @@ export class UI
             b.addEventListener('click', () => this.onWeather?.(id)); $('#weather').appendChild(b)
         }
         this.setWeather('auto')
-        $('#win-again').addEventListener('click', () => { this.closeWin(); onRestart() })
-        $('#win-walk').addEventListener('click', () => this.closeWin())
     }
 
     setQuality(id) { document.querySelectorAll('.quality button').forEach(b => b.classList.toggle('on', b.dataset.q === id)) }
@@ -73,21 +69,6 @@ export class UI
         if(matchMedia('(pointer: coarse)').matches) $('#touch-ui').hidden = false
     }
 
-    setScore(count, total, seconds)
-    {
-        const text = `${count} / ${total}`
-        if($('#score-count').textContent !== text) $('#score-count').textContent = text
-        const t = clock(seconds)
-        if($('#score-time').textContent !== t) $('#score-time').textContent = t
-    }
-
-    // angle: radianes respecto al frente de la cámara (positivo a la derecha)
-    setCompass(angle, label)
-    {
-        $('#compass i').style.transform = `rotate(${angle}rad)`
-        if($('#compass span').textContent !== label) $('#compass span').textContent = label
-    }
-
     toast(text)
     {
         const el = $('#toast')
@@ -111,17 +92,5 @@ export class UI
     toggleMenu() { if(this.overlay === 'menu') this.closeMenu(); else if(!this.overlay) this.openMenu() }
     openMenu() { this.overlay = 'menu'; $('#menu').hidden = false; this.onOverlay?.(true) }
     closeMenu() { if(this.overlay !== 'menu') return; this.overlay = null; $('#menu').hidden = true; this.onOverlay?.(false) }
-    openWin(seconds, best, isRecord)
-    {
-        $('#win-time').textContent = clock(seconds)
-        $('#win-best').textContent = isRecord ? '¡Nuevo récord!' : `Tu récord: ${clock(best)}`
-        this.overlay = 'win'; $('#win').hidden = false; this.onOverlay?.(true)
-    }
-    closeWin() { if(this.overlay !== 'win') return; this.overlay = null; $('#win').hidden = true; this.onOverlay?.(false) }
-
-    escape()
-    {
-        if(this.overlay === 'win') this.closeWin()
-        else this.toggleMenu()
-    }
+    escape() { this.toggleMenu() }
 }

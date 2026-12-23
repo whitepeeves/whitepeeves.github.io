@@ -1,6 +1,6 @@
 # El bosque de las luciérnagas
 
-Juego 3D en el navegador (three.js). Encuentra las 20 luciérnagas y suéltalas en el farol de la cabaña lo antes posible.
+Juego 3D en el navegador (three.js). Mundo abierto para explorar a pie y en tren, sin objetivos ni marcadores.
 El césped y el viento vienen del portfolio antiguo.
 
 ```
@@ -8,7 +8,7 @@ npm install
 npm run dev
 ```
 
-Controles: WASD o flechas, Shift (correr), Espacio (saltar, pasar vallas y trepar; mantenido se salta más), ratón (cámara), V (primera / tercera persona), E (sentarse, coger y lanzar objetos, soltar las luciérnagas), T (pasar las horas), H (cambiar el tiempo: nevada, ventisca…), G (mapa), N (sonido), M o Esc (pausa), R (volver a la entrada). En el móvil salen un joystick y botones.
+Controles: WASD o flechas, Shift (correr), Espacio (saltar, pasar vallas y trepar; mantenido se salta más), ratón (cámara), V (primera / tercera persona), E (sentarse, coger y lanzar objetos), T (pasar las horas), H (cambiar el tiempo: nevada, ventisca…), G (mapa), N (sonido), M o Esc (pausa), R (volver a la entrada). En el móvil salen un joystick y botones.
 
 Se publica solo: cada push a `mundo-juego` se despliega en Railway (carpeta `world`).
 
@@ -18,7 +18,7 @@ Se publica solo: cada push a `mundo-juego` se despliega en Railway (carpeta `wor
 - `src/config.js`: dónde está cada cosa (casas, aldeas, vía, campos). `src/world/bounds.js`: contorno de los dos valles; `river.js`: río y lago.
 - `src/world/`: terreno, río, mar, cumbre, casas e interiores, tren, animales, cultivos. `Chunks.js` y `lod.js` bajan el detalle de lo lejano; `daylight.js` lleva la hora del día.
 - `src/world/Snow.js`, `snowcover.js` y `Weather.js`: la nieve (ver abajo).
-- `src/game/`: jugador, cámara, controles, luciérnagas, sonido (`Sound.js`, sintetizado, sin archivos) y calidades (`Quality.js`).
+- `src/game/`: jugador, cámara, controles, cuenta, sonido (`Sound.js`, sintetizado, sin archivos) y calidades (`Quality.js`).
 - Movimiento: `Player.js` (salto, inercia, vallas, trepar, escalar, sentarse) y `Character.js` (mezcla de animaciones, pies y manos apoyados). `Colliders.js` guarda los obstáculos con su altura: uno con `top` se puede saltar o pisar, sin `top` es una pared.
 - Estación grande, vía ibérica y coches de 17 m a tamaño real: `Estacion.js`, `Luz.js` (luz horneada), `Via.js` y `Ambiente.js`; medidas en `estacion/README.md`. `estacion/integrar.patch` ya está aplicado. `estacionMedidas.js` guarda alturas y bancos.
 - Tren: se sube andando cuando para (`Train.js`, `confine` y `floorAt` en coordenadas del coche). Faro visitable: `Lighthouse.js`.

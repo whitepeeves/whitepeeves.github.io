@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-    <meta name="description" content="Un pequeño juego 3D: recoge las luciérnagas del bosque">
+    <meta name="description" content="Un mundo abierto en 3D para explorar a tu aire">
     <meta name="theme-color" content="#2f5a24">
     <title>El bosque de las luciérnagas</title>
     <link rel="stylesheet" href="/src/style.css">
@@ -16,7 +16,7 @@
         <div class="card">
             <p class="eyebrow">Un juego de Santi Cabrera</p>
             <h1>El bosque de las luciérnagas</h1>
-            <p class="tag">Encuentra las 20 luciérnagas y llévalas al farol de la cabaña lo antes que puedas. Algunas vuelan alto: salta.</p>
+            <p class="tag">Un mundo abierto para explorar a tu aire: pueblos, montañas, ríos, el faro y un tren que da la vuelta a todo.</p>
 
             <div id="cuenta" hidden>
                 <div class="fuera">
@@ -42,7 +42,7 @@
                 <div><kbd>Shift</kbd><span>Correr · las vallas bajas se saltan solas</span></div>
                 <div><kbd>Espacio</kbd><span>Saltar (mantén para subir más) · pasar vallas, trepar rocas y muros</span></div>
                 <div><kbd>Ratón</kbd><span>Mover la cámara · rueda para zoom</span></div>
-                <div><kbd>E</kbd><span>Sentarte · coger y lanzar objetos · soltar las luciérnagas en la cabaña</span></div>
+                <div><kbd>E</kbd><span>Sentarte · coger y lanzar objetos</span></div>
                 <div><kbd>V</kbd><span>Primera / tercera persona</span></div>
                 <div><kbd>T</kbd><span>Pasar las horas (amanece, anochece…)</span></div>
                 <div><kbd>H</kbd><span>Cambiar el tiempo (nevada, ventisca…)</span></div>
@@ -70,35 +70,22 @@
             <button id="btn-menu" title="Pausa (M)"><span>❚❚</span> Pausa</button>
             <button id="btn-home" title="Volver a la entrada (R)"><span>⌂</span> Inicio</button>
         </div>
-        <div id="score"><div><b class="dot"></b><span id="score-count">0 / 20</span></div><div id="score-time">0:00</div></div>
-        <div id="compass"><i>▲</i><span></span></div>
         <button id="minimap" title="Mapa (G)" aria-label="Abrir el mapa"><canvas></canvas><i>N</i></button>
         <div id="toast" hidden></div>
         <div id="prompt" hidden><kbd>E</kbd><span class="label"></span></div>
     </div>
 
-    <aside id="map" hidden><div><canvas></canvas><p>Toca o pulsa G para cerrar · <b class="k1"></b> luciérnagas · <b class="k2"></b> tren</p></div></aside>
+    <aside id="map" hidden><div><canvas></canvas><p>Toca o pulsa G para cerrar · <b class="k2"></b> tren</p></div></aside>
 
     <aside id="menu" class="overlay" hidden>
         <div class="sheet">
             <header><h2>Pausa</h2><button id="menu-close" aria-label="Seguir">✕</button></header>
             <button id="menu-home" class="wide">⌂ Volver a la entrada</button>
-            <button id="menu-restart" class="wide">↻ Empezar de nuevo</button>
             <button id="menu-sound" class="wide">♪ Sonido: sí</button>
             <div id="cuenta-menu"></div>
             <div class="row"><span class="label">Calidad gráfica</span><div class="quality"></div></div>
             <div class="row"><span class="label">Tiempo</span><div id="weather" class="choices"></div></div>
             <a class="credits" href="./creditos.txt" target="_blank" rel="noopener">Créditos de modelos y texturas</a>
-        </div>
-    </aside>
-
-    <aside id="win" class="overlay" hidden>
-        <div class="sheet">
-            <header><h2>¡Lo has conseguido!</h2></header>
-            <p>El farol vuelve a brillar. Tu tiempo: <b id="win-time"></b></p>
-            <p id="win-best"></p>
-            <button id="win-again" class="wide">↻ Jugar otra vez</button>
-            <button id="win-walk" class="wide">Seguir paseando</button>
         </div>
     </aside>
 

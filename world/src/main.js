@@ -46,7 +46,6 @@ import { SAND } from './world/coast.js'
 import { Ambient } from './world/Ambient.js'
 import { pass, screenUV } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
-import { Fireflies, TOTAL } from './game/Fireflies.js'
 import { Colliders } from './game/Colliders.js'
 import { Player } from './game/Player.js'
 import { CameraRig } from './game/CameraRig.js'
@@ -71,7 +70,6 @@ async function main()
         onEnter: () => enter(),
         onQuality: (id) => applyQuality(PRESETS[id]),
         onReset: () => resetToStart(),
-        onRestart: () => restart(),
     })
 
     // ── Renderer (WebGPU con respaldo automático a WebGL2)
@@ -199,7 +197,6 @@ async function main()
     player.snow = snow; animals.snow = snow; Object.assign(snow, { interiors, river, train, lighthouse, railway })
     player.train = train; player.camera = camera
     const toys = new Toys({ scene, colliders, assets, player })
-    const fireflies = new Fireflies({ scene, colliders })
     train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle(); train.whistle() }
     train.station.onDoor = () => sound.door()
     train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
@@ -223,23 +220,15 @@ async function main()
     const hints = new Set(), hint = (key, text) => { if(!hints.has(key)) { hints.add(key); ui.toast(text) } }
     ui.setSound(sound.on)
     ui.onSound = () => ui.setSound(sound.toggle())
-    const state = { mode: 'welcome', time: 0, done: false }
-    const lantern = new THREE.Vector3(zone.x - 2, 2.55, zone.z + 5.3)
-
-    const atCabin = () => !state.done && player.position.distanceTo(cabin.interactPoint) < 2.7
+    const state = { mode: 'welcome' }
 
     const controls = new Controls({
         canvas, cameraRig,
         onInteract: () =>
         {
             if(ui.isOpen || state.mode !== 'play') return
-            if(atCabin() && fireflies.count === TOTAL) { win(); return }
             if(!toys.held && player.interact()) return
-            if(!atCabin() && toys.interact()) return
-            if(!atCabin()) return
-            const left = TOTAL - fireflies.count
-            if(left) ui.toast(`Todavía faltan ${left} ${left === 1 ? 'luciérnaga' : 'luciérnagas'}`)
-            else win()
+            toys.interact()
         },
         onMenu: () => ui.toggleMenu(),
         onReset: () => resetToStart(),
@@ -257,30 +246,11 @@ async function main()
         if(open) { controls.releasePointer(); ui.showPrompt(null); account.save() }
     }
 
-    function win()
-    {
-        state.done = true
-        fireflies.release(elapsed)
-        sound.fanfare()
-        ui.showPrompt(null)
-        let best = null
-        try { best = Number(localStorage.getItem('luciernagas.record')) || null } catch(e) { /* sin almacenamiento */ }
-        const record = best === null || state.time < best
-        if(record) try { localStorage.setItem('luciernagas.record', String(state.time)) } catch(e) { /* sin almacenamiento */ }
-        setTimeout(() => ui.openWin(state.time, record ? state.time : best, record), 2600)
-    }
     function resetToStart()
     {
         player.teleport(SPAWN.x, SPAWN.z, Math.PI)
         cameraRig.yaw = 0; cameraRig.pitch = 0.3; cameraRig.snap = true
     }
-    function restart()
-    {
-        fireflies.reset()
-        state.time = 0; state.done = false
-        resetToStart()
-    }
-
     // ── Cuenta: guarda el sitio donde está el jugador para seguir ahí la próxima vez
     let world = null // se cumple cuando hay casas y tren: sin ellos no hay suelo en el que dejarlo
     const placeNow = () =>
@@ -435,29 +405,10 @@ async function main()
             vegetation.update(player.position)
 
 
-            if(!ui.isOpen && !state.done)
-            {
-                state.time += dt
-                if(fireflies.update(dt, elapsed, player.position, lantern))
-                {
-                    sound.chime(fireflies.count)
-                    if(fireflies.count === TOTAL) ui.toast('¡Las tienes todas! Vuelve a la cabaña')
-                    else ui.toast(`Luciérnaga ${fireflies.count} de ${TOTAL}`)
-                }
-            }
-            ui.setScore(fireflies.count, TOTAL, state.time)
             account.update(dt)
-
-            const target = fireflies.nearest(player.position) ?? { position: cabin.interactPoint, distance: player.position.distanceTo(cabin.interactPoint), home: true }
-            const dx = target.position.x - player.position.x, dz = target.position.z - player.position.z
-            const yaw = cameraRig.yaw
-            const angle = Math.atan2(dx * Math.cos(yaw) - dz * Math.sin(yaw), -dx * Math.sin(yaw) - dz * Math.cos(yaw))
-            ui.setCompass(angle, `${target.home ? 'Cabaña' : target.high ? 'Arriba' : 'Cerca'} · ${Math.round(target.distance)} m`)
-
-            const rest = ui.isOpen ? null : player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : player.seatNear() ? 'Sentarse' : !atCabin() && toys.reachable() ? 'Coger' : null
-            ui.showPrompt(rest ? rest : !ui.isOpen && atCabin() ? (fireflies.count === TOTAL ? 'Soltar las luciérnagas' : `Cabaña · faltan ${TOTAL - fireflies.count}`) : null)
+            const rest = player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
+            ui.showPrompt(ui.isOpen ? null : rest)
         }
-        if(state.mode === 'welcome' || state.done) fireflies.update(dt, elapsed, player.position, lantern)
 
         // en la cumbre el viento arrecia, y más si nieva
         const high = THREE.MathUtils.smoothstep(player.position.y, 14, 40)
@@ -499,7 +450,7 @@ async function main()
         sun.target.position.copy(shadowFocus)
         sound.update(dt, { player, camera, wind, peak, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play', snow })
         camera.updateMatrixWorld(); snow.update(dt, { camera, player, focus, wind, train, animals, indoors, elapsed }); vapour.update(dt, camera, wind)
-        map.update({ player, train, fireflies, yaw: cameraRig.yaw, night: day.night.value })
+        map.update({ player, train, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
         updateChunks(camera.position)
 
@@ -508,7 +459,7 @@ async function main()
     }
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { THREE, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
+    window.__mundo = { THREE, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
 }
 
 main().catch((err) =>

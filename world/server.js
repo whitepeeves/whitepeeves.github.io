@@ -148,7 +148,7 @@ function file(req, res, path)
         res.setHeader('Vary', 'Accept-Encoding')
         if(/\bgzip\b/.test(req.headers['accept-encoding'] ?? ''))
         {
-            let z = zipped.get(full); if(!z) zipped.set(full, z = gzipSync(readFileSync(full), { level: 9 }))
+            let z = zipped.get(full + tag); if(!z) zipped.set(full + tag, z = gzipSync(readFileSync(full), { level: 9 }))
             res.writeHead(200, { 'Content-Encoding': 'gzip', 'Content-Length': z.length }); return res.end(req.method === 'HEAD' ? undefined : z)
         }
     }

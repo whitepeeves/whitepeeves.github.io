@@ -111,14 +111,8 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 .overlay { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 20px; background: rgba(20, 28, 12, .38); backdrop-filter: blur(4px); }
 .overlay[hidden] { display: none; }
 .sheet .wide { width: 100%; justify-content: center; margin-top: 8px; box-shadow: none; background: rgba(255, 255, 255, .55); }
-#score { position: fixed; top: max(14px, env(safe-area-inset-top)); right: 14px; z-index: 5; display: flex; gap: 16px; align-items: center; padding: 9px 16px; border-radius: 14px; background: rgba(30, 24, 16, .72); color: #fff6e0; font: 700 1.1rem var(--serif); }
-#score .dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #efff8a; box-shadow: 0 0 10px 4px rgba(214, 255, 80, .7); }
-#score-time { opacity: .8; font-variant-numeric: tabular-nums; }
-#compass { position: fixed; top: 68px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(30, 24, 16, .6); color: #fff6e0; font: 600 .8rem var(--sans); }
-#compass i { display: inline-block; font-style: normal; color: #e4ff6a; }
 #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 6; padding: 10px 20px; border-radius: 999px; background: rgba(30, 24, 16, .78); color: #fff6e0; font: 600 1rem var(--serif); pointer-events: none; white-space: nowrap; }
 #toast[hidden] { display: none; }
-@media (max-width: 560px) { #score { top: 62px; } #compass { top: 112px; } }
 .credits { display: block; margin-top: 12px; text-align: center; font: 500 .8rem var(--sans); color: var(--ink); opacity: .7; }
 
 @media (max-height: 480px) {
@@ -140,7 +134,7 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 #map canvas { width: 100%; display: block; border-radius: 8px; }
 #map p { margin: 6px 4px 2px; font-size: .8rem; color: #5a4a37; text-align: center; }
 #map b { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #2b2118; }
-#map .k1 { background: #e9ff4d; } #map .k2 { background: #1d1b1a; }
+#map .k2 { background: #1d1b1a; }
 @media (pointer: coarse) { #minimap { left: 14px; bottom: auto; top: calc(max(14px, env(safe-area-inset-top)) + 48px); width: 92px; height: 92px; } }
 
 .choices { flex-wrap: wrap; border-radius: 18px; justify-content: center; }

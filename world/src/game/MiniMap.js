@@ -63,10 +63,9 @@ export class MiniMap
     toggle() { this.open = !this.open; $('#map').hidden = !this.open; this.clock = 9 }
 
     // el marcador de cada cosa que se mueve
-    marks(g, scale, turn, { player, train, fireflies })
+    marks(g, scale, turn, { player, train })
     {
         const dot = (x, z, r, fill, ring = '#2b2118') => { g.beginPath(); g.arc((x - X0) * K * scale, (z - Z0) * K * scale, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = ring; g.stroke() }
-        for(const f of fireflies.items) if(!f.taken) dot(f.home.x, f.home.z, 3.2, '#e9ff4d', '#6d7a12')
         if(train.boxes) for(let i = train.boxes.length - 1; i >= 0; i--) dot(train.boxes[i].x, train.boxes[i].z, i ? 2.6 : 4.4, i ? '#7a1f1a' : '#1d1b1a', '#f5ecd6')
         g.save(); g.translate((player.position.x - X0) * K * scale, (player.position.z - Z0) * K * scale); g.rotate(-player.heading + Math.PI)
         g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7); g.lineTo(0, 3.5); g.lineTo(-6.5, 7); g.closePath(); g.fillStyle = '#e8432c'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff8e6'; g.stroke(); g.restore()

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { Fn, uniform, vec2, vec3, float, mix, smoothstep, sin, exp, abs, max, min, mod, color } from 'three/tsl'
+import { Fn, vec2, vec3, float, mix, smoothstep, sin, exp, abs, max, min, mod, color } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 import { TUNNELS } from '../config.js'
 import { VOLCANO } from './island.js'
 import { day } from './daylight.js'
@@ -12,6 +13,8 @@ export const ashNode = (p) => smoothstep(285, 175, p.sub(vec2(VOLCANO.x, VOLCANO
 export const autumnNode = (p) => smoothstep(-236, -300, p.x).mul(smoothstep(-448, -500, p.y.add(wave(p.x, 0.03).mul(16)))).mul(coldNode(p).oneMinus())
 export const goldenNode = (p) => smoothstep(584, 640, p.x).mul(smoothstep(-540, -470, p.y))
 export const snowlineNode = (p) => float(96).sub(coldNode(p).mul(128))
+// nieves perpetuas a una altura: 0 por debajo de la línea, 1 siete metros más arriba
+export const eternalNode = (p, y) => { const line = snowlineNode(p); return smoothstep(line, line.add(7), y) }
 
 // ── Luz de los túneles: el día que entra por las bocas, un farol cada 16 m a lados alternos y el foco del tren
 export const LAMP = { gap: 16, height: 3.45 }

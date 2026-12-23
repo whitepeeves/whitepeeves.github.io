@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { texture, triplanarTexture, positionWorld, color, normalWorld, float } from 'three/tsl'
+import { texture, triplanarTexture, positionWorld, color, normalWorld, float, positionView, smoothstep } from 'three/tsl'
 import { day } from './daylight.js'
 import { TUNNELS, STATION } from '../config.js'
 import { batch } from './batch.js'
@@ -213,7 +213,9 @@ export class Railway
                 for(let k = 0; k < 8; k++) wire.push(p(k / 8), p((k + 1) / 8))
             }
         }
-        group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicNodeMaterial({ color: '#1d1c1a' })))
+        // una línea nunca mide menos de un píxel: de lejos se aclara, o el tendido parecería una maroma
+        const wires = new THREE.LineBasicNodeMaterial({ color: '#2a2825', transparent: true, depthWrite: false }); wires.opacityNode = smoothstep(120, 6, positionView.length()).mul(0.72).add(0.1)
+        group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), wires))
         batch(group, { cell: 60, distance: 130 })
     }
 

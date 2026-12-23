@@ -30,7 +30,8 @@ export function buildSignpost({ scene, colliders })
         const tex = signTexture(zone.name, { width: 512, height: 128, sub: null, font: 'bold 56px Georgia, serif' })
         const face = new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.85 })
         // El rótulo se extiende en +Z local y el texto está en sus caras laterales (±X)
-        const board = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 1.7), [face, face, wood, wood, wood, wood])
+        const box = new THREE.BoxGeometry(0.06, 0.36, 1.7); box.clearGroups(); box.addGroup(0, 12, 0); box.addGroup(12, 24, 1) // dos dibujos por tabla, y no seis
+        const board = new THREE.Mesh(box, [face, wood])
         board.position.set(0, 0, 0.98)
         board.castShadow = true
         const holder = new THREE.Group()

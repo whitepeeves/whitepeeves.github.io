@@ -148,7 +148,7 @@ export class Desert
             pos.push(p.x + lx * c + lz * s, ly, p.z - lx * s + lz * c); land.push(0, 0, 0)
         }
         for(let j = 0; j < along; j++) for(let k = 0; k < around; k++) { const a = j * (around + 1) + k, b = a + 1, d = a + around + 1, e = d + 1; ix.push(a, d, b, b, d, e) }
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('land', new THREE.Float32BufferAttribute(land, 3)); g.setIndex(ix); g.computeVertexNormals()
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const n = pos.length / 3, all = new Float32Array(n * 4), way = new Float32Array(n * 4); for(let i = 0; i < n; i++) { all.set([land[i * 3], land[i * 3 + 1], land[i * 3 + 2], 0], i * 4); way.set([8, 0, 8, 1], i * 4) } g.setAttribute('land', new THREE.BufferAttribute(all, 4)); g.setAttribute('way', new THREE.BufferAttribute(way, 4)); g.setAttribute('scarp', new THREE.BufferAttribute(new Float32Array(n), 1)); g.setIndex(ix); g.computeVertexNormals()
         // la cara de fuera tiene que mirar hacia fuera
         { const N = g.attributes.normal, m = Math.floor(along / 2) * (around + 1); if(N.getY(m) < 0) { g.setIndex(ix.reverse()); g.computeVertexNormals() } }
         g.userData.whole = true; const mesh = new THREE.Mesh(g, this.skin); mesh.castShadow = mesh.receiveShadow = true; this.scene.add(mesh); mesh.userData.managed = true

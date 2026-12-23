@@ -71,12 +71,14 @@ export function wildGround(x, z, y = 0)
     return sample(x, z)
 }
 
+// a cuánto está un punto del centro de una charca, en radios de su orilla (la misma forma que excava el horneado)
+export const pondGap = (q, x, z) => { const a = Math.atan2(z - q.z, x - q.x); return Math.hypot(x - q.x, z - q.z) / (q.r * (1 + 0.13 * Math.sin(a * 2 + q.x) + 0.08 * Math.sin(a * 5 + 1))) }
 // agua quieta o mar en un punto: a qué altura está la superficie, o null
 export function waterAt(x, z)
 {
     if(border(x, z) < -12.5 && z < coastZ(x) - 1) return null
     if(shore(x, z) < 1.5) return 0.02
-    for(const q of PONDS) if(Math.abs(x - q.x) < q.r * 1.4 && Math.abs(z - q.z) < q.r * 1.4 && Math.hypot(x - q.x, z - q.z) < q.r * 1.35) return q.level
+    for(const q of PONDS) if(Math.abs(x - q.x) < q.r * 1.4 && Math.abs(z - q.z) < q.r * 1.4 && pondGap(q, x, z) < 1.1) return q.level
     return null
 }
 // el único límite: donde el agua cubre

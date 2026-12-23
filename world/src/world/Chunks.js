@@ -1,4 +1,6 @@
+import * as THREE from 'three/webgpu'
 import { farGeometry } from './lod.js'
+import { uniform } from '../engine/Still.js'
 
 // El mapa es grande: lo que está lejos de la cámara no se dibuja (o se cambia por una silueta).
 export function cells(items, size)
@@ -36,8 +38,11 @@ export function cull(items, objects, distance, far = null, limit = Infinity)
 
 // Alcance según la calidad: `near` recorta lo que solo cambia por una silueta, `shadow` hasta dónde hay sombra
 export const reach = { near: 1, shadow: 70, lod: 55, rooms: 15, shadows: true }
+// lo mismo, para las siluetas de árboles: van muchas zonas en una malla y cada árbol decide en el sombreador si le toca
+export const watch = { eye: uniform(new THREE.Vector2()), near: uniform(1) }
 export function updateChunks(position)
 {
+    watch.eye.value.set(position.x, position.z); watch.near.value = reach.near
     for(const c of chunks)
     {
         const d = Math.hypot(position.x - c.x, position.z - c.z) - c.radius

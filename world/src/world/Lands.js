@@ -158,7 +158,7 @@ export class Lands
     // ── Las termas: agua que humea entre las rocas, con sus toallas
     springs()
     {
-        const q = PONDS.find(p => p.name === 'Las Termas'), k = new Mason(302), g = this.place(q.x, q.z, 0, 0); for(let i = 0; i < 40; i++) { const a = i / 40 * 6.283, r = q.r * (1.04 + 0.13 * Math.sin(a * 2 + q.x) + 0.08 * Math.sin(a * 5 + 1)), x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r; if(a < 0.5 || a > 5.9) continue; const s = k.R(0.5, 1.4); k.stone(stuff('rock'), s * 1.3, s, s, x, Math.max(q.level, sample(x, z)) + 0.1, z, { shade: 0.9 }) }
+        const q = PONDS.find(p => p.name === 'Las Termas'), k = new Mason(302), g = this.place(q.x, q.z, 0, q.level); for(let i = 0; i < 40; i++) { const a = i / 40 * 6.283, r = q.r * (1.04 + 0.13 * Math.sin(a * 2 + q.x) + 0.08 * Math.sin(a * 5 + 1)), x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r; if(a < 0.5 || a > 5.9) continue; const s = k.R(0.5, 1.4); k.stone(stuff('rock'), s * 1.3, s, s, x, Math.max(q.level, sample(x, z)) + 0.1, z, { shade: 0.9 }) }
         for(const [a, d] of [[0.2, 0.2], [2, 0.5], [3.6, 0.45], [5, 0.6]]) this.vapour.chimney(g, Math.cos(a) * d * q.r, 0.2, Math.sin(a) * d * q.r); this.bench(k, q.x + q.r + 5, q.z - 3, -Math.PI / 2); k.build(this.scene, { distance: 130 }); this.lamp(q.x + q.r + 4.5, q.z + 2.5)
     }
 

@@ -44,6 +44,7 @@ import { Train } from './world/Train.js'
 import { Animals } from './world/Animals.js'
 import { Toys } from './world/Toys.js'
 import { tread } from './engine/Tread.js'
+import { keepStill, placeVisible, refreshAll } from './engine/Still.js'
 import { Cloths } from './world/Cloth.js'
 import { Farm } from './world/Farm.js'
 import { Interiors } from './world/Interiors.js'
@@ -313,7 +314,7 @@ async function main()
         quality = q
         saveQuality(q.id)
         resolution = q.scale
-        applyResolution()
+        applyResolution(); refreshAll()
         reach.near = q.near; reach.lod = q.lod; reach.rooms = q.rooms; reach.shadow = q.reach; reach.shadows = q.shadows
         sun.castShadow = q.shadows
         if(sun.shadow.mapSize.x !== q.shadowMap)
@@ -365,7 +366,7 @@ async function main()
 
     // ── Bucle principal
     let last = performance.now()
-    let elapsed = 0, hintClock = 0
+    let elapsed = 0, hintClock = 0, tick = 0
     const sunOffset = new THREE.Vector3(), fromLight = new THREE.Quaternion(), toLight = new THREE.Quaternion(), aim = new THREE.Matrix4(), origin = new THREE.Vector3(), upward = new THREE.Vector3(0, 1, 0)
     let aimed = -1
     const aimSun = () =>
@@ -468,10 +469,18 @@ async function main()
         map.update({ player, train, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
         updateChunks(camera.position); mountains.update(camera.position); tunnels.update(train)
+        place()
+        // las sombras, un fotograma sí y otro no salvo en calidad alta (la cascada lejana, uno de cada cuatro)
+        if(sun.castShadow)
+        {
+            tick++; const every = quality.id === 'high' ? 1 : 2, list = cascades?.lights?.length ? cascades.lights : [sun]
+            list.forEach((l, i) => { const s = l.shadow; if(!s) return; s.autoUpdate = false; if((tick + i) % (every << i) === 0 || tick < 8) s.needsUpdate = true })
+        }
 
         if(quality.effects) post.render()
         else renderer.render(scene, camera)
     }
+    const place = placeVisible(scene); keepStill(renderer, scene)
     renderer.setAnimationLoop(frame)
 
     window.__mundo = { THREE, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }

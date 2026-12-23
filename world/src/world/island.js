@@ -61,10 +61,10 @@ export const GORGE = { z0: -182, z1: -388 }
 export const gorgeX = (z) => 337 + 17 * Math.sin((z + 182) * 0.031) + 5 * Math.sin((z + 182) * 0.083)
 export const HILL = { x: -108, z: -702, h: 17 }
 
-// ── Aguas quietas (el nivel null se calcula al hornear)
+// ── Aguas quietas (null: a la altura del centro; 'orilla': a la del punto más bajo de su orilla)
 export const PONDS = [
     { name: 'La Charca', x: -62, z: -536, r: 19, level: -0.12 }, { name: 'El Oasis', x: 392, z: -552, r: 13, level: -0.1 }, { name: 'El Ibón', x: 60, z: -302, r: 13, level: null },
-    { name: 'Lago Carmín', x: -470, z: -742, r: 52, level: -0.1 }, { name: 'La Balsa', x: -548, z: -76, r: 15, level: -0.12 }, { name: 'Las Termas', x: 18, z: -962, r: 11, level: -0.05 },
+    { name: 'Lago Carmín', x: -470, z: -742, r: 52, level: -0.1 }, { name: 'La Balsa', x: -548, z: -76, r: 15, level: -0.12 }, { name: 'Las Termas', x: 18, z: -962, r: 11, level: 'orilla' },
     { name: 'Alberca del Olivar', x: 846, z: -196, r: 11, level: -0.1 }, { name: 'Laguna del Norte', x: 330, z: -1040, r: 26, level: -0.1 },
 ]
 
@@ -72,7 +72,7 @@ export const PONDS = [
 export const PADS = [
     { name: 'refugio', x: 15, z: -291, r: 5.5, soft: 7, bare: true }, { name: 'mirador', x: 130, z: -275.4, r: 4.8, soft: 6, bare: true }, { name: 'ermita', x: -108, z: -705, r: 9, soft: 10, bare: true }, { name: 'acampada', x: 38.5, z: -295, r: 4.6, soft: 5, bare: true },
     { name: 'menhires', x: 430, z: -960, r: 15, soft: 14 }, { name: 'faro del norte', x: 236, z: -1118, r: 9, soft: 12 }, { name: 'molino alto', x: -470, z: -178, r: 9, soft: 14 },
-    { name: 'puerto oeste', x: -646, z: -52, r: 12, soft: 14, zero: true }, { name: 'cala', x: 1000, z: -120, r: 13, soft: 14, zero: true }, { name: 'leñador', x: -398, z: -690, r: 13, soft: 12, zero: true },
+    { name: 'puerto oeste', x: -646, z: -52, r: 12, soft: 14, zero: true }, { name: 'cala', x: 1000, z: -90, r: 17, soft: 46, zero: true }, { name: 'leñador', x: -398, z: -690, r: 13, soft: 12, zero: true },
 ]
 export const SUMMITS = [
     { name: 'Pico Mayor', near: [-330, -880], reach: 90 }, { name: 'Peña del Águila', near: [470, -290], reach: 90 }, { name: 'La Centinela', near: [-300, -340], reach: 70 },
@@ -105,7 +105,7 @@ export const FOUND = [
     ['A los Menhires', 1.0, [[150, -934], [300, -960], [414, -960]]],
     ['Al Faro del Norte', 1.0, [[150, -934], [200, -1030], [236, -1108]]],
     ['Camino de Levante', 1.5, [[429, 5], [430, -9], [540, -20], [616, -46], [742, -110]]],
-    ['A Cala Azul', 1.3, [[742, -110], [880, -90], [990, -116]]],
+    ['A Cala Azul', 1.3, [[742, -110], [880, -90], [994, -100]]],
     ['Entre viñas', 1.2, [[742, -110], [800, -210], [792, -330]]],
     ['Puerto de Ceniza', 1.2, [[792, -330], [702, -492], [690, -600], [730, -660]]],
     ['Paso del Fuego', 1.2, [[405, -500], [560, -580], [634, -610], [690, -600]]],

@@ -196,7 +196,7 @@ function sample(x, z) { const u = Math.min(w - 1.001, Math.max(0, (x - x0) / cel
 const around = (x, z, R, fn) => { const i0 = Math.max(0, Math.ceil((x - R - x0) / cell)), i1 = Math.min(w - 1, Math.floor((x + R - x0) / cell)), j0 = Math.max(0, Math.ceil((z - R - z0) / cell)), j1 = Math.min(h - 1, Math.floor((z + R - z0) / cell)); for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++) fn(j * w + i, x0 + i * cell, z0 + j * cell) }
 log('relieve')
 
-const ponds = I.PONDS.map(p => ({ ...p, level: p.level ?? +(sample(p.x, p.z) * 0.9).toFixed(2) }))
+const ponds = I.PONDS.map(p => ({ ...p, level: p.level === 'orilla' ? +(Math.min(...Array.from({ length: 24 }, (_, i) => sample(p.x + Math.cos(i * 0.262) * p.r * 1.45, p.z + Math.sin(i * 0.262) * p.r * 1.45))) - 0.25).toFixed(2) : p.level ?? +(sample(p.x, p.z) * 0.9).toFixed(2) }))
 const summits = I.SUMMITS.map(s => { let best = -1, at; around(s.near[0], s.near[1], s.reach, (k, x, z) => { if(height[k] > best && Math.hypot(x - s.near[0], z - s.near[1]) < s.reach) { best = height[k]; at = [x, z] } }); return { name: s.name, x: at[0], z: at[1], y: best } })
 // el cerro de cada boca: monte de sobra encima del arco
 for(const t of TUNNELS) for(const [mouth, dir] of [[t.z0, -1], [t.z1, 1]]) around(t.x, mouth, 62, (k, x, z) =>
@@ -269,7 +269,7 @@ for(let k = 0; k < N; k++) { if(nearest[k] > 14 || !mass[k]) continue; const e =
 const mark = (x, z, r) => around(x, z, r + 3, (k, X, Z) => { trail[k] = Math.max(trail[k], 1 - step(r - 0.6, r + 1.6, Math.hypot(X - x, Z - z))) }), far = ([x, z]) => z < -330 || x < -205 || x > 575
 for(const p of buildPaths()) if(far(p.points[0])) for(const [x, z] of spline(p.points, 1.5)) mark(x, z, p.r)
 for(const q of HAMLETS) if(far([q.x, q.z])) mark(q.x, q.z, 6); mark(341, -512, 9)
-const pads = [...I.PADS, ...summits.map(s => ({ name: s.name, x: s.x, z: s.z, r: 3.2, soft: 5, bare: true, summit: true }))].map(q => { const y = q.zero ? 0 : +sample(q.x, q.z).toFixed(3); around(q.x, q.z, q.r + q.soft, (k, X, Z) => { const d = Math.hypot(X - q.x, Z - q.z); height[k] = mix(y, height[k], step(q.r, q.r + q.soft, d)); if(q.bare) trail[k] = Math.max(trail[k], 1 - step(q.r * 0.6, q.r + 0.5, d)) }); return { ...q, y } })
+const pads = [...I.PADS, ...summits.map(s => ({ name: s.name, x: s.x, z: s.z, r: 3.2, soft: 5, bare: true, summit: true }))].map(q => { const y = q.zero ? 0 : +sample(q.x, q.z).toFixed(3); around(q.x, q.z, q.r + q.soft, (k, X, Z) => { const d = Math.hypot(X - q.x, Z - q.z); height[k] = mix(q.zero ? Math.min(y, height[k]) : y, height[k], step(q.r, q.r + q.soft, d)); if(q.bare) trail[k] = Math.max(trail[k], 1 - step(q.r * 0.6, q.r + 0.5, d)) }); return { ...q, y } })
 for(const q of ponds) around(q.x, q.z, q.r * 2, (k, x, z) =>
 {
     const a = Math.atan2(z - q.z, x - q.x), d = Math.hypot(x - q.x, z - q.z) / (q.r * (1 + 0.13 * Math.sin(a * 2 + q.x) + 0.08 * Math.sin(a * 5 + 1))); if(d > 1.6) return

@@ -59,7 +59,7 @@ licencia MIT (copia en `public/models/avatar-LICENSE.md`). Saltos, valla, volter
 [CMU Graphics Lab](http://mocap.cs.cmu.edu), adaptada al esqueleto con `blender/build_avatar.py`.
 El resto de modelos, animales y texturas, con sus autores y licencias, en `CREDITS.md`.
 
-Lejanía: `blender/build_billboards.py` genera `public/tex/treeline.png` a partir de los árboles.
+Lejanía: `public/tex/treeline.webp` (color) y `treeline_n.webp` (relieve) salen de los propios árboles del juego con `tools/impostores` (primero `impo.py`, luego `atlas.py`).
 En calidad baja se desactivan el resplandor y la viñeta.
 
 Hierba (`src/engine/Grass.js`): tres campos de briznas alrededor de la cámara (cerca, medio y lejos). La altura sale de
@@ -77,3 +77,7 @@ calculan con la altura y el fondo reales del obstáculo. `Character.stand` apoya
 `Player.balance` lleva el peso hacia dentro del apoyo. En los huesos solo se usan los nombres `Bip01_*`.
 
 La hierba (`engine/Grass.js`) cubre los valles con `GrassMask` y el resto de la isla con `world/meadow.js`, que le da la altura del suelo, cuánta hay, lo lejos que queda lo pisado y lo seca que está. Si cambia el relieve no hay que tocar nada: se calcula al cargar.
+
+### Rendimiento
+
+`src/engine/Still.js` evita trabajo repetido: los valores comunes (viento, sol, nieve) se comparten entre todos los objetos y lo que no cambia no se vuelve a preparar en cada fotograma. Para que siga funcionando, los `uniform` se crean con esa función, y un material que alterne texturas por su cuenta lleva `userData.live = true`. Las sendas de la isla se dibujan con la distancia exacta a su centro (`src/world/ways.js`).

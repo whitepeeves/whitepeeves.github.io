@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Fn, attribute, positionLocal, positionWorld, vec2, vec3, float, color, mix, smoothstep, texture, time, normalize } from 'three/tsl'
-import { sample, slope, clear, aridity, golden, ashes, coldness, PONDS, TRAILS, shore } from './wild.js'
+import { sample, slope, clear, aridity, golden, ashes, coldness, PONDS, TRAILS, shore, pondGap } from './wild.js'
 import { beyond, rim } from './bounds.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
@@ -38,7 +38,7 @@ export class Prairie
         // por toda la isla, a los lados de los caminos y a corros en los llanos
         const ways = TRAILS.flatMap(t => t.points.filter((_, i) => i % 4 === 0)), beside = (far) => { const p = ways[Math.floor(rand() * ways.length)], a = R(0, 6.283), d = far * Math.sqrt(rand()); return [p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d] }
         for(let guard = 0, n = 0; n < 9000 && guard < 200000; guard++) { const [x, z] = beside(40); if(rim(x, z) < 4 || shore(x, z) < 20 || aridity(x, z) > 0.3 || ashes(x, z) > 0.3 || coldness(x, z) > 0.5 || !clear(x, z, 0.4) || slope(x, z) > 0.45 || sample(x, z) > 16) continue; const a = fbm(patch, x * 0.034, z * 0.034, 2), b = fbm(patch, x * 0.034 + 40, z * 0.034, 2); if(a < 0.54 && b < 0.56 && rand() < 0.96) continue; put(golden(x, z) > 0.5 ? (b > 0.56 ? 'poppy' : rand() < 0.6 ? 'lavender' : 'daisy') : b > 0.6 ? 'poppy' : a > 0.62 ? 'daisy' : rand() < 0.55 ? 'buttercup' : 'bluebell', { x, z }); n++ }
-        for(let guard = 0, n = 0; n < 2600 && guard < 90000; guard++) { const [x, z] = beside(13); if(rim(x, z) < -4 || aridity(x, z) > 0.3 || ashes(x, z) > 0.3 || !clear(x, z, 0.3) || slope(x, z) > 0.8 || sample(x, z) > 72 || sample(x, z) < 1) continue; const q = rand(); put(q < 0.36 ? 'fern' : q < 0.6 ? 'bluebell' : q < 0.76 ? 'buttercup' : q < 0.9 ? 'daisy' : 'lavender', { x, z }); n++ }
+        for(let guard = 0, n = 0; n < 2600 && guard < 90000; guard++) { const [x, z] = beside(13); if(rim(x, z) < -4 || aridity(x, z) > 0.3 || ashes(x, z) > 0.3 || coldness(x, z) > 0.4 || !clear(x, z, 0.3) || slope(x, z) > 0.8 || sample(x, z) > 72 || sample(x, z) < 1) continue; const q = rand(); put(q < 0.36 ? 'fern' : q < 0.6 ? 'bluebell' : q < 0.76 ? 'buttercup' : q < 0.9 ? 'daisy' : 'lavender', { x, z }); n++ }
         // plantas de borde de senda, las mismas que en los caminos del valle
         for(let guard = 0, n = 0; n < 14000 && guard < 200000; guard++) { const [x, z] = beside(3.4); if(shore(x, z) < 16 || aridity(x, z) > 0.45 || ashes(x, z) > 0.3 || coldness(x, z) > 0.5 || slope(x, z) > 0.7 || sample(x, z) > 60 || sample(x, z) < 0.6 || !clear(x, z, 0.05)) continue; const q = rand(); put(q < 0.32 ? 'plantain' : q < 0.55 ? 'clover' : q < 0.82 ? 'tuft' : 'dandelion', { x, z }); n++ }
         const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), home = attribute('instOffset', 'vec2'), push = this.wind.offsetNode(home), k = smoothstep(0, 0.6, positionLocal.y)
@@ -47,7 +47,7 @@ export class Prairie
         for(const [kind, list] of lists)
         {
             const shapes = [FLOWERS[kind](), FLOWERS[kind]()]
-            for(const cell of cells(list, 17))
+            for(const cell of cells(list, 34))
             {
                 const g = shell(shapes[Math.floor(rand() * 2)]), mesh = new THREE.InstancedMesh(g, m, cell.length), off = new Float32Array(cell.length * 2)
                 cell.forEach((p, i) => { const s = R(0.75, 1.3); mesh.setMatrixAt(i, M.compose(new THREE.Vector3(p.x, sample(p.x, p.z) - 0.02, p.z), q.setFromAxisAngle(UP, R(0, 6.28)), new THREE.Vector3(s, s, s))); mesh.setColorAt(i, tint.setRGB(R(0.88, 1.1), R(0.88, 1.08), R(0.86, 1.1))); off.set([p.x, p.z], i * 2) })
@@ -68,7 +68,7 @@ export class Prairie
         for(const q of PONDS)
         {
             const n = Math.min(70, Math.round(20 + q.r)), R = q.r * 1.32, pos = [], deep = [], ix = []
-            for(let j = 0; j <= n; j++) for(let i = 0; i <= n; i++) { const x = q.x + (i / n * 2 - 1) * R, z = q.z + (j / n * 2 - 1) * R; pos.push(x, q.level, z); deep.push(q.level - sample(x, z)) }
+            for(let j = 0; j <= n; j++) for(let i = 0; i <= n; i++) { const x = q.x + (i / n * 2 - 1) * R, z = q.z + (j / n * 2 - 1) * R; pos.push(x, q.level, z); deep.push(pondGap(q, x, z) < 1.1 ? q.level - sample(x, z) : Math.min(-0.05, q.level - sample(x, z))) }
             for(let j = 0; j < n; j++) for(let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if(Math.max(deep[a], deep[b], deep[c], deep[d]) < -0.02) continue; ix.push(a, c, b, b, c, d) }
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('deep', new THREE.Float32BufferAttribute(deep, 1)); g.setIndex(ix); g.computeVertexNormals(); g.userData.whole = true
             const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 2; this.scene.add(mesh); cull([{ x: q.x, z: q.z }], [mesh], 320 + q.r * 4)

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { tread } from '../engine/Tread.js'
-import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry, cameraPosition, positionWorld, mix, vec4, length, normalize, dot, max, pow } from 'three/tsl'
+import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, texture, normalViewGeometry, cameraPosition, positionWorld, mix, vec4, length, normalize, dot, max, pow } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 import { day } from './daylight.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
 import { WORLD_RADIUS, FIELDS, PENS, CASTLE } from '../config.js'
@@ -36,7 +37,8 @@ function leafMaterial(src, glow, geometry)
     // dentro y abajo de la copa llega menos luz; arriba, las hojas nuevas son más claras
     const leaf = texture(src.map), rise = smoothstep(low, high, positionLocal.y), inner = smoothstep(0.1, 0.75, length(positionLocal.xz).div(wide))
     const shade = mix(float(0.62), float(1.12), rise.mul(0.65).add(inner.mul(0.35)))
-    m.colorNode = vec4(leaf.rgb.mul(shade.toVarying()), leaf.a)
+    // las hojas que casi tocan la cámara se deshacen: al pasar entre ramas no tapan la vista
+    m.colorNode = vec4(leaf.rgb.mul(shade.toVarying()), leaf.a.mul(smoothstep(0.7, 2.6, length(positionWorld.sub(cameraPosition)))))
     // un poco de luz atravesando las hojas, y mucha más al mirar hacia el sol
     const back = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), day.sun), 0), 3)
     m.emissiveNode = leaf.rgb.mul(attribute('color').rgb).mul(day.ambient.mul(glow).add(vec3(1.05, 1.15, 0.45).mul(back.mul(0.55)).mul(day.shine).mul(rise.mul(0.6).add(0.4))))
@@ -178,7 +180,7 @@ export class Vegetation
     plant(all, { distance = 85, scale = [0.75, 1.3], limit = Infinity } = {})
     {
         const { kinds, treeMaterials: materials, treeSizes: sizes } = this, trunkRadius = { oak: 0.45, birch: 0.3, cherry: 0.36, pine: 0.3 }, tiles = { oak: 0, birch: 1, cherry: 2, pine: 3 }
-        const tint = new THREE.Color()
+        const tint = new THREE.Color(), distant = []
         for(const cell of cells(all, 40))
         {
             const meshes = []
@@ -197,10 +199,11 @@ export class Vegetation
                 for(const it of items) this.colliders.circles.push({ x: it.x, z: it.z, r: trunkRadius[kind] * it.scale })
             }
             // a lo lejos, dos planos cruzados con la silueta de cada árbol
-            const far = billboards(this.assets.treeline, cell.map(it => ({ x: it.x, z: it.z, y: it.y === undefined ? undefined : it.y - 0.2, size: sizes[it.kind] * it.scale, tile: tiles[it.kind], tint: it.tint })), true)
-            this.group.add(far)
-            cull(cell, meshes, distance, far, limit)
+            const x = cell.reduce((s, i) => s + i.x, 0) / cell.length, z = cell.reduce((s, i) => s + i.z, 0) / cell.length, zone = [x, z, Math.max(...cell.map(i => Math.hypot(i.x - x, i.z - z)))]
+            for(const it of cell) distant.push({ x: it.x, z: it.z, y: it.y === undefined ? undefined : it.y - 0.2, size: sizes[it.kind] * it.scale, tile: tiles[it.kind], tint: it.tint, zone, span: [distance, Math.min(limit, 1e5)] })
+            cull(cell, meshes, distance, {}, limit)
         }
+        for(const sector of cells(distant, 220)) { const far = billboards(this.assets.treeline, sector, true); this.group.add(far); if(limit < Infinity) cull(sector, [far], limit / 0.8) }
     }
 
     buildBushes()

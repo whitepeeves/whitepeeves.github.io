@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { uniform } from 'three/tsl'
+import { uniform } from '../engine/Still.js'
 
 // Hora del día. Estos valores los comparten el cielo, el agua, la hierba, la bruma y todo lo que no recibe luz por sí mismo.
 export const day = {

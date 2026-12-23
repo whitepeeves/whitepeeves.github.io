@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { step, sin, cos, smoothstep, mix, float, texture, transformNormalToView, varying, cameraPosition, positionWorld, vec3, vec2, Fn, attribute, uniform, length, color, normalize, dot, max, min, pow, If, fract, floor, cross, sign, abs, select } from 'three/tsl'
+import { step, sin, cos, smoothstep, mix, float, texture, transformNormalToView, varying, cameraPosition, positionWorld, vec3, vec2, Fn, attribute, length, color, normalize, dot, max, min, pow, If, fract, floor, cross, sign, abs, select } from 'three/tsl'
+import { uniform } from './Still.js'
 import { day } from '../world/daylight.js'
 import { tread } from './Tread.js'
 import { snow as snowfall } from '../world/snowcover.js'

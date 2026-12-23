@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { placeLamps } from './Farolas.js'
 import { Mason, stuff } from './mason.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
@@ -44,7 +45,7 @@ export class Highlands
             if(TUNNELS.some(t => Math.abs(x - t.x) < 9 && (Math.abs(z - t.z0) < 12 || Math.abs(z - t.z1) < 12))) continue
             // sin tapar el refugio, el ibón ni las vistas de los miradores
             if(PADS.some(q => Math.hypot(x - q.x, z - q.z) < q.r + 7) || Math.hypot(x - tarn.x, z - tarn.z) < tarn.r + 12 || (Math.abs(x - lookout.x) < 20 && z > lookout.z - 2 && z < lookout.z + 46)) continue
-            const pine = rand() < (hill ? 0.68 : 0.3) + cold * 0.5 - rust * 0.55 - gold * 0.35, kind = pine ? 'pine' : rand() < 0.5 ? 'oak' : rand() < 0.82 ? 'birch' : 'cherry'
+            const pine = rand() < (hill ? 0.68 : 0.3) + cold * 0.5 - rust * 0.55 - gold * 0.35 || cold > 0.45, kind = pine ? 'pine' : rand() < 0.5 ? 'oak' : rand() < 0.82 ? 'birch' : 'cherry'
             add(x, z, kind, pine ? {} : rust > 0.4 ? { tint: leafFall(rand()) } : gold > 0.5 ? { tint: [1.05, 1.02, 0.8] } : {}); n++
         }
         // olivares: en hileras, copa redonda y gris plateada
@@ -59,7 +60,7 @@ export class Highlands
         geometry.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); geometry.scale(0.24, 0.2, 0.24); geometry.translate(0, -0.14, 0); geometry.userData = { far: thinCanopy(geometry) }
         for(let guard = 0; list.length < 1500 && guard < 50000; guard++)
         {
-            const [x, z] = this.beside(28), y = sample(x, z); if(y < 0.4 || y > 78 || aridity(x, z) > 0.3 || ashes(x, z) > 0.4 || !clear(x, z, 1.2) || slope(x, z) > 0.95) continue
+            const [x, z] = this.beside(28), y = sample(x, z); if(y < 0.4 || y > 78 || aridity(x, z) > 0.3 || ashes(x, z) > 0.4 || !clear(x, z, 1.2) || slope(x, z) > 0.95 || rand() < coldness(x, z) * 0.75) continue
             list.push({ x, z, y, rand: rand(), tint: autumn(x, z) > 0.5 && rand() < 0.7 ? leafFall(rand()) : null })
         }
         const material = this.vegetation.treeMaterials.oak[1], c = new THREE.Color()
@@ -99,10 +100,12 @@ export class Highlands
     // ── Al borde de la senda: escalones, pasamanos e hitos
     trailside()
     {
+        const hung = []
         const wood = stuff('drift'), stone = stuff('rock'), rope = new THREE.MeshStandardNodeMaterial({ color: '#8f7a55', roughness: 0.95, vertexColors: true })
         for(const t of TRAILS.filter(t => !/Oasis|Barranco|Charca|Dos Tierras|Vega|Lavanda|Viejo|Leñador/.test(t.name)))
         {
             const P = t.points; let mason = new Mason(P.length), from = null, posts = [], next = 24
+            const high = /Subida|Águilas|Cierzo|Hielo|Ceniza/.test(t.name); let light = 12
             const flush = () => { if(from) mason.build(this.scene, { distance: 95, items: [{ x: from[0], z: from[1] }] }); mason = new Mason(P.length + next); from = null; posts = [] }
             for(let i = 2, walked = 0; i < P.length - 2; i++)
             {
@@ -125,10 +128,18 @@ export class Highlands
                 else posts = []
                 // hitos de piedras
                 if(walked > next && y > 8) { next = walked + mason.R(34, 60); const s = mason.rand() < 0.5 ? -1 : 1, X = x - tz * s * (t.r + 0.8), Z = z + tx * s * (t.r + 0.8), Y = sample(X, Z); let h = -0.05; for(let q = 0; q < 7; q++) { const w = 0.6 - q * 0.075, e = mason.R(0.1, 0.17); mason.stone(stone, w * 1.25, e * 1.5, w, X + mason.R(-0.03, 0.03), Y + h + e / 2, Z + mason.R(-0.03, 0.03), { shade: 1.25 }); h += e } this.colliders.circles.push({ x: X, z: Z, r: 0.3, top: Y + h }) }
+                // farolillos colgados de un palo, para no perderse de noche en las subidas
+                if(high && walked > light && y > 6)
+                {
+                    light = walked + 26 + (i * 7 % 13); const s = side ? -side : i % 2 ? 1 : -1, X = x - tz * s * (t.r + 0.55), Z = z + tx * s * (t.r + 0.55), Y = sample(X, Z), ux = tz * s, uz = -tx * s
+                    mason.log(wood, [X, Y - 0.35, Z], [X, Y + 1.92, Z], 0.055, { sides: 8 }); mason.log(wood, [X - ux * 0.08, Y + 1.8, Z - uz * 0.08], [X + ux * 0.36, Y + 1.87, Z + uz * 0.36], 0.032, { sides: 7 }); mason.log(wood, [X, Y + 1.5, Z], [X + ux * 0.24, Y + 1.83, Z + uz * 0.24], 0.024, { sides: 6 })
+                    hung.push({ x: X + ux * 0.32, y: Y + 1.32, z: Z + uz * 0.32, turn: Math.atan2(ux, uz) }); this.colliders.circles.push({ x: X, z: Z, r: 0.08, top: Y + 1.95 })
+                }
                 if(Math.hypot(x - from[0], z - from[1]) > 30) flush()
             }
             flush()
         }
+        this.lamps.push(...placeLamps(this.scene, hung, 'farolillo', { cell: 30, distance: 95 }))
     }
 
     // ── El refugio del puerto: piedra, pizarra y chimenea
@@ -265,7 +276,7 @@ export class Highlands
             [142, -926, ['Las Termas', 38, -950], ['Los Menhires', 414, -960], ['Faro del Norte', 236, -1108], ['Prado Alto', 118, -802]],
             [134, -884, ['La Cuchilla', 330, -806], ['Aldea Blanca', 150, -934]],
             [440, -2, ['Los Olivares', 616, -46], ['La Bodega', 429, 5]],
-            [750, -118, ['Cala Azul', 990, -116], ['Viña Vieja', 800, -210], ['La Bodega', 616, -46]],
+            [750, -118, ['Cala Azul', 994, -100], ['Viña Vieja', 800, -210], ['La Bodega', 616, -46]],
             [798, -342, ['El Volcán', 702, -492], ['El Mirón', 890, -500], ['El Cortijo', 800, -210]],
             [694, -608, ['El Volcán', 730, -660], ['Las Dunas', 634, -610], ['Viña Vieja', 702, -492]],
             [361, -146, ['Peña del Águila', 400, -168], ['Los Molinos', 385, -97]],

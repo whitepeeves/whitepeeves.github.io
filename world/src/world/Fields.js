@@ -34,7 +34,7 @@ export class Fields
         {
             const kinds = [make(11), make(23)]
             spots.forEach(p => { p.kind = Math.floor(rand() * 2) })
-            for(const kind of [0, 1]) for(const list of cells(spots.filter(p => p.kind === kind), 13))
+            for(const kind of [0, 1]) for(const list of cells(spots.filter(p => p.kind === kind), 26))
             {
                 const g = kinds[kind].clone(), offsets = new Float32Array(list.length * 2), mesh = new THREE.InstancedMesh(g, material, list.length)
                 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color()

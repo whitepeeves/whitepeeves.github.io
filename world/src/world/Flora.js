@@ -3,6 +3,8 @@ import { tread } from '../engine/Tread.js'
 import { attribute, positionLocal, smoothstep, vec3, normalViewGeometry, normalWorld, texture, uv, color, mix, sin } from 'three/tsl'
 import { day } from './daylight.js'
 import { cells, cull } from './Chunks.js'
+import { shell } from './lod.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { HAMLETS } from '../config.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
 
@@ -346,12 +348,26 @@ export class Flora
 
         const add = (geometry, x, y, z, ry, rz = 0) =>
         {
-            const mesh = new THREE.Mesh(geometry, [material, wood, wood])
+            const mesh = new THREE.Object3D(); mesh.userData.geometry = geometry
             mesh.position.set(x, y, z)
             mesh.rotation.set(0, ry, rz, 'YXZ')
-            mesh.castShadow = mesh.receiveShadow = true
-            this.group.add(mesh)
+            pieces.push(mesh)
             return mesh
+        }
+        // corteza por un lado y cortes por otro, juntos por zonas: sueltos eran trescientos dibujos
+        const pieces = [], join = () =>
+        {
+            for(const zone of cells(pieces.map(o => ({ x: o.position.x, z: o.position.z, o })), 34))
+            {
+                const parts = [[], []]
+                for(const { o } of zone)
+                {
+                    o.updateMatrix(); const g = o.userData.geometry, ix = Array.from(g.index.array), cut = g.groups[0].count
+                    for(const [k, list] of [[0, ix.slice(0, cut)], [1, ix.slice(cut)]]) { const q = shell(g); q.clearGroups(); q.setIndex(list); parts[k].push(q.toNonIndexed().applyMatrix4(o.matrix)) }
+                }
+                const meshes = parts.map((list, k) => { const mesh = new THREE.Mesh(mergeVertices(mergeGeometries(list), 1e-4), k ? wood : material); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh); return mesh })
+                cull(zone, meshes, 75)
+            }
         }
         const trunk = (r0, r1, len) =>
         {
@@ -387,6 +403,7 @@ export class Flora
             add(trunk(r, r * 1.35, h), it.x, h / 2, it.z, R(0, 6.28))
             colliders.circles.push({ x: it.x, z: it.z, r: r * 1.1, top: h })
         }
+        join()
     }
 
     point(inner, outer)
@@ -401,14 +418,14 @@ export class Flora
 
     instanced(geometry, items, options)
     {
-        for(const list of cells(items, 28)) cull(list, [this.sector(geometry.clone(), list, options)], 50)
+        for(const list of cells(items, 46)) cull(list, [this.sector(geometry.clone(), list, options)], 50)
     }
 
     sector(geometry, items, { sway = 0, roughness, glow = 0, lift = 0, tints = null })
     {
-        const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness, metalness: 0, side: THREE.DoubleSide })
+        const known = [sway, roughness, glow].join(), old = (this.paints ??= {})[known], material = this.paints[known] ??= new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness, metalness: 0, side: THREE.DoubleSide })
         // la misma normal por las dos caras: los pétalos y hojas no se oscurecen por detrás
-        material.normalNode = normalViewGeometry.normalize()
+        if(!old) material.normalNode = normalViewGeometry.normalize()
         const offsets = new Float32Array(items.length * 2)
         const mesh = new THREE.InstancedMesh(geometry, material, items.length)
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V(0, 1, 0)
@@ -421,13 +438,13 @@ export class Flora
             if(tints) mesh.setColorAt(i, C(tints[Math.floor(rand() * tints.length)]))
         })
         geometry.setAttribute('instOffset', new THREE.InstancedBufferAttribute(offsets, 2))
-        if(sway)
+        if(sway && !old)
         {
             const w = this.wind.offsetNode(attribute('instOffset', 'vec2'))
             const f = smoothstep(0, 0.55, positionLocal.y).mul(sway)
             material.positionNode = positionLocal.add(vec3(w.x, 0, w.y).mul(f)).add(tread.pushNode(attribute('instOffset', 'vec2')).mul(vec3(0.22, -0.14, 0.22)).mul(smoothstep(0, 0.35, positionLocal.y)))
         }
-        if(glow) material.emissiveNode = attribute('color', 'vec3').mul(glow).mul(day.ambient)
+        if(glow && !old) material.emissiveNode = attribute('color', 'vec3').mul(glow).mul(day.ambient)
         mesh.receiveShadow = true
         mesh.computeBoundingSphere()
         mesh.userData.total = items.length

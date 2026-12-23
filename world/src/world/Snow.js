@@ -179,8 +179,9 @@ export class Snow
         {
             const s = own.add(0.5).floor().exp2().mul(cell), inner = here.sub(centerOf(s.div(2))).abs(), reach = s.mul(n / 4 - 0.6) // se solapan un poco: sin rendijas
             const hole = own.greaterThan(0.5).and(inner.x.lessThan(reach)).and(inner.y.lessThan(reach))
-            const patchy = texture(this.noises.perlin, here.mul(1.9)).r.mul(0.5).add(texture(this.noises.perlin, here.mul(7.3)).r.mul(0.5))
-            const far = here.sub(focus).length()
+            // motas menudas solo de cerca; de lejos saldrían rayas, así que mandan corros cada vez más grandes
+            const far = here.sub(focus).length(), fleck = (k) => texture(this.noises.perlin, here.mul(k)).r
+            const patchy = mix(mix(fleck(1.9).mul(0.5).add(fleck(7.3).mul(0.5)), fleck(0.9), smoothstep(1.5, 6, far)), fleck(0.21), smoothstep(7, 20, far))
             return hole.not().and(thick.greaterThan(patchy.mul(0.034).add(0.001))).and(insideMap(here).greaterThan(0.02)).and(far.lessThan(this.reach = cell * 2 ** (rings - 1) * n / 2 * 0.97))
         })()
         // relieve por píxel, a partir de las mismas alturas

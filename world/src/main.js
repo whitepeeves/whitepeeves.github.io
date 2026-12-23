@@ -133,7 +133,7 @@ async function main()
     scene.environmentIntensity = 0.55
     new Ground({ scene, noises, mask })
 
-    const grass = new Grass({ scene, noises, wind, mask, radius: quality.radius, subdivisions: quality.grass })
+    const grass = new Grass({ scene, noises, wind, mask, subdivisions: quality.grass })
 
     const sky = new Sky({ scene, noises, sunDirection })
     sky.horizon.set('#f0c49a'); sky.zenith.set('#4a6fb0')
@@ -348,7 +348,7 @@ async function main()
             camera.lookAt(zone.x, 2.4, zone.z + 1)
             cameraRig.position.copy(camera.position)
             cameraRig.lookAt.set(zone.x, 2.4, zone.z + 1)
-            grass.update({ x: zone.x, z: zone.z + 6 })
+            grass.update({ x: zone.x, z: zone.z + 6 }, camera)
             vegetation.update({ x: zone.x, z: zone.z + 6 })
         }
         else
@@ -358,7 +358,7 @@ async function main()
             cameraRig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1), player.grounded ? player.speed : 0)
             player.character.ghost(cameraRig.blend > 0.55)
             if(cameraRig.first) player.face(cameraRig.yaw + Math.PI)
-            grass.update(player.position)
+            grass.update(player.position, camera, dt)
             vegetation.update(player.position)
 
 

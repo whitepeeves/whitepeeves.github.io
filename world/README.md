@@ -30,3 +30,7 @@ El resto de modelos, animales y texturas, con sus autores y licencias, en `CREDI
 
 Lejanía: `blender/build_billboards.py` genera `public/tex/treeline.png` a partir de los árboles.
 En calidad baja se desactivan el resplandor y la viñeta.
+
+Hierba (`src/engine/Grass.js`): tres campos de briznas alrededor de la cámara (cerca, medio y lejos). La altura sale de
+`GrassMask.wear`, los metros que hay hasta lo pisado más cercano: a ras en el camino, corta en la linde, crecida a partir de unos
+3,5 m. `prairie()` decide zonas altas, bajas y secas, y la usa también el suelo para que coincidan. Se tumba al paso del jugador.

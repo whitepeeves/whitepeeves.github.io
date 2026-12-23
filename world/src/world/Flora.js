@@ -167,7 +167,36 @@ function clover()
     {
         const a = R(0, 6.28), r = R(0, 0.22), top = new V(Math.cos(a) * r, R(0.04, 0.13), Math.sin(a) * r)
         g.stem(new V(top.x * 0.6, 0, top.z * 0.6), top, 0.0025, green, lime)
-        for(let i = 0; i < 3; i++) g.blade(top, i * 2.09 + k, R(0.028, 0.045), 0.05, 0.008, 0.006, C('#2b611b'), C('#64a233'), 3)
+        for(let i = 0; i < 3; i++) g.blade(top, i * 2.09 + k, R(0.028, 0.045), 0.05, 0.008, 0.006, C('#28491b'), C('#5a8236'), 3)
+    }
+    return g.build()
+}
+// llantén: roseta de hojas anchas pegada al suelo, con sus espigas pardas
+function plantain()
+{
+    const g = new Geo()
+    for(let i = 0; i < 9; i++) g.blade(new V(0, 0.006, 0), i / 9 * 6.28 + R(-0.25, 0.25), R(0.09, 0.16), R(0.045, 0.065), R(0.05, 0.09), R(0.05, 0.09), C('#33521f'), C('#6f8a3c'), 5)
+    for(let k = 0; k < 3; k++)
+    {
+        const a = R(0, 6.28), top = new V(Math.cos(a) * 0.05, R(0.14, 0.24), Math.sin(a) * 0.05)
+        g.stem(new V(0, 0, 0), top, 0.0028, C('#5f7434'), C('#8a8248'), R(-0.02, 0.02)); g.stem(top, top.clone().add(new V(top.x * 0.3, 0.06, top.z * 0.3)), 0.007, C('#6b5a36'), C('#4e4128'))
+    }
+    return g.build()
+}
+// diente de león: hojas dentadas en roseta, flores amarillas y algún vilano
+function dandelion()
+{
+    const g = new Geo()
+    for(let i = 0; i < 11; i++)
+    {
+        const a = i / 11 * 6.28 + R(-0.2, 0.2), len = R(0.1, 0.17); g.blade(new V(0, 0.005, 0), a, len, 0.02, 0.05, 0.05, C('#3a5a22'), C('#7a9440'), 5)
+        for(let j = 1; j < 5; j++) { const t = j / 5, at = new V(Math.cos(a) * len * t, 0.005 + t * 0.05 - t * t * 0.05, Math.sin(a) * len * t); for(const e of [-1, 1]) g.blade(at, a + e * 1.9, 0.02 + t * 0.012, 0.014, 0.002, 0.003, C('#3f6025'), C('#718c3a'), 2) }
+    }
+    for(let k = 0; k < 3; k++)
+    {
+        const a = R(0, 6.28), h = R(0.08, 0.2), top = new V(Math.cos(a) * 0.05, h, Math.sin(a) * 0.05); g.stem(new V(0, 0, 0), top, 0.003, C('#7d8a4a'), C('#a08f5e'), R(-0.02, 0.02))
+        if(k < 2) for(let r = 0; r < 3; r++) for(let i = 0; i < 12; i++) g.blade(top, i / 12 * 6.28 + r * 0.3, 0.024 - r * 0.006, 0.006, 0.004 + r * 0.006, 0, C('#d99a08'), C('#ffd92e'), 2)
+        else for(let r = 0; r < 5; r++) for(let i = 0; i < 9; i++) { const e = r / 4 * 2.4 - 0.9; g.blade(top, i / 9 * 6.28 + r, 0.024 * Math.cos(e * 0.65), 0.003, 0.024 * Math.sin(e), 0, C('#b9b4a4'), C('#fbfaf4'), 2) }
     }
     return g.build()
 }
@@ -285,7 +314,10 @@ export class Flora
         }
         const sized = (list, a, b) => list.map(it => ({ ...it, s: R(a, b) }))
         this.instanced(clover(), sized(where(2100, -0.2, 6, 2, 40), 0.7, 1.4), { sway: 0.15, roughness: 0.8, glow: 0.08 })
-        this.instanced(tuft(), sized(where(2700, -0.55, 0.7, 2, 40), 0.6, 1.25), { sway: 0.5, roughness: 0.85, glow: 0.08 })
+        this.instanced(tuft(), sized(where(1500, -0.3, 1.1, 2, 40), 0.35, 0.8), { sway: 0.5, roughness: 0.85, glow: 0.05 })
+        // plantas de borde de camino: aguantan las pisadas
+        this.instanced(plantain(), sized(where(1500, -0.25, 1.3, 2, 40), 0.6, 1.25), { roughness: 0.7, glow: 0.05 })
+        this.instanced(dandelion(), sized(where(1100, 0, 2.4, 2, 40), 0.7, 1.2), { sway: 0.1, roughness: 0.7, glow: 0.06 })
         this.instanced(fallenLeaf(), sized(where(2800, -3, 1.5, 1, 36), 0.7, 1.5), { roughness: 0.8, lift: 0.004,
             tints: ['#8a4d17', '#b9781f', '#6f3f18', '#9a8426', '#a8501c'] })
         this.instanced(pebble(), where(4000, -4, 0.25, 1, 36).map(it => ({ ...it, s: rand() < 0.95 ? R(0.018, 0.05) : R(0.08, 0.14) })),

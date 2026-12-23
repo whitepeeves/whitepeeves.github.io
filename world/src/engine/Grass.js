@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu'
-import { step, sin, cos, smoothstep, mix, float, mod, texture, transformNormalToView, varying, cameraPosition, positionWorld, vec3, vec2, Fn, attribute, uniform, length, color, normalize, dot, max, min, pow, fract, floor, cross, sign, abs, select } from 'three/tsl'
+import { step, sin, cos, smoothstep, mix, float, texture, transformNormalToView, varying, cameraPosition, positionWorld, vec3, vec2, Fn, attribute, uniform, length, color, normalize, dot, max, min, pow, If, fract, floor, cross, sign, abs, select } from 'three/tsl'
 import { day } from '../world/daylight.js'
 import { tread } from './Tread.js'
+import { snow as snowfall } from '../world/snowcover.js'
 
 // La hierba. Tres campos de briznas que se reciclan alrededor del jugador (mod sobre el tamaño):
 //   cerca   briznas finas de verdad (1 a 2 cm), curvas, con nervio, espiga y matas que se abren desde su centro
@@ -13,9 +14,9 @@ import { tread } from './Tread.js'
 const FULL = 280 // «subdivisions» de la calidad alta: el resto escala con ella
 // alturas de los vértices de cada brizna y su anchura (la punta cierra en un solo vértice)
 const FIELDS = [
-    { name: 'near', radius: 9.5, density: 290, power: 1.8, levels: [0, 0.3, 0.6, 0.84, 1], wide: 1, from: 0 },
-    { name: 'mid', radius: 23, density: 42, power: 1.8, levels: [0, 0.5, 1], wide: 1.9, from: 9.5 },
-    { name: 'far', radius: 52, density: 6.5, power: 1.5, levels: [0, 1], wide: 4.6, from: 23 },
+    { name: 'near', radius: 9.5, density: 250, power: 1.8, levels: [0, 0.38, 0.74, 1], wide: 1.12, from: 0 },
+    { name: 'mid', radius: 23, density: 36, power: 1.8, levels: [0, 0.5, 1], wide: 2.05, from: 9.5 },
+    { name: 'far', radius: 52, density: 5, power: 1.5, levels: [0, 1], wide: 5.2, from: 23 },
 ]
 
 // cómo es el prado en cada punto (lo comparten las briznas y el suelo que tienen debajo):
@@ -29,6 +30,8 @@ export function prairie(perlin, mask, p)
     return { warp, wide, patch, dry, meadow, grown }
 }
 export const CANOPY = ['#4a6324', '#76793a'] // color del prado visto de lejos: verde y seco
+
+const EDGE = 1.15 // los campos van adelantados medio radio hacia donde se mira: dentro de la vista cubren hasta EDGE × radio
 
 const hash = p => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453))
 
@@ -93,14 +96,14 @@ export class Grass
         m.positionNode = Fn(() =>
         {
             // sitio de la brizna: el campo se recicla alrededor de su centro
-            const local = attribute('position', 'vec2').sub(center).toVar()
-            local.assign(mod(local.add(size.mul(0.5)), size).sub(size.mul(0.5)))
-            const p = local.add(center).toVar(), eyeTo = p.sub(this.eye).toVar(), away = length(eyeTo).toVar()
+            // el sitio en el mundo se calcula a saltos enteros desde el suyo, sin que entre el centro: así es idéntico en cada
+            // fotograma. Si variase una millonésima al moverse, el azar que sale de él cambiaría y la hierba enloquecería.
+            const own0 = attribute('position', 'vec2'), p = own0.add(floor(center.sub(own0).div(size).add(0.5)).mul(size)).toVar(), eyeTo = p.sub(this.eye).toVar(), away = length(eyeTo).toVar()
             const u1 = hash(p.mul(3.17)).toVar(), u2 = hash(p.mul(5.31).add(7)).toVar()
 
             // matas: rejilla deformada; todas las briznas de una mata comparten altura, tono y rumbo
             const { warp, patch, dry, meadow: field, grown } = prairie(perlin, this.mask, p), cellSize = float(0.62)
-            const q = p.add(vec2(warp, texture(perlin, p.mul(0.29).add(0.4)).r).sub(0.5).mul(0.9)).div(cellSize).toVar(), id = floor(q).toVar()
+            const q = p.add(vec2(warp, patch).sub(0.5).mul(0.9)).div(cellSize).toVar(), id = floor(q).toVar()
             const clump = hash(id).toVar(), heart = id.add(vec2(hash(id.add(3.7)), hash(id.add(9.2))).mul(0.6).add(0.2)), out = q.sub(heart).toVar()
 
             const g = this.mask(p).toVar() // cubierta 0..1
@@ -113,17 +116,20 @@ export class Grass
             tall.mulAssign(ear.mul(0.5).add(1))
 
             // la nevada la va enterrando
-            if(this.snow) tall.mulAssign(this.snow(p))
+            if(this.snow) If(snowfall.depth.greaterThan(0.004), () => { tall.mulAssign(this.snow(p)) })
 
             // dónde sale: rala en lo pisado, tupida en el prado, y relevo sin corte entre un campo y el siguiente
-            const reach = length(local), alive = smoothstep(0.1, 0.72, g.add(warp.sub(0.5).mul(0.3))).mul(mix(float(0.55), float(1), grown)).toVar()
-            alive.mulAssign(smoothstep(float(spec.radius), float(spec.radius * 0.7), reach))
-            if(spec.from) alive.mulAssign(smoothstep(float(spec.from * 0.62), float(spec.from * 0.95), away))
-            const show = step(u1, alive).mul(step(0.012, tall)).toVar()
+            const alive = smoothstep(0.1, 0.72, g.add(warp.sub(0.5).mul(0.3))).mul(mix(float(0.55), float(1), grown)).toVar()
+            // el relevo depende solo de la distancia: al girar la cámara no aparece ni desaparece nada a la vista
+            alive.mulAssign(smoothstep(float(spec.radius * EDGE), float(spec.radius * EDGE * 0.66), away))
+            if(spec.from) alive.mulAssign(smoothstep(float(spec.from * EDGE * 0.6), float(spec.from * EDGE * 0.94), away))
+            // y cada brizna crece o mengua despacio, no de golpe
+            const size1 = smoothstep(u1.mul(0.86), u1.mul(0.86).add(0.14), alive).toVar(); tall.mulAssign(size1)
+            const show = step(0.012, tall).toVar()
 
             // anchura: nunca menos de lo que ocupa medio píxel, para que no parpadee de lejos
             const profile = near ? mix(float(1).sub(up.mul(up).mul(0.72)), mix(float(0.34), float(0.95), smoothstep(0.5, 0.75, up)), ear) : float(1).sub(up.mul(0.6))
-            const broad = u2.mul(0.0055).add(0.0042).mul(smoothstep(0.0, 0.2, tall).mul(0.45).add(0.55)).mul(spec.wide).mul(this.stout).add(away.mul(0.00042)).toVar()
+            const broad = u2.mul(0.0055).add(0.0042).mul(smoothstep(0.0, 0.2, tall).mul(0.45).add(0.55)).mul(spec.wide).mul(this.stout).add(away.mul(0.00042)).mul(size1.mul(0.6).add(0.4)).toVar()
 
             // rumbo y caída: se abren desde el centro de la mata, cada una a su aire
             const angle = u2.mul(6.2832), lean = normalize(vec2(cos(angle), sin(angle)).mul(0.75).add(out.mul(1.5)).add(0.001)).toVar()
@@ -132,19 +138,19 @@ export class Grass
             // pisadas: se tumba hacia fuera
             const foot = far ? vec3(0) : tread.pushNode(p).toVar(), push = foot.xz, flat = foot.y.min(1)
 
-            const wind = this.wind.offsetNode(p).toVar(), flutter = near ? sin(seedA.mul(40).add(wind.x.mul(26)).add(wind.y.mul(19))).mul(length(wind)).mul(0.18) : float(0)
-            const tipOffset = lean.mul(bend).add(wind.mul(1.7)).add(lean.yx.mul(vec2(-1, 1)).mul(flutter)).add(push.mul(1.1)).mul(tall).toVar()
+            const wind = this.wind.offsetNode(p).toVar(), flutter = near ? sin(seedA.mul(40).add(wind.x.mul(9)).add(wind.y.mul(7))).mul(length(wind)).mul(0.1) : float(0)
+            const tipOffset = lean.mul(bend).add(wind.mul(far ? 0.6 : 0.95)).add(lean.yx.mul(vec2(-1, 1)).mul(flutter)).add(push.mul(0.9)).mul(tall).toVar()
             const drop = float(1).sub(min(dot(tipOffset, tipOffset).div(tall.mul(tall).add(0.0001)).mul(0.32), 0.6)).mul(flat.mul(-0.5).add(1))
             const y = up.mul(2).sub(up.mul(up)).mul(0.35).add(up.mul(0.65)).mul(tall).mul(drop), along = tipOffset.mul(up.mul(up))
 
             // cara de la hoja: su propio rumbo, girado lo justo para no quedar de canto
             const facing = normalize(eyeTo.add(0.001)), own = lean, across0 = vec2(own.y.negate(), own.x), acrossEye = vec2(facing.y.negate(), facing.x)
-            const flip = select(dot(across0, acrossEye).lessThan(0), float(-1), float(1)), across = normalize(mix(across0.mul(flip), acrossEye, far ? 1 : near ? 0.45 : 0.7)).toVar()
+            const flip = select(dot(across0, acrossEye).lessThan(0), float(-1), float(1)), edgeOn = float(1).sub(abs(dot(across0, acrossEye))), across = normalize(mix(across0.mul(flip), acrossEye, far ? 1 : edgeOn.mul(edgeOn).mul(near ? 0.45 : 0.7))).toVar()
             const at = vec3(p.x, 0, p.y).add(vec3(along.x, y, along.y)).add(vec3(across.x, 0, across.y).mul(side).mul(broad).mul(profile))
 
             // normal de la curva, redondeada a lo ancho y tirando a vertical: el prado se ilumina como un conjunto
             const rise = vec3(tipOffset.x.mul(up).mul(2), tall.mul(drop), tipOffset.y.mul(up).mul(2)), n = normalize(cross(vec3(across.x, 0, across.y), rise)).toVar()
-            n.mulAssign(select(dot(n.xz, eyeTo).greaterThan(0), float(-1), float(1)))
+            n.mulAssign(vec3(1).mul(dot(n.xz, facing).mul(-5).clamp(-1, 1)))
             vNormal.assign(normalize(vec3(0, 1, 0).add(n.mul(far ? 0.25 : 0.75)).add(vec3(across.x, 0, across.y).mul(side).mul(near ? 0.4 : 0.2))))
 
             // tono: verdes que cambian por zonas, por matas y por brizna; lo seco amarillea y las bases son paja
@@ -154,7 +160,7 @@ export class Grass
             const turf = mix(color('#6d7f35'), color('#8c8442'), dry).mul(u1.mul(0.35).add(0.85)) // la corta, más clara: le da el sol hasta el pie
             green.assign(mix(turf, green, smoothstep(0.06, 0.26, tall)))
             vTint.assign(mix(green, mix(color('#a8904f'), color('#8f7a44'), u2), straw.mul(0.82)).mul(seedB.mul(0.3).add(0.82)))
-            vData.assign(vec3(smoothstep(0.0, 0.3, tall).mul(alive), dry, smoothstep(float(spec.radius * 0.35), float(spec.radius), reach)))
+            vData.assign(vec3(smoothstep(0.0, 0.3, tall).mul(alive), dry, smoothstep(float(spec.radius * 0.4), float(spec.radius * EDGE), away)))
             vUp.assign(up); vSide.assign(side)
             // la que no sale se recoge en un punto bajo tierra
             return mix(vec3(p.x, -2, p.y), at, show)
@@ -167,7 +173,7 @@ export class Grass
         const shade = mix(mix(float(0.95), float(0.42), vData.x.clamp(0, 1)), float(1.08), smoothstep(0.0, 0.75, t))
         const rib = near ? float(1).add(smoothstep(0.32, 0.0, abs(s)).mul(0.2)).sub(smoothstep(0.55, 1, abs(s)).mul(0.1)) : float(1)
         // al pasar la racha, las hojas enseñan el envés, más claro
-        const silver = smoothstep(0.05, 0.42, length(gust)).mul(t).mul(0.22)
+        const silver = smoothstep(0.05, 0.42, length(gust)).mul(t).mul(0.14)
         const lit = base.mul(shade).mul(rib).mul(silver.add(1))
         m.colorNode = far ? mix(lit, mix(color(CANOPY[0]), color(CANOPY[1]), vData.y), fade.mul(0.75)) : lit
         m.normalNode = transformNormalToView(normalize(vNormal))

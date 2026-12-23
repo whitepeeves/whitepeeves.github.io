@@ -13,9 +13,10 @@ import { Apeaderos } from './Apeaderos.js'
 import { Via, GAUGE } from './Via.js'
 import { billboards } from './Horizon.js'
 import { valueNoise, fbm } from './noise.js'
-import { plankTexture } from './textures.js'
+import { timber, round, painted, woodMaterial, paintMaterial, signMaterial, signBoard, ironMaterial } from './madera.js'
+import { worn } from './desgaste.js'
 import { riverMargin } from './river.js'
-import { albedo, tex } from './materials.js'
+import { albedo, tex, fromLibrary } from './materials.js'
 
 // Vía del tren: balasto, piedras, traviesas, placas, raíles y poste de telégrafo con cables.
 // Carril, traviesas y balasto: Via.js, a tamaño real (ancho ibérico, 1,668 m; cabeza del carril a 0,30 m).
@@ -55,7 +56,7 @@ export class Railway
         this.ready = loadModel('via').then(({ scene: pieces }) => { this.via = new Via({ scene, luz: this.luz, pieces, detail: reach.near }); this.via.lay(frame, n) })
         // casillero de la vía, para saber a qué altura se pisa
         this.near = new Map(); for(let i = 0; i < n; i++) { const k = Math.round(line[i].x / 4) * 4096 + Math.round(line[i].z / 4); if(!this.near.has(k)) this.near.set(k, []); this.near.get(k).push(line[i]) }
-        const wood = new THREE.MeshStandardNodeMaterial({ map: plankTexture([1, 1], [86, 62, 44]), roughness: 0.92 }), iron = new THREE.MeshStandardNodeMaterial({ color: '#4a3d34', roughness: 0.6, metalness: 0.7 })
+        const wood = woodMaterial(), iron = ironMaterial(), paint = paintMaterial(), signs = signMaterial(), stone = fromLibrary('stone')
 
         // pasos a nivel: donde un camino cruza la vía, tablones enrasados con los raíles y aspas de aviso
         this.crossings = []
@@ -64,22 +65,22 @@ export class Railway
             const g = new THREE.Group()
             g.position.copy(at); g.rotation.y = f.yaw
             group.add(g)
-            const part = (geometry, material, x, y, z, rz = 0, ry = 0) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.set(0, ry, rz); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh) }
+            const part = (geometry, material, x, y, z, rz = 0, ry = 0) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.set(0, ry, rz, 'ZYX'); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh) }
             const long = width * 2 + 0.6
-            for(const x of [-1.27, -1.02, -0.62, -0.372, -0.124, 0.124, 0.372, 0.62, 1.02, 1.27]) part(new THREE.BoxGeometry(0.235, 0.07, long), wood, x, 0.255 + R(-0.004, 0.004), 0, R(-0.01, 0.01))
+            for(const x of [-1.27, -1.02, -0.62, -0.372, -0.124, 0.124, 0.372, 0.62, 1.02, 1.27]) part(timber(0.235, long + R(-0.09, 0.05), 0.07, rand, { bend: 0.004 }).rotateX(Math.PI / 2).translate(0, 0, -long / 2), wood, x, 0.255 + R(-0.005, 0.005), 0, R(-0.014, 0.014), R(-0.003, 0.003))
             // rampas de tablón hasta el camino
-            for(const s of [-1, 1]) for(let k = 0; k < 5; k++) part(new THREE.BoxGeometry(0.232, 0.06, long - 0.1), wood, s * (1.52 + k * 0.235), 0.235 - k * 0.056, 0, -s * 0.235)
+            for(const s of [-1, 1]) for(let k = 0; k < 5; k++) part(timber(0.23, long + R(-0.22, -0.04), 0.06, rand, { bend: 0.004 }).rotateX(Math.PI / 2).translate(0, 0, -long / 2 + 0.05), wood, s * (1.52 + k * 0.235), 0.235 - k * 0.056, 0, -s * 0.235, R(-0.004, 0.004))
             this.crossings.push({ x: at.x, z: at.z, c: Math.cos(f.yaw), s: Math.sin(f.yaw), half: long / 2 })
-            const white = new THREE.MeshStandardNodeMaterial({ color: '#e9e4d6', roughness: 0.6 }), red = new THREE.MeshStandardNodeMaterial({ color: '#a3261c', roughness: 0.6 })
+            // señales: poste de madera pintado a mano, aspa de dos tablas atornilladas y tablilla de aviso
             for(const [sx, sz] of [[-3, width + 0.8], [3, -width - 0.8]])
             {
-                for(let k = 0; k < 7; k++) part(new THREE.CylinderGeometry(0.07, 0.07, 0.4, 10), k % 2 ? red : white, sx, 0.2 + k * 0.4, sz)
-                for(const a of [0.62, -0.62])
-                {
-                    part(new THREE.BoxGeometry(0.06, 0.18, 1.3), white, sx + a * 0.03, 2.55, sz, 0, 0)
-                    g.children.at(-1).rotation.x = a
-                    for(const t of [-0.55, 0.55]) { part(new THREE.BoxGeometry(0.07, 0.19, 0.2), red, sx + a * 0.031, 2.55 - Math.sin(a) * t, sz + Math.cos(a) * t); g.children.at(-1).rotation.x = a }
-                }
+                const sign = new THREE.Group(); sign.position.set(sx, 0, sz); sign.rotation.set(R(-0.018, 0.018), sx > 0 ? 0 : Math.PI, R(-0.022, 0.022)); g.add(sign)
+                const fix = (geometry, material, x, y, z, rx = 0) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.x = rx; mesh.castShadow = mesh.receiveShadow = true; sign.add(mesh) }
+                fix(painted(timber(0.135, 3.15, 0.135, rand, { from: -0.15, taper: 0.9, bend: 0.012, point: 0.07, cuts: [0.42, 0.84, 1.26, 1.68, 2.1] }), y => y > 2.1 || Math.floor(y / 0.42) % 2 === 0 ? 0 : 1), paint, 0, 0, 0)
+                fix(timber(0.3, 0.26, 0.3, rand, { from: -0.16, taper: 0.86, jitter: 0.012 }), stone, 0, 0, 0)
+                for(const [a, x] of [[0.8, 0.087], [-0.8, 0.118]]) fix(painted(timber(0.03, 1.36, 0.17, rand, { from: -0.68, bend: 0.004, cuts: [-0.45, 0.45] }), y => Math.abs(y) > 0.45 ? 1 : 0), paint, x, 2.5, 0, a + R(-0.03, 0.03))
+                for(const [y, z] of [[2.5, 0], [2.5, 0.05], [1.925, 0.004], [1.755, -0.004]]) fix(new THREE.CylinderGeometry(0.014, 0.016, 0.016, 6).rotateZ(Math.PI / 2), iron, y > 2 ? 0.139 : 0.1, y, z)
+                fix(signBoard(11, 1.02, 0.215, 0.025).rotateY(Math.PI / 2), signs, 0.082, 1.84, 0, R(-0.03, 0.03))
                 const c = Math.cos(f.yaw), s2 = Math.sin(f.yaw)
                 colliders.circles.push({ x: at.x + sx * c + sz * s2, z: at.z - sx * s2 + sz * c, r: 0.12 })
             }
@@ -206,9 +207,8 @@ export class Railway
         const stops = halts()
         const spots = frames(9).slice(0, -1).filter(f => crossings.every(c => c.distanceTo(f.p) > 4.5)
             && stops.every(h => Math.hypot(h.x - f.x, h.z - f.z) > 12) && !(f.z > 30 && f.x > STATION.x - 38 && f.x < STATION.x + 40) && Math.hypot(f.x - TUNNEL.x, f.z - TUNNEL.z) > 23 && riverMargin(f.x + f.n.x * 2.8, f.z + f.n.z * 2.8) > 0.4)
-        const porcelain = new THREE.MeshStandardNodeMaterial({ color: '#dfe8e4', roughness: 0.25 })
-        const post = new THREE.CylinderGeometry(0.07, 0.11, 4.6, 9), arm = new THREE.BoxGeometry(1.1, 0.08, 0.09)
-        const cup = new THREE.CylinderGeometry(0.035, 0.05, 0.11, 8), brace = new THREE.BoxGeometry(0.62, 0.04, 0.04)
+        const porcelain = new THREE.MeshStandardNodeMaterial({ roughness: 0.38 }); porcelain.colorNode = worn(color('#c9d2c6'), 'stone')
+        const cup = new THREE.LatheGeometry([[0.018, -0.06], [0.05, -0.055], [0.052, -0.035], [0.034, -0.015], [0.042, 0], [0.042, 0.012], [0.026, 0.028], [0.03, 0.045], [0.02, 0.06], [0, 0.063]].map(([r, y]) => new THREE.Vector2(r, y)), 9), pin = new THREE.CylinderGeometry(0.009, 0.009, 0.1, 5), strap = new THREE.CylinderGeometry(0.089, 0.091, 0.035, 11, 1, true)
         const heads = spots.map(f => ({ base: f.p.clone().addScaledVector(f.n, 2.8), n: f.n, yaw: f.yaw }))
         for(const h of heads)
         {
@@ -216,9 +216,11 @@ export class Railway
             pole.position.copy(h.base)
             pole.rotation.y = h.yaw
             const part = (geometry, material, x, y, rz = 0) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, 0); mesh.rotation.z = rz; mesh.castShadow = true; mesh.receiveShadow = true; pole.add(mesh) }
-            part(post, wood, 0, 2.3); part(arm, wood, 0, 4.3); part(arm, wood, 0, 3.95)
-            part(brace, iron, -0.24, 4.1, 0.75); part(brace, iron, 0.24, 4.1, -0.75)
-            for(const x of [-0.46, -0.24, 0.24, 0.46]) for(const y of [4.39, 4.04]) part(cup, porcelain, x, y)
+            // tronco descortezado, algo torcido, con las crucetas atornilladas cada una a su aire
+            part(round(0.118, 0.078, 4.85, rand, { from: -0.2, bend: R(0.02, 0.055) }), wood, 0, 0)
+            for(const y of [4.3, 3.95]) { part(timber(0.085, 1.12 + R(-0.03, 0.05), 0.075, rand, { bend: 0.006 }).translate(0, -0.56, 0).rotateZ(Math.PI / 2).translate(0, 0, 0.085), wood, 0, y, R(-0.014, 0.014)); part(strap, iron, 0, y + R(-0.01, 0.01)) }
+            for(const s of [-1, 1]) part(new THREE.BoxGeometry(0.5, 0.03, 0.008).translate(0, 0, 0.128), iron, s * 0.2, 4.1, s * 0.72)
+            for(const x of [-0.46, -0.24, 0.24, 0.46]) for(const y of [4.42, 4.07]) { part(cup, porcelain, x, y); part(pin, iron, x, y - 0.08) }
             group.add(pole)
             colliders.circles.push({ x: h.base.x, z: h.base.z, r: 0.14 })
         }

@@ -4,7 +4,7 @@ import { attribute, positionLocal, uniform, vec3, color, mix, smoothstep, normal
 
 // Carámbanos: gotas de hielo irregulares, gruesas donde nacen y con anillos de cada deshielo. Salen a rachas (unos juntos y largos, otros
 // apenas un botón) y crecen con la nieve: `growth` va de 0 (nada) a 1.
-export const growth = uniform(1)
+export const growth = uniform(0)
 let ice = null
 function material(fixed)
 {

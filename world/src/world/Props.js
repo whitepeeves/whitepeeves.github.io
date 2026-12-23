@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu'
 import { batch } from './batch.js'
 import { cull } from './Chunks.js'
-import { signTexture, plankTexture } from './textures.js'
+import { round, arrowBoard, woodMaterial, ironMaterial, signMaterial } from './madera.js'
+import { fromLibrary } from './materials.js'
 import { HAMLETS, CABIN, STATION, SPAWN } from '../config.js'
 import { placeLamps } from './Farolas.js'
-import { buildPaths } from './shapes.js'
+import { buildPaths, mulberry32 } from './shapes.js'
 
 // Poste de señales del punto de inicio y farolas a lo largo del sendero principal.
 export function buildSignpost({ scene, colliders })
@@ -14,28 +15,25 @@ export function buildSignpost({ scene, colliders })
     group.position.set(px, 0, pz)
     scene.add(group)
 
-    const wood = new THREE.MeshStandardNodeMaterial({ map: plankTexture([0.4, 1.6], [112, 78, 48]), roughness: 0.9 })
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.1, 0.2), wood)
-    post.position.y = 1.55; post.castShadow = true; post.receiveShadow = true
-    group.add(post)
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.28, 4), wood)
-    cap.position.y = 3.22; cap.rotation.y = Math.PI / 4; group.add(cap)
+    const wood = woodMaterial(), iron = ironMaterial(), signs = signMaterial(), rand = mulberry32(71)
+    const add = (geometry, material, parent = group) => { const mesh = new THREE.Mesh(geometry, material); mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); return mesh }
+    // tronco plantado entre piedras, con un zuncho en la punta
+    add(round(0.115, 0.088, 3.6, rand, { from: -0.2, bend: 0.025 }), wood)
+    add(new THREE.CylinderGeometry(0.093, 0.095, 0.04, 14, 1, true).translate(0, 3.3, 0), iron)
+    const stone = fromLibrary('stone')
+    for(let i = 0; i < 9; i++) { const a = i * 0.698 + rand() * 0.3, s = 0.09 + rand() * 0.07, q = add(new THREE.DodecahedronGeometry(s, 1), stone); q.position.set(Math.cos(a) * 0.2, s * 0.35, Math.sin(a) * 0.2); q.rotation.set(rand() * 6, rand() * 6, 0); q.scale.y = 0.75 }
 
     const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS.slice(0, 4), { name: 'Valle del Lago', x: 200, z: 70 }, { name: 'Estación', ...STATION }, { name: 'Playa', x: -18, z: 140 }, { name: 'Cumbre nevada', x: -129, z: -129 }, { name: 'Calle Mayor', x: 27, z: 73 }]
     places.forEach((zone, i) =>
     {
         const dx = zone.x - px, dz = zone.z - pz
         const yaw = Math.atan2(dx, dz) // dirección hacia la zona
-        const tex = signTexture(zone.name, { width: 512, height: 128, sub: null, font: 'bold 56px Georgia, serif' })
-        const face = new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.85 })
-        // El rótulo se extiende en +Z local y el texto está en sus caras laterales (±X)
-        const board = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 1.7), [face, face, wood, wood, wood, wood])
-        board.position.set(0, 0, 0.98)
-        board.castShadow = true
+        // tabla acabada en punta hacia el destino, clavada de lado al tronco (celdas de flechas_a.webp, en este mismo orden)
         const holder = new THREE.Group()
-        holder.position.y = 3.0 - i * 0.31
+        holder.position.y = 3.08 - i * 0.29
         holder.rotation.y = yaw
-        holder.add(board)
+        const board = add(arrowBoard(i, 1.62 + (rand() - 0.5) * 0.1, 0.265, rand), signs, holder); board.position.set(0.112, 0, -0.06); board.rotation.x = (rand() - 0.5) * 0.05
+        for(const y of [-0.06, 0.06]) add(new THREE.SphereGeometry(0.012, 6, 4), iron, holder).position.set(0.13, y, 0.01 + rand() * 0.03)
         group.add(holder)
     })
     colliders.circles.push({ x: px, z: pz, r: 0.2 })

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { Fn, positionGeometry, vec3, float, mix, smoothstep, normalize, dot, max } from 'three/tsl'
+import { Fn, positionGeometry, vec3, float, mix, smoothstep, normalize, dot, max, uv, vec2, materialColor, materialRoughness } from 'three/tsl'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CASTLE, FIELDS, HALTS, HOUSES, LAKE_JETTY, STATION, CABIN } from '../config.js'
@@ -7,6 +7,7 @@ import { AVENUE } from './avenue.js'
 import { coastZ } from './coast.js'
 import { LIGHTHOUSE } from './Lighthouse.js'
 import { fromLibrary } from './materials.js'
+import { worn, dull } from './desgaste.js'
 import { boxGeometry } from './Interiors.js'
 import { riverAt } from './river.js'
 import { mulberry32, halts } from './shapes.js'
@@ -83,6 +84,7 @@ export class Toys
         const hoop = (r, y, t = 0.014) => { const g = new THREE.CylinderGeometry(r, r, t * 2.6, 22, 1, true); g.translate(0, y, 0); return g }
         const wood = fromLibrary('planks_dark'), plank = fromLibrary('planks', { vertexColors: true }), iron = fromLibrary('iron'), bark = fromLibrary('log_side')
         const steel = new THREE.MeshStandardNodeMaterial({ color: '#b9bec2', metalness: 0.85, roughness: 0.36, side: THREE.DoubleSide }), cut = new THREE.MeshStandardNodeMaterial({ color: '#b98d5b', roughness: 0.9 })
+        steel.color.set('#a3a59f'); steel.metalness = 0.55; steel.colorNode = worn(materialColor.rgb, 'paint', 0.35, uv().mul(vec2(1.6, 1))); steel.roughnessNode = dull(materialRoughness, 0.8, uv()) // hojalata abollada por el uso, con algo de óxido
         let straw = null; assets.props.getObjectByName('bale').traverse(o => { if(o.isMesh && /straw|hay/.test(o.material.name)) straw ??= o.material })
         const scaleUV = (g, u, v) => { const a = g.attributes.uv; for(let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g }
         // caja de tablas con listones

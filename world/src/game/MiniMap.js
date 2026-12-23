@@ -55,8 +55,8 @@ export class MiniMap
         const roof = (x, z, w2, d, rot, color) => { g.save(); g.translate(X(x), Z(z)); g.rotate(-rot); g.fillStyle = color; g.strokeStyle = '#4a2f1c'; g.lineWidth = 1.5; g.fillRect(-w2 * K / 2, -d * K / 2, w2 * K, d * K); g.strokeRect(-w2 * K / 2, -d * K / 2, w2 * K, d * K); g.restore() }
         for(const q of HOUSES) roof(q.x, q.z, 9, 7, q.rot, '#b5563a')
         for(let k = 0; k < 4; k++) for(const e of [-1, 1]) roof(AVENUE.x - 22 + k * 14.8, AVENUE.z + e * 12.5, 9, 8, 0, '#b5563a')
-        roof(CABIN.x, CABIN.z, 9, 8, 0, '#d0462c'); roof(STATION.x, STATION.z, 14, 5, 0, '#3f6b52'); roof(CASTLE.x, CASTLE.z, CASTLE.w, CASTLE.d, 0, '#8f8a80'); g.fillStyle = '#c9bfa8'; g.fillRect(X(CASTLE.x - 12), Z(CASTLE.z - 9), 24 * K, 18 * K)
-        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Estación', STATION.x - 30, STATION.z - 6], ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Cumbre nevada', PEAK.x, PEAK.z + 4], ['Lago Espejo', 337, -46], ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
+        roof(CABIN.x, CABIN.z, 9, 8, 0, '#d0462c'); roof(STATION.x, STATION.z + 10.8, 56, 19, 0, '#6f7f86'); roof(STATION.x, STATION.z - 4, 41, 8, 0, '#b5563a'); roof(CASTLE.x, CASTLE.z, CASTLE.w, CASTLE.d, 0, '#8f8a80'); g.fillStyle = '#c9bfa8'; g.fillRect(X(CASTLE.x - 12), Z(CASTLE.z - 9), 24 * K, 18 * K)
+        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Estación', STATION.x, STATION.z + 27], ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Cumbre nevada', PEAK.x, PEAK.z + 4], ['Lago Espejo', 337, -46], ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
         return c
     }
 

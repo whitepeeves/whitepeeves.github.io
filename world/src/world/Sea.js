@@ -3,6 +3,7 @@ import { Fn, positionWorld, positionView, texture, vec2, vec3, float, color, mix
 import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
 import { coastZ, SAND, JETTY } from './coast.js'
+import { LIGHTHOUSE } from './Lighthouse.js'
 import { LAKE_JETTY } from '../config.js'
 import { cull } from './Chunks.js'
 import { shadeWater, rippleNormals } from './water.js'
@@ -19,7 +20,6 @@ export class Sea
         this.water(scene, noises)
         this.boats(scene, colliders, assets)
         this.beach(scene, colliders, assets)
-        this.lighthouse(scene, colliders, assets)
     }
 
     water(scene, noises)
@@ -132,7 +132,7 @@ export class Sea
         {
             const z = coastZ(x) - back
             place(name, x, 0.0, z, yaw, roll)
-            for(const d of [-1.3, 0, 1.3]) colliders.circles.push({ x: x + Math.sin(yaw) * d, z: z + Math.cos(yaw) * d, r: 0.85 })
+            for(const d of [-1.3, 0, 1.3]) colliders.circles.push({ x: x + Math.sin(yaw) * d, z: z + Math.cos(yaw) * d, r: 0.8, top: 0.72 })
         }
         beached('boat_blue', -11, 4.6, 0.6, 0.17)
         beached('boat_red', -33, 6, -0.9, -0.15)
@@ -157,10 +157,12 @@ export class Sea
         for(let i = 0; i < 130; i++)
         {
             const x = i % 3 === 2 ? R(478, 545) : (i % 2 ? 1 : -1) * R(72, 125), z = coastZ(x) + R(-9, 5), s = R(0.3, 1.9)
+            const off = Math.hypot(x - LIGHTHOUSE.x, z - LIGHTHOUSE.z); if(off < 7.2 + s * 1.6 || (off < 15 && Math.abs(Math.atan2(x - LIGHTHOUSE.x, z - LIGHTHOUSE.z) - LIGHTHOUSE.rot) < 0.75)) continue // el faro y su entrada, despejados
             const source = assets.rocks[i % assets.rocks.length]
             const rock = add(source.geometry, source.material, x, -s * 0.05, z, stones)
             rock.scale.set(s * 1.25, s * R(0.9, 1.7), s * R(0.9, 1.5)); rock.rotation.y = R(0, 6)
-            if(s > 0.7) colliders.circles.push({ x, z, r: s * 0.95 })
+            if(s > 0.7) colliders.circles.push({ x, z, r: s * 0.95, ghost: true })
+            rock.updateMatrixWorld(true); if(s > 0.4) colliders.addRock(source.geometry, rock.matrixWorld)
         }
         batch(stones, { cell: 45, distance: 200 })
         const shells = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), paint('#ffffff'), 3000)
@@ -176,30 +178,8 @@ export class Sea
         scene.add(shells)
     }
 
-    lighthouse(scene, colliders, assets)
-    {
-        const x = -98, z = coastZ(-98) - 3, rot = Math.atan2(-x, -z)
-        const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g)
-        const tower = new THREE.Group(); tower.rotation.y = rot; g.add(tower)
-        const model = assets.props.getObjectByName('lighthouse').clone(true)
-        tower.add(model)
-        const H = 15.3 // la linterna queda a 1,6 + H + 1,4
-        const beamMaterial = new THREE.MeshBasicNodeMaterial({ color: '#fff0c2', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
-        beamMaterial.opacityNode = day.night.mul(0.2).add(0.05).mul(smoothstep(-24, -2, positionLocal.x.abs().negate()))
-        this.beam = new THREE.Group(); this.beam.position.y = 1.6 + H + 1.4; g.add(this.beam)
-        for(const s of [-1, 1])
-        {
-            const cone = new THREE.CylinderGeometry(2.4, 0.25, 26, 20, 1, true)
-            cone.rotateZ(-s * Math.PI / 2); cone.translate(s * 14, 0, 0)
-            this.beam.add(new THREE.Mesh(cone, beamMaterial))
-        }
-        colliders.circles.push({ x, z, r: 4.6 })
-        colliders.boxes.push({ x: x - 3.6 * Math.cos(rot) - 0.6 * Math.sin(rot), z: z + 3.6 * Math.sin(rot) - 0.6 * Math.cos(rot), hw: 2, hd: 1.8, rot, h: 4 })
-    }
-
     update(elapsed)
     {
-        this.beam.rotation.y = elapsed * 0.5
         for(const { b, i } of this.moored) { b.position.y = -0.6 + Math.sin(elapsed * 1.1 + i * 2) * 0.03; b.rotation.z = Math.sin(elapsed * 0.9 + i * 3) * 0.03 }
         this.floating.position.y = -0.14 + Math.sin(elapsed * 1.4) * 0.07
         this.floating.rotation.z = Math.sin(elapsed * 1.1) * 0.05

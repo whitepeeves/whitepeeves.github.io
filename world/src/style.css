@@ -30,9 +30,9 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 @media (pointer: coarse) { .touch-help { display: block; } .controls-help { display: none; } }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 6px; }
 .row .label { font: 600 .82rem var(--sans); color: #5a4a37; }
-.quality { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(60, 40, 20, .12); }
-.quality button { border: 0; padding: 6px 14px; border-radius: 999px; background: transparent; color: var(--ink); font: 600 .8rem var(--sans); cursor: pointer; transition: background .2s, color .2s; }
-.quality button.on { background: var(--ink); color: var(--paper); }
+.quality, .choices { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(60, 40, 20, .12); }
+.quality button, .choices button { border: 0; padding: 6px 14px; border-radius: 999px; background: transparent; color: var(--ink); font: 600 .8rem var(--sans); cursor: pointer; transition: background .2s, color .2s; }
+.quality button.on, .choices button.on { background: var(--ink); color: var(--paper); }
 #progress { position: relative; height: 8px; margin: 22px 0 12px; border-radius: 8px; background: rgba(60, 40, 20, .14); overflow: visible; }
 #progress-bar { height: 100%; width: 0; border-radius: 8px; background: linear-gradient(90deg, #7fb03f, var(--accent)); transition: width .3s ease; }
 #progress-label { position: absolute; top: 14px; left: 0; font-size: .76rem; color: #6b5a44; transition: opacity .3s; }
@@ -142,3 +142,6 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 #map b { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #2b2118; }
 #map .k1 { background: #e9ff4d; } #map .k2 { background: #1d1b1a; }
 @media (pointer: coarse) { #minimap { left: 14px; bottom: auto; top: calc(max(14px, env(safe-area-inset-top)) + 48px); width: 92px; height: 92px; } }
+
+.choices { flex-wrap: wrap; border-radius: 18px; justify-content: center; }
+.choices button { padding: 6px 10px; }

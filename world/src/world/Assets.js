@@ -30,7 +30,7 @@ function bake(mesh)
 export async function loadAssets(onProgress)
 {
     const textures = new THREE.TextureLoader()
-    const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks', 'avatar', 'village', 'tree_pine', 'props', 'avenue']
+    const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks', 'avatar', 'village', 'tree_pine', 'props', 'avenue', 'faro']
     let done = 0
     const total = files.length + 1
     const tick = () => onProgress?.(++done / total)
@@ -73,7 +73,7 @@ export async function loadAssets(onProgress)
     assets.boulders = assets.rocks
     assets.scan = (name) => { const { geometry, material } = bake(scans[name]); return new THREE.Mesh(geometry, material) }
     // piedras sueltas: { x, z, y, s (radio en metros), kind, rot }
-    assets.placeBoulders = (scene, list, distance) =>
+    assets.placeBoulders = (scene, list, distance, colliders = null) =>
     {
         const groups = new Map()
         for(const p of list) { const key = p.kind + ',' + Math.floor(p.x / 45) + ',' + Math.floor(p.z / 45); if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p) }
@@ -81,7 +81,7 @@ export async function loadAssets(onProgress)
         for(const items of groups.values())
         {
             const src = assets.rocks[items[0].kind], mesh = new THREE.InstancedMesh(src.geometry, src.material, items.length)
-            items.forEach((p, i) => { const s = p.s / 0.8; mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromEuler(e.set((p.rand - 0.5) * 0.3, p.rot, 0)), new THREE.Vector3(s, s * (0.8 + p.rand * 0.5), s))) })
+            items.forEach((p, i) => { const s = p.s / 0.8; mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromEuler(e.set((p.rand - 0.5) * 0.3, p.rot, 0)), new THREE.Vector3(s, s * (p.tall ?? 0.8 + p.rand * 0.5), s))); if(p.s > 0.42) colliders?.addRock(src.geometry, m) })
             mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere()
             scene.add(mesh); cull(items, [mesh], distance)
         }
@@ -108,6 +108,7 @@ export async function loadAssets(onProgress)
     })
     assets.avenue = models[9].scene
     assets.avenue.traverse(o => { if(o.isMesh && o.material.map) o.material.map.anisotropy = 8 })
+    assets.faro = models[10].scene
     assets.props = models[8].scene
     assets.props.traverse(o =>
     {

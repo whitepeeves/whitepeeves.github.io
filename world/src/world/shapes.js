@@ -35,7 +35,7 @@ export function halts()
         let nx = -t.z, nz = t.x
         if(nx * (h.x - p.x) + nz * (h.z - p.z) < 0) { nx = -nx; nz = -nz }
         // el pueblo tiene su andén en el centro de la recta
-        const x = h.name === 'El Bosque' ? 0 : p.x, z = p.z
+        const x = h.name === 'El Bosque' ? STATION.x : p.x, z = p.z
         return { name: h.name, hub: h, x, z, nx, nz, yaw: Math.atan2(nx, nz) }
     })
 }
@@ -45,7 +45,7 @@ export function buildPaths()
 {
     const spawn = [SPAWN.x, SPAWN.z]
     const cabin = [CABIN.x, CABIN.z + 5.5]
-    const station = [STATION.x, STATION.z]
+    const station = [STATION.x, STATION.z - 12.4]        // la plaza, al pie de la escalinata
     const [timber, brick, mill, stone] = HOUSES.slice(0, 4).map(h => front(h, 7.6))
     const paths = [
         { points: winding(spawn, cabin, 0.6), r: 1.35 },
@@ -65,7 +65,7 @@ export function buildPaths()
         { points: spline([stone, [-52, -6], [-78, 4], [-102, 32], west]), r: 1.3 },
         { points: spline([timber, [56, -30], [88, -28], [122, -10], [134, 26], east]), r: 1.3 },
         { points: spline([[CABIN.x + 6, CABIN.z], [14, -52], [2, -84], north]), r: 1.3 },
-        { points: spline([[-6, 36], [-20, 44], [-22, 62], south]), r: 1.3 },
+        { points: spline([[25.5, 56], [16, 66], [0, 70.5], [-13, 77], south]), r: 1.3 },
         { points: spline([south, [-26, 112], [-16, 124], [-20, 134]]), r: 1.2 },
         { points: spline([[8, -122], [-30, -123], [-68, -132], [-102, -126], [-129, -129]]), r: 1.2 },
     )
@@ -77,7 +77,7 @@ export function buildPaths()
     // de cada aldea a su andén
     // carretera a la Calle Mayor, desde la estación, y salida hacia la aldea del este
     paths.push(
-        { points: spline([[STATION.x + 5, STATION.z - 4], [11.5, 43], [13.5, 50], [16, 62], [27, AVENUE.z]]), r: 1.4 },
+        { points: spline([station, [STATION.x + 16, 28], [12, 28.5], [21, 34], [26, 42], [26, 55], [24.5, 65], [27, AVENUE.z]]), r: 1.4 },
         { points: spline([[85, AVENUE.z], [98, 74], [111, 70], east]), r: 1.3 },
     )
     // Valle del Lago: la carretera sigue desde la aldea del este, pasa entre los campos y rodea el lago por el sur
@@ -107,7 +107,9 @@ export function buildShapes()
         const [x, z] = front(h, 1.5)
         shapes.push({ type: 'circle', x, z, r: 7.4, soft: 1.4, strength: 0.9 })
     }
-    shapes.push({ type: 'circle', x: STATION.x, z: STATION.z, r: 6.5, soft: 1.2, strength: 0.95 })
+    // la estación: plaza, edificio, los dos andenes y las vías
+    for(const [x0, x1, z, r] of [[-23, 23, -10.5, 3.2], [-15, 15, -4, 6.5], [-29, 31, 4, 4.5], [-31, 33, 11.7, 5], [-29, 31, 18.4, 3.8]]) shapes.push({ type: 'path', ax: STATION.x + x0, az: STATION.z + z, bx: STATION.x + x1, bz: STATION.z + z, r, soft: 0.8 })
+    shapes.push({ type: 'circle', x: STATION.x + 25, z: STATION.z - 6.2, r: 3.4, soft: 0.8 }) // depósito de agua
 
     shapes.push({ type: 'path', ax: AVENUE.x - 27, az: AVENUE.z, bx: AVENUE.x + 27, bz: AVENUE.z, r: 5.7, soft: 0.6 })
     for(const [x, z] of AVENUE_HOUSES) shapes.push({ type: 'circle', ...avenueWorld(x, z), r: 4.6, soft: 0.8, strength: 0.95 })
@@ -124,7 +126,7 @@ export function buildShapes()
         shapes.push({ type: 'path', ax: RIVER[i].x, az: RIVER[i].z, bx: RIVER[i + 2].x, bz: RIVER[i + 2].z, r: RIVER[i].w + 0.75, soft: 0.9, river: true })
     const track = trackSamples(4)
     for(let i = 0; i < track.length - 1; i++)
-        shapes.push({ type: 'path', ax: track[i].x, az: track[i].z, bx: track[i + 1].x, bz: track[i + 1].z, r: 1.7, soft: 0.8 })
+        shapes.push({ type: 'path', ax: track[i].x, az: track[i].z, bx: track[i + 1].x, bz: track[i + 1].z, r: 2.3, soft: 0.6 })
     // sembrados (sin césped)
     for(const f of FIELDS) if(f.crop !== 'orchard')
         shapes.push({ type: 'path', ax: f.x - f.w / 2 + f.d / 2, az: f.z, bx: f.x + f.w / 2 - f.d / 2, bz: f.z, r: f.d / 2, soft: 1.2 })

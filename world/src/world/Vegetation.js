@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { tread } from '../engine/Tread.js'
 import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry, cameraPosition } from 'three/tsl'
 import { day } from './daylight.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
@@ -47,6 +48,7 @@ export class Vegetation
         this.shapes = shapes
         this.colliders = colliders
         this.group = new THREE.Group()
+        this.group.userData.noShelter = true // las ramas no paran la nevada
         scene.add(this.group)
 
         this.meshes = []
@@ -54,6 +56,7 @@ export class Vegetation
         this.buildTrees()
         this.buildBushes()
         this.buildRocks()
+        this.buildCrags()
         this.buildMotes()
         this.applyQuality(quality)
     }
@@ -203,14 +206,14 @@ export class Vegetation
         geometry.translate(0, -0.12, 0)
         geometry.userData = { far: thinCanopy(geometry) }
         const material = leafMaterial(src.material, 0.14)
-        material.positionNode = this.swayNode(0.1, 1.2, 0.22)
+        material.positionNode = this.swayNode(0.1, 1.2, 0.22).add(tread.pushNode(attribute('instOffset', 'vec2')).mul(vec3(0.2, -0.16, 0.2)).mul(smoothstep(0, 0.9, positionLocal.y)))
         for(const list of cells(items, 48))
         {
             const mesh = this.makeInstanced(geometry.clone(), material, list, { scale: [0.7, 1.25] })
             mesh.castShadow = true; mesh.receiveShadow = true
             cull(list, [mesh], 65)
         }
-        for(const it of items) if(it.scale > 0.95) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.6 * it.scale })
+        for(const it of items) if(it.scale > 0.95) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.62 * it.scale, soft: true })
     }
 
     buildRocks()
@@ -224,10 +227,27 @@ export class Vegetation
             {
                 const mesh = this.makeInstanced(rocks[k].geometry.clone(), rocks[k].material, list, { scale: [0.55, 1.6], sink: -0.03 })
                 mesh.castShadow = true; mesh.receiveShadow = true
+                const m = new THREE.Matrix4(); for(let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); this.colliders.addRock(rocks[k].geometry, m) }
                 cull(list, [mesh], 100)
             }
-            for(const it of sub) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.7 * it.scale })
+            for(const it of sub) this.colliders.circles.push({ x: it.x, z: it.z, r: 0.7 * it.scale, ghost: true })
         }
+    }
+
+    // Peñas para trepar, en claros sin nada alrededor: grupos de tres o cuatro bloques de distinta altura
+    buildCrags()
+    {
+        const rand = mulberry32(515), R = (a, b) => a + rand() * (b - a), list = []
+        const wild = { seed: 90, minDistance: 34, minRadius: 26, clearance: 5.5 }, spots = [...this.scatter(26, wild), ...this.scatter(22, { ...wild, seed: 91, east: true })]
+        for(const c of spots)
+        {
+            const free = (r) => !this.colliders.near(c.x, c.z).some(o => Math.hypot(o.x - c.x, o.z - c.z) < (o.r ?? Math.hypot(o.hw, o.hd)) + r)
+            if(!free(3.6)) continue
+            const a = R(0, 6.28), kinds = [1, 3, 6, 4]
+            ;[[0, 0, R(1.9, 2.5), R(1.25, 1.6)], [2.3, 0.4, R(1.2, 1.6), R(0.9, 1.2)], [1.2, 2.0, R(0.7, 1.0), R(0.8, 1)]].forEach(([d, t, s, tall], i) =>
+                { const x = c.x + Math.cos(a + t) * d, z = c.z + Math.sin(a + t) * d; list.push({ x, z, y: -0.18 * s, s, tall, kind: kinds[Math.floor(rand() * 4)], rot: R(0, 6.28), rand: rand() }); this.colliders.circles.push({ x, z, r: s * 0.85, ghost: true }) })
+        }
+        this.assets.placeBoulders(this.scene ?? this.group, list, 130, this.colliders)
     }
 
     // Motas de polen que flotan arrastradas por el viento: dan vida al aire

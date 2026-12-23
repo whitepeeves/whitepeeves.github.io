@@ -19,6 +19,7 @@ export class Wind
         this.travel = uniform(vec2(0, 0)) // lo recorrido por el viento: así puede cambiar de rumbo sin saltos
         this.time = 0
         this.gust = 0.5
+        this.force = 1 // las ventiscas multiplican la velocidad del aire
         this.timeFrequency = 0.1
 
         this.offsetNode = Fn(([position]) =>
@@ -53,6 +54,7 @@ export class Wind
         const burst = Math.pow(Math.max(0, Math.sin(t * 0.37) * Math.sin(t * 0.23 + 2.1)), 2)
         this.gust = Math.min(1, 0.22 + swell * 0.38 + burst * 0.55 + storm * 0.6)
         this.setAmount(this.gust)
+        this.strength.value *= 0.55 + this.force * 0.45
         this.angle = Math.PI * 0.6 + Math.sin(t * 0.021) * 0.5
         const x = Math.sin(this.angle), z = Math.cos(this.angle)
         this.direction.value.set(x, z)
@@ -64,7 +66,7 @@ export class Wind
     at(x, z, out = { x: 0, z: 0 })
     {
         const t = this.time, eddy = Math.sin(x * 0.23 + t * 1.9) * Math.cos(z * 0.19 - t * 1.4)
-        const speed = this.gust * 7.5 * (1 + eddy * 0.35 + Math.sin(t * 3.1 + x * 0.11) * 0.12)
+        const speed = this.gust * this.force * 7.5 * (1 + eddy * 0.35 + Math.sin(t * 3.1 + x * 0.11) * 0.12)
         const a = this.angle + eddy * 0.35
         out.x = Math.sin(a) * speed; out.z = Math.cos(a) * speed
         return out

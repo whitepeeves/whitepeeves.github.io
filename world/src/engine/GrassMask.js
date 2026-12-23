@@ -90,12 +90,18 @@ export function createGrassMask(shapes)
         }
     }
 
-    const data = new Uint8Array(WIDE * SIZE)
-    for(let k = 0; k < field.length; k++) data[k] = Math.round(field[k] * 255)
-    const near = new Uint8Array(worn.length); for(let k = 0; k < near.length; k++) near[k] = Math.min(255, worn[k] / REACH * 255)
-    const sheet = (bytes, w, h) => { const t = new THREE.DataTexture(bytes, w, h, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t }
-    const map = sheet(data, WIDE, SIZE), wear = sheet(near, WIDE / 2, SIZE / 2), at = p => vec2(p.x.sub(X0).div(EXTENT_X), p.y.div(EXTENT).add(0.5))
+    // un solo mapa con los dos datos (r: cubierta, g: distancia): el suelo ya gasta las 16 texturas que admite WebGPU
+    const data = new Uint8Array(WIDE * SIZE * 2), W = WIDE / 2, H = SIZE / 2, get = (i, j) => worn[Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))]
+    for(let j = 0; j < SIZE; j++) for(let i = 0; i < WIDE; i++)
+    {
+        const k = j * WIDE + i, a = i / 2 - 0.25, b = j / 2 - 0.25, x = Math.floor(a), y = Math.floor(b), u = a - x, v = b - y
+        const far = (get(x, y) * (1 - u) + get(x + 1, y) * u) * (1 - v) + (get(x, y + 1) * (1 - u) + get(x + 1, y + 1) * u) * v
+        data[k * 2] = Math.round(field[k] * 255); data[k * 2 + 1] = Math.min(255, far / REACH * 255)
+    }
+    const map = new THREE.DataTexture(data, WIDE, SIZE, THREE.RGFormat)
+    map.magFilter = map.minFilter = THREE.LinearFilter
+    map.needsUpdate = true
 
-    const cover = Fn(([p]) => texture(map, at(p)).level(0).r), metres = Fn(([p]) => texture(wear, at(p)).level(0).r.mul(REACH))
-    return Object.assign(p => cover(p), { wear: p => metres(p) })
+    const at = Fn(([p]) => texture(map, vec2(p.x.sub(X0).div(EXTENT_X), p.y.div(EXTENT).add(0.5))).level(0).rg)
+    return Object.assign(p => at(p).x, { wear: p => at(p).y.mul(REACH) })
 }

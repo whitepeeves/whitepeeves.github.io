@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Fn, vec2, vec3, float, mix, smoothstep, texture, positionWorld, positionView, normalWorldGeometry, color, transformNormalToView, normalize, sin, attribute } from 'three/tsl'
 import { albedo, normalOf } from './materials.js'
+import { floorLayer } from './Snow.js'
 import { SAND } from './coast.js'
 import { prairie, CANOPY } from '../engine/Grass.js'
 import { RIVERS, BANK, bedProfile, riverOutline } from './river.js'
@@ -66,6 +67,7 @@ export class Ground
             // la UV va en metros sobre el plano XZ; el eje V de la textura mira hacia -Z
             return transformNormalToView(normalize(vec3(n.x, 0, n.y.negate()).mul(1.15).add(normalWorldGeometry)))
         })()
+        material.userData.snow = 'ground'
         this.material = material
 
         // llano con la zanja del río recortada
@@ -74,7 +76,7 @@ export class Ground
         const plain = new THREE.ShapeGeometry(shape)
         plain.rotateX(-Math.PI / 2)
         const ground = new THREE.Mesh(plain, material)
-        ground.receiveShadow = true
+        ground.receiveShadow = true; floorLayer(ground)
         scene.add(ground)
 
         // el cauce (y la cubeta del lago): una malla a lo largo del agua con su perfil
@@ -99,7 +101,7 @@ export class Ground
         bed.setIndex(index); bed.computeVertexNormals()
         if(bed.attributes.normal.getY(5 * n + 3) < 0) { bed.setIndex(index.reverse()); bed.computeVertexNormals() }
         const channel = new THREE.Mesh(bed, material)
-        channel.receiveShadow = true
+        channel.receiveShadow = true; floorLayer(channel)
         scene.add(channel)
         }
     }

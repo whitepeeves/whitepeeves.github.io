@@ -1,0 +1,1285 @@
+diff --git a/world/src/config.js b/world/src/config.js
+index 9aa1732..dc7c204 100644
+--- a/world/src/config.js
++++ b/world/src/config.js
+@@ -12,7 +12,7 @@ const SMOKE = { house_barn: null, house_timber: [2.5, 9.0, -0.9], house_brick: [
+ const house = (id, x, z, cx, cz) => facing({ id, x, z, smoke: SMOKE[id] }, cx, cz)
+ 
+ export const HOUSES = [
+-    house('house_timber', 31, -18), house('house_brick', 27, 24), house('house_mill', -28, 25), house('house_stone', -34, -13),
++    house('house_timber', 31, -18), house('house_brick', 27, 24), house('house_mill', -39, 15), house('house_stone', -34, -13),
+     // granja del oeste
+     house('house_stone', -128, 58, -112, 62), house('house_mill', -110, 84, -112, 62), house('house_brick', -96, 56, -112, 62),
+     house('house_barn', -134, 84, -112, 62),
+@@ -40,16 +40,16 @@ export const HAMLETS = [
+     { name: 'Los Molinos', x: 425, z: -92 },
+ ]
+ 
+-// Explanada reservada para la estación, junto a la vía
+-export const STATION = { x: 0, z: 44 }
++// La estación: eje del edificio. Vía 1 a z + 9,4; andén de 62 m, de x − 31 a x + 31 (medidas en estacion/README.md)
++export const STATION = { x: -15, z: 39.1 }
+ 
+ // Vía del tren: un circuito irregular por todo el valle, que pasa junto a cada aldea.
+-// Recta a la altura de la estación del pueblo (z = STATION.z + 4,5).
++// Recta a la altura de la estación del pueblo (z = STATION.z + 9,4).
+ export const TRACK_POINTS = [
+-    [-30, 48.5], [-10, 48.5], [10, 48.5], [30, 48.5], [60, 45], [96, 36], [130, 36], [170, 41], [212, 48], [256, 50], [302, 47], [350, 44], [400, 45],
+-    [446, 38], [486, 17], [509, -18], [511, -62], [491, -99], [466, -117], [441, -123.5], [424, -124], [407, -122], [388, -112], [370, -108], [350, -108], [330, -108], [310, -108], [292, -108], [252, -112], [214, -109],
++    [-45, 48.5], [-30, 48.5], [-10, 48.5], [10, 48.5], [22, 48.5], [32, 48.2], [60, 45], [96, 36], [130, 36], [170, 41], [212, 48], [256, 50], [302, 47], [350, 44], [400, 45],
++    [446, 38], [486, 17], [509, -18], [511, -62], [491, -99], [466, -117], [441, -123.5], [424, -124], [406, -121.5], [388, -115], [370, -109.5], [350, -108], [330, -108], [310, -108], [292, -108], [252, -112], [214, -109],
+     [180, -101], [150, -97], [114, -97], [72, -105], [30, -102], [-10, -104], [-55, -112], [-104, -99], [-145, -63], [-163, -24], [-152, 12], [-126, 28],
+-    [-92, 34], [-58, 46],
++    [-96, 33.5], [-72, 44], [-52, 48.3],
+ ]
+ // punto de la vía en cuyo entorno está el monte con el túnel
+ export const TUNNEL = { x: 150, z: -97, length: 34 }
+diff --git a/world/src/game/MiniMap.js b/world/src/game/MiniMap.js
+index 97cc5de..0e81e4a 100644
+--- a/world/src/game/MiniMap.js
++++ b/world/src/game/MiniMap.js
+@@ -55,8 +55,8 @@ export class MiniMap
+         const roof = (x, z, w2, d, rot, color) => { g.save(); g.translate(X(x), Z(z)); g.rotate(-rot); g.fillStyle = color; g.strokeStyle = '#4a2f1c'; g.lineWidth = 1.5; g.fillRect(-w2 * K / 2, -d * K / 2, w2 * K, d * K); g.strokeRect(-w2 * K / 2, -d * K / 2, w2 * K, d * K); g.restore() }
+         for(const q of HOUSES) roof(q.x, q.z, 9, 7, q.rot, '#b5563a')
+         for(let k = 0; k < 4; k++) for(const e of [-1, 1]) roof(AVENUE.x - 22 + k * 14.8, AVENUE.z + e * 12.5, 9, 8, 0, '#b5563a')
+-        roof(CABIN.x, CABIN.z, 9, 8, 0, '#d0462c'); roof(STATION.x, STATION.z, 14, 5, 0, '#3f6b52'); roof(CASTLE.x, CASTLE.z, CASTLE.w, CASTLE.d, 0, '#8f8a80'); g.fillStyle = '#c9bfa8'; g.fillRect(X(CASTLE.x - 12), Z(CASTLE.z - 9), 24 * K, 18 * K)
+-        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Estación', STATION.x - 30, STATION.z - 6], ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Cumbre nevada', PEAK.x, PEAK.z + 4], ['Lago Espejo', 337, -46], ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
++        roof(CABIN.x, CABIN.z, 9, 8, 0, '#d0462c'); roof(STATION.x, STATION.z + 10.8, 56, 19, 0, '#6f7f86'); roof(STATION.x, STATION.z - 4, 41, 8, 0, '#b5563a'); roof(CASTLE.x, CASTLE.z, CASTLE.w, CASTLE.d, 0, '#8f8a80'); g.fillStyle = '#c9bfa8'; g.fillRect(X(CASTLE.x - 12), Z(CASTLE.z - 9), 24 * K, 18 * K)
++        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Estación', STATION.x, STATION.z + 27], ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Cumbre nevada', PEAK.x, PEAK.z + 4], ['Lago Espejo', 337, -46], ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
+         return c
+     }
+ 
+diff --git a/world/src/game/Sound.js b/world/src/game/Sound.js
+index 24d7c1f..b91dd66 100644
+--- a/world/src/game/Sound.js
++++ b/world/src/game/Sound.js
+@@ -2,7 +2,6 @@ import { coastZ, SAND } from '../world/coast.js'
+ import { riverAt, FALLS } from '../world/river.js'
+ import { avenueHeight } from '../world/avenue.js'
+ import { distanceToShapes } from '../world/shapes.js'
+-import { STATION } from '../config.js'
+ 
+ // Sonido del mundo, sintetizado sobre la marcha: no descarga ni un solo archivo.
+ const KEY = 'mundo3d.sound'
+@@ -114,7 +113,8 @@ export class Sound
+     {
+         const { x, y, z } = player.position
+         if(world.interiors.current) return 'wood'
+-        if(world.train.floorAt?.(x, z) != null) return Math.hypot(x - STATION.x, z - STATION.z) < 14 && y < 0.95 ? 'stone' : 'wood'
++        if(world.train.station.floorAt(x, z) != null) return /despacho|correos/.test(world.train.station.roomId) ? 'wood' : 'stone'
++        if(world.train.floorAt(x, z) != null) return y > 0.2 ? 'wood' : 'gravel'
+         if(y < -0.55 && riverAt(x, z, 8)) return 'water'
+         if(y > 26) return 'snow'
+         if(avenueHeight(x, z) > 0) return 'stone'
+diff --git a/world/src/main.js b/world/src/main.js
+index 2d2e94d..6fc8a45 100644
+--- a/world/src/main.js
++++ b/world/src/main.js
+@@ -168,7 +168,7 @@ async function main()
+     const lampPosts = buildLamps({ scene, colliders, quality })
+     buildSignpost({ scene, colliders })
+     const village = new Village({ scene, colliders, assets, interiors, vapour })
+-    new Railway({ scene, colliders, assets })
++    const railway = new Railway({ scene, colliders, assets })
+     new Fields({ scene, colliders, wind, assets })
+     const castle = new Castle({ scene, colliders, assets, noises })
+ 
+@@ -182,13 +182,14 @@ async function main()
+     cameraRig.obstacles = colliders.boxes
+ 
+     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
+-    const train = new Train({ scene, colliders, vapour })
++    const train = new Train({ scene, colliders, vapour, railway })
+     player.train = train; player.camera = camera
+     const fireflies = new Fireflies({ scene, colliders })
+     train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle(); train.whistle() }
++    train.station.onDoor = () => sound.door()
+     train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
+     // farolas del pueblo, de la Calle Mayor y de la estación
+-    const lampSpots = [...lampPosts.lamps, ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-6.35, 2.35], [6.35, 2.35], [0, 2.3]].map(([x, z]) => ({ x: STATION.x + x, y: 3.1, z: STATION.z + z }))]
++    const lampSpots = [...lampPosts.lamps, ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-24, 3], [-12, 3], [0, 3], [12, 3], [24, 3], [-18, 18.6], [0, 18.6], [18, 18.6], [-5.4, -11.6], [5.4, -11.6]].map(([x, z]) => ({ x: STATION.x + x, y: 4.2, z: STATION.z + z }))]
+     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
+     daylight.glow(lampPosts.glow, 0.7, 3.2)
+     daylight.glow(castle.glow, 0.15, 1.6); daylight.glow(castle.flame, 1.2, 4)
+@@ -392,13 +393,13 @@ async function main()
+         village.update(dt, elapsed, wind)
+         sea.update(elapsed)
+         animals.update(dt, elapsed, player)
+-        train.update(dt, elapsed, player, wind)
++        train.hour = daylight.hour; train.update(dt, elapsed, player, wind)
+         cloths.update(dt, wind, player.position)
+         street.update(elapsed)
+         river.update(dt, player)
+         river.fallsRig.update(dt, camera, vapour, elapsed)
+         interiors.update(dt, elapsed, player)
+-        cameraRig.room = interiors.current?.room ?? null
++        cameraRig.room = interiors.current?.room ?? train.station.room
+         peak.update(dt, elapsed, camera, player, wind)
+         ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position, dt, wind, (x, z) => player.groundAt(x, z))
+ 
+diff --git a/world/src/world/Ambiente.js b/world/src/world/Ambiente.js
+new file mode 100644
+index 0000000..c53ad8a
+--- /dev/null
++++ b/world/src/world/Ambiente.js
+@@ -0,0 +1,102 @@
++import * as THREE from 'three/webgpu'
++import { attribute, uv, uniform, time, sin, cos, fract, vec2, vec3, vec4, float, mix, smoothstep, positionLocal, positionWorld, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, modelWorldMatrix, instanceIndex, hash, color, texture, max, abs } from 'three/tsl'
++
++// El aire de la estación: haces de sol que entran por el cristal, polvo en suspensión que brilla al cruzarlos y palomas.
++export class Ambiente
++{
++    constructor(estacion)
++    {
++        this.estacion = estacion; this.luz = estacion.luz; this.group = new THREE.Group(); estacion.group.add(this.group); this.clock = 0
++        this.beams(); this.dust(); this.pigeons()
++    }
++
++    // cada luna del techo proyecta un prisma de luz en la dirección del sol: los vértices de abajo se desplazan en la GPU
++    beams()
++    {
++        const position = [], depth = [], across = [], index = [], seed = []
++        this.estacion.data.beams.forEach((q, k) =>
++        {
++            for(let i = 0; i < 4; i++)
++            {
++                const a = q[i], b = q[(i + 1) % 4], n = position.length / 3
++                for(const [p, t, u] of [[a, 0, 0], [b, 0, 1], [b, 1, 1], [a, 1, 0]]) { position.push(...p); depth.push(t); across.push(u); seed.push(k * 0.37) }
++                index.push(n, n + 1, n + 2, n, n + 2, n + 3)
++            }
++        })
++        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('hondo', new THREE.Float32BufferAttribute(depth, 1)); g.setAttribute('ancho', new THREE.Float32BufferAttribute(across, 1)); g.setAttribute('semilla', new THREE.Float32BufferAttribute(seed, 1)); g.setIndex(index)
++        const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), t = attribute('hondo', 'float'), u = attribute('ancho', 'float'), L = this.luz
++        const sun = L.sun.normalize(), reach = float(9.2).div(max(sun.y, 0.28))
++        m.positionNode = positionLocal.sub(sun.mul(reach).mul(t))
++        const swirl = texture(L.map('st_cemento', 'a'), vec2(positionWorld.x.mul(0.05).add(attribute('semilla', 'float')), positionWorld.y.mul(0.09).sub(time.mul(0.008)))).g
++        const near = smoothstep(0.6, 4.5, cameraPosition.sub(positionWorld).length())
++        m.colorNode = L.sunColor; m.opacityNode = smoothstep(1.0, 0.25, t).mul(smoothstep(0, 0.12, u)).mul(smoothstep(1, 0.88, u)).mul(swirl.mul(1.5).add(0.2)).mul(L.daylight).mul(smoothstep(0.12, 0.35, sun.y)).mul(near).mul(0.055)
++        this.shafts = new THREE.Mesh(g, m); this.shafts.frustumCulled = false; this.shafts.renderOrder = 6; this.group.add(this.shafts)
++    }
++
++    // motas de polvo que siguen al jugador y se ven a contraluz
++    dust()
++    {
++        const n = Math.round(700 * this.estacion.detail), g = new THREE.PlaneGeometry(1, 1), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), L = this.luz
++        this.at = uniform(new THREE.Vector3()); this.power = uniform(0)
++        const box = vec3(9, 3.6, 9), h = vec3(hash(instanceIndex), hash(instanceIndex.add(7919)), hash(instanceIndex.add(104729))), drift = vec3(sin(time.mul(0.11).add(h.y.mul(40))).mul(0.5), time.mul(-0.02).mul(h.x.add(0.4)), cos(time.mul(0.09).add(h.z.mul(37))).mul(0.5))
++        const cell = fract(h.add(drift.sub(this.at).div(box))).sub(0.5), centre = this.at.add(cell.mul(box)), view = cameraViewMatrix.mul(vec4(centre, 1)), size = h.x.mul(0.006).add(0.003)
++        m.vertexNode = cameraProjectionMatrix.mul(view.add(vec4(positionLocal.xy.mul(size), 0, 0)))
++        const edge = smoothstep(0.5, 0.3, abs(cell.x)).mul(smoothstep(0.5, 0.3, abs(cell.z))).mul(smoothstep(0.3, 0.9, view.z.negate())), spark = sin(time.mul(h.y.mul(1.4).add(0.5)).add(h.z.mul(60))).mul(0.5).add(0.5)
++        m.colorNode = mix(L.sunColor, color('#ffd49a'), L.dark); m.opacityNode = smoothstep(0.5, 0.05, uv().sub(0.5).length()).mul(edge).mul(spark.mul(0.75).add(0.1)).mul(this.power)
++        this.motes = new THREE.InstancedMesh(g, m, n); this.motes.frustumCulled = false; this.motes.renderOrder = 7; const i4 = new THREE.Matrix4(); for(let i = 0; i < n; i++) this.motes.setMatrixAt(i, i4)
++        this.estacion.scene.add(this.motes)
++    }
++
++    // palomas: picotean por el andén y se van a las cerchas si alguien se acerca
++    pigeons()
++    {
++        const paint = c => new THREE.MeshStandardNodeMaterial({ color: c, roughness: 0.75 }), grey = paint('#7d858c'), dark = paint('#4a5157'), neck = paint('#3f6a5c'), pale = paint('#b9bfc2'), pink = paint('#b5604c')
++        const body = new THREE.SphereGeometry(0.075, 12, 8); body.scale(1.55, 0.92, 0.92); const head = new THREE.SphereGeometry(0.031, 10, 7), throat = new THREE.CylinderGeometry(0.026, 0.052, 0.09, 9), beak = new THREE.ConeGeometry(0.008, 0.028, 6), tail = new THREE.BoxGeometry(0.1, 0.012, 0.06), leg = new THREE.CylinderGeometry(0.004, 0.004, 0.06, 5)
++        const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0.07, 0, 0, -0.08, 0, 0, 0.05, 0.004, 0.15, -0.09, 0.004, 0.14, -0.02, 0, 0.29], 3)); wing.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 0, 2, 1, 1, 2, 3, 2, 4, 3]); wing.computeVertexNormals()
++        const R = (a, b) => a + Math.random() * (b - a), [x0, x1, za, zb, y0, y1] = this.estacion.data.shed; this.birds = []
++        for(let i = 0; i < 14; i++)
++        {
++            const g = new THREE.Group(), tint = i % 4 === 0 ? pale : grey, add = (geo, mat, x, y, z, rz = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.z = rz; o.castShadow = true; g.add(o); return o }
++            add(body, tint, 0, 0.115, 0, 0.18); add(throat, neck, 0.088, 0.165, 0, -0.45); const h = add(head, dark, 0.112, 0.212, 0); add(beak, dark, 0.146, 0.206, 0, -Math.PI / 2); add(tail, dark, -0.15, 0.098, 0, 0.15); add(leg, pink, 0.01, 0.03, 0.022); add(leg, pink, 0.01, 0.03, -0.022)
++            const wings = [1, -1].map(s => { const w = new THREE.Mesh(wing, i % 4 === 0 ? pale : dark); w.position.set(0, 0.15, s * 0.035); w.scale.z = s; w.castShadow = true; g.add(w); return w })
++            const second = i % 3 === 0, F = this.estacion.data.rooms[0].y0, b = { g, h, wings, F, x: R(-22, 22), z: second ? R(17, 20) : R(4.6, 6.9), y: F, yaw: R(0, 6), state: 'peck', wait: R(0, 3), phase: R(0, 6), to: null, second }
++            this.birds.push(b); this.group.add(g)
++        }
++    }
++
++    fly(b, to) { b.state = 'fly'; b.from = { x: b.x, y: b.y, z: b.z }; b.to = to; b.t = 0; b.time = Math.max(1.4, Math.hypot(to.x - b.x, to.y - b.y, to.z - b.z) / 6.5) }
++
++    update(dt, p, far, night)
++    {
++        const e = this.estacion, lx = p.x - e.x, lz = p.z - e.z, R = (a, b) => a + Math.random() * (b - a), [x0, x1, za, zb, y0, y1] = e.data.shed; this.clock += dt
++        const under = lx > x0 && lx < x1 && lz > za - 3 && lz < zb + 2
++        this.group.visible = far < 70; this.shafts.visible = far < 45 && night < 0.6
++        this.at.value.set(p.x, p.y + 1.5, p.z); const want = e.room ? 0.5 : under ? 0.62 : 0; this.power.value += (want * (1 - night * 0.6) - this.power.value) * Math.min(1, dt * 1.5); this.motes.visible = this.power.value > 0.02
++        if(far > 55) return
++        for(const b of this.birds)
++        {
++            const d = Math.hypot(lx - b.x, lz - b.z)
++            if(b.state === 'fly')
++            {
++                b.t = Math.min(1, b.t + dt / b.time); const t = b.t, s = t * t * (3 - 2 * t), px = b.x, pz = b.z
++                b.x = b.from.x + (b.to.x - b.from.x) * s; b.z = b.from.z + (b.to.z - b.from.z) * s; b.y = b.from.y + (b.to.y - b.from.y) * s + Math.sin(t * Math.PI) * 1.1
++                if(Math.hypot(b.x - px, b.z - pz) > 1e-4) b.yaw = Math.atan2(-(b.z - pz), b.x - px)
++                const flap = Math.sin(this.clock * 26 + b.phase) * (t < 0.85 ? 1 : 0.5); b.wings.forEach((w, i) => { w.rotation.x = (i ? 1 : -1) * flap * 0.95; w.rotation.y = 0 }); b.g.rotation.z = 0.25 * (1 - t)
++                if(t >= 1) { b.state = b.to.perch ? 'perch' : 'peck'; b.wait = b.to.perch ? R(9, 26) : R(1, 3); b.g.rotation.z = 0 }
++            }
++            else
++            {
++                b.wings.forEach((w, i) => { w.rotation.x = (i ? -1 : 1) * 1.25; w.rotation.y = (i ? -1 : 1) * 1.15 }); b.wait -= dt
++                if(b.state === 'peck')
++                {
++                    if(d < 2.7) { const z = b.second ? zb : za; this.fly(b, { x: Math.max(x0 + 1, Math.min(x1 - 1, b.x + R(-7, 7))), y: y0 + 0.34, z: z + R(-0.03, 0.03), perch: true }); e.onWings?.() }
++                    else if(b.wait < 0) { b.wait = R(1.2, 4); b.step = R(0.3, 1.1); b.yaw += R(-1.4, 1.4) }
++                    if((b.step ?? 0) > 0) { b.step -= dt; const v = 0.32 * dt, nx = b.x + Math.cos(b.yaw) * v, nz = b.z - Math.sin(b.yaw) * v, lo = b.second ? 16.6 : 4.3, hi = b.second ? 20.4 : 7.0; if(nz > lo && nz < hi && Math.abs(nx) < 25) { b.x = nx; b.z = nz } else b.yaw += 2; b.h.position.x = 0.112 + Math.sin(this.clock * 13 + b.phase) * 0.012 }
++                    b.h.position.y = 0.212 - Math.max(0, Math.sin(this.clock * 2.1 + b.phase * 3)) ** 8 * 0.15
++                }
++                else if(b.wait < 0) { const z = b.second ? R(17, 20) : R(4.6, 6.9), x = Math.max(-24, Math.min(24, b.x + R(-8, 8))); if(Math.hypot(lx - x, lz - z) > 4.5) this.fly(b, { x, y: b.F, z, perch: false }); else b.wait = 2 }
++            }
++            b.g.position.set(b.x, b.y, b.z); b.g.rotation.y = b.yaw
++        }
++    }
++}
+diff --git a/world/src/world/Estacion.js b/world/src/world/Estacion.js
+new file mode 100644
+index 0000000..8046062
+--- /dev/null
++++ b/world/src/world/Estacion.js
+@@ -0,0 +1,155 @@
++import * as THREE from 'three/webgpu'
++import { Luz } from './Luz.js'
++import { uniform, vec3 } from 'three/tsl'
++import { Ambiente } from './Ambiente.js'
++
++// La estación (blender/build_estacion.py): seis salas, nave de hierro sobre las vías, puertas que se abren al pasar, luz horneada y colisiones.
++//   const estacion = new Estacion({ scene, colliders, x, z, loadModel, loadTexture, loadJson })
++//   await estacion.load()                  // fachada, nave y puertas; el interior se carga solo al acercarse
++//   estacion.update(dt, player, { night, hour, sun, sunColor }) // night: 0 día … 1 noche; sun: dirección hacia el sol
++//   estacion.floorAt(x, z)                 // altura del suelo, o null fuera
++//   estacion.room                          // sala en la que está el jugador (para confinar la cámara), o null
++const NEAR = 1.75, AWAY = 2.5, SWING = 1.5
++
++export class Estacion
++{
++    constructor({ scene, colliders, x = 0, z = 39.1, loadModel, loadTexture, loadJson, simplify = null, luz = null, detail = 1 })
++    {
++        Object.assign(this, { scene, colliders, x, z, loadModel, loadTexture, loadJson, simplify, detail })
++        this.luz = luz ?? new Luz(loadTexture)
++        this.group = new THREE.Group(); this.group.position.set(x, 0, z); scene.add(this.group)
++        this.doors = []; this.fans = []; this.clocks = []; this.room = null; this.data = null; this.inside = null; this.hour = 10.15
++        this.near = this.luz.near
++        this.interiorAt = 46; this.furnitureAt = 30; this.simpleAt = 60
++    }
++
++    async load()
++    {
++        const [data, model, ext, nave] = await Promise.all([this.loadJson('estacion'), this.loadModel('estacion'), this.luz.bake('estacion_ext'), this.luz.bake('estacion_nave')])
++        this.data = data; this.luz.top = data.top
++        this.shell = model.scene
++        const parts = [...this.shell.children]
++        for(const p of parts) this.luz.dress(p, /nave|Nave/.test(p.name) ? nave : ext, false)
++        this.shell.traverse(o => { if(o.isMesh && this.simplify && !/glass|glow|decal/.test(o.material.name)) { const low = this.simplify(o.geometry); if(low) (this.detailed ??= []).push({ o, high: o.geometry, low }) } })
++        this.group.add(this.shell)
++        const { x, z } = this
++        for(const [bx, bz, hw, hd, rot, h] of data.boxes) this.colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot, h })
++        for(const [cx, cz, r] of data.circles) this.colliders.circles.push({ x: x + cx, z: z + cz, r })
++        for(const d of data.doors)
++        {
++            const box = { x: x + d.x, z: z + d.z, hw: d.w / 2, hd: 0.06, rot: d.rot, h: 0, off: false }
++            this.colliders.boxes.push(box); this.doors.push({ ...d, box, open: 0, side: 1, want: false, nodes: [] })
++        }
++        this.adopt(this.shell); this.hands(); this.air = new Ambiente(this)
++    }
++
++    async loadInterior()
++    {
++        const [model, light] = await Promise.all([this.loadModel('estacion_interior'), this.luz.bake('estacion_int')])
++        this.inside = this.luz.dress(model.scene, light, true); this.group.add(this.inside); this.adopt(this.inside)
++        this.inside.traverse(o => { if(/^fan_/.test(o.name) && !o.isMesh) this.fans.push(o) })
++        const furniture = await this.loadModel('furniture'); this.furnish(furniture.scene)
++    }
++
++    // segunda vía: sale de la general por un desvío al este, entra en la nave y muere en una topera; con vagones apartados
++    async yard(via)
++    {
++        const [z1, z2] = this.data.tracks, { x, z } = this, a = 6, b = 37, west = -33, L = this.luz, bend = u => { const t = THREE.MathUtils.clamp((u - a) / (b - a), 0, 1), s = t * t * t * (t * (6 * t - 15) + 10); return z2 + (z1 - z2) * s }
++        const samples = []; for(let u = west, s = 0; u < b - 1; u += 0.25) { const p = { u, z: bend(u), s }; if(samples.length) { const q = samples.at(-1); s += Math.hypot(p.u - q.u, p.z - q.z); p.s = s } samples.push(p) }
++        const total = samples.at(-1).s, frame = s => { const k = THREE.MathUtils.clamp(s / total * (samples.length - 1), 0, samples.length - 1.001), i = Math.floor(k), p = samples[i], q = samples[i + 1], t = k - i, l = Math.hypot(q.u - p.u, q.z - p.z); return { x: x + p.u + (q.u - p.u) * t, z: z + p.z + (q.z - p.z) * t, tx: (q.u - p.u) / l, tz: (q.z - p.z) / l } }
++        via.lay(frame, total, { skip: s => Math.abs(frame(s).z - z - z1) < 2.35, weeds: 2.4 })
++        via.single('topera', x + west + 0.4, z + z2, Math.PI); via.single('cambio', x + 31.5, z + z1 + 2.5, Math.PI)
++        // suelo de la playa de vías, entre los dos andenes: balasto viejo y apelmazado
++        const old = new THREE.MeshStandardNodeMaterial({ color: '#d3c8ba', roughness: 1 }), ground = new THREE.PlaneGeometry(74, 8.6), gu = ground.attributes.uv
++        for(let i = 0; i < gu.count; i++) gu.setXY(i, gu.getX(i) * 74 * 0.41, gu.getY(i) * 8.6 * 0.41)
++        old.map = L.map('st_ballast', 'a', true); old.normalMap = L.map('st_ballast', 'n'); ground.rotateX(-Math.PI / 2); const floor = new THREE.Mesh(ground, old); floor.position.set(3, 0.05, (z1 + z2) / 2); floor.receiveShadow = true; this.group.add(floor)
++        const [model, light] = await Promise.all([this.loadModel('mercancias'), L.bake('estacion_mercancias')]); L.dress(model.scene, light, false)
++        const pick = names => { const g = new THREE.Group(); for(const n of names) { const o = model.scene.getObjectByName(n); if(o) g.add(o.clone(true)) } return g }
++        for(const [names, u, turn] of [[['cerrado', 'ejeA_1', 'ejeA_2'], -26.4, 0], [['abierto', 'ejeB_1', 'ejeB_2'], -17.7, 0], [['cerrado', 'ejeA_1', 'ejeA_2'], -9, Math.PI]])
++        {
++            const g = pick(names); g.position.set(u, 0.3, z2); g.rotation.y = turn; this.group.add(g); this.colliders.boxes.push({ x: x + u, z: z + z2, hw: 4.3, hd: 1.4, rot: 0, h: 3.6 })
++        }
++    }
++
++    // agujas de todos los relojes: marcan la hora del juego
++    hands()
++    {
++        const ink = new THREE.MeshStandardNodeMaterial({ color: '#17120d', roughness: 0.5 }), blade = (w, l) => { const g = new THREE.BoxGeometry(w, l * 1.18, 0.008); g.translate(0, l * 0.41, 0); return g }
++        for(const [x, y, z, ry, r, inside] of this.data.clocks)
++        {
++            const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry
++            const h = new THREE.Mesh(blade(r * 0.075, r * 0.5), ink), m = new THREE.Mesh(blade(r * 0.05, r * 0.8), ink); h.position.z = 0.004; m.position.z = 0.012; g.add(h, m); this.group.add(g); this.clocks.push({ g, h, m, inside })
++        }
++    }
++
++    // hojas de puerta: nodos con el origen en la bisagra
++    adopt(root) { for(const d of this.doors) for(const l of d.leaves) { const node = root.getObjectByName(l.node); if(node) d.nodes.push({ node, dir: l.dir }) } }
++
++    // muebles escaneados (los mismos de las casas), cada uno con la luz que le toca en su sitio
++    furnish(library)
++    {
++        library.updateMatrixWorld(true)
++        const items = new Map(), holder = this.furniture = new THREE.Group(); this.group.add(holder)
++        for(const piece of library.children)
++        {
++            const parts = [], box = new THREE.Box3()
++            piece.traverse(o => { if(!o.isMesh) return; o.geometry.computeBoundingBox(); parts.push({ geometry: o.geometry, material: o.material, matrix: o.matrixWorld.clone() }); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)) })
++            const c = box.getCenter(new THREE.Vector3()); items.set(piece.name, { parts, shift: new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z) })
++        }
++        for(const p of this.data.props)
++        {
++            const it = items.get(p.n); if(!it) { console.warn('estación: falta el mueble', p.n); continue }
++            const g = new THREE.Group(); g.position.set(p.x, p.y, p.z); g.rotation.y = p.ry; g.scale.setScalar(p.s); holder.add(g)
++            for(const part of it.parts)
++            {
++                const s = part.material, m = new THREE.MeshStandardNodeMaterial()
++                for(const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'roughness', 'metalness', 'side']) if(s[k] !== undefined && s[k] !== null) m[k] = s[k]
++                m.color.copy(s.color); if(s.transparent || s.alphaTest) m.alphaTest = 0.4
++                this.luz.lit(m, uniform(new THREE.Vector3(...(p.l ?? [0.8, 0.5, 0.4]).map(v => Math.min(1, v * 1.3)))), true, false)
++                const mesh = new THREE.Mesh(part.geometry, m); mesh.matrixAutoUpdate = false; mesh.matrix.multiplyMatrices(it.shift, part.matrix); mesh.receiveShadow = true; g.add(mesh)
++            }
++        }
++    }
++
++    floorAt(x, z)
++    {
++        if(!this.data) return null
++        const lx = x - this.x, lz = z - this.z
++        for(const [x0, x1, z0, z1, a, b] of this.data.floors) if(lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1) return a === b ? a : a + (b - a) * (lx - x0) / (x1 - x0)
++        return null
++    }
++
++    update(dt, player, { night = 0, hour = null, sun = null, sunColor = null } = {})
++    {
++        if(!this.data) return
++        const p = player.position, lx = p.x - this.x, lz = p.z - this.z, far = Math.hypot(Math.max(0, Math.abs(lx) - 21), Math.max(0, Math.abs(lz + 3) - 6))
++        const close = far < this.interiorAt, show = close && !!this.inside
++        this.luz.night(night, this.near.value + ((show ? THREE.MathUtils.smoothstep(this.interiorAt - far, 0, 12) : 0) - this.near.value) * Math.min(1, dt * 4))
++        if(sun) this.luz.sun.value.copy(sun); if(sunColor) this.luz.sunColor.value.copy(sunColor)
++        if(close && !this.asked) { this.asked = true; this.loadInterior().catch(e => { this.asked = false; console.warn('interior de la estación', e) }) }
++        if(this.inside) this.inside.visible = show; if(this.furniture) this.furniture.visible = far < this.furnitureAt
++        const simple = far > this.simpleAt
++        if(this.detailed && simple !== this.simple) { this.simple = simple; for(const e of this.detailed) e.o.geometry = simple ? e.low : e.high }
++        this.hour = hour ?? (this.hour + dt / 3600) % 24
++        const minute = this.hour % 1, tick = Math.floor(minute * 60) / 60; for(const c of this.clocks) { c.g.visible = c.inside ? show : far < 90; c.m.rotation.z = -tick * Math.PI * 2; c.h.rotation.z = -(this.hour % 12) / 12 * Math.PI * 2 }
++        this.air?.update(dt, p, far, night)
++
++        for(const d of this.doors)
++        {
++            if(!d.nodes.length) continue
++            // en los ejes de la puerta: u a lo largo de la hoja, v hacia un lado u otro
++            const dx = lx - d.x, dz = lz - d.z, c = Math.cos(d.rot), s = Math.sin(d.rot), u = dx * c - dz * s, v = dx * s + dz * c
++            const reach = Math.hypot(Math.max(0, Math.abs(u) - d.w / 2), v), level = p.y > 0.3 && p.y < 2.6, want = level && reach < (d.want ? AWAY : NEAR)
++            if(want !== d.want) { if(want && d.open < 0.05) d.side = Math.sign(v) || 1; d.want = want; this.onDoor?.(d, want) }
++            if(!want && d.open < 0.001) { d.box.off = false; continue }
++            // muelle suave: arranca despacio, acompaña y se asienta
++            d.speed = (d.speed ?? 0) + (((want ? 1 : 0) - d.open) * 34 - (d.speed ?? 0) * 9.5) * Math.min(dt, 0.04); d.open = THREE.MathUtils.clamp(d.open + d.speed * Math.min(dt, 0.04), 0, 1.04)
++            for(const l of d.nodes) l.node.rotation.y = d.side * l.dir * SWING * d.open
++            d.box.off = d.open > 0.35 || (d.open > 0.02 && reach < 0.45)
++        }
++        for(const f of this.fans) f.rotation.y += dt * 2.4
++        const r = this.data.rooms.find(q => lx > q.x0 && lx < q.x1 && lz > q.z0 && lz < q.z1)
++        // mismo formato que las casas de Interiors.js, para CameraRig.room
++        if(r?.id !== this.roomId) { this.roomId = r?.id; this.room = r ? { id: r.id, x: this.x + (r.x0 + r.x1) / 2, z: this.z + (r.z0 + r.z1) / 2, rot: 0, hx: (r.x1 - r.x0) / 2 - 0.12, hz: (r.z1 - r.z0) / 2 - 0.12, y0: r.y0 + 0.12, y1: r.y1 - 0.15 } : null }
++    }
++}
+diff --git a/world/src/world/Luz.js b/world/src/world/Luz.js
+new file mode 100644
+index 0000000..bc5f968
+--- /dev/null
++++ b/world/src/world/Luz.js
+@@ -0,0 +1,101 @@
++import * as THREE from 'three/webgpu'
++import { texture, uv, attribute, uniform, vec2, vec3, float, mix, color, materialColor, vertexColor, positionWorld, positionLocal, normalWorld, smoothstep } from 'three/tsl'
++
++// Materiales y luz horneada de la estación, los coches y la vía. Los modelos solo traen el nombre del material:
++// las texturas son las de la biblioteca (tex/m) y la luz va en un mapa por pieza: R oclusión, G lámparas, B claridad de las ventanas.
++const TEX = { // material: [textura, metal, rugosidad, relieve sí/no, textura del relieve]
++    plaster: ['plaster_white', 0, 1, 1, 'plaster'], wall: ['wall_plaster'], stone: ['flag', 0, 1, 1, 'stone'], brick: ['brick'], teja: ['rooftile', 0, 1, 1, 'plaster'], beam: ['planks_dark', 0, 1, 1, 'log_side'], wood: ['st_varnish'], pwood: ['paint_white', 0, 1, 1, 'barnwood'], paint: ['st_paint', 0.15],
++    iron: ['iron', 0.55], brassm: ['st_brass', 0.85], pavers: ['st_pavers'], hydro: ['st_hydro'], parquet: ['st_parquet'], checker: ['st_checker'], plank: ['floor_wood'], tile: ['st_tile'], marble: ['st_marble'], leather: ['st_leather'], cloth: ['canvas'], print: ['st_atlas', 0, 0.75, 0], plant: [null, 0, 0.85, 0], mirrorm: [null, 1, 0.07, 0],
++    chapa: ['st_chapa', 0.35], rust: ['st_rust', 0.35], carbon: ['st_carbon'], cemento: ['st_cemento'], sleeper: ['st_sleeper'],
++}
++
++export class Luz
++{
++    constructor(loadTexture)
++    {
++        this.loadTexture = loadTexture; this.materials = new Map()
++        this.top = { lamp: 2.4, day: 0.8 }
++        this.lampsIn = uniform(0.6); this.lampsOut = uniform(0); this.daylight = uniform(1); this.near = uniform(0); this.dark = uniform(0)
++        this.sun = uniform(new THREE.Vector3(-0.5, 0.62, 0.6)); this.sunColor = uniform(new THREE.Color('#ffd9a0')); this.beam = uniform(1)
++    }
++
++    night(n, near) { this.dark.value = n; this.lampsOut.value = n; this.lampsIn.value = 0.55 + n * 0.45; this.daylight.value = 1 - n * 0.93; if(near !== undefined) this.near.value = near }
++
++    async bake(name) { const t = await this.loadTexture(name, false); t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.name = name; return t }
++
++    map(name, kind, srgb = false)
++    {
++        const t = this.loadTexture(`${name}_${kind}`, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8
++        if(/^st_(atlas|dirt)/.test(name)) t.flipY = false
++        if(srgb) t.colorSpace = THREE.SRGBColorSpace
++        return t
++    }
++
++    dress(root, light, inside)
++    {
++        root.updateMatrixWorld(true)
++        root.traverse(o =>
++        {
++            if(!o.isMesh) return
++            const name = o.material.name.replace(/\.\d+$/, ''), flat = /glass|glow|decal|luna/.test(name)
++            o.material = this.material(name, light, inside)
++            o.castShadow = !flat && (!inside || /door_/.test(o.parent?.name ?? '')); o.receiveShadow = !/glow/.test(name)
++            if(/glass|luna/.test(name)) o.renderOrder = 5
++            if(name === 'decal') o.renderOrder = 2
++        })
++        return root
++    }
++
++    material(name, light, inside)
++    {
++        const key = name + '/' + (light?.name ?? '') + (inside ? '/in' : '')
++        if(this.materials.has(key)) return this.materials.get(key)
++        const m = new THREE.MeshStandardNodeMaterial(); this.materials.set(key, m); m.name = name
++        if(name === 'glow') { m.color.set('#fff1d0'); m.roughness = 0.4; m.emissiveNode = color('#ffc676').mul(inside ? this.lampsIn.mul(2.6) : this.lampsOut.mul(3.2).add(0.12)); return m }
++        if(name === 'glass')
++        {
++            // de cerca, cristal; de lejos, reflejo oscuro de día y ventana encendida de noche
++            m.transparent = true; m.depthWrite = false; m.roughness = 0.08; m.side = THREE.DoubleSide
++            m.colorNode = mix(color('#2b3438'), color('#cfdcdc'), this.near); m.opacityNode = mix(float(0.93), float(0.16), this.near)
++            m.emissiveNode = color('#ffb45e').mul(this.dark).mul(mix(float(0.75), float(0.03), this.near)); return m
++        }
++        if(name === 'luna') { m.name = 'glass'; m.transparent = true; m.depthWrite = false; m.roughness = 0.1; m.side = THREE.DoubleSide; m.color.set('#b9c7c5'); m.opacity = 0.24; m.emissiveNode = color('#ffb45e').mul(this.dark).mul(0.06); return m }
++        if(name === 'glassroof')
++        {
++            // lunas de la nave: hollín y polvo acumulados junto a los hierros, que dejan pasar luz lechosa
++            m.name = 'glass'; m.transparent = true; m.depthWrite = false; m.roughness = 0.35; m.side = THREE.DoubleSide
++            const dust = texture(this.map('st_cemento', 'a'), positionWorld.xz.mul(0.23)).g, streak = texture(this.map('st_rust', 'a'), vec2(positionWorld.x.mul(1.7), positionWorld.z.mul(0.12))).g
++            m.colorNode = mix(color('#a9b4b0'), color('#6d6656'), smoothstep(0.35, 0.05, streak)); m.opacityNode = float(0.3).add(dust.mul(0.34)).add(smoothstep(0.3, 0.05, streak).mul(0.25))
++            m.emissiveNode = color('#dfe9ee').mul(this.daylight).mul(0.1).add(color('#ffb866').mul(this.lampsOut).mul(0.02)); return m
++        }
++        if(name === 'decal')
++        {
++            m.map = this.map('st_dirt', 'a', true); m.transparent = true; m.depthWrite = false; m.roughness = 0.95; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.opacity = 0.8
++            if(inside) m.aoNode = float(0.3)
++            return m
++        }
++        const [tex, metal = 0, rough = 1, bump = 1, relief] = TEX[name] ?? [null]
++        m.vertexColors = true; m.metalness = metal; m.roughness = rough
++        if(tex) { m.map = this.map(tex, 'a', true); if(bump) { m.normalMap = this.map(relief ?? tex, 'n'); m.roughnessMap = this.map(relief ?? tex, 'r') } }
++        if(name === 'mirrorm') m.color.set('#b9c2c2')
++        if(name === 'plant') m.side = THREE.DoubleSide
++        this.lit(m, texture(light, uv(1)).rgb.mul(attribute('_light', 'vec4').rgb), inside, true)
++        // polvo posado: las caras que miran al cielo se cubren, más en los rincones que nadie pisa
++        if(!/glass|print|plant|hydro|parquet|checker|pavers|marble|tile/.test(name) && tex)
++        {
++            const grain = texture(this.map('st_cemento', 'a'), positionWorld.xz.mul(0.9)).g, up = smoothstep(0.72, 0.98, normalWorld.y), k = up.mul(grain.mul(0.9).add(0.1)).mul(inside ? 0.3 : 0.42)
++            m.colorNode = mix(materialColor.rgb.mul(vertexColor().rgb), color('#a3937c'), k); m.vertexColors = false
++        }
++        return m
++    }
++
++    // suma la luz horneada al material. bake = (oclusión, lámparas, ventanas)
++    lit(m, bake, inside, tinted)
++    {
++        const albedo = tinted ? materialColor.rgb.mul(vertexColor().rgb) : materialColor.rgb, top = this.top
++        const lamps = bake.y.mul(bake.y).mul(top.lamp).mul(inside ? this.lampsIn : this.lampsOut), sky = bake.z.mul(bake.z).mul(top.day).mul(this.daylight)
++        const glow = m.metalness > 0.6 ? 0.75 : 1
++        m.emissiveNode = inside ? albedo.mul(color('#ffc98a').mul(lamps.mul(1.3)).add(vec3(0.86, 0.95, 1.08).mul(sky.mul(2.3)))).mul(glow) : albedo.mul(color('#ffb866').mul(lamps.mul(1.3)).add(vec3(0.9, 0.97, 1.06).mul(sky.mul(0.32))))
++        m.aoNode = inside ? bake.x.mul(m.metalness > 0.6 ? 0.5 : 0.22) : bake.x
++    }
++}
+diff --git a/world/src/world/Railway.js b/world/src/world/Railway.js
+index 21447ae..42c04c9 100644
+--- a/world/src/world/Railway.js
++++ b/world/src/world/Railway.js
+@@ -3,42 +3,21 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+ import { texture, triplanarTexture, positionWorld, color, mix, normalWorld, float } from 'three/tsl'
+ import { day } from './daylight.js'
+-import { TUNNEL } from '../config.js'
++import { TUNNEL, STATION } from '../config.js'
+ import { batch } from './batch.js'
+ import { mulberry32, trackSamples, buildPaths, halts } from './shapes.js'
+-import { cells, cull } from './Chunks.js'
++import { cull, reach } from './Chunks.js'
++import { loadModel } from './glb.js'
++import { Luz } from './Luz.js'
++import { Via, GAUGE } from './Via.js'
+ import { billboards } from './Horizon.js'
+ import { valueNoise, fbm } from './noise.js'
+ import { plankTexture, signTexture } from './textures.js'
+ import { riverMargin } from './river.js'
+-import { albedo } from './materials.js'
++import { albedo, tex } from './materials.js'
+ 
+ // Vía del tren: balasto, piedras, traviesas, placas, raíles y poste de telégrafo con cables.
+-// Medidas (las mismas que usará el tren): 1,2 m entre centros de raíl y cabeza del raíl a 0,20 m.
+-export const GAUGE = 1.2
+-export const RAIL_TOP = 0.2
+-
+-// Barre un perfil [desplazamiento lateral, altura] a lo largo del trazado. Cada tramo del perfil es una tira
+-// independiente, para que las aristas queden vivas.
+-function sweep(track, profile)
+-{
+-    const parts = []
+-    for(let k = 0; k < profile.length - 1; k++)
+-    {
+-        const position = [], index = []
+-        track.forEach((s, i) =>
+-        {
+-            for(const [off, y] of [profile[k], profile[k + 1]]) position.push(s.p.x + s.n.x * off, y, s.p.z + s.n.z * off)
+-            if(i) { const a = i * 2 - 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) }
+-        })
+-        const g = new THREE.BufferGeometry()
+-        g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+-        g.setIndex(index)
+-        g.computeVertexNormals()
+-        parts.push(g)
+-    }
+-    return parts
+-}
++// Carril, traviesas y balasto: Via.js, a tamaño real (ancho ibérico, 1,668 m; cabeza del carril a 0,30 m).
+ 
+ // puntos del trazado (circuito cerrado) con su tangente y su normal lateral
+ function frames(step)
+@@ -52,20 +31,6 @@ function frames(step)
+     })
+ }
+ 
+-// malla instanciada repartida por celdas
+-function scattered(group, geometry, material, entries, size, distance, shadow)
+-{
+-    for(const list of cells(entries, size))
+-    {
+-        const mesh = new THREE.InstancedMesh(geometry, material, list.length)
+-        list.forEach((e, i) => { mesh.setMatrixAt(i, e.matrix); if(e.color) mesh.setColorAt(i, e.color) })
+-        mesh.computeBoundingSphere()
+-        mesh.castShadow = shadow; mesh.receiveShadow = true
+-        group.add(mesh)
+-        cull(list, [mesh], distance)
+-    }
+-}
+-
+ export class Railway
+ {
+     constructor({ scene, colliders, assets })
+@@ -78,105 +43,31 @@ export class Railway
+ 
+         const line = frames(1)
+ 
+-        // balasto
+-        const bed = new THREE.MeshStandardNodeMaterial({ roughness: 1, side: THREE.DoubleSide })
+-        bed.colorNode = texture(assets.dirtColor, positionWorld.xz.mul(0.7)).rgb.mul(color('#8d8a86'))
+-        const runs = []; for(let i = 0; i < line.length - 1; i += 120) runs.push(line.slice(i, i + 121))
+-const lay = (profiles, material) =>
+-        {
+-            for(const run of runs)
+-            {
+-                const g = mergeGeometries(profiles.flatMap(p => sweep(run, p))); g.userData.far = g
+-                const mesh = add(new THREE.Mesh(g, material), false)
+-                cull(run.filter((_, i) => i % 20 === 0), [mesh], 330)
+-            }
+-        }
+-        lay([[[1.55, 0.002], [1.1, 0.075], [-1.1, 0.075], [-1.55, 0.002]]], bed)
+-
+-        const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1)
+-        const entry = (position, matrix, color) => ({ x: position.x, z: position.z, matrix: matrix.clone(), color })
+-
+-        // piedras sueltas del balasto
+-        const stone = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, flatShading: true })
+-        const tones = ['#8b867e', '#6f6a63', '#a39b8e', '#7d7268', '#5c5a57'].map(t => new THREE.Color(t))
+-        const stones = []
+-        for(let i = 0; i < line.length * 22; i++)
+-        {
+-            const f = line[Math.floor(i / 22)], off = R(-1.5, 1.5)
+-            const pos = f.p.clone().addScaledVector(f.n, off).addScaledVector(f.t, R(-0.5, 0.5))
+-            pos.y = 0.075 - Math.max(0, Math.abs(off) - 1.1) * 0.17
+-            const s = R(0.025, 0.065)
+-            q.setFromEuler(e.set(R(0, 3), R(0, 3), R(0, 3)))
+-            m.compose(pos, q, new THREE.Vector3(s, s * 0.7, s * R(0.8, 1.3)))
+-            stones.push(entry(pos, m, tones[i % tones.length]))
+-        }
+-        scattered(group, new THREE.IcosahedronGeometry(1, 0), stone, stones, 24, 45, false)
+-
+-        // traviesas, placas de asiento y clavos
+-        const wood = new THREE.MeshStandardNodeMaterial({ map: plankTexture([1, 1], [86, 62, 44]), roughness: 0.92 })
+-        const iron = new THREE.MeshStandardNodeMaterial({ color: '#4a3d34', roughness: 0.6, metalness: 0.7 })
+-        const ties = [], plates = [], spikes = []
+-        for(const f of frames(0.62))
+-        {
+-            const at = (off, y) => f.p.clone().addScaledVector(f.n, off).setY(y)
+-            q.setFromAxisAngle(up, f.yaw + R(-0.012, 0.012))
+-            m.compose(at(R(-0.03, 0.03), 0.07), q, one)
+-            ties.push(entry(f.p, m, new THREE.Color().setScalar(R(0.7, 1.15))))
+-            for(const side of [-1, 1])
+-            {
+-                m.compose(at(side * GAUGE / 2, 0.126), q, one)
+-                plates.push(entry(f.p, m))
+-                for(const o of [-0.085, 0.085])
+-                {
+-                    m.compose(at(side * GAUGE / 2 + o, 0.15), q, one)
+-                    spikes.push(entry(f.p, m))
+-                }
+-            }
+-        }
+-        scattered(group, new RoundedBoxGeometry(2.05, 0.1, 0.24, 1, 0.015), wood, ties, 40, 150, false)
+-        scattered(group, new THREE.BoxGeometry(0.24, 0.018, 0.17), iron, plates, 30, 40, false)
+-        scattered(group, new THREE.CylinderGeometry(0.018, 0.018, 0.045, 6), iron, spikes, 30, 25, false)
+-
+-        // raíles: patín, alma y cabeza
+-        const steel = new THREE.MeshStandardNodeMaterial({ metalness: 0.85, side: THREE.DoubleSide })
+-        const top = normalWorld.y.abs().smoothstep(0.7, 0.95)
+-        steel.colorNode = mix(color('#6b4a38'), color('#9b9ea4'), top)
+-        steel.roughnessNode = mix(0.7, 0.42, top)
+-        const rails = []
+-        for(const side of [-1, 1])
+-        {
+-            const x = side * GAUGE / 2
+-            const profile = [[0.065, 0.135], [0.065, 0.15], [0.014, 0.158], [0.014, 0.175], [0.035, 0.178], [0.035, RAIL_TOP - 0.004], [0.024, RAIL_TOP], [-0.024, RAIL_TOP], [-0.035, RAIL_TOP - 0.004], [-0.035, 0.178], [-0.014, 0.175], [-0.014, 0.158], [-0.065, 0.15], [-0.065, 0.135]]
+-            rails.push(profile.map(([r, y]) => [x + r, y]))
+-        }
+-        lay(rails, steel)
++        // la vía: el mismo trazado, tendido con las piezas de blender/build_via.py
++        const n = line.length - 1, frame = s => { const k = ((s % n) + n) % n, i = Math.floor(k), t = k - i, a = line[i], b = line[i + 1], tx = a.t.x + (b.t.x - a.t.x) * t, tz = a.t.z + (b.t.z - a.t.z) * t, l = Math.hypot(tx, tz); return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, tx: tx / l, tz: tz / l } }
++        const loader = new THREE.TextureLoader(), base = import.meta.env.BASE_URL
++        this.loadTexture = (name, shared) => shared ? tex(`m/${name}.webp`) : loader.loadAsync(`${base}tex/${name}.webp`)
++        this.luz = new Luz(this.loadTexture); this.length = n
++        this.ready = loadModel('via').then(({ scene: pieces }) => { this.via = new Via({ scene, luz: this.luz, pieces, detail: reach.near }); this.via.lay(frame, n) })
++        // casillero de la vía, para saber a qué altura se pisa
++        this.near = new Map(); for(let i = 0; i < n; i++) { const k = Math.round(line[i].x / 4) * 4096 + Math.round(line[i].z / 4); if(!this.near.has(k)) this.near.set(k, []); this.near.get(k).push(line[i]) }
++        const wood = new THREE.MeshStandardNodeMaterial({ map: plankTexture([1, 1], [86, 62, 44]), roughness: 0.92 }), iron = new THREE.MeshStandardNodeMaterial({ color: '#4a3d34', roughness: 0.6, metalness: 0.7 })
+ 
+         // pasos a nivel: donde un camino cruza la vía, tablones enrasados con los raíles y aspas de aviso
+-        const roads = buildPaths()
+-        const crossings = []
+-        for(const road of roads)
+-            for(let i = 1; i < road.points.length; i++)
+-                for(let j = 1; j < line.length; j++)
+-                {
+-                    const [ax, az] = road.points[i - 1], [bx, bz] = road.points[i], c = line[j - 1].p, d = line[j].p
+-                    const den = (bx - ax) * (d.z - c.z) - (bz - az) * (d.x - c.x)
+-                    if(Math.abs(den) < 1e-6) continue
+-                    const u = ((c.x - ax) * (d.z - c.z) - (c.z - az) * (d.x - c.x)) / den, v = ((c.x - ax) * (bz - az) - (c.z - az) * (bx - ax)) / den
+-                    if(u < 0 || u > 1 || v < 0 || v > 1) continue
+-                    const hit = new THREE.Vector3(ax + (bx - ax) * u, 0, az + (bz - az) * u)
+-                    if(crossings.every(o => o.distanceTo(hit) > 6)) { crossings.push(hit); crossing(hit, line[j], road.r) }
+-                }
+-        function crossing(at, f, width)
++        this.crossings = []
++        const crossing = (at, f, width) =>
+         {
+             const g = new THREE.Group()
+             g.position.copy(at); g.rotation.y = f.yaw
+             group.add(g)
+             const part = (geometry, material, x, y, z, rz = 0, ry = 0) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.set(0, ry, rz); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh) }
+             const long = width * 2 + 0.6
+-            for(const [x, w] of [[-1.15, 0.24], [-0.9, 0.24], [-0.33, 0.24], [-0.07, 0.24], [0.19, 0.24], [0.43, 0.2], [0.9, 0.24], [1.15, 0.24]])
+-                part(new THREE.BoxGeometry(w - 0.02, 0.07, long), wood, x, 0.158, 0)
++            for(const x of [-1.27, -1.02, -0.62, -0.372, -0.124, 0.124, 0.372, 0.62, 1.02, 1.27]) part(new THREE.BoxGeometry(0.235, 0.07, long), wood, x, 0.255 + R(-0.004, 0.004), 0, R(-0.01, 0.01))
++            // rampas de tablón hasta el camino
++            for(const s of [-1, 1]) for(let k = 0; k < 5; k++) part(new THREE.BoxGeometry(0.232, 0.06, long - 0.1), wood, s * (1.52 + k * 0.235), 0.235 - k * 0.056, 0, -s * 0.235)
++            this.crossings.push({ x: at.x, z: at.z, c: Math.cos(f.yaw), s: Math.sin(f.yaw), half: long / 2 })
+             const white = new THREE.MeshStandardNodeMaterial({ color: '#e9e4d6', roughness: 0.6 }), red = new THREE.MeshStandardNodeMaterial({ color: '#a3261c', roughness: 0.6 })
+-            for(const [sx, sz] of [[-2.4, width + 0.8], [2.4, -width - 0.8]])
++            for(const [sx, sz] of [[-3, width + 0.8], [3, -width - 0.8]])
+             {
+                 for(let k = 0; k < 7; k++) part(new THREE.CylinderGeometry(0.07, 0.07, 0.4, 10), k % 2 ? red : white, sx, 0.2 + k * 0.4, sz)
+                 for(const a of [0.62, -0.62])
+@@ -189,6 +80,20 @@ const lay = (profiles, material) =>
+                 colliders.circles.push({ x: at.x + sx * c + sz * s2, z: at.z - sx * s2 + sz * c, r: 0.12 })
+             }
+         }
++        const roads = buildPaths()
++        const crossings = []
++        for(const road of roads)
++            for(let i = 1; i < road.points.length; i++)
++                for(let j = 1; j < line.length; j++)
++                {
++                    const [ax, az] = road.points[i - 1], [bx, bz] = road.points[i], c = line[j - 1].p, d = line[j].p
++                    const den = (bx - ax) * (d.z - c.z) - (bz - az) * (d.x - c.x)
++                    if(Math.abs(den) < 1e-6) continue
++                    const u = ((c.x - ax) * (d.z - c.z) - (c.z - az) * (d.x - c.x)) / den, v = ((c.x - ax) * (bz - az) - (c.z - az) * (bx - ax)) / den
++                    if(u < 0 || u > 1 || v < 0 || v > 1) continue
++                    const hit = new THREE.Vector3(ax + (bx - ax) * u, 0, az + (bz - az) * u)
++                    if(crossings.every(o => o.distanceTo(hit) > 6)) { crossings.push(hit); crossing(hit, line[j], road.r) }
++                }
+ 
+         // bocas de túnel en los dos extremos
+         const rock = new THREE.MeshStandardNodeMaterial({ roughness: 1 })
+@@ -214,28 +119,28 @@ const lay = (profiles, material) =>
+             const part = (geometry, material, x, y, z, rz = 0, shade = 1) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.z = rz; mesh.castShadow = mesh.receiveShadow = true; mesh.scale.multiplyScalar(shade); portal.add(mesh); return mesh }
+             const block = (w, h, d, x, y, z, rz) => part(new RoundedBoxGeometry(w, h, d, 1, 0.05), ashlar, x, y, z, rz, R(0.98, 1.02))
+             // jambas, dovelas del arco y muros de acompañamiento, sillar a sillar
+-            const HW = 1.75, SPRING = 2.6
++            const HW = 2.5, SPRING = 3.4
+             for(const s of [-1, 1])
+-                for(let row = 0; row < 6; row++) block(row % 2 ? 0.75 : 0.95, 0.42, 1.1, s * (HW + 0.42), 0.22 + row * 0.44, 0, 0)
+-            for(let k = 0; k < 13; k++)
++                for(let row = 0; row < 8; row++) block(row % 2 ? 0.75 : 0.95, 0.42, 1.1, s * (HW + 0.42), 0.22 + row * 0.44, 0, 0)
++            for(let k = 0; k < 17; k++)
+             {
+-                const a = Math.PI * (k + 0.5) / 13
+-                block(0.44, k === 6 ? 0.95 : 0.78, 1.15, Math.cos(a) * (HW + 0.36), SPRING + Math.sin(a) * (HW + 0.36), 0, a - Math.PI / 2)
++                const a = Math.PI * (k + 0.5) / 17
++                block(0.47, k === 8 ? 0.95 : 0.78, 1.15, Math.cos(a) * (HW + 0.36), SPRING + Math.sin(a) * (HW + 0.36), 0, a - Math.PI / 2)
+             }
+-            for(let row = 0; row < 14; row++)
+-                for(let x = -5.2 + (row % 2) * 0.35; x <= 5.2; x += 0.72)
++            for(let row = 0; row < 19; row++)
++                for(let x = -6.2 + (row % 2) * 0.35; x <= 6.2; x += 0.72)
+                 {
+                     const y = 0.22 + row * 0.42
+                     if(Math.abs(x) < HW + 1.1 && Math.hypot(x, Math.max(0, y - SPRING)) < HW + 1.0) continue
+-                    if(y > 6.1 - Math.max(0, Math.abs(x) - 2.6) * 1.1) continue
++                    if(y > 7.7 - Math.max(0, Math.abs(x) - 3.4) * 1.3) continue
+                     block(0.68, 0.39, 0.5, x, y, 0.45, 0)
+                 }
+-            block(5.4, 0.3, 1.3, 0, 6.2, 0.2, 0)
++            block(7, 0.3, 1.3, 0, 7.8, 0.2, 0)
+             part(new THREE.BoxGeometry(HW * 2, SPRING + HW, 9), dark, 0, (SPRING + HW) / 2, 4.9)
+             // recorte oscuro para que el monte no tape el hueco
+             part(new THREE.PlaneGeometry(HW * 2, SPRING), new THREE.MeshBasicNodeMaterial({ color: '#050505', fog: false, side: THREE.DoubleSide }), 0, SPRING / 2, 0.75)
+             part(new THREE.CircleGeometry(HW, 24, 0, Math.PI), new THREE.MeshBasicNodeMaterial({ color: '#050505', fog: false, side: THREE.DoubleSide }), 0, SPRING, 0.75)
+-            colliders.boxes.push({ x: end.p.x, z: end.p.z, hw: 5.4, hd: 0.8, rot: portal.rotation.y, h: 6 })
++            colliders.boxes.push({ x: end.p.x, z: end.p.z, hw: 6.4, hd: 0.8, rot: portal.rotation.y, h: 7.6 })
+         }
+ 
+         {
+@@ -251,7 +156,7 @@ const lay = (profiles, material) =>
+                 const u = Math.atan2(z, x), k = 0.94 + (fbm(bumps, x * 0.09 + 7, z * 0.09 + y * 0.12, 4) - 0.5) * 0.42 + Math.sin(u * 3 + 1) * 0.05
+                 const nx = x * k
+                 let nz = z * k
+-                { const lim = reach - 1.4 + Math.pow(Math.max(0, Math.abs(nx) - 5), 1.5) * 0.9; nz = THREE.MathUtils.clamp(nz, -lim, lim) }
++                { const lim = reach - 1.4 + Math.pow(Math.max(0, Math.abs(nx) - 5.8), 1.5) * 0.9; nz = THREE.MathUtils.clamp(nz, -lim, lim) }
+                 hp.setXYZ(i, nx, y * k * 0.56, nz)
+             }
+             hill.computeVertexNormals()
+@@ -278,7 +183,7 @@ const lay = (profiles, material) =>
+             for(let i = 0; i < 90; i++)
+             {
+                 const mouth = i < 44, side = i % 2 ? 1 : -1, end = i % 4 < 2 ? 1 : -1, s = R(0.5, 1.7)
+-                const angle = R(0, Math.PI * 2), lx = mouth ? side * R(5.4, 10) : Math.cos(angle) * R(19, 24), lz = mouth ? end * (reach + R(-3, 1.8)) : Math.sin(angle) * R(19, 24)
++                const angle = R(0, Math.PI * 2), lx = mouth ? side * R(6.6, 11) : Math.cos(angle) * R(19, 24), lz = mouth ? end * (reach + R(-3, 1.8)) : Math.sin(angle) * R(19, 24)
+                 if(!mouth && Math.abs(lx) < 7) continue
+                 const c = Math.cos(mound.rotation.y), sn = Math.sin(mound.rotation.y), x = mid.x + lx * c + lz * sn, z = mid.z - lx * sn + lz * c
+                 crags.push({ x, z, y: -0.25 * s, s, kind: Math.floor(rand() * assets.boulders.length), rot: R(0, 6.28), rand: rand() }); if(s > 0.8) colliders.circles.push({ x, z, r: s * 0.6 })
+@@ -292,8 +197,9 @@ const lay = (profiles, material) =>
+         const glow = paint('#ffe2a8', { emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.8 })
+         const face = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
+         face.colorNode = ashlar.colorNode.mul(0.8)
+-        for(const h of halts().slice(1)) // el del pueblo es la estación (Train.js)
++        for(const stop of halts().slice(1)) // el del pueblo es la estación (Train.js)
+         {
++            const h = { ...stop, x: stop.x + stop.nx * 0.75, z: stop.z + stop.nz * 0.75 } // gálibo de los coches de 17 m
+             const g = new THREE.Group()
+             g.position.set(h.x, 0, h.z); g.rotation.y = h.yaw          // +Z local: desde la vía hacia la aldea
+             group.add(g)
+@@ -348,7 +254,7 @@ const lay = (profiles, material) =>
+         // telégrafo: postes con cruceta y aisladores, y cables que cuelgan entre ellos
+         const stops = halts()
+         const spots = frames(9).slice(0, -1).filter(f => crossings.every(c => c.distanceTo(f.p) > 4.5)
+-            && stops.every(h => Math.hypot(h.x - f.x, h.z - f.z) > 12) && Math.hypot(f.x - TUNNEL.x, f.z - TUNNEL.z) > 23 && riverMargin(f.x + f.n.x * 2.8, f.z + f.n.z * 2.8) > 0.4)
++            && stops.every(h => Math.hypot(h.x - f.x, h.z - f.z) > 12) && !(f.z > 30 && f.x > STATION.x - 38 && f.x < STATION.x + 40) && Math.hypot(f.x - TUNNEL.x, f.z - TUNNEL.z) > 23 && riverMargin(f.x + f.n.x * 2.8, f.z + f.n.z * 2.8) > 0.4)
+         const porcelain = new THREE.MeshStandardNodeMaterial({ color: '#dfe8e4', roughness: 0.25 })
+         const post = new THREE.CylinderGeometry(0.07, 0.11, 4.6, 9), arm = new THREE.BoxGeometry(1.1, 0.08, 0.09)
+         const cup = new THREE.CylinderGeometry(0.035, 0.05, 0.11, 8), brace = new THREE.BoxGeometry(0.62, 0.04, 0.04)
+@@ -369,7 +275,7 @@ const lay = (profiles, material) =>
+         for(let i = 0; i < heads.length; i++)
+         {
+             const a = heads[i], b = heads[(i + 1) % heads.length]
+-            if(a.base.distanceTo(b.base) > 72) continue // sobre el lago, un vano largo
++            if(a.base.distanceTo(b.base) > 72) continue // sobre el lago, un vano largo; en la estación el tendido va soterrado
+             for(const x of [-0.46, -0.24, 0.24, 0.46]) for(const y of [4.45, 4.1])
+             {
+                 const p = (t) =>
+@@ -384,4 +290,20 @@ const lay = (profiles, material) =>
+         group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicNodeMaterial({ color: '#1d1c1a' })))
+         batch(group, { cell: 60, distance: 130 })
+     }
++
++    // altura del balasto y de los tablones de los pasos a nivel, o null lejos de la vía
++    heightAt(x, z)
++    {
++        for(const c of this.crossings)
++        {
++            const dx = x - c.x, dz = z - c.z, side = Math.abs(dx * c.c - dz * c.s), along = Math.abs(dx * c.s + dz * c.c)
++            if(along < c.half && side < 2.6) return side < 1.4 ? 0.29 : 0.29 * (2.6 - side) / 1.2
++        }
++        let best = 2.35; const i = Math.round(x / 4), j = Math.round(z / 4)
++        for(let a = -1; a < 2; a++) for(let b = -1; b < 2; b++) for(const f of this.near.get((i + a) * 4096 + j + b) ?? [])
++        {
++            const dx = x - f.x, dz = z - f.z; if(Math.abs(dx * f.t.x + dz * f.t.z) < 0.8) best = Math.min(best, Math.abs(dx * f.t.z - dz * f.t.x))
++        }
++        return best < 2.35 ? 0.12 * Math.min(1, (2.35 - best) / 0.8) : null
++    }
+ }
+diff --git a/world/src/world/River.js b/world/src/world/River.js
+index 2cc1d2c..5d21e27 100644
+--- a/world/src/world/River.js
++++ b/world/src/world/River.js
+@@ -294,38 +294,38 @@ export class River
+             if(!boxes.has(name)) boxes.set(name, []); boxes.get(name).push(geo)
+         }
+         // estribos y pila de sillares, tablero y vigas roblonadas con celosía
+-        for(const z of [-L / 2 + 0.9, L / 2 - 0.9]) for(let r = 0; r < 5; r++) for(let k = 0; k < 5; k++) box('stone', 0.82, 0.31, 1.5, -1.7 + k * 0.85 + (r % 2) * 0.05, -1.45 + r * 0.32, z)
+-        box('rust', 3.2, 0.1, L, 0, -0.06, 0)
++        for(const z of [-L / 2 + 0.9, L / 2 - 0.9]) for(let r = 0; r < 5; r++) for(let k = 0; k < 6; k++) box('stone', 0.88, 0.31, 1.5, -2.25 + k * 0.9 + (r % 2) * 0.05, -1.45 + r * 0.32, z)
++        box('rust', 4.2, 0.1, L, 0, -0.06, 0)
+         // en un vano largo (el viaducto del lago), pilas de sillería con tajamar y arcos de celosía entre ellas
+         const spans = L > 18 ? Math.round(L / 9) : 1
+         for(let k = 1; k < spans; k++)
+         {
+             const z = -L / 2 + k * L / spans, c = Math.cos(yaw), s = Math.sin(yaw), foot = bedProfile(riverAt(cx + z * s, cz + z * c)?.d ?? 99, riverAt(cx + z * s, cz + z * c) ?? { w: 0, level: 0, depth: 0 }) - 0.4
+             const courses = Math.ceil((-0.28 - foot) / 0.36)
+-            for(let r = 0; r < courses; r++) for(let i = 0; i < 5; i++) box('stone', 0.86, 0.34, 1.25 + r * 0.035, -1.76 + i * 0.88 + (r % 2 ? 0.12 : -0.06), -0.45 - r * 0.36, z)
+-            box('flag', 4.7, 0.2, 1.6, 0, -0.28, z)
+-            for(const e of [-1, 1]) for(let r = 0; r < courses; r++) box('stone', 0.9, 0.34, 0.9, e * 2.35, -0.45 - r * 0.36, z, 0)
++            for(let r = 0; r < courses; r++) for(let i = 0; i < 6; i++) box('stone', 0.92, 0.34, 1.25 + r * 0.035, -2.35 + i * 0.94 + (r % 2 ? 0.12 : -0.06), -0.45 - r * 0.36, z)
++            box('flag', 5.7, 0.2, 1.6, 0, -0.28, z)
++            for(const e of [-1, 1]) for(let r = 0; r < courses; r++) box('stone', 0.9, 0.34, 0.9, e * 2.9, -0.45 - r * 0.36, z, 0)
+         }
+         if(spans > 1) for(const s of [-1, 1]) for(let k = 0; k < spans; k++) for(let q = 0; q < 6; q++)
+         {
+             // cercha por encima del tablero
+             const a = -L / 2 + (k + q / 6) * L / spans, b = a + L / spans / 6, h0 = 0.45 + Math.sin(q / 6 * Math.PI) * 1.9, h1 = 0.45 + Math.sin((q + 1) / 6 * Math.PI) * 1.9, len = Math.hypot(b - a, h1 - h0)
+-            box('rust', 0.16, 0.16, len + 0.06, s * 1.72, (h0 + h1) / 2, (a + b) / 2, -Math.atan2(h1 - h0, b - a))
+-            if(q) box('iron', 0.07, h0 - 0.45, 0.07, s * 1.72, (h0 + 0.45) / 2, a)
+-            if(q && q < 5) { const d = Math.hypot(b - a, h1 - 0.45); box('iron', 0.05, 0.05, d, s * 1.72, (h1 + 0.45) / 2, (a + b) / 2, -Math.atan2(h1 - 0.45, b - a)) }
++            box('rust', 0.16, 0.16, len + 0.06, s * 2.2, (h0 + h1) / 2, (a + b) / 2, -Math.atan2(h1 - h0, b - a))
++            if(q) box('iron', 0.07, h0 - 0.45, 0.07, s * 2.2, (h0 + 0.45) / 2, a)
++            if(q && q < 5) { const d = Math.hypot(b - a, h1 - 0.45); box('iron', 0.05, 0.05, d, s * 2.2, (h1 + 0.45) / 2, (a + b) / 2, -Math.atan2(h1 - 0.45, b - a)) }
+         }
+         for(const s of [-1, 1])
+         {
+-            box('rust', 0.12, 0.62, L, s * 1.72, 0.12, 0); box('iron', 0.3, 0.05, L, s * 1.72, 0.45, 0); box('iron', 0.3, 0.05, L, s * 1.72, -0.2, 0)
+-            for(let k = 0; k <= Math.round(L / 0.7); k++) box('iron', 0.2, 0.6, 0.05, s * 1.72, 0.12, -L / 2 + k * L / Math.round(L / 0.7))
+-            for(let k = 0; k <= Math.round(L / 2.3); k++) box('iron', 0.05, 0.95, 0.05, s * 1.74, 0.92, -L / 2 + 0.1 + k * (L - 0.2) / Math.round(L / 2.3))
+-            for(const y of [0.95, 1.36]) box('iron', 0.035, 0.035, L, s * 1.74, y, 0)
++            box('rust', 0.12, 0.62, L, s * 2.2, 0.12, 0); box('iron', 0.3, 0.05, L, s * 2.2, 0.45, 0); box('iron', 0.3, 0.05, L, s * 2.2, -0.2, 0)
++            for(let k = 0; k <= Math.round(L / 0.7); k++) box('iron', 0.2, 0.6, 0.05, s * 2.2, 0.12, -L / 2 + k * L / Math.round(L / 0.7))
++            for(let k = 0; k <= Math.round(L / 2.3); k++) box('iron', 0.05, 0.95, 0.05, s * 2.22, 0.92, -L / 2 + 0.1 + k * (L - 0.2) / Math.round(L / 2.3))
++            for(const y of [0.95, 1.36]) box('iron', 0.035, 0.035, L, s * 2.22, y, 0)
+             const cos = Math.cos(yaw), sn = Math.sin(yaw)
+-            this.colliders.boxes.push({ x: cx + s * 1.72 * cos, z: cz - s * 1.72 * sn, hw: 0.15, hd: L / 2, rot: yaw })
++            this.colliders.boxes.push({ x: cx + s * 2.2 * cos, z: cz - s * 2.2 * sn, hw: 0.15, hd: L / 2, rot: yaw })
+         }
+         this.finish(g, boxes)
+         cull([{ x: cx, z: cz }], [g], 170 + L)
+-        this.bridges.push({ x: cx, z: cz, yaw, half: 1.7, length: L, height: () => 0.06 })
++        this.bridges.push({ x: cx, z: cz, yaw, half: 2.15, length: L, height: () => 0.12 })
+     }
+ 
+     finish(group, boxes)
+diff --git a/world/src/world/Train.js b/world/src/world/Train.js
+index a301ef3..f44bc1a 100644
+--- a/world/src/world/Train.js
++++ b/world/src/world/Train.js
+@@ -3,20 +3,23 @@ import { smoothstep, positionLocal } from 'three/tsl'
+ import { STATION } from '../config.js'
+ import { trackSamples, halts } from './shapes.js'
+ import { loadModel } from './glb.js'
++import { Estacion } from './Estacion.js'
++import { RAIL_TOP, GAUGE } from './Via.js'
+ import { farGeometry } from './lod.js'
+-import { reach, cull } from './Chunks.js'
++import { reach } from './Chunks.js'
+ import { day } from './daylight.js'
+ 
+-// La estación de Las Luciérnagas y su tren: la Mikado RENFE 141F-2111 «Galicia», ténder de fuel y tres coches
+-// (blender/build_station.py y build_train.py; medidas y mecánica en blender/README-estacion-tren.md).
++// La estación de Las Luciérnagas y su tren: la Mikado RENFE 141F-2111 «Galicia», ténder de fuel y tres coches de 17 m,
++// todo a tamaño real (blender/build_estacion.py, build_train.py y build_coches.py; medidas en estacion/README.md).
+ // Da la vuelta a los dos valles, para en cada andén y se puede viajar en la plataforma de cualquier coche.
+ const CRUISE = 10.5, STOP = 15
+ // cada vehículo: modelo, distancia al centro de la locomotora, medio empate, media caja y ruedas [nombre, radio]
+-const S = 1.2 / 1.668 // de metros reales a la vía del juego
++const S = 1.2 / 1.668, K = GAUGE / 1.2 // locomotora y ténder se modelaron a vía de 1,2 m: K los devuelve a su tamaño
++const DROP = RAIL_TOP - 0.2 * K // y apoya sus ruedas en el carril
+ const CARS = [
+-    { model: 'locomotive', gap: 0, wheelbase: 1.85, hw: 5.1, wheels: [['wheel_1', 0.78 * S], ['wheel_2', 0.78 * S], ['wheel_3', 0.78 * S], ['wheel_4', 0.78 * S], ['wheel_front', 0.43 * S], ['wheel_rear', 0.48 * S]] },
+-    { model: 'tender', gap: 8.27, wheelbase: 2.1, hw: 3.1, wheels: [1, 2, 3, 4].map(i => ['wheel_' + i, 0.465 * S]) },
+-    ...[14.63, 21.17, 27.71].map(gap => ({ model: 'wagon', gap, wheelbase: 1.9, hw: 3.25, wheels: [1, 2, 3, 4].map(i => ['wheel_' + i, 0.3]) })),
++    { model: 'locomotive', gap: 0, wheelbase: 2.57, hw: 7.1, wheels: [['wheel_1', 0.78 * S], ['wheel_2', 0.78 * S], ['wheel_3', 0.78 * S], ['wheel_4', 0.78 * S], ['wheel_front', 0.43 * S], ['wheel_rear', 0.48 * S]] },
++    { model: 'tender', gap: 11.5, wheelbase: 2.9, hw: 4.3, wheels: [1, 2, 3, 4].map(i => ['wheel_' + i, 0.465 * S]) },
++    ...[24.5, 41.85, 59.2].map(gap => ({ model: 'coche', gap, wheelbase: 5.35, hw: 8.3, wheels: [1, 2, 3, 4].map(i => ['eje_' + i, 0.47]) })),
+ ]
+ const COACHES = [2, 3, 4]
+ 
+@@ -31,19 +34,13 @@ function motion(t)
+     return { px, py, phi, hx, ex, ey, er, lk, v, lv: Math.asin((hx + 0.45 - 2.95 - v) / 0.97) }
+ }
+ 
+-// andén y peldaños: [x0, x1, z0, z1, altura]
+-const LEVELS = [[-7, 7, 1.55, 3.2, 0.55], [4.2, 7, -0.9, 1.55, 0.55], [-7, -4.2, -0.9, 1.55, 0.55], [4.33, 5.23, -1.22, -0.9, 0.367], [-5.23, -4.33, -1.22, -0.9, 0.367], [4.33, 5.23, -1.55, -1.22, 0.183], [-5.23, -4.33, -1.55, -1.22, 0.183], [-0.68, 0.68, -1.76, -1.55, 0.367], [-0.83, 0.83, -1.99, -1.76, 0.183]]
+-const BOXES = [[0, 0, 4.26, 1.62, 0], [-3.1, 1.97, 0.78, 0.3, 0], [2.5, 1.97, 0.83, 0.3, 0], [-5.6, -0.28, 0.78, 0.3, 0], [5.95, -0.42, 0.95, 0.16, 0], [-4.95, 1.35, 0.44, 0.27, 0.12], [-4.67, 1.88, 0.26, 0.1, 0.35], [-5.75, 1.3, 0.3, 0.25, -0.15], [-4.85, 2.06, 0.8, 0.32, 0.5], [-6.15, -0.78, 0.77, 0.05, 0], [6.15, -0.78, 0.77, 0.05, 0], [-6.88, 0.58, 0.05, 1.37, 0], [6.88, 0.58, 0.05, 1.37, 0], [-5.3, -1.22, 0.05, 0.3, 0], [5.3, -1.22, 0.05, 0.3, 0]]
+-const CIRCLES = [[-4.3, 2.72, 0.17], [-1.45, 2.72, 0.17], [1.45, 2.72, 0.17], [4.3, 2.72, 0.17], [-6.35, 2.35, 0.19], [6.35, 2.35, 0.19], [4.85, 1.15, 0.25], [5.75, 2.45, 0.18], [-6.35, 0.9, 0.3], [6.45, 0.9, 0.3], [-6.22, 1.33, 0.21], [0.98, 1.85, 0.18], [-0.95, 1.83, 0.16], [4.02, 1.85, 0.19], [-4, 1.83, 0.17], [5.3, 1.35, 0.2], [5.62, 1.12, 0.15]]
+-
+ export class Train
+ {
+-    constructor({ scene, colliders, vapour })
++    constructor({ scene, colliders, vapour, railway })
+     {
+-        this.scene = scene; this.colliders = colliders; this.vapour = vapour
+-        const { x, z } = STATION
+-        for(const [bx, bz, hw, hd, rot] of BOXES) colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot, h: hw > 4 ? 5.5 : 0 })
+-        for(const [cx, cz, r] of CIRCLES) colliders.circles.push({ x: x + cx, z: z + cz, r })
++        this.scene = scene; this.colliders = colliders; this.vapour = vapour; this.railway = railway
++        this.station = new Estacion({ scene, colliders, x: STATION.x, z: STATION.z, loadModel, loadTexture: railway.loadTexture, luz: railway.luz, simplify: farGeometry, detail: reach.near,
++            loadJson: name => fetch(`${import.meta.env.BASE_URL}models/${name}.json`).then(r => r.json()) })
+ 
+         // la vía, cada metro, con su longitud
+         this.track = trackSamples(1); this.track.pop()
+@@ -53,11 +50,12 @@ export class Train
+         {
+             let best = 0, d = Infinity
+             this.track.forEach((p, i) => { const e = Math.hypot(p.x - h.x, p.z - h.z); if(e < d) { d = e; best = i } })
+-            return { s: (best + 3) % this.length, name: h.name === 'El Bosque' ? 'Las Luciérnagas' : h.name }
++            // en el pueblo, la locomotora asoma por la nave; en los apeaderos, el primer coche delante del andén
++            return { s: (best + (h.name === 'El Bosque' ? 23.5 : 24.5)) % this.length, name: h.name === 'El Bosque' ? 'Las Luciérnagas' : h.name }
+         }).sort((a, b) => a.s - b.s)
+         const home = this.stops.findIndex(q => q.name === 'Las Luciérnagas')
+         this.s = this.stops[home].s; this.next = home; this.speed = 0; this.wait = STOP; this.travelled = 0
+-        this.boxes = CARS.map(({ hw }) => { const b = { x: 0, z: -900, hw, hd: 1.08, rot: 0, h: 3.4 }; colliders.boxes.push(b); return b })
++        this.boxes = CARS.map(({ hw }) => { const b = { x: 0, z: -900, hw, hd: 1.5, rot: 0, h: 4.3 }; colliders.boxes.push(b); return b })
+         this.seat = 2
+         this.rider = null
+         this.place(0)
+@@ -65,7 +63,7 @@ export class Train
+ 
+     async load()
+     {
+-        const [station, ...models] = await Promise.all(['station', 'locomotive', 'tender', 'wagon'].map(loadModel))
++        const [models, light] = await Promise.all([Promise.all(['locomotive', 'tender', 'coche'].map(loadModel)), this.railway.luz.bake('estacion_coche'), this.station.load(), this.railway.ready])
+         const dress = (root) => root.traverse(o =>
+         {
+             if(!o.isMesh) return
+@@ -74,20 +72,21 @@ export class Train
+             if(o.material.name === 'dirt') Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false })
+             if(o.material.map) o.material.map.anisotropy = 8
+         })
+-        dress(station.scene)
+-        const holder = new THREE.Group(); holder.position.set(STATION.x, 0, STATION.z); holder.add(station.scene); this.scene.add(holder)
+-        cull([{ x: STATION.x - 6, z: STATION.z }, { x: STATION.x + 6, z: STATION.z }], [holder], 190)
+-        for(const x of [2.33, 2.67]) this.vapour?.chimney(holder, x, 6.56, -0.55)
+-        const byName = Object.fromEntries(['locomotive', 'tender', 'wagon'].map((n, i) => [n, models[i].scene]))
+-        Object.values(byName).forEach(dress)
++        for(const [x, y, z] of this.station.data.smoke) this.vapour?.chimney(this.station.group, x, y, z)
++        await this.station.yard(this.railway.via)
++        const byName = Object.fromEntries(['locomotive', 'tender', 'coche'].map((n, i) => [n, models[i].scene]))
++        dress(byName.locomotive); dress(byName.tender); this.railway.luz.dress(byName.coche, light, false)
+         const used = new Set()
+         this.cars = CARS.map(spec =>
+         {
+             const model = used.has(spec.model) ? byName[spec.model].clone(true) : byName[spec.model]; used.add(spec.model)
+-            const group = new THREE.Group(); group.add(model); this.scene.add(group)
+-            const wheels = spec.wheels.map(([name, r]) => ({ o: model.getObjectByName(name), r })).filter(w => w.o), detail = [], small = []
++            const group = new THREE.Group(), coach = spec.model === 'coche'; group.add(model); this.scene.add(group)
++            if(coach) model.position.y = RAIL_TOP; else { model.scale.setScalar(K); model.position.y = DROP }
++            // los bojes giran con la curva y arrastran sus ejes
++            model.updateMatrixWorld(true); const bogies = coach ? [1, 2].map(i => { const o = model.getObjectByName('bogie_' + i); for(const e of [2 * i - 1, 2 * i]) o.attach(model.getObjectByName('eje_' + e)); return { o, at: o.position.x } }) : []
++            const wheels = spec.wheels.map(([name, r]) => ({ o: model.getObjectByName(name), r: coach ? r : r * K })).filter(w => w.o), detail = [], small = []
+             model.traverse(o => { if(o.isMesh) { const low = farGeometry(o.geometry); if(low) detail.push({ o, high: o.geometry, low }); if(/dirt/.test(o.material.name)) small.push(o) } })
+-            return { group, model, wheels, detail, small, simple: false }
++            return { group, model, wheels, bogies, detail, small, simple: false }
+         })
+         const loco = this.cars[0].model
+         this.rods = Object.fromEntries(['coupling', 'connecting', 'piston', 'eccentric', 'link', 'radius', 'lever'].flatMap(n => ['R', 'L'].map(s => [n + s, loco.getObjectByName(`rod_${n}_${s}`)])))
+@@ -95,7 +94,7 @@ export class Train
+         const beam = new THREE.CylinderGeometry(3.4, 0.16, 30, 24, 1, true); beam.rotateZ(-Math.PI / 2); beam.translate(15, 0, 0)
+         const ray = new THREE.MeshBasicNodeMaterial({ color: '#fff0c8', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+         ray.opacityNode = day.night.mul(0.16).mul(smoothstep(30, 1, positionLocal.x))
+-        this.beam = new THREE.Mesh(beam, ray); this.beam.position.set(4.3, 3.19, 0); this.beam.rotation.z = -0.07; this.beam.renderOrder = 8; this.cars[0].group.add(this.beam)
++        this.beam = new THREE.Mesh(beam, ray); this.beam.position.set(4.3, 3.19, 0); this.beam.rotation.z = -0.07; this.beam.renderOrder = 8; loco.add(this.beam)
+         this.place(0)
+     }
+ 
+@@ -113,24 +112,25 @@ export class Train
+             const w = CARS[c].wheelbase, s = this.s - CARS[c].gap, f = this.at(s + w), b = this.at(s - w), x = (f.x + b.x) / 2, z = (f.z + b.z) / 2, yaw = Math.atan2(-(f.z - b.z), f.x - b.x)
+             const box = this.boxes[c]; box.x = x; box.z = z; box.rot = yaw
+             const car = this.cars?.[c]
+-            if(car) { car.group.position.set(x, 0, z); car.group.rotation.set(Math.sin(this.travelled * 1.3 + c) * 0.0025 * Math.min(1, this.speed), yaw, 0, 'YXZ') }
++            if(car) { car.group.position.set(x, 0, z); car.group.rotation.set(Math.sin(this.travelled * 1.3 + c) * 0.0025 * Math.min(1, this.speed), yaw, 0, 'YXZ'); for(const g of car.bogies) { const p = this.at(s + g.at + 1.15), q = this.at(s + g.at - 1.15); g.o.rotation.y = Math.atan2(-(p.z - q.z), p.x - q.x) - yaw } }
+         }
+     }
+ 
+-    // el andén, a pie
++    // a pie: andenes y salas, playa de vías entre los andenes, y balasto o pasos a nivel en el resto del trazado
+     floorAt(x, z)
+     {
+-        const lx = x - STATION.x, lz = z - STATION.z
+-        if(Math.abs(lx) > 7 || lz < -2 || lz > 3.2) return null
+-        for(const [x0, x1, z0, z1, y] of LEVELS) if(lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1) return y
+-        return null
++        const inside = this.station.floorAt(x, z), lx = x - STATION.x, lz = z - STATION.z
++        if(inside != null) return inside
++        if(lx > 33.5 && lx < 36.3 && lz > 7.5 && lz < 15.9) return 0.29 // paso de tablones entre andenes
++        if(Math.abs(lx) < 33.5 && lz > 7.5 && lz < 15.9) return 0.12
++        return this.railway.heightAt(x, z)
+     }
+ 
+     // coche más cercano al que se puede subir
+     near(player)
+     {
+-        let best = null, bd = 4.8
+-        for(const i of COACHES) { const b = this.boxes[i], d = Math.hypot(player.position.x - b.x, player.position.z - b.z); if(d < bd) { bd = d; best = i } }
++        let best = null, bd = 3.6
++        for(const i of COACHES) { const b = this.boxes[i], dx = player.position.x - b.x, dz = player.position.z - b.z, c = Math.cos(b.rot), s = Math.sin(b.rot), d = Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - b.hw), dx * s + dz * c); if(d < bd) { bd = d; best = i } }
+         return best
+     }
+     get stopped() { return this.speed < 0.15 }
+@@ -152,7 +152,7 @@ export class Train
+             const b = this.boxes[this.seat], c = Math.cos(b.rot), s = Math.sin(b.rot)
+             // baja por el lado del andén más cercano
+             const h = halts().reduce((p, q) => Math.hypot(p.x - b.x, p.z - b.z) < Math.hypot(q.x - b.x, q.z - b.z) ? p : q), side = Math.sign((h.x + h.nx * 3 - b.x) * s + (h.z + h.nz * 3 - b.z) * c) || 1
+-            this.rider = null; player.riding = false; player.teleport(b.x + s * side * 2.0, b.z + c * side * 2.0, player.heading); return true
++            this.rider = null; player.riding = false; player.teleport(b.x + s * side * 2.6, b.z + c * side * 2.6, player.heading); return true
+         }
+         if(this.near(player) && this.stopped) { this.seat = this.near(player); this.rider = player; player.riding = true; this.wait = Math.min(this.wait, 5); return true }
+         return false
+@@ -168,7 +168,7 @@ export class Train
+         if(!V || Math.hypot(loco.position.x - player.position.x, loco.position.z - player.position.z) > 170) return
+         const c = Math.cos(loco.rotation.y), n = Math.sin(loco.rotation.y), R = (a, b) => a + Math.random() * (b - a)
+         // punto y velocidad en los ejes de la locomotora (x adelante, z a la derecha)
+-        const jet = (x, y, z, vx, vy, vz, o) => V.emit(loco.position.x + x * c + z * n, y, loco.position.z - x * n + z * c, (vx + v * 0.6) * c + vz * n, vy, -(vx + v * 0.6) * n + vz * c, o)
++        const jet = (x, y, z, vx, vy, vz, o) => { x *= K; z *= K; y = y * K + DROP; o.size *= 1.3; return V.emit(loco.position.x + x * c + z * n, y, loco.position.z - x * n + z * c, (vx + v * 0.6) * c + vz * n, vy, -(vx + v * 0.6) * n + vz * c, o) }
+         const every = (name, gap) => { const k = this.timers ??= {}; k[name] = (k[name] ?? 0) - dt; if(k[name] > 0) return false; k[name] = gap; return true }
+ 
+         const working = this.wait <= 0 && v > 0.05, climb = working && v < CRUISE * 0.92 // cuando tira, humo más denso
+@@ -193,6 +193,8 @@ export class Train
+ 
+     update(dt, elapsed, player, wind)
+     {
++        const night = day.night.value
++        this.railway.via?.update(player.position); this.station.update(dt, player, { night, hour: this.hour, sun: day.sun.value, sunColor: day.shine.value })
+         if(!this.cars) return
+         // conducción: frena para parar justo en la marca y arranca despacio
+         const stop = this.stops[this.next], left = ((stop.s - this.s) % this.length + this.length) % this.length
+@@ -212,7 +214,7 @@ export class Train
+         this.place()
+ 
+         // ruedas y bielas
+-        const d = this.travelled, t0 = -d / (WR * S)
++        const d = this.travelled, t0 = -d / WR
+         this.cars.forEach(car => { for(const w of car.wheels) w.o.rotation.z = -d / w.r })
+         const close = Math.hypot(this.boxes[0].x - player.position.x, this.boxes[0].z - player.position.z) < 90
+         if(close) for(const [s, phase] of [['R', 0], ['L', Math.PI / 2]])
+@@ -234,11 +236,11 @@ export class Train
+ 
+         this.steam(dt, player)
+ 
+-        // viajero en la plataforma trasera del vagón
++        // viajero en el balconcillo trasero del coche
+         if(this.rider)
+         {
+-            const g = this.cars[this.seat].group, cc = Math.cos(g.rotation.y), nn = Math.sin(g.rotation.y), lx = -2.78
+-            player.position.set(g.position.x + lx * cc, 1.02, g.position.z - lx * nn); player.velocity.set(0, 0, 0); player.speed = 0
++            const g = this.cars[this.seat].group, cc = Math.cos(g.rotation.y), nn = Math.sin(g.rotation.y), lx = -7.75
++            player.position.set(g.position.x + lx * cc, 1.2 + RAIL_TOP, g.position.z - lx * nn); player.velocity.set(0, 0, 0); player.speed = 0
+         }
+     }
+ }
+diff --git a/world/src/world/Via.js b/world/src/world/Via.js
+new file mode 100644
+index 0000000..bb8a580
+--- /dev/null
++++ b/world/src/world/Via.js
+@@ -0,0 +1,134 @@
++import * as THREE from 'three/webgpu'
++import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
++import { texture, attribute, uv, vec2, float, mix, color, positionWorld, normalWorld, smoothstep, vertexColor, materialColor, abs, fwidth } from 'three/tsl'
++
++// Vía ibérica a tamaño real (piezas: blender/build_via.py). Tiende carril, traviesas y balasto por cualquier trazado.
++//   const via = new Via({ scene, luz, pieces })                    pieces: la escena de via.glz
++//   via.lay(frame, length, { closed })                            frame(s) → { x, z, tx, tz }: punto y tangente a s metros
++//   via.update(posición)                                           detalle según la distancia
++export const GAUGE = 1.668, RAIL_TOP = 0.30, SLEEPER = 0.6
++const CHUNK = 14.4, JOINT = 12
++const HEAD = 0.034
++// perfil Vignole de 45 kg: [lado, altura, ¿superficie pulida?]
++const PROFILE = [[0.062, 0.152, 0], [0.062, 0.163, 0], [0.012, 0.178, 0], [0.009, 0.2, 0], [0.009, 0.245, 0], [HEAD, 0.262, 0], [HEAD + 0.001, 0.288, 0.35], [0.026, RAIL_TOP - 0.002, 0.9], [0.012, RAIL_TOP, 1], [-0.012, RAIL_TOP, 1], [-0.026, RAIL_TOP - 0.002, 0.9], [-HEAD - 0.001, 0.288, 0.35], [-HEAD, 0.262, 0], [-0.009, 0.245, 0], [-0.009, 0.2, 0], [-0.012, 0.178, 0], [-0.062, 0.163, 0], [-0.062, 0.152, 0]]
++
++const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
++
++export class Via
++{
++    constructor({ scene, luz, pieces, detail = 1 })
++    {
++        this.luz = luz; this.detail = detail; this.chunks = []; this.group = new THREE.Group(); scene.add(this.group); this.group.name = 'via'
++        pieces.updateMatrixWorld(true); this.pieces = {}
++        pieces.traverse(o => { if(o.isMesh) (this.pieces[(o.parent && o.parent !== pieces && !/^Scene/.test(o.parent.name) ? o.parent : o).name.replace(/_\d+$/, '')] ??= []).push(o) })
++        this.rand = random(77)
++        this.shine = new THREE.Color()
++        this.materials()
++    }
++
++    materials()
++    {
++        const L = this.luz, make = (tex, o = {}) => { const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, ...o }); if(tex) { m.map = L.map(tex, 'a', true); m.normalMap = L.map(tex, 'n'); m.roughnessMap = L.map(tex, 'r') } return m }
++        const stain = texture(L.map('st_cemento', 'a'), positionWorld.xz.mul(0.11)).g, spot = texture(L.map('st_rust', 'a'), positionWorld.xz.mul(0.37)).g
++        this.mat = { stone: make('st_ballast', { flatShading: false }), sleeper: make('st_sleeper'), rust: make('st_rust', { metalness: 0.3 }), steel: make('st_rust', { metalness: 0.4 }), paint: make('st_paint'), plant: make(null, { side: THREE.DoubleSide, roughness: 0.9 }) }
++        this.mat.steel.color.set('#a59a92')
++        // lecho de balasto: mancha de grasa y polvo de freno entre carriles; el borde se deshace en piedras sueltas
++        const bed = this.mat.bed = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 }), across = attribute('across', 'float'), at = uv()
++        bed.map = null; const rock = texture(L.map('st_ballast', 'a', true), at), fine = texture(L.map('st_ballast', 'a', true), at.mul(2.3).add(0.37))
++        const oil = smoothstep(0.75, 0.05, abs(across)).mul(smoothstep(0.62, 0.3, stain)).mul(0.62), brown = smoothstep(0.42, 0.05, abs(abs(across).sub(GAUGE / 2))).mul(0.42)
++        bed.colorNode = mix(mix(rock.rgb.mul(0.86).add(fine.rgb.mul(0.14)), rock.rgb.mul(color('#c79a78')), brown), rock.rgb.mul(color('#3c342d')), oil)
++        bed.normalMap = L.map('st_ballast', 'n'); bed.normalScale.set(1.5, 1.5); bed.roughnessNode = mix(float(0.97), float(0.55), oil)
++        const edge = smoothstep(2.38, 1.95, abs(across)); bed.opacityNode = edge.mul(1.3).add(rock.g.mul(1.9).sub(0.55)).mul(edge.greaterThan(0.001).select(1, 0))
++        // carril: banda de rodadura bruñida por las ruedas, flancos de óxido y polvo
++        const rail = this.mat.rail = new THREE.MeshStandardNodeMaterial(), shine = attribute('shine', 'float'), rust = texture(L.map('st_rust', 'a', true), uv()), scratch = texture(L.map('st_rust', 'a'), uv().mul(vec2(6, 0.35))).g
++        const bright = smoothstep(0.3, 0.95, shine).mul(smoothstep(0.02, 0.2, scratch).mul(0.25).add(0.75))
++        rail.colorNode = mix(rust.rgb.mul(color('#b58f78')).mul(smoothstep(0.1, 0.5, spot).mul(0.35).add(0.75)), color('#c3c5c8').mul(scratch.mul(0.5).add(0.75)), bright)
++        rail.metalnessNode = mix(float(0.25), float(0.95), bright); rail.roughnessNode = mix(float(0.85), scratch.mul(0.35).add(0.2), bright)
++        rail.side = THREE.DoubleSide
++    }
++
++    part(name) { return (this.pieces[name] ?? []).map(o => ({ geometry: o.geometry, material: this.mat[o.material.name.replace(/\.\d+$/, '')] ?? this.mat.rust, matrix: o.matrixWorld })) }
++
++    // tiende `length` metros. skip(s): tramos sin traviesas ni piedras propias; stones(s): densidad de piedra suelta
++    lay(frame, length, { closed = false, skip = null, weeds = 1, grime = 1 } = {})
++    {
++        const n = Math.max(1, Math.round(length / CHUNK)), size = length / n, rows = Math.round(size / SLEEPER), step = size / rows, R = (a, b) => a + this.rand() * (b - a)
++        const q = new THREE.Quaternion(), m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), e = new THREE.Euler()
++        const place = (f, off, y, turn, scale = one) => { q.setFromAxisAngle(up, Math.atan2(-f.tz, f.tx) + turn); return m.compose(v.set(f.x - f.tz * off, y, f.z + f.tx * off), q, scale).clone() }
++        for(let c = 0; c < n; c++)
++        {
++            const s0 = c * size, mid = frame(s0 + size / 2), g = new THREE.Group(), far = [], close = [], tiny = []; this.group.add(g)
++            const put = (list, name, places, tint) =>
++            {
++                if(!places.length) return
++                for(const p of this.part(name))
++                {
++                    const mesh = new THREE.InstancedMesh(p.geometry, p.material, places.length)
++                    places.forEach((w, i) => { mesh.setMatrixAt(i, m.multiplyMatrices(w, p.matrix)); if(tint) mesh.setColorAt(i, this.shine.setScalar(tint[i])) })
++                    mesh.computeBoundingSphere(); mesh.receiveShadow = true; mesh.castShadow = false; g.add(mesh); list.push(mesh)
++                }
++            }
++            const pair = [Math.floor(this.rand() * 5), Math.floor(this.rand() * 5)] // dos modelos de traviesa por tramo: menos dibujos, y no se repiten seguidos
++            const ties = [[], [], [], [], []], tones = [[], [], [], [], []], irons = [], rocks = [[], [], []], grass = [[], [], []], plates = []
++            for(let k = 0; k < rows; k++)
++            {
++                const s = s0 + (k + 0.5) * step, f = frame(s); if(skip?.(s)) continue
++                const kind = pair[this.rand() < 0.5 ? 0 : 1], w = place(f, R(-0.025, 0.025), R(-0.008, 0.004), R(-0.014, 0.014) + (this.rand() < 0.5 ? Math.PI : 0))
++                ties[kind].push(w); tones[kind].push(R(0.68, 1.12)); irons.push(place(f, 0, 0, 0))
++                if(this.rand() < 0.16 * weeds) { const side = this.rand() < 0.5 ? -1 : 1, off = this.rand() < 0.35 ? R(-0.6, 0.6) : side * R(1.45, 2.3), z = R(0.7, 1.35); grass[Math.floor(this.rand() * 3)].push(place(frame(s + step / 2), off, Math.abs(off) > 1.7 ? 0.05 : 0.11, R(0, 6), new THREE.Vector3(z, z, z))) }
++            }
++            // baldosas de piedra suelta: dos traviesas cada una, encajadas entre ellas
++            for(let k = 0; k + 1 < rows; k += 2) { const s = s0 + (k + 1) * step; if(!skip?.(s)) rocks[Math.floor(this.rand() * 3)].push(place(frame(s), 0, 0, this.rand() < 0.5 ? Math.PI : 0)) }
++            for(let j = Math.ceil(s0 / JOINT); j * JOINT < s0 + size; j++) for(const side of [-1, 1]) plates.push(place(frame(j * JOINT), side * GAUGE / 2, 0, 0))
++            ties.forEach((l, i) => put(far, 'traviesa' + i, l, tones[i])); put(close, 'sujecion', irons); put(close, 'brida', plates); rocks.forEach((l, i) => put(tiny, 'balasto' + i, l)); grass.forEach((l, i) => put(close, 'hierba' + i, l))
++            const rails = this.rails(frame, s0, size); g.add(rails); g.add(this.bed(frame, s0, size))
++            this.chunks.push({ x: mid.x, z: mid.z, group: g, far, close, tiny, rails })
++        }
++    }
++
++    sweep(frame, s0, size, points, every, extra)
++    {
++        const n = Math.max(1, Math.round(size / every)), position = [], normal = [], uvs = [], tag = [], index = []
++        // cada tramo del perfil, con sus propias normales: aristas vivas
++        for(let k = 0; k < points.length - 1; k++)
++        {
++            const a = points[k], b = points[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), nx = dy / l, ny = -dx / l, base = position.length / 3
++            for(let i = 0; i <= n; i++)
++            {
++                const s = s0 + size * i / n, f = frame(s)
++                for(const p of [a, b]) { position.push(f.x - f.tz * p[0], p[1], f.z + f.tx * p[0]); normal.push(-f.tz * nx, ny, f.tx * nx); uvs.push((k + (p === b ? 1 : 0)) * 0.11, s * 0.7); tag.push(p[2]) }
++                if(i) { const j = base + i * 2 - 2; index.push(j, j + 2, j + 1, j + 1, j + 2, j + 3) }
++            }
++        }
++        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setAttribute(extra, new THREE.Float32BufferAttribute(tag, 1)); g.setIndex(index)
++        return g
++    }
++
++    rails(frame, s0, size)
++    {
++        const g = mergeGeometries([-1, 1].map(side => this.sweep(frame, s0, size, PROFILE.map(([x, y, t]) => [x + side * GAUGE / 2, y, t]), 1.2, 'shine')))
++        const mesh = new THREE.Mesh(g, this.mat.rail); mesh.receiveShadow = true; return mesh
++    }
++
++    bed(frame, s0, size)
++    {
++        const line = [[2.4, -0.03], [2.2, 0.018], [1.9, 0.07], [1.55, 0.118], [1.0, 0.124], [0.5, 0.122], [0, 0.118], [-0.5, 0.122], [-1.0, 0.124], [-1.55, 0.118], [-1.9, 0.07], [-2.2, 0.018], [-2.4, -0.03]].map(([x, y]) => [x, y, x])
++        const mesh = new THREE.Mesh(this.sweep(frame, s0, size, line, 1.2, 'across'), this.mat.bed), p = mesh.geometry.attributes.position, t = mesh.geometry.attributes.uv; for(let i = 0; i < p.count; i++) t.setXY(i, p.getX(i) * 0.62, p.getZ(i) * 0.62)
++        mesh.receiveShadow = true; return mesh
++    }
++
++    // una pieza suelta (topera, palanca de cambio…)
++    single(name, x, z, yaw, y = 0) { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw; for(const p of this.part(name)) { const o = new THREE.Mesh(p.geometry, p.material); o.matrixAutoUpdate = false; o.matrix.copy(p.matrix); o.castShadow = o.receiveShadow = true; g.add(o) } this.group.add(g); return g }
++
++    update(p)
++    {
++        for(const c of this.chunks)
++        {
++            const d = Math.hypot(p.x - c.x, p.z - c.z), near = d < 20 + 12 * this.detail, mid = d < 45 + 25 * this.detail
++            if(c.group.visible !== (d < 330)) c.group.visible = d < 330
++            if(c.near !== near) { c.near = near; for(const o of c.tiny) o.visible = near }
++            if(c.mid !== mid) { c.mid = mid; c.rails.castShadow = mid; for(const o of c.close) o.visible = mid }
++            const ties = d < 170; if(c.ties !== ties) { c.ties = ties; for(const o of c.far) o.visible = ties }
++        }
++    }
++}
+diff --git a/world/src/world/shapes.js b/world/src/world/shapes.js
+index 81e801c..6f36d08 100644
+--- a/world/src/world/shapes.js
++++ b/world/src/world/shapes.js
+@@ -35,7 +35,7 @@ export function halts()
+         let nx = -t.z, nz = t.x
+         if(nx * (h.x - p.x) + nz * (h.z - p.z) < 0) { nx = -nx; nz = -nz }
+         // el pueblo tiene su andén en el centro de la recta
+-        const x = h.name === 'El Bosque' ? 0 : p.x, z = p.z
++        const x = h.name === 'El Bosque' ? STATION.x : p.x, z = p.z
+         return { name: h.name, hub: h, x, z, nx, nz, yaw: Math.atan2(nx, nz) }
+     })
+ }
+@@ -45,7 +45,7 @@ export function buildPaths()
+ {
+     const spawn = [SPAWN.x, SPAWN.z]
+     const cabin = [CABIN.x, CABIN.z + 5.5]
+-    const station = [STATION.x, STATION.z]
++    const station = [STATION.x, STATION.z - 12.4]        // la plaza, al pie de la escalinata
+     const [timber, brick, mill, stone] = HOUSES.slice(0, 4).map(h => front(h, 7.6))
+     const paths = [
+         { points: winding(spawn, cabin, 0.6), r: 1.35 },
+@@ -65,7 +65,7 @@ export function buildPaths()
+         { points: spline([stone, [-52, -6], [-78, 4], [-102, 32], west]), r: 1.3 },
+         { points: spline([timber, [56, -30], [88, -28], [122, -10], [134, 26], east]), r: 1.3 },
+         { points: spline([[CABIN.x + 6, CABIN.z], [14, -52], [2, -84], north]), r: 1.3 },
+-        { points: spline([[-6, 36], [-20, 44], [-22, 62], south]), r: 1.3 },
++        { points: spline([[25.5, 56], [16, 66], [0, 70.5], [-13, 77], south]), r: 1.3 },
+         { points: spline([south, [-26, 112], [-16, 124], [-20, 134]]), r: 1.2 },
+         { points: spline([[8, -122], [-30, -123], [-68, -132], [-102, -126], [-129, -129]]), r: 1.2 },
+     )
+@@ -77,7 +77,7 @@ export function buildPaths()
+     // de cada aldea a su andén
+     // carretera a la Calle Mayor, desde la estación, y salida hacia la aldea del este
+     paths.push(
+-        { points: spline([[STATION.x + 5, STATION.z - 4], [11.5, 43], [13.5, 50], [16, 62], [27, AVENUE.z]]), r: 1.4 },
++        { points: spline([station, [STATION.x + 16, 28], [12, 28.5], [21, 34], [26, 42], [26, 55], [24.5, 65], [27, AVENUE.z]]), r: 1.4 },
+         { points: spline([[85, AVENUE.z], [98, 74], [111, 70], east]), r: 1.3 },
+     )
+     // Valle del Lago: la carretera sigue desde la aldea del este, pasa entre los campos y rodea el lago por el sur
+@@ -107,7 +107,9 @@ export function buildShapes()
+         const [x, z] = front(h, 1.5)
+         shapes.push({ type: 'circle', x, z, r: 7.4, soft: 1.4, strength: 0.9 })
+     }
+-    shapes.push({ type: 'circle', x: STATION.x, z: STATION.z, r: 6.5, soft: 1.2, strength: 0.95 })
++    // la estación: plaza, edificio, los dos andenes y las vías
++    for(const [x0, x1, z, r] of [[-23, 23, -10.5, 3.2], [-15, 15, -4, 6.5], [-29, 31, 4, 4.5], [-31, 33, 11.7, 5], [-29, 31, 18.4, 3.8]]) shapes.push({ type: 'path', ax: STATION.x + x0, az: STATION.z + z, bx: STATION.x + x1, bz: STATION.z + z, r, soft: 0.8 })
++    shapes.push({ type: 'circle', x: STATION.x + 25, z: STATION.z - 6.2, r: 3.4, soft: 0.8 }) // depósito de agua
+ 
+     shapes.push({ type: 'path', ax: AVENUE.x - 27, az: AVENUE.z, bx: AVENUE.x + 27, bz: AVENUE.z, r: 5.7, soft: 0.6 })
+     for(const [x, z] of AVENUE_HOUSES) shapes.push({ type: 'circle', ...avenueWorld(x, z), r: 4.6, soft: 0.8, strength: 0.95 })
+@@ -124,7 +126,7 @@ export function buildShapes()
+         shapes.push({ type: 'path', ax: RIVER[i].x, az: RIVER[i].z, bx: RIVER[i + 2].x, bz: RIVER[i + 2].z, r: RIVER[i].w + 0.75, soft: 0.9, river: true })
+     const track = trackSamples(4)
+     for(let i = 0; i < track.length - 1; i++)
+-        shapes.push({ type: 'path', ax: track[i].x, az: track[i].z, bx: track[i + 1].x, bz: track[i + 1].z, r: 1.7, soft: 0.8 })
++        shapes.push({ type: 'path', ax: track[i].x, az: track[i].z, bx: track[i + 1].x, bz: track[i + 1].z, r: 2.3, soft: 0.6 })
+     // sembrados (sin césped)
+     for(const f of FIELDS) if(f.crop !== 'orchard')
+         shapes.push({ type: 'path', ax: f.x - f.w / 2 + f.d / 2, az: f.z, bx: f.x + f.w / 2 - f.d / 2, bz: f.z, r: f.d / 2, soft: 1.2 })

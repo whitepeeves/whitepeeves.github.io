@@ -147,7 +147,7 @@ export class Animals
             for(const g of [high, low]) { g.setAttribute('life', life); g.setAttribute('beat', beat); g.setAttribute('pose', pose) }
             const mesh = new THREE.InstancedMesh(high, material, list.length)
             mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-            this.scene.add(mesh); return { mesh, high, low }
+            mesh.userData.noShelter = true; this.scene.add(mesh); return { mesh, high, low }
         })
         const kind = KINDS[name], items = list.map(it =>
         {
@@ -198,7 +198,9 @@ export class Animals
                 const d = Math.hypot(a.x - eye.x, a.z - eye.z); nearest = Math.min(nearest, d)
                 if(d < h.distance + 15 && k.gait !== 'fly') this.live(a, k, dt, elapsed, eye, d, player)
                 const visible = d < h.distance; if(visible) shown++
-                p.set(a.x, a.y, a.z); q.setFromEuler(e.set(a.pitch ?? 0, a.yaw, a.roll ?? 0)); s.setScalar(visible ? a.size : 0)
+                // los pequeños andan por encima de la nieve; a los grandes les llega a las patas
+                const lift = this.snow && k.gait !== 'fly' && k.gait !== 'swim' && !a.still ? Math.max(this.snow.weather.depth * 0.16, this.snow.weather.depth - k.r * 0.7) : 0
+                p.set(a.x, a.y + lift, a.z); q.setFromEuler(e.set(a.pitch ?? 0, a.yaw, a.roll ?? 0)); s.setScalar(visible ? a.size : 0)
                 m.compose(p, q, s)
                 for(const { mesh } of h.meshes) mesh.setMatrixAt(i, m)
                 h.life.setXYZW(i, a.phase, a.stride, a.graze, a.seed); h.beat.setX(i, elapsed + a.seed * 30); h.pose.setXYZ(i, Math.cos(a.yaw) * a.size, Math.sin(a.yaw) * a.size, a.size)

@@ -2,7 +2,6 @@ import { coastZ, SAND } from '../world/coast.js'
 import { riverAt, FALLS } from '../world/river.js'
 import { avenueHeight } from '../world/avenue.js'
 import { distanceToShapes } from '../world/shapes.js'
-import { STATION } from '../config.js'
 
 // Sonido del mundo, sintetizado sobre la marcha: no descarga ni un solo archivo.
 const KEY = 'mundo3d.sound'
@@ -96,14 +95,34 @@ export class Sound
     door() { if(!this.ready) return; this.puff({ f: 300, gain: 0.16, decay: 0.09, out: this.master }); for(let i = 0; i < 7; i++) this.tone({ f: 210 + i * 14 + Math.random() * 20, to: 230 + i * 12, type: 'sawtooth', gain: 0.007, attack: 0.02, decay: 0.05, delay: 0.08 + i * 0.055, out: this.master }) }
     whistle() { if(!this.ready || this.trainAt < 0.004) return; const g = 0.11 * Math.sqrt(this.trainAt); for(const [d, l] of [[0, 0.45], [0.75, 1.3]]) for(const f of [523, 622, 784]) this.tone({ f: f * 0.985, to: f, gain: g, attack: 0.08, decay: l, delay: d, type: 'triangle', vibrato: 4, rate: 6, pan: this.trainPan }) }
 
+    // golpe de un objeto: madera, metal, balón o paja
+    knock(kind, force = 0.5)
+    {
+        if(!this.ready || force < 0.03) return
+        const g = Math.min(1, force), r = 0.85 + Math.random() * 0.3, out = this.master, now = this.ctx.currentTime; if(now - (this.knocked ?? 0) < 0.045) return; this.knocked = now
+        if(kind === 'metal') { for(const f of [1, 2.32, 3.9]) this.tone({ f: 640 * f * r, gain: 0.05 * g / f, attack: 0.002, decay: 0.35, out }); this.puff({ f: 2600, q: 1, gain: 0.12 * g, decay: 0.03, out }) }
+        else if(kind === 'ball') { this.tone({ f: 170 * r, to: 95, gain: 0.3 * g, attack: 0.002, decay: 0.09, out }); this.puff({ f: 900 * r, q: 0.8, gain: 0.16 * g, decay: 0.04, out }) }
+        else if(kind === 'grass') this.puff({ f: 900 * r, q: 0.5, gain: 0.2 * g, attack: 0.015, decay: 0.16, out })
+        else { this.puff({ f: 230 * r, q: 3, gain: 0.55 * g, decay: 0.1, out }); this.puff({ f: 780 * r, q: 2.5, gain: 0.2 * g, decay: 0.05, out }) }
+    }
+    // roce de la ropa y de la mano al agarrarse, tomar impulso o sentarse
+    body(kind)
+    {
+        if(!this.ready) return
+        const r = 0.9 + Math.random() * 0.2, out = this.master
+        this.puff({ f: 1900 * r, q: 0.7, gain: kind === 'jump' ? 0.05 : 0.07, attack: 0.03, decay: 0.12, out })
+        if(kind === 'grab' || kind === 'hop') { this.puff({ f: 480 * r, q: 1.4, gain: 0.16, decay: 0.05, delay: 0.05, out }); this.puff({ f: 2600 * r, q: 0.9, gain: 0.05, attack: 0.02, decay: 0.14, delay: 0.09, out }) }
+        if(kind === 'sit') this.puff({ f: 240, q: 2, gain: 0.14, decay: 0.09, delay: 0.34, out })
+    }
+
     get ready() { return this.ctx && this.on && this.ctx.state === 'running' }
 
-    step(kind, strong, side)
+    step(kind, strong, side, depth = 0)
     {
         const g = strong ? 1.35 : 1, r = 0.9 + Math.random() * 0.25, pan = side * 0.12, out = this.master
         if(kind === 'wood') { this.puff({ f: 210 * r, q: 2.5, gain: 0.34 * g, decay: 0.08, pan, out }); this.puff({ f: 1100 * r, q: 1.2, gain: 0.05 * g, decay: 0.03, pan, out }) }
         else if(kind === 'stone') { this.puff({ f: 1500 * r, q: 1.3, gain: 0.12 * g, decay: 0.035, pan, out }); this.puff({ f: 260 * r, gain: 0.13 * g, decay: 0.05, pan, out }) }
-        else if(kind === 'snow') { for(let i = 0; i < 4; i++) this.puff({ f: 1900 * r + i * 260, q: 2.2, gain: 0.07 * g, attack: 0.015, decay: 0.05, delay: i * 0.028, pan, out }) }
+        else if(kind === 'snow') { const n = 4 + Math.round(Math.min(5, depth * 14)); this.puff({ f: 150 * r, q: 0.8, gain: 0.1 * g * Math.min(1, depth * 5), attack: 0.03, decay: 0.12, pan, out }); for(let i = 0; i < n; i++) this.puff({ f: 1900 * r + i * 260, q: 2.2, gain: 0.07 * g, attack: 0.015, decay: 0.05, delay: i * 0.028, pan, out }) }
         else if(kind === 'water') { this.puff({ f: 700 * r, sweep: 1700, q: 0.8, gain: 0.22 * g, attack: 0.02, decay: 0.2, pan, out }); this.tone({ f: 420 * r, to: 900 * r, gain: 0.03, decay: 0.08, delay: 0.07, pan, out }) }
         else if(kind === 'gravel') for(let i = 0; i < 3; i++) this.puff({ f: 2300 * r + i * 500, q: 1.1, gain: 0.075 * g, decay: 0.03, delay: i * 0.017 * r, pan, out })
         else if(kind === 'sand') this.puff({ f: 1200 * r, q: 0.6, gain: 0.08 * g, attack: 0.025, decay: 0.1, pan, out })
@@ -114,23 +133,27 @@ export class Sound
     {
         const { x, y, z } = player.position
         if(world.interiors.current) return 'wood'
-        if(world.train.floorAt?.(x, z) != null) return Math.hypot(x - STATION.x, z - STATION.z) < 14 && y < 0.95 ? 'stone' : 'wood'
+        if(player.lighthouse?.floorAt(x, z, y) != null) return y > 16 && player.lighthouse.room(player.position) ? 'wood' : 'stone'
+        if(player.brushing) return 'snow'
+        if(player.railway?.floorAt(x, z) != null || player.aboard) return 'wood'
+        if(world.train.station.floorAt(x, z) != null) return /despacho|correos/.test(world.train.station.roomId) ? 'wood' : 'stone'
+        if(world.train.floorAt(x, z, y) != null) return y > 0.2 ? 'wood' : 'gravel'
         if(y < -0.55 && riverAt(x, z, 8)) return 'water'
-        if(y > 26) return 'snow'
+        if(world.snow.at(x, z, y) > 0.015) return 'snow'
         if(avenueHeight(x, z) > 0) return 'stone'
         if(world.river.deck(x, z) != null) return 'wood'
         const c = coastZ(x); if(z > c - 4 && y > 0.2) return 'wood'; if(z > c - SAND) return 'sand'
         return y > 2 || distanceToShapes(this.shapes, x, z) < 0.2 ? 'gravel' : 'grass'
     }
 
-    update(dt, { player, camera, wind, peak, train, interiors, river, night, paused, playing })
+    update(dt, { player, camera, wind, peak, train, interiors, river, night, paused, playing, snow })
     {
         const c = this.ctx; if(!c) return
         const t = c.currentTime, set = (param, value, k = 0.35) => param?.setTargetAtTime(value, t, k)
         set(this.master.gain, !this.on || !playing || document.hidden ? 0 : paused ? 0.25 : 0.85, 0.2)
         if(!this.ready || !playing) return
         // los bucles se reajustan diez veces por segundo; de sobra para el oído
-        const p = player.position, indoors = interiors.current !== null && interiors.current !== undefined, right = this.right ??= { x: 1, z: 0 }
+        const p = player.position, indoors = !!(interiors.current || train.room?.(p) || train.station.room || player.lighthouse?.room(p)), right = this.right ??= { x: 1, z: 0 }
         const yaw = Math.atan2(camera.matrixWorld.elements[8], camera.matrixWorld.elements[10]); right.x = Math.cos(yaw); right.z = -Math.sin(yaw)
         const panTo = (x, z) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) + 4; return clamp((dx * right.x + dz * right.z) / d, -1, 1) * 0.8 }
         if((this.clock += dt) > 0.1)
@@ -139,15 +162,17 @@ export class Sound
             const high = clamp((p.y - 12) / 26), gust = wind.gust
             set(this.outside.frequency, indoors ? 520 : 16000, 0.18); set(this.outside.gain, 1)
             set(this.wind.gain, (0.05 + gust * gust * 0.32) * (1 + high * 0.9)); set(this.wind.filters[0].frequency, 220 + gust * 420)
-            set(this.howl.gain, high * (0.05 + gust * 0.16) * (0.5 + peak.snowing)); set(this.howl.filters[0].frequency, 380 + gust * 420)
-            set(this.leaves.gain, gust * gust * 0.05 * (1 - high))
+            const storm = snow.weather.storm * (0.55 + snow.weather.surge * 0.45), hush = Math.min(1, snow.weather.depth * 4)
+            set(this.howl.gain, high * (0.05 + gust * 0.16) * (0.5 + peak.snowing) + storm * 0.2); set(this.howl.filters[0].frequency, 380 + gust * 420 + storm * 160)
+            if(storm > 0.02) set(this.wind.gain, (0.05 + gust * gust * 0.32) * (1 + high * 0.9 + storm * 1.3))
+            set(this.leaves.gain, gust * gust * 0.05 * (1 - high) * (1 - hush * 0.7))
             const r = riverAt(p.x, p.z, 30), d = r ? Math.max(0, r.d - r.w) : 99, flow = r ? near(d, 0, 28) * (1 - r.still * 0.85) : 0, side = r ? panTo(p.x - r.side * -r.tz * r.d, p.z - r.side * r.tx * r.d) : 0
             set(this.river.gain, flow * 0.2); set(this.babble.gain, flow * flow * (0.1 + Math.random() * 0.06), 0.12); set(this.river.pan, side); set(this.babble.pan, side)
             const f = Math.hypot(p.x - FALLS.x, p.z - FALLS.z); set(this.fall.gain, near(f, 5, 75) * 0.42); set(this.fall.pan, panTo(FALLS.x, FALLS.z))
             // las olas vienen y se van
             const sea = near(Math.max(0, coastZ(p.x) - p.z), 2, 85), swell = 0.5 + 0.5 * Math.sin(t * 0.72), wash = Math.pow(0.5 + 0.5 * Math.sin(t * 0.72 - 1.1), 3)
             set(this.waves.gain, sea * (0.12 + swell * 0.3)); set(this.hiss.gain, sea * wash * 0.075)
-            const hearth = indoors && !/granero|molino|taller/.test(interiors.current.plan.theme) ? 1 : 0; set(this.fire.gain, hearth * 0.12)
+            const hearth = indoors && interiors.current && !/granero|molino|taller/.test(interiors.current.plan.theme) ? 1 : 0; set(this.fire.gain, hearth * 0.12)
             if(hearth && Math.random() < 0.3) this.puff({ f: 1500 + Math.random() * 2500, q: 3, gain: 0.02 + Math.random() * 0.05, decay: 0.012, out: this.inside })
             const loco = train.cars?.[0]?.group.position; this.trainAt = 0
             if(loco)
@@ -166,7 +191,8 @@ export class Sound
             if(this.rail > 6) { this.rail = 0; for(const w of [0, 0.11]) this.puff({ f: 950, q: 3, gain: this.trainAt * 0.14, decay: 0.03, delay: w, pan: this.trainPan }) }
         }
         // pájaros de día, grillos y algún búho de noche
-        const wild = p.y < 20 && !indoors
+        // bajo la nevada el campo se calla
+        const wild = p.y < 20 && !indoors && snow.weather.fall < 0.3 && snow.weather.depth < 0.12
         if(wild && (this.bird -= dt) < 0 && night < 0.4) { this.bird = 1.2 + Math.random() * 5; this.sing() }
         if(wild && (this.cricket -= dt) < 0 && night > 0.5)
         {
@@ -179,10 +205,10 @@ export class Sound
         {
             this.stride += dt * player.speed
             const run = player.speed > 4, length = run ? 1.22 : 0.78
-            if(this.stride > length) { this.stride = 0; this.foot *= -1; this.step(this.surface(player, { interiors, train, river }), run, this.foot) }
+            if(this.stride > length) { this.stride = 0; this.foot *= -1; this.step(this.surface(player, { interiors, train, river, snow }), run, this.foot, snow.at(p.x, p.z, p.y)) }
         }
         else this.stride = 0.5
-        if(player.grounded && !this.wasGrounded) this.step(this.surface(player, { interiors, train, river }), true, 0)
+        if(player.grounded && !this.wasGrounded) this.step(this.surface(player, { interiors, train, river, snow }), true, 0, snow.at(p.x, p.z, p.y))
         this.wasGrounded = player.grounded
         if(indoors !== this.wasIndoors) { if(this.wasIndoors !== undefined) this.door(); this.wasIndoors = indoors }
     }

@@ -7,6 +7,7 @@ const cache = new WeakMap()
 
 export function farGeometry(source, ratio = 0.22)
 {
+    if(source.userData.whole) return null // pieza que se rompería al simplificar
     if(source.userData.far) return source.userData.far
     if(cache.has(source)) return cache.get(source)
     const triangles = source.index ? source.index.count / 3 : 0

@@ -1,7 +1,7 @@
 // Entrada: teclado (WASD y flechas), ratón (arrastrar o bloqueo de puntero) y táctil (joystick + arrastre).
 export class Controls
 {
-    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap })
+    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap, onWeather })
     {
         this.canvas = canvas
         this.cameraRig = cameraRig
@@ -22,19 +22,21 @@ export class Controls
             if(!this.enabled) return
             if(keyMap[e.code]) { this.keys.add(keyMap[e.code]); e.preventDefault() }
             else if(e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.keys.add('run')
-            else if(e.code === 'Space') { this.jumpPressed = true; e.preventDefault() }
+            else if(e.code === 'Space') { this.jumpPressed = true; this.keys.add('jump'); e.preventDefault() }
             else if(e.code === 'KeyE' || e.code === 'Enter') onInteract?.()
             else if(e.code === 'KeyM' || e.code === 'Tab') { onMenu?.(); e.preventDefault() }
             else if(e.code === 'KeyV' || e.code === 'KeyC') cameraRig.toggle()
             else if(e.code === 'KeyG') onMap?.()
             else if(e.code === 'KeyN') onSound?.()
             else if(e.code === 'KeyT') onTime?.()
+            else if(e.code === 'KeyH') onWeather?.()
             else if(e.code === 'KeyR' || e.code === 'Home') onReset?.()
         })
         addEventListener('keyup', (e) =>
         {
             if(keyMap[e.code]) this.keys.delete(keyMap[e.code])
             else if(e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.keys.delete('run')
+            else if(e.code === 'Space') this.keys.delete('jump')
         })
         addEventListener('blur', () => this.keys.clear())
 
@@ -127,7 +129,8 @@ export class Controls
         canvas.addEventListener('pointerup', endLook)
         canvas.addEventListener('pointercancel', endLook)
 
-        root.querySelector('[data-action="jump"]')?.addEventListener('pointerdown', () => { this.jumpPressed = true })
+        root.querySelector('[data-action="jump"]')?.addEventListener('pointerdown', () => { this.jumpPressed = true; this.keys.add('jump') })
+        for(const end of ['pointerup', 'pointercancel', 'pointerleave']) root.querySelector('[data-action="jump"]')?.addEventListener(end, () => this.keys.delete('jump'))
         root.querySelector('[data-action="run"]')?.addEventListener('pointerdown', (e) =>
         {
             t.run = !t.run
@@ -140,7 +143,7 @@ export class Controls
     // Devuelve el vector de movimiento y las acciones de este fotograma
     read()
     {
-        if(!this.enabled) return { x: 0, y: 0, run: false, jump: false }
+        if(!this.enabled) return { x: 0, y: 0, run: false, jump: false, hold: false }
 
         let x = (this.keys.has('r') ? 1 : 0) - (this.keys.has('l') ? 1 : 0)
         let y = (this.keys.has('f') ? 1 : 0) - (this.keys.has('b') ? 1 : 0)
@@ -157,6 +160,6 @@ export class Controls
 
         const jump = this.jumpPressed
         this.jumpPressed = false
-        return { x, y, run, jump }
+        return { x, y, run, jump, hold: this.keys.has('jump') }
     }
 }

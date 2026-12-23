@@ -1,14 +1,15 @@
 import * as THREE from 'three/webgpu'
-import { step, sin, cos, smoothstep, mix, float, mod, texture, transformNormalToView, varying, cameraPosition, positionWorld, vec3, vec2, Fn, attribute, uniform, uniformArray, length, color, normalize, dot, max, min, pow, fract, floor, cross, sign, abs, select } from 'three/tsl'
+import { step, sin, cos, smoothstep, mix, float, mod, texture, transformNormalToView, varying, cameraPosition, positionWorld, vec3, vec2, Fn, attribute, uniform, length, color, normalize, dot, max, min, pow, fract, floor, cross, sign, abs, select } from 'three/tsl'
 import { day } from '../world/daylight.js'
+import { tread } from './Tread.js'
 
 // La hierba. Tres campos de briznas que se reciclan alrededor del jugador (mod sobre el tamaño):
 //   cerca   briznas finas de verdad (1 a 2 cm), curvas, con nervio, espiga y matas que se abren desde su centro
 //   medio   menos briznas y algo más anchas, hasta donde ya no se distinguen
 //   lejos   haces sueltos que se funden con el color del suelo: el prado no se corta a la vista
 // La altura la manda lo pisado que está el sitio (GrassMask.wear): a ras en los caminos, corta y aplastada en la
-// orilla, y crece poco a poco hasta la pradera, con zonas altas, bajas y secas. Se aparta al paso del jugador y
-// tarda unos segundos en levantarse.
+// orilla, y crece poco a poco hasta la pradera, con zonas altas, bajas y secas. Se aparta al paso del jugador
+// (Tread.js) y asoma menos cuanta más nieve hay.
 const FULL = 280 // «subdivisions» de la calidad alta: el resto escala con ella
 // alturas de los vértices de cada brizna y su anchura (la punta cierra en un solo vértice)
 const FIELDS = [
@@ -16,7 +17,6 @@ const FIELDS = [
     { name: 'mid', radius: 23, density: 42, power: 1.8, levels: [0, 0.5, 1], wide: 1.9, from: 9.5 },
     { name: 'far', radius: 52, density: 6.5, power: 1.5, levels: [0, 1], wide: 4.6, from: 23 },
 ]
-const TRAIL = 8
 
 // cómo es el prado en cada punto (lo comparten las briznas y el suelo que tienen debajo):
 // verdor, sequedad, altura media de la pradera y cuánto ha crecido al alejarse de lo pisado
@@ -34,13 +34,11 @@ const hash = p => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453))
 
 export class Grass
 {
-    constructor({ scene, noises, wind, mask, subdivisions = FULL })
+    constructor({ scene, noises, wind, mask, snow = null, subdivisions = FULL })
     {
-        Object.assign(this, { scene, noises, wind, mask, subdivisions })
+        Object.assign(this, { scene, noises, wind, mask, snow, subdivisions })
         this.sunDirection = day.sun
         this.eye = uniform(new THREE.Vector2())           // dónde está quien mira
-        // huellas: [x, z, fuerza]; la primera es el jugador
-        this.steps = Array.from({ length: TRAIL }, () => new THREE.Vector3(0, 0, 0)); this.trail = uniformArray(this.steps, 'vec3')
         this.stout = uniform(this.girth)                  // con menos briznas, algo más anchas
         this.group = new THREE.Group(); scene.add(this.group)
         this.fields = FIELDS.map(spec => this.field(spec))
@@ -91,7 +89,7 @@ export class Grass
         const vUp = varying(float(0), 'vGrassUp'), vSide = varying(float(0), 'vGrassSide'), vNormal = varying(vec3(0, 1, 0), 'vGrassNormal')
         const vTint = varying(vec3(0), 'vGrassTint'), vData = varying(vec3(0), 'vGrassData') // [oclusión, sequedad, distancia]
 
-        const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, metalness: 0 })
+        const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, metalness: 0 }); m.userData.snow = 'grass'
         m.positionNode = Fn(() =>
         {
             // sitio de la brizna: el campo se recicla alrededor de su centro
@@ -114,6 +112,9 @@ export class Grass
             const ear = step(0.955, seedB).mul(step(0.24, tall)).toVar()
             tall.mulAssign(ear.mul(0.5).add(1))
 
+            // la nevada la va enterrando
+            if(this.snow) tall.mulAssign(this.snow(p))
+
             // dónde sale: rala en lo pisado, tupida en el prado, y relevo sin corte entre un campo y el siguiente
             const reach = length(local), alive = smoothstep(0.1, 0.72, g.add(warp.sub(0.5).mul(0.3))).mul(mix(float(0.55), float(1), grown)).toVar()
             alive.mulAssign(smoothstep(float(spec.radius), float(spec.radius * 0.7), reach))
@@ -129,12 +130,7 @@ export class Grass
             const bend = seedB.mul(0.55).add(0.2).add(length(out).mul(0.35)).mul(mix(float(0.75), float(1.15), dry)).mul(ear.mul(-0.6).add(1)).toVar()
 
             // pisadas: se tumba hacia fuera
-            const push = vec2(0).toVar(), flat = float(0).toVar()
-            if(near) for(let i = 0; i < TRAIL; i++)
-            {
-                const s = this.trail.element(i), to = p.sub(s.xy), k = smoothstep(i ? 0.42 : 0.62, 0.08, length(to)).mul(s.z)
-                push.addAssign(normalize(to.add(0.0001)).mul(k)); flat.assign(max(flat, k))
-            }
+            const foot = far ? vec3(0) : tread.pushNode(p).toVar(), push = foot.xz, flat = foot.y.min(1)
 
             const wind = this.wind.offsetNode(p).toVar(), flutter = near ? sin(seedA.mul(40).add(wind.x.mul(26)).add(wind.y.mul(19))).mul(length(wind)).mul(0.18) : float(0)
             const tipOffset = lean.mul(bend).add(wind.mul(1.7)).add(lean.yx.mul(vec2(-1, 1)).mul(flutter)).add(push.mul(1.1)).mul(tall).toVar()
@@ -191,16 +187,10 @@ export class Grass
     }
 
     // focus: el jugador (o el centro del encuadre). camera: los campos se adelantan hacia donde se mira
-    update(focus, camera = null, dt = 0)
+    update(focus, camera = null)
     {
         const eye = camera?.position ?? focus; this.eye.value.set(eye.x, eye.z)
         const look = this.look ??= new THREE.Vector3(); if(camera) camera.getWorldDirection(look).setY(0).normalize(); else look.set(0, 0, 0)
         for(const f of this.fields) f.center.value.set(eye.x + look.x * f.spec.radius * 0.5, eye.z + look.z * f.spec.radius * 0.5)
-        if(focus.y === undefined || !dt) return
-        // rastro de pisadas: una cada medio metro; se levanta en unos ocho segundos
-        const [me, ...rest] = this.steps, low = focus.y < 0.35 ? 1 : 0; me.set(focus.x, focus.z, low)
-        for(const q of rest) q.z = Math.max(0, q.z - dt / 8)
-        const last = this.last ??= { x: 1e9, z: 0 }
-        if(low && Math.hypot(focus.x - last.x, focus.z - last.z) > 0.5) { last.x = focus.x; last.z = focus.z; const old = rest.reduce((a, b) => a.z < b.z ? a : b); old.set(focus.x, focus.z, 0.85) }
     }
 }

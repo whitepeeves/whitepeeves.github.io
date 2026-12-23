@@ -30,6 +30,7 @@ export class Daylight
     constructor({ scene, renderer, sun, hemi, fill, front, sky, lamps, count })
     {
         Object.assign(this, { scene, renderer, sun, hemi, fill, front, sky })
+        this.overcast = 0 // 0..1: nubes de nieve
         this.hour = START; this.target = null; this.paused = false
         this.spots = lamps
         // farolas de verdad: unas pocas luces que se mudan a los faroles más cercanos
@@ -56,7 +57,8 @@ export class Daylight
         const y = v.y; let k = KEYS.findIndex(q => q.y > y); if(k < 0) k = KEYS.length - 1; if(k === 0) k = 1
         const a = KEYS[k - 1], b = KEYS[k], t = THREE.MathUtils.clamp((y - a.y) / (b.y - a.y), 0, 1), m = this.mix
         for(const n of ['light', 'zenith', 'horizon', 'haze', 'ambient']) m[n].copy(a[n]).lerp(b[n], t)
-        const power = a.power + (b.power - a.power) * t, dark = THREE.MathUtils.smoothstep(-y, -0.12, 0.2)
+        const o = this.overcast; if(o > 0) { const up = 0.12 + 0.88 * THREE.MathUtils.smoothstep(y, -0.16, 0.35); m.haze.lerp(GREY.set('#b4bfcc').multiplyScalar(up), o * 0.9); m.horizon.lerp(GREY, o * 0.9); m.zenith.lerp(GREY.set('#8b98aa').multiplyScalar(up), o * 0.9); m.ambient.lerp(GREY.set('#c3cddb').multiplyScalar(up), o * 0.85); m.light.lerp(GREY.set('#dfe8f5'), o * 0.8) }
+        const power = (a.power + (b.power - a.power) * t) * (1 - o * 0.78), dark = THREE.MathUtils.smoothstep(-y, -0.12, 0.2)
         day.disc.value.copy(v); day.night.value = dark
         // bajo el horizonte la luz pasa a ser la de la luna, que sale por el lado contrario
         const moon = y < -0.05
@@ -68,6 +70,8 @@ export class Daylight
         this.fogClear.copy(m.haze).lerp(m.horizon, 0.55)
         this.scene.environmentIntensity = 0.55 * (0.3 + 0.7 * (1 - dark)) * (0.55 + 0.45 * Math.min(1, power / 3.6))
         this.hemi.intensity = 0.45 + dark * 0.3; this.hemi.color.set('#a9bff0').lerp(NIGHT_SKY, dark); this.hemi.groundColor.set('#6a6438').lerp(NIGHT_GROUND, dark)
+        // con el suelo blanco, la luz también llega rebotada desde abajo
+        const white = this.snowy ?? 0; this.hemi.groundColor.lerp(GREY.set('#c9d6ea').multiplyScalar(1 - dark * 0.7), white * 0.8); this.hemi.intensity += o * 0.75 * (1 - dark * 0.7)
         this.fill.intensity = 0.8 * (1 - dark * 0.72); this.front.intensity = 0.55 * (1 - dark * 0.85)
         // a pleno sol se cierra el diafragma, o la nieve y el mar se queman
         this.renderer.toneMappingExposure = 1.05 + dark * 0.42 - THREE.MathUtils.smoothstep(y, 0.5, 0.92) * 0.3
@@ -109,4 +113,5 @@ export class Daylight
         return `${String(h).padStart(2, '0')}:${String(m - m % 5).padStart(2, '0')}`
     }
 }
+const GREY = new THREE.Color()
 const NIGHT_SKY = new THREE.Color('#5f7bc4'), NIGHT_GROUND = new THREE.Color('#1d2430')

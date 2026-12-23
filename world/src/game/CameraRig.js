@@ -49,6 +49,9 @@ export class CameraRig
         this.targetDistance = THREE.MathUtils.clamp(this.targetDistance + delta, 2.6, 11)
     }
 
+    // en un vagón en marcha, la cámara va con él
+    carry(move, yaw) { move(this.position); move(this.lookAt); this.yaw += yaw }
+
     // Si la cámara quedara dentro de una casa, se acerca al personaje
     avoid(from, to)
     {
@@ -56,7 +59,7 @@ export class CameraRig
         for(let i = 1; i <= 24; i++)
         {
             p.lerpVectors(from, to, i / 24)
-            const inside = this.obstacles?.some(b =>
+            const inside = this.blocks?.some(f => f(p)) || this.obstacles?.some(b =>
             {
                 if(!b.h || p.y > b.h) return false
                 const dx = p.x - b.x, dz = p.z - b.z, c = Math.cos(b.rot), s = Math.sin(b.rot)
@@ -69,7 +72,16 @@ export class CameraRig
     // Dentro de una casa la cámara no atraviesa paredes ni techo
     confine(from, to)
     {
-        const r = this.room, c = Math.cos(r.rot), s = Math.sin(r.rot)
+        const r = this.room
+        if(r.round)
+        {
+            // cuarto redondo: hasta donde el rayo corta el cilindro
+            const ax = from.x - r.x, az = from.z - r.z, dx = to.x - from.x, dz = to.z - from.z, dy = to.y - from.y, a = dx * dx + dz * dz, b = ax * dx + az * dz, q = Math.min(-1e-4, ax * ax + az * az - r.round * r.round)
+            let t = a > 1e-8 ? Math.min(1, (-b + Math.sqrt(Math.max(0, b * b - a * q))) / a) : 1
+            if(dy > 1e-6) t = Math.min(t, (r.y1 - from.y) / dy); else if(dy < -1e-6) t = Math.min(t, (r.y0 - from.y) / dy)
+            to.lerpVectors(from, to.clone(), Math.max(0.05, t)); return
+        }
+        const c = Math.cos(r.rot), s = Math.sin(r.rot)
         const local = (p) => { const dx = p.x - r.x, dz = p.z - r.z; return [dx * c - dz * s, p.y, dx * s + dz * c] }
         const a = local(from), b = local(to), min = [-r.hx, r.y0, -r.hz], max = [r.hx, r.y1, r.hz]
         let t = 1
@@ -81,9 +93,9 @@ export class CameraRig
         to.lerpVectors(from, to.clone(), Math.max(0.05, t))
     }
 
-    update(dt, target, runAmount = 0, speed = 0)
+    update(dt, target, runAmount = 0, speed = 0, eyes = 1.62, floor = groundHeight)
     {
-        const wantLook = new THREE.Vector3(target.x, target.y + 1.45, target.z)
+        const wantLook = new THREE.Vector3(target.x, target.y + Math.max(0.7, eyes * 0.9), target.z)
         let wantPos
         let wantFov = 62 + runAmount * 6
 
@@ -102,11 +114,22 @@ export class CameraRig
                 wantLook.y + Math.sin(this.pitch) * this.distance,
                 wantLook.z + Math.cos(this.yaw) * cp * this.distance
             )
-            wantPos.y = Math.max(wantPos.y, groundHeight(wantPos.x, wantPos.z) + 0.7)
-            if(this.room) this.confine(wantLook, wantPos); else this.avoid(wantLook, wantPos)
+            wantPos.y = Math.max(wantPos.y, floor(wantPos.x, wantPos.z) + 0.6)
+            const clip = () => { if(this.room) this.confine(wantLook, wantPos); else this.avoid(wantLook, wantPos) }
+            clip()
+            // en sitios estrechos, cámara al hombro: el cuerpo se queda a un lado y se ve por dónde se va
+            const tight = THREE.MathUtils.clamp(1 - (wantPos.distanceTo(wantLook) - 0.5) / 1.9, 0, 1)
+            this.shoulder = this.snap ? tight : damp(this.shoulder ?? 0, tight, 5, dt)
+            if(this.shoulder > 0.01)
+            {
+                const side = 0.44 * this.shoulder, rx = Math.cos(this.yaw) * side, rz = -Math.sin(this.yaw) * side
+                const from = wantLook.clone(); wantPos.x += rx; wantPos.z += rz; wantPos.y += 0.16 * this.shoulder; wantLook.x += rx * 0.8; wantLook.z += rz * 0.8; wantLook.y += 0.1 * this.shoulder
+                if(this.room) this.confine(from, wantPos)
+            }
         }
 
-        const k = this.snap ? 1 : (this.focus ? 3.2 : 12)
+        const k = this.snap ? 1e4 : (this.focus ? 3.2 : 12)
+        if(this.snap) { this.distance = this.targetDistance; this.fov = wantFov }
         this.lookAt.x = damp(this.lookAt.x, wantLook.x, k, dt)
         this.lookAt.y = damp(this.lookAt.y, wantLook.y, k, dt)
         this.lookAt.z = damp(this.lookAt.z, wantLook.z, k, dt)
@@ -117,7 +140,10 @@ export class CameraRig
         const jump = this.snap
         this.snap = false
 
-        if(!this.focus) this.position.y = Math.max(this.position.y, groundHeight(this.position.x, this.position.z) + 0.6)
+        // al cruzar una puerta la cámara no atraviesa la pared mientras se recoloca
+        if(this.room && !this.focus) { const from = new THREE.Vector3(target.x, target.y + Math.max(0.7, eyes * 0.9), target.z); this.confine(from, this.position) }
+        this.close = Math.hypot(this.position.x - target.x, this.position.y - target.y - eyes * 0.85, this.position.z - target.z)
+        if(!this.focus) this.position.y = Math.max(this.position.y, floor(this.position.x, this.position.z) + 0.5)
         // primera persona: ojos del personaje, con un leve balanceo al andar
         this.blend = jump ? (this.first ? 1 : 0) : damp(this.blend, this.first && !this.focus ? 1 : 0, 9, dt)
         if(this.blend < 0.002) this.blend = 0; else if(this.blend > 0.998) this.blend = 1
@@ -127,7 +153,7 @@ export class CameraRig
         {
             this.bob += dt * speed * 2.05
             const sway = Math.min(1, speed / 3), cp = Math.cos(this.pitch)
-            const eye = new THREE.Vector3(target.x - Math.sin(this.yaw) * 0.1, target.y + 1.64 + Math.abs(Math.sin(this.bob)) * 0.045 * sway, target.z - Math.cos(this.yaw) * 0.1)
+            const eye = new THREE.Vector3(target.x - Math.sin(this.yaw) * 0.1, target.y + eyes + Math.abs(Math.sin(this.bob)) * 0.045 * sway, target.z - Math.cos(this.yaw) * 0.1)
             eye.x += Math.cos(this.yaw) * Math.sin(this.bob) * 0.022 * sway; eye.z -= Math.sin(this.yaw) * Math.sin(this.bob) * 0.022 * sway
             const ahead = new THREE.Vector3(eye.x - Math.sin(this.yaw) * cp * 4, eye.y - Math.sin(this.pitch) * 4, eye.z - Math.cos(this.yaw) * cp * 4)
             const e = this.blend * this.blend * (3 - 2 * this.blend)

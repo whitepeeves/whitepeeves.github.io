@@ -12,7 +12,7 @@ const SMOKE = { house_barn: null, house_timber: [2.5, 9.0, -0.9], house_brick: [
 const house = (id, x, z, cx, cz) => facing({ id, x, z, smoke: SMOKE[id] }, cx, cz)
 
 export const HOUSES = [
-    house('house_timber', 31, -18), house('house_brick', 27, 24), house('house_mill', -28, 25), house('house_stone', -34, -13),
+    house('house_timber', 31, -18), house('house_brick', 27, 24), house('house_mill', -39, 15), house('house_stone', -34, -13),
     // granja del oeste
     house('house_stone', -128, 58, -112, 62), house('house_mill', -110, 84, -112, 62), house('house_brick', -96, 56, -112, 62),
     house('house_barn', -134, 84, -112, 62),
@@ -40,16 +40,16 @@ export const HAMLETS = [
     { name: 'Los Molinos', x: 425, z: -92 },
 ]
 
-// Explanada reservada para la estación, junto a la vía
-export const STATION = { x: 0, z: 44 }
+// La estación: eje del edificio. Vía 1 a z + 9,4; andén de 62 m, de x − 31 a x + 31 (medidas en estacion/README.md)
+export const STATION = { x: -15, z: 39.1 }
 
 // Vía del tren: un circuito irregular por todo el valle, que pasa junto a cada aldea.
-// Recta a la altura de la estación del pueblo (z = STATION.z + 4,5).
+// Recta a la altura de la estación del pueblo (z = STATION.z + 9,4).
 export const TRACK_POINTS = [
-    [-30, 48.5], [-10, 48.5], [10, 48.5], [30, 48.5], [60, 45], [96, 36], [130, 36], [170, 41], [212, 48], [256, 50], [302, 47], [350, 44], [400, 45],
-    [446, 38], [486, 17], [509, -18], [511, -62], [491, -99], [466, -117], [441, -123.5], [424, -124], [407, -122], [388, -112], [370, -108], [350, -108], [330, -108], [310, -108], [292, -108], [252, -112], [214, -109],
+    [-45, 48.5], [-30, 48.5], [-10, 48.5], [10, 48.5], [22, 48.5], [32, 48.2], [60, 45], [96, 36], [130, 36], [170, 41], [212, 48], [256, 50], [302, 47], [350, 44], [400, 45],
+    [446, 38], [486, 17], [509, -18], [511, -62], [491, -99], [466, -117], [441, -123.5], [424, -124], [406, -121.5], [388, -115], [370, -109.5], [350, -108], [330, -108], [310, -108], [292, -108], [252, -112], [214, -109],
     [180, -101], [150, -97], [114, -97], [72, -105], [30, -102], [-10, -104], [-55, -112], [-104, -99], [-145, -63], [-163, -24], [-152, 12], [-126, 28],
-    [-92, 34], [-58, 46],
+    [-96, 33.5], [-72, 44], [-52, 48.3],
 ]
 // punto de la vía en cuyo entorno está el monte con el túnel
 export const TUNNEL = { x: 150, z: -97, length: 34 }

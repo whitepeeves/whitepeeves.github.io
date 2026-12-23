@@ -1,3 +1,4 @@
+import { floorLayer } from './Snow.js'
 import * as THREE from 'three/webgpu'
 import { attribute, positionWorld, positionLocal, positionView, normalWorldGeometry, transformNormalToView, normalize, texture, color, mix, smoothstep, float, vec2, vec3, time, sin, uniform, uv, materialColor, cameraPosition, floor, hash, length, fract, step, cos, varying } from 'three/tsl'
 import { day } from './daylight.js'
@@ -46,8 +47,7 @@ export class Peak
         this.summit(assets)
         this.pines(assets)
         this.boulders(assets)
-        this.footprints()
-        this.snowfall()
+        this.snowing = 0
         for(const q of this.lateBatches ?? []) batch(q)
         batch(this.statics, { cell: 60, distance: 150 })
     }
@@ -153,6 +153,7 @@ export class Peak
         const mesh = new THREE.Mesh(g, material)
         mesh.receiveShadow = true
         mesh.castShadow = true
+        material.userData.snow = 'ground'; floorLayer(mesh)
         this.scene.add(mesh)
     }
 
@@ -299,7 +300,7 @@ export class Peak
             for(let k = 0; k < 8 - (row > 2 ? row - 2 : 0); k++)
                 this.add(log, [bark, end_, end_], 0, 0.13 + row * 0.23, -1.0 + k * 0.265 + (row % 2) * 0.12, logs)
         this.add(new THREE.BoxGeometry(1.05, 0.1, 2.3), snow, 0, 1.32, -0.02, logs)
-        this.colliders.circles.push({ x: pile.x, z: pile.z, r: 1.1 })
+        this.colliders.circles.push({ x: pile.x, z: pile.z, r: 1.1, top: y + 1.15 })
 
         // montones de nieve contra las paredes
         const drift = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2)
@@ -379,95 +380,10 @@ export class Peak
         })
     }
 
-    // huellas del personaje en la nieve
-    footprints()
+    // en la cumbre nieva a ratos aunque en el valle haga bueno: 45 s de cada 100 (la nieve en sí está en Snow.js)
+    update(dt, elapsed)
     {
-        const geometry = new THREE.CircleGeometry(1, 16); geometry.rotateX(-Math.PI / 2); geometry.scale(0.085, 1, 0.16)
-        const material = new THREE.MeshStandardNodeMaterial({ color: '#8d9ab5', roughness: 0.9, transparent: true, opacity: 0.6, depthWrite: false })
-        this.steps = new THREE.InstancedMesh(geometry, material, 140)
-        this.steps.receiveShadow = true
-        this.steps.frustumCulled = false
-        const hidden = new THREE.Matrix4().makeScale(0, 0, 0)
-        for(let i = 0; i < 140; i++) this.steps.setMatrixAt(i, hidden)
-        this.stepIndex = 0
-        this.lastStep = new THREE.Vector3()
-        this.scene.add(this.steps)
-    }
-
-    step(player)
-    {
-        const p = player.position
-        if(!player.grounded || p.y < PEAK.height * 0.42 || p.distanceTo(this.lastStep) < 0.62) return
-        const dir = new THREE.Vector3(p.x - this.lastStep.x, 0, p.z - this.lastStep.z).normalize()
-        this.lastStep.copy(p)
-        const side = this.stepIndex % 2 ? 0.13 : -0.13
-        const x = p.x + dir.z * side, z = p.z - dir.x * side
-        const slope = peakHeight(x + dir.x * 0.2, z + dir.z * 0.2) - peakHeight(x - dir.x * 0.2, z - dir.z * 0.2)
-        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.atan(slope / 0.4), Math.atan2(dir.x, dir.z), 0, 'YXZ'))
-        this.steps.setMatrixAt(this.stepIndex++ % 140, new THREE.Matrix4().compose(new THREE.Vector3(x, peakHeight(x, z) + 0.035, z), q, new THREE.Vector3(1, 1, 1)))
-        this.steps.instanceMatrix.needsUpdate = true
-    }
-
-    // Nevada en tres capas: copos cercanos grandes y desenfocados, la cortina principal y polvo de nieve a ras de suelo.
-    // El viento los arrastra con la misma velocidad que al resto del mundo.
-    snowfall()
-    {
-        this.center = uniform(new THREE.Vector3()); this.amount = uniform(0); this.blown = uniform(new THREE.Vector3()); this.gust = uniform(0.4)
-        const flake = flakeTexture()
-        this.layers = []
-        const layer = (count, span, tall, size, speed, opacity, ground = false) =>
-        {
-            const geometry = new THREE.PlaneGeometry(1, 1), seeds = new Float32Array(count * 4)
-            for(let i = 0; i < seeds.length; i++) seeds[i] = this.rand()
-            geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4))
-            const seed = attribute('seed', 'vec4'), material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false })
-            const drop = seed.x.mul(0.7).add(0.65).mul(speed), t = time.add(seed.w.mul(60))
-            // cada copo planea describiendo su propia espiral
-            const curl = vec3(sin(t.mul(seed.y.mul(1.4).add(0.9))), 0, sin(t.mul(seed.x.mul(1.3).add(0.8)).add(2))).mul(ground ? 0.25 : 0.55)
-            const wrap = (v, c) => v.sub(c).mod(span).sub(span / 2).add(c)
-            const x = wrap(seed.x.mul(span).add(this.blown.x.mul(ground ? 1.5 : seed.z.mul(0.5).add(0.75))).add(curl.x), this.center.x)
-            const z = wrap(seed.z.mul(span).add(this.blown.z.mul(ground ? 1.5 : seed.x.mul(0.5).add(0.75))).add(curl.z), this.center.z)
-            const y = ground ? this.center.y.sub(1.6).add(seed.y.mul(seed.y).mul(1.1)).add(sin(t.mul(3)).mul(0.08)) : seed.y.mul(tall).sub(time.mul(drop)).mod(tall).add(this.center.y).sub(tall * 0.38)
-            const at = vec3(x, y, z), toCam = cameraPosition.sub(at), away = toCam.length(), dir = toCam.div(away)
-            const right = normalize(vec3(dir.z, 0, dir.x.negate())), upward = dir.cross(right)
-            const spin = t.mul(seed.y.sub(0.5).mul(3)), c = cos(spin), n = sin(spin), s = seed.w.mul(0.8).add(0.6).mul(size)
-            const px = positionLocal.x.mul(c).sub(positionLocal.y.mul(n)).mul(s), py = positionLocal.x.mul(n).add(positionLocal.y.mul(c)).mul(s)
-            material.positionNode = at.add(right.mul(px)).add(upward.mul(py))
-            const near = smoothstep(0.35, 1.6, varying(away)), far = smoothstep(span * 0.5, span * 0.32, varying(away))
-            const shape = texture(flake, uv().mul(0.5).add(vec2(floor(varying(seed.x).mul(2)).mul(0.5), floor(varying(seed.z).mul(2)).mul(0.5)))).r
-            material.colorNode = mix(color('#dfe8f6'), color('#ffffff'), varying(seed.y)).mul(day.ambient.mul(0.85).add(0.15))
-            material.opacityNode = shape.mul(near).mul(far).mul(opacity).mul(ground ? this.amount.mul(0.6).add(smoothstep(0.55, 1, this.gust).mul(0.7)).clamp(0, 1) : this.amount)
-            const mesh = new THREE.InstancedMesh(geometry, material, count); mesh.frustumCulled = false; mesh.renderOrder = 8
-            const m = new THREE.Matrix4(); for(let i = 0; i < count; i++) mesh.setMatrixAt(i, m)
-            this.scene.add(mesh); this.layers.push({ mesh, ground, count })
-        }
-        layer(4200, 42, 22, 0.085, 1.25, 0.95); layer(420, 9, 7, 0.05, 1.05, 0.7); layer(900, 34, 4, 0.16, 0, 0.28, true)
-        this.snowing = 0
-    }
-
-    update(dt, elapsed, camera, player, wind)
-    {
-        this.step(player)
-        // nieva a ratos: 45 s nevando de cada 100
         const cycle = elapsed % 100
-        const wanted = this.force ?? (cycle < 45 ? Math.min(1, cycle / 6, (45 - cycle) / 6) : 0)
-        this.amount.value = wanted
-        this.snowing = wanted
-        const air = wind.at(player.position.x, player.position.z), up = THREE.MathUtils.smoothstep(camera.position.y, 12, 36)
-        this.blown.value.x += air.x * dt * 0.55; this.blown.value.z += air.z * dt * 0.55; this.gust.value = wind.gust
-        const close = peakDistance(camera.position.x, camera.position.z) < PEAK.radius + 45
-        for(const l of this.layers) l.mesh.visible = close && !this.interiors.current && (l.ground ? up > 0.3 && (wanted > 0.01 || wind.gust > 0.55) : wanted > 0.01)
-        // ventisca: la niebla blanca se cierra cuando nieva arriba
-        const veil = wanted * up
-        this.veil = (this.veil ?? 0) + (veil - (this.veil ?? 0)) * Math.min(1, dt * 1.5)
-        const fog = this.scene.fog; this.clear ??= { near: fog.near, far: fog.far }; const plain = this.daylight?.fogClear ?? fog.color; fog.color.copy(plain); WHITEOUT.set('#d3dbe8').multiply(day.ambient.value)
-        if(this.veil > 0.002 || this.fogged)
-        {
-            fog.near = THREE.MathUtils.lerp(this.clear.near, 6, this.veil); fog.far = THREE.MathUtils.lerp(this.clear.far, 85 - wind.gust * 30, this.veil)
-            fog.color.lerp(WHITEOUT, this.veil); this.fogged = this.veil > 0.002
-        }
-        const near = peakDistance(camera.position.x, camera.position.z) < PEAK.radius + 12
-        if(near) this.center.value.copy(camera.position)
-        else this.center.value.set(PEAK.x, PEAK.height + 4, PEAK.z)
+        this.snowing = this.force ?? (cycle < 45 ? Math.min(1, cycle / 6, (45 - cycle) / 6) : 0)
     }
 }

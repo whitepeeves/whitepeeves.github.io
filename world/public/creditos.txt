@@ -1,6 +1,8 @@
 # Créditos
 
-- Personaje: Microsoft Rocketbox (MIT), ver `public/models/avatar-LICENSE.md`.
+- Personaje: Microsoft Rocketbox (MIT), ver `public/models/avatar-LICENSE.md`. Mochila propia.
+- Animaciones de saltar, trepar, rodar y sentarse: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+- Física de objetos: Rapier (Apache 2.0), https://rapier.rs
 - Texturas escaneadas, cielo HDRI, muebles y rocas: [Poly Haven](https://polyhaven.com) (CC0).
 - Animales: modelos de Sketchfab con licencia CC BY 4.0 (reducidos, reescalados y animados para este juego):
   - «Cow», de Josué Boisvert — https://sketchfab.com/3d-models/99d333e3b4e4470a8d7d38436489c001

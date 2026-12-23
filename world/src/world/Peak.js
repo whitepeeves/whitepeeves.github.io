@@ -300,7 +300,7 @@ export class Peak
             for(let k = 0; k < 8 - (row > 2 ? row - 2 : 0); k++)
                 this.add(log, [bark, end_, end_], 0, 0.13 + row * 0.23, -1.0 + k * 0.265 + (row % 2) * 0.12, logs)
         this.add(new THREE.BoxGeometry(1.05, 0.1, 2.3), snow, 0, 1.32, -0.02, logs)
-        this.colliders.circles.push({ x: pile.x, z: pile.z, r: 1.1 })
+        this.colliders.circles.push({ x: pile.x, z: pile.z, r: 1.1, top: y + 1.15 })
 
         // montones de nieve contra las paredes
         const drift = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2)

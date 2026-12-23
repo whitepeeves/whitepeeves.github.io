@@ -5,6 +5,11 @@ import { PLANS } from './houses.js'
 import { cull } from './Chunks.js'
 
 // Coloca la Calle Mayor. Devuelve sus árboles para plantarlos con los del juego (copas buenas, mismo viento).
+
+// cota de la cara de arriba de cada obstáculo bajo (medida sobre el modelo); el resto no se puede saltar
+const BOX_TOPS = { 4: 1.1, 6: 1.09, 7: 1.09, 9: 0.99, 10: 0.99, 13: 2.43, 15: 1.09, 16: 1.09, 18: 1.14, 19: 1.55, 25: 1.09, 26: 1.09, 29: 0.99, 30: 0.99 }
+const CIRCLE_TOPS = { 0: 1.26, 1: 1.37, 3: 1.34, 4: 0.84, 5: 0.71, 6: 1.04, 7: 0.51, 8: 1.15, 9: 1.15, 10: 0.99, 11: 0.49, 12: 1.01, 13: 1.27, 14: 1.45, 29: 0.99 }
+
 export class Street
 {
     constructor({ scene, colliders, assets, interiors, vapour })
@@ -56,8 +61,14 @@ export class Street
             if(name.startsWith('leaves_')) { o.material.map = assets.trees[name.slice(7)].canopy.material.map; o.material.alphaTest = 0.38; o.material.side = THREE.DoubleSide; o.material.transparent = false }
         })
 
-        for(const [x, z, r] of AVENUE_CIRCLES) colliders.circles.push({ ...avenueWorld(x, z), r })
-        for(const [x, z, hw, hd, rot] of AVENUE_BOXES) if(hw < 3 || hd < 3) colliders.boxes.push({ ...avenueWorld(x, z), hw, hd, rot: rot + AVENUE.rot, h: hw * hd > 4 ? 6.5 : 1.1 })
+        AVENUE_CIRCLES.forEach(([x, z, r], i) => colliders.circles.push({ ...avenueWorld(x, z), r, top: CIRCLE_TOPS[i] }))
+        AVENUE_BOXES.forEach(([x, z, hw, hd, rot], i) =>
+        {
+            if(hw >= 3 && hd >= 3) return
+            const bench = hw === 0.88 && hd === 0.34, at = avenueWorld(x, z), yaw = rot + AVENUE.rot
+            colliders.boxes.push({ ...at, hw, hd, rot: yaw, h: hw * hd > 4 ? 6.5 : 1.1, top: bench ? 0.6 : BOX_TOPS[i] })
+            if(bench) for(const u of [-0.42, 0.42]) colliders.seats.push({ x: at.x + Math.cos(yaw) * u + Math.sin(yaw) * 0.05, y: 0.61, z: at.z - Math.sin(yaw) * u + Math.cos(yaw) * 0.05, rot: yaw, ahead: 0.55 })
+        })
 
         // las ocho casas: la malla es común, así que se recortan todas de una vez
         model.updateMatrix()

@@ -204,11 +204,12 @@ export class Interiors
     }
 
     // altura del piso de la casa, del porche o de los escalones; null fuera
-    floorAt(x, z)
+    floorAt(x, z, level = null)
     {
         for(const h of this.houses)
         {
             if(Math.abs(x - h.e.x) > 9 || Math.abs(z - h.e.z) > 9) continue
+            if(level !== null && Math.abs(level - (h.e.y ?? 0)) > 3) continue
             const [lx, lz] = h.local(x, z), { plan } = h, y = h.e.y ?? 0, D = plan.front ?? plan.D / 2, d = plan.door
             if(Math.abs(lx) < plan.W / 2 - 0.1 && Math.abs(lz) < plan.D / 2 - 0.02 && (!plan.round || Math.hypot(lx, lz) < plan.round + 0.1)) return y + plan.floor
             const side = Math.abs(lx - d.u) < d.w / 2 + 0.32
@@ -375,6 +376,16 @@ export class Interiors
             it.size = it.box.getSize(new THREE.Vector3())
         }
     }
+    // dónde se apoya uno en un asiento y hacia dónde mira (de espaldas al respaldo)
+    sitting(it)
+    {
+        if(it.sit) return it.sit
+        const v = new THREE.Vector3(), all = []
+        for(const p of it.parts) { const a = p.geometry.attributes.position; for(let i = 0; i < a.count; i += 2) all.push(v.fromBufferAttribute(a, i).applyMatrix4(p.matrix).clone()) }
+        const w = Math.min(0.14, it.size.x * 0.3), centre = all.filter(q => Math.abs(q.x) < w && Math.abs(q.z) < w && q.y > 0.25 && q.y < 0.85).map(q => q.y).sort((a, b) => a - b), top = centre.length ? centre[Math.floor(centre.length * 0.9)] : 0.45
+        const back = all.filter(q => q.y > top + 0.22), mx = back.reduce((s, q) => s + q.x, 0) / (back.length || 1), mz = back.reduce((s, q) => s + q.z, 0) / (back.length || 1)
+        return it.sit = { top, face: back.length > 8 && Math.hypot(mx, mz) > 0.04 ? Math.round(Math.atan2(-mx, -mz) / (Math.PI / 2)) * Math.PI / 2 : 0 }
+    }
     furnish(h)
     {
         const { plan } = h, group = new THREE.Group()
@@ -391,7 +402,13 @@ export class Interiors
             const it = this.items.get(name); if(!it) { console.warn('falta mueble', name); return null }
             const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s)
             for(const p of it.parts) { const m = new THREE.Mesh(p.geometry, p.material); m.matrixAutoUpdate = false; m.matrix.copy(p.matrix); m.castShadow = false; m.receiveShadow = true; g.add(m) }
-            group.add(g); return g
+            group.add(g)
+            if(/chair|stool|bench$|day_bed|armchair/i.test(name))
+            {
+                const s0 = this.sitting(it), at = h.world(x, z), n = /bench|day_bed/.test(name) ? 2 : 1
+                for(let k = 0; k < n; k++) { const u = n > 1 ? (k - 0.5) * 0.7 : 0, turn = h.e.rot + ry, a = turn + s0.face; this.colliders.seats.push({ x: at.x + Math.cos(a) * u + Math.sin(a) * 0.04, y: (h.e.y ?? 0) + y + s0.top * s, z: at.z - Math.sin(a) * u + Math.cos(a) * 0.04, rot: a, ahead: 0.55 }) }
+            }
+            return g
         }
         const solid = (x, z, w, d, ry) => { const p = h.world(x, z); solids.push({ ...p, hw: w / 2, hd: d / 2, rot: h.e.rot + ry }); this.colliders.boxes.push(solids[solids.length - 1]) }
         // contra una pared: busca un tramo libre, sin tapar ventanas

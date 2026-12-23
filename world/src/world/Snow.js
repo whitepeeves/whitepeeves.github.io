@@ -260,16 +260,16 @@ export class Snow
     // ── Para el juego: cuánta nieve hay en un punto y cuánto cede
     at(x, z, y = 0)
     {
-        if(this.sheltered || this.weather.depth < 0.001 && y < 14 || this.covered(x, z)) return 0
+        if(this.sheltered || this.weather.depth < 0.001 && y < 14 || this.covered(x, z, y)) return 0
         return Math.max(this.weather.depth, THREE.MathUtils.smoothstep(y, 14, 21) * 0.24)
     }
     // casas, porches, tren, puentes, agua y orilla del mar
-    covered(x, z)
+    covered(x, z, y = 0)
     {
         const c = this.lastCover ??= { x: 1e9, z: 0, value: false }
         if(Math.abs(c.x - x) + Math.abs(c.z - z) < 0.05) return c.value
         c.x = x; c.z = z
-        return c.value = this.interiors?.floorAt(x, z) != null || this.train?.floorAt?.(x, z) != null || this.river?.deck(x, z) != null || riverGround(x, z) < -0.3 || z > coastZ(x) - 2
+        return c.value = this.interiors?.floorAt(x, z, y) != null || this.train?.floorAt?.(x, z, y) != null || this.lighthouse?.floorAt(x, z, y) != null || this.railway?.floorAt?.(x, z, y) != null || this.river?.deck(x, z) != null || riverGround(x, z) < -0.3 || z > coastZ(x) - 2
     }
     cell(x, z) { return Math.round(x / 0.45) * 100003 + Math.round(z / 0.45) }
     // 0 = sin pisar, 1 = ya hay camino abierto
@@ -312,7 +312,7 @@ export class Snow
         if(depth < 0.006 || player.riding) return
         for(const b of bones)
         {
-            const lift = Math.max(0, b.at.y - (this.ankles ?? 0.1) - ground), dx = b.tip.x - b.at.x, dz = b.tip.z - b.at.z, l = Math.hypot(dx, dz) || 1
+            const lift = Math.max(0, b.at.y - (this.ankles ?? 0.1) - ground) + this.footing(p.x, p.z, p.y), dx = b.tip.x - b.at.x, dz = b.tip.z - b.at.z, l = Math.hypot(dx, dz) || 1
             const sole = 0.095, ux = dx / l * sole, uz = dz / l * sole, touching = lift < depth
             // pie hundido: media suela por cada lado del centro de la bota
             if(touching) this.stamp(b.at.x + ux * 0.6, b.at.z + uz * 0.6, ux, uz, 0.062 + Math.min(0.035, depth * 0.1), lift)

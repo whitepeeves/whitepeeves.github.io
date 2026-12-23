@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { step, sin, cos, smoothstep, mix, float, mod, texture, transformNormalToView, varying, rotateUV, cameraPosition, positionWorld, vec3, vec2, modelWorldMatrix, Fn, attribute, uniform, atan, length, color, normalize, dot, max, pow } from 'three/tsl'
 import { day } from '../world/daylight.js'
+import { tread } from './Tread.js'
 
 // Césped del portfolio antiguo (World/Grass.js).
 // Se conserva sin cambios: campo de briznas que se reciclan alrededor del jugador (mod sobre el tamaño),
@@ -173,6 +174,10 @@ export class Grass
             // Wind (el del portfolio antiguo, aplicado a lo largo de la curva de la brizna)
             const wind = this.wind.offsetNode(worldPosition.xz).mul(up.mul(up)).mul(height).mul(2)
             vertexPosition.addAssign(vec3(wind.x, 0, wind.y))
+
+            // y se aparta al pisarla
+            const push = tread.pushNode(worldPosition.xz)
+            vertexPosition.addAssign(vec3(push.x, push.y.mul(-0.55), push.z).mul(up).mul(height).mul(vec3(1.15, 1, 1.15)))
 
             // Hide (far above)
             vertexPosition.y.addAssign(hidden.mul(100))

@@ -76,6 +76,10 @@ Personaje al saltar y trepar (`src/game/Player.js`, `Character.js`): cada gesto 
 calculan con la altura y el fondo reales del obstáculo. `Character.stand` apoya cada pie en lo que tiene debajo, con su inclinación, y
 `Player.balance` lleva el peso hacia dentro del apoyo. En los huesos solo se usan los nombres `Bip01_*`.
 
+Trenes (`src/world/Train.js`): `Convoy` lleva cuatro (tres si la vuelta baja de 2,2 km), repartidos a distancias iguales; hacia fuera se comporta como el más
+cercano al jugador, y si el de delante está cerca se espera en la parada. `Bajos.js` son bastidores, bojes, frenos y depósitos. De lejos se usa `solidFar`
+(lod.js), que no abre agujeros. `Quitanieves.js`: la cuña, la nieve que queda en cada metro de vía y los cordones de los lados; `snowcover.lying` los suma al manto.
+
 La hierba (`engine/Grass.js`) cubre los valles con `GrassMask` y el resto de la isla con `world/meadow.js`, que le da la altura del suelo, cuánta hay, lo lejos que queda lo pisado y lo seca que está. Si cambia el relieve no hay que tocar nada: se calcula al cargar.
 
 ### Rendimiento

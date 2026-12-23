@@ -40,7 +40,7 @@ import { installSnowCover, snow as snowfield, mapUV, lying } from './world/snowc
 import { Sound } from './game/Sound.js'
 import { Daylight, day } from './world/daylight.js'
 import { AVENUE_CIRCLES, avenueWorld } from './world/avenue.js'
-import { Train } from './world/Train.js'
+import { Convoy } from './world/Train.js'
 import { Animals } from './world/Animals.js'
 import { Toys } from './world/Toys.js'
 import { tread } from './engine/Tread.js'
@@ -206,8 +206,8 @@ async function main()
     cameraRig.obstacles = colliders.boxes; cameraRig.blocks = [p => lighthouse.blocks(p), p => tunnels.blocks(p, player.position)]
 
     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
-    const train = new Train({ scene, colliders, vapour, railway })
-    const snow = new Snow({ scene, renderer, noises, quality, weather, vapour })
+    const train = new Convoy({ scene, colliders, vapour, railway })
+    const snow = new Snow({ scene, renderer, noises, quality, weather, vapour, track: train.track })
     player.snow = snow; animals.snow = snow; Object.assign(snow, { interiors, river, train, lighthouse, railway })
     player.lands = lands; player.onDeep = () => { if(elapsed - (state.deep ?? -99) > 25) { state.deep = elapsed; ui.toast('El agua cubre: mejor dar la vuelta') } }
     player.train = train; player.camera = camera

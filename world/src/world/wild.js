@@ -141,7 +141,7 @@ export const TRAILS = [
     // a la ermita, sobre el prado
     way('Senda de la Ermita', 1.0, [[-40, -526], [-52, -566], [-66, -592], [-78, -618], [-62, -640], [-84, -654], [-70, -672], [-92, -684], [-104, -700]]),
 ]
-export const PADS = [{ name: 'refugio', x: 15, z: -291, r: 5.5, soft: 7, bare: true }, { name: 'mirador', x: 130, z: -275.4, r: 4.8, soft: 6, bare: true }, { name: 'ermita', x: -108, z: -705, r: 9, soft: 10, bare: true }, { name: 'acampada', x: 43, z: -293, r: 5, soft: 6, bare: true }]
+export const PADS = [{ name: 'refugio', x: 15, z: -291, r: 5.5, soft: 7, bare: true }, { name: 'mirador', x: 130, z: -275.4, r: 4.8, soft: 6, bare: true }, { name: 'ermita', x: -108, z: -705, r: 9, soft: 10, bare: true }, { name: 'acampada', x: 38.5, z: -295, r: 4.6, soft: 5, bare: true }]
 
 // ── Horneado
 const { x0, z0, cell, w, h } = GRID

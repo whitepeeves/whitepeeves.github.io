@@ -1,0 +1,428 @@
+diff --git a/world/src/config.js b/world/src/config.js
+index dfb91f3..c28c610 100644
+--- a/world/src/config.js
++++ b/world/src/config.js
+@@ -30,7 +30,7 @@ export const HAMLETS = [
+ ]
+ 
+ // Explanada reservada para la estación, junto a la vía
+-export const STATION = { x: 0, z: 44 }
++export const STATION = { x: -6, z: 44 } // andén de 30 m: hacia el oeste, para no tapar el paso a nivel de la Calle Mayor
+ 
+ // Vía del tren: un circuito irregular por todo el valle, que pasa junto a cada aldea.
+ // Recta a la altura de la estación del pueblo (z = STATION.z + 4,5).
+diff --git a/world/src/main.js b/world/src/main.js
+index 0fcd74f..8abade4 100644
+--- a/world/src/main.js
++++ b/world/src/main.js
+@@ -182,9 +182,10 @@ async function main()
+     player.train = train; player.camera = camera
+     const fireflies = new Fireflies({ scene, colliders })
+     train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle(); train.whistle() }
++    train.station.onDoor = () => sound.door()
+     train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
+     // farolas del pueblo, de la Calle Mayor y de la estación
+-    const lampSpots = [...lampPosts.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-6.35, 2.35], [6.35, 2.35], [0, 2.3]].map(([x, z]) => ({ x: STATION.x + x, y: 3.1, z: STATION.z + z }))]
++    const lampSpots = [...lampPosts.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-14.1, 0.55], [14.1, 0.55], [-4.6, -10.9], [4.6, -10.9]].map(([x, z]) => ({ x: STATION.x + x, y: 3.6, z: STATION.z + z }))]
+     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
+     daylight.glow(lampPosts.glow, 0.7, 3.2)
+     peak.daylight = daylight
+@@ -391,7 +392,7 @@ async function main()
+         river.update(dt, player)
+         river.fallsRig.update(dt, camera, vapour, elapsed)
+         interiors.update(dt, elapsed, player)
+-        cameraRig.room = interiors.current?.room ?? null
++        cameraRig.room = interiors.current?.room ?? train.station.room
+         peak.update(dt, elapsed, camera, player, wind)
+         ambient.update(elapsed, state.mode === 'welcome' ? new THREE.Vector3(zone.x, 0, zone.z) : player.position, dt, wind, (x, z) => player.groundAt(x, z))
+ 
+diff --git a/world/src/world/Estacion.js b/world/src/world/Estacion.js
+new file mode 100644
+index 0000000..a3f6e74
+--- /dev/null
++++ b/world/src/world/Estacion.js
+@@ -0,0 +1,181 @@
++import * as THREE from 'three/webgpu'
++import { texture, uv, attribute, uniform, vec3, float, mix, color, materialColor, vertexColor } from 'three/tsl'
++
++// La estación grande (blender/build_estacion.py): edificio con cuatro salas, puertas que se abren al pasar, luz horneada y colisiones.
++//   const estacion = new Estacion({ scene, colliders, x, z, loadModel, loadTexture, loadJson })
++//   await estacion.load()                  // fachada, andén y puertas; el interior se carga solo al acercarse
++//   estacion.update(dt, player, { night }) // night: 0 día … 1 noche
++//   estacion.floorAt(x, z)                 // altura del suelo, o null fuera
++//   estacion.room                          // sala en la que está el jugador (para confinar la cámara), o null
++// La luz va en un mapa por edificio: R = oclusión, G = lámparas, B = claridad de las ventanas (G y B en raíz cuadrada).
++const TEX = { // material: [textura, metal, rugosidad, relieve]
++    plaster: ['plaster_white', 0, 1, 1, 'plaster'], wall: ['wall_plaster'], stone: ['flag', 0, 1, 1, 'stone'], brick: ['brick'], teja: ['rooftile', 0, 1, 1, 'plaster'], beam: ['planks_dark', 0, 1, 1, 'log_side'], wood: ['st_varnish'], pwood: ['paint_white', 0, 1, 1, 'barnwood'], paint: ['st_paint', 0.15],
++    iron: ['iron', 0.55], brassm: ['st_brass', 0.85], pavers: ['st_pavers'], hydro: ['st_hydro'], parquet: ['st_parquet'], checker: ['st_checker'], plank: ['floor_wood'], tile: ['st_tile'], marble: ['st_marble'], leather: ['st_leather'], cloth: ['canvas'], print: ['st_atlas', 0, 0.75, 0], plant: [null, 0, 0.85, 0], mirrorm: [null, 1, 0.07, 0],
++}
++const NEAR = 1.75, AWAY = 2.5, SWING = 1.5
++
++export class Estacion
++{
++    constructor({ scene, colliders, x = 0, z = 44, loadModel, loadTexture, loadJson, simplify = null })
++    {
++        Object.assign(this, { scene, colliders, x, z, loadModel, loadTexture, loadJson, simplify })
++        this.group = new THREE.Group(); this.group.position.set(x, 0, z); scene.add(this.group)
++        this.doors = []; this.fans = []; this.materials = new Map(); this.room = null; this.data = null; this.inside = null
++        this.lampsIn = uniform(0.6); this.lampsOut = uniform(0); this.daylight = uniform(1); this.near = uniform(0); this.dark = uniform(0)
++        this.interiorAt = 46; this.furnitureAt = 32; this.simpleAt = 75
++    }
++
++    async load()
++    {
++        const [data, model, light] = await Promise.all([this.loadJson('estacion'), this.loadModel('estacion'), this.loadTexture('estacion_ext', false)])
++        this.data = data; light.flipY = false; light.wrapS = light.wrapT = THREE.ClampToEdgeWrapping; this.lightOut = light
++        this.shell = this.dress(model.scene, light, false); this.group.add(this.shell)
++        const { x, z } = this
++        for(const [bx, bz, hw, hd, rot, h] of data.boxes) this.colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot, h })
++        for(const [cx, cz, r] of data.circles) this.colliders.circles.push({ x: x + cx, z: z + cz, r })
++        for(const d of data.doors)
++        {
++            const box = { x: x + d.x, z: z + d.z, hw: d.w / 2, hd: 0.06, rot: d.rot, h: 0, off: false }
++            this.colliders.boxes.push(box); this.doors.push({ ...d, box, open: 0, side: 1, want: false, nodes: [] })
++        }
++        this.adopt(this.shell)
++    }
++
++    async loadInterior()
++    {
++        const [model, light] = await Promise.all([this.loadModel('estacion_interior'), this.loadTexture('estacion_int', false)])
++        light.flipY = false; light.wrapS = light.wrapT = THREE.ClampToEdgeWrapping
++        this.inside = this.dress(model.scene, light, true); this.group.add(this.inside); this.adopt(this.inside)
++        this.inside.traverse(o => { if(/^fan_/.test(o.name) && !o.isMesh) this.fans.push(o) })
++        const furniture = await this.loadModel('furniture'); this.furnish(furniture.scene)
++    }
++
++    // hojas de puerta: nodos con el origen en la bisagra
++    adopt(root) { for(const d of this.doors) for(const l of d.leaves) { const node = root.getObjectByName(l.node); if(node) d.nodes.push({ node, dir: l.dir }) } }
++
++    dress(root, light, inside)
++    {
++        root.updateMatrixWorld(true)
++        root.traverse(o =>
++        {
++            if(!o.isMesh) return
++            const name = o.material.name.replace(/\.\d+$/, ''), flat = /glass|glow|decal/.test(name)
++            o.material = this.material(name, light, inside)
++            o.castShadow = !flat && (!inside || /door_/.test(o.parent?.name ?? '')); o.receiveShadow = !/glow/.test(name)
++            if(name === 'glass') o.renderOrder = 5
++            if(name === 'decal') o.renderOrder = 2
++            if(!flat && this.simplify && !inside) { const low = this.simplify(o.geometry); if(low) (this.detail ??= []).push({ o, high: o.geometry, low }) }
++        })
++        return root
++    }
++
++    material(name, light, inside)
++    {
++        const key = name + (inside ? '/in' : '')
++        if(this.materials.has(key)) return this.materials.get(key)
++        const m = new THREE.MeshStandardNodeMaterial(); this.materials.set(key, m); m.name = name
++        if(name === 'glow')
++        {
++            m.color.set('#fff1d0'); m.roughness = 0.4; m.emissiveNode = color('#ffc676').mul(inside ? this.lampsIn.mul(2.6) : this.lampsOut.mul(3.2).add(0.12)); return m
++        }
++        if(name === 'glass')
++        {
++            // de cerca, cristal; de lejos, reflejo oscuro de día y ventana encendida de noche
++            m.transparent = true; m.depthWrite = false; m.roughness = 0.08; m.side = THREE.DoubleSide
++            m.colorNode = mix(color('#2b3438'), color('#cfdcdc'), this.near); m.opacityNode = mix(float(0.93), float(0.16), this.near)
++            m.emissiveNode = color('#ffb45e').mul(this.dark).mul(mix(float(0.75), float(0.03), this.near)); return m
++        }
++        if(name === 'decal')
++        {
++            m.map = this.map('st_dirt', 'a', true); m.transparent = true; m.depthWrite = false; m.roughness = 0.95; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.opacity = 0.8
++            if(inside) m.aoNode = float(0.3); return m
++        }
++        const [tex, metal = 0, rough = 1, bump = 1, relief] = TEX[name] ?? [null]
++        m.vertexColors = true; m.metalness = metal; m.roughness = rough
++        if(tex) { m.map = this.map(tex, 'a', true); if(bump) { m.normalMap = this.map(relief ?? tex, 'n'); m.roughnessMap = this.map(relief ?? tex, 'r') } }
++        if(name === 'mirrorm') m.color.set('#b9c2c2')
++        if(name === 'plant') m.side = THREE.DoubleSide
++        this.lit(m, texture(light, uv(1)).rgb.mul(attribute('_light', 'vec4').rgb), inside, true)
++        return m
++    }
++
++    // suma la luz horneada al material. bake = (oclusión, lámparas, ventanas)
++    lit(m, bake, inside, tinted)
++    {
++        const albedo = tinted ? materialColor.rgb.mul(vertexColor().rgb) : materialColor.rgb, top = this.data.top
++        const lamps = bake.y.mul(bake.y).mul(top.lamp).mul(inside ? this.lampsIn : this.lampsOut), sky = bake.z.mul(bake.z).mul(top.day).mul(this.daylight)
++        const glow = m.metalness > 0.6 ? 0.75 : 1
++        m.emissiveNode = inside ? albedo.mul(color('#ffc98a').mul(lamps.mul(1.3)).add(vec3(0.86, 0.95, 1.08).mul(sky.mul(2.3)))).mul(glow) : albedo.mul(color('#ffb866')).mul(lamps.mul(1.3))
++        m.aoNode = inside ? bake.x.mul(m.metalness > 0.6 ? 0.5 : 0.22) : bake.x
++    }
++
++    map(name, kind, srgb = false)
++    {
++        const t = this.loadTexture(`${name}_${kind}`, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.flipY = /^st_atlas/.test(name) || /^st_dirt/.test(name) ? false : t.flipY; if(srgb) t.colorSpace = THREE.SRGBColorSpace; return t
++    }
++
++    // muebles escaneados (los mismos de las casas), cada uno con la luz que le toca en su sitio
++    furnish(library)
++    {
++        library.updateMatrixWorld(true)
++        const items = new Map(), holder = this.furniture = new THREE.Group(); this.group.add(holder)
++        for(const piece of library.children)
++        {
++            const parts = [], box = new THREE.Box3()
++            piece.traverse(o => { if(!o.isMesh) return; o.geometry.computeBoundingBox(); parts.push({ geometry: o.geometry, material: o.material, matrix: o.matrixWorld.clone() }); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)) })
++            const c = box.getCenter(new THREE.Vector3()); items.set(piece.name, { parts, shift: new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z) })
++        }
++        for(const p of this.data.props)
++        {
++            const it = items.get(p.n); if(!it) { console.warn('estación: falta el mueble', p.n); continue }
++            const g = new THREE.Group(); g.position.set(p.x, p.y, p.z); g.rotation.y = p.ry; g.scale.setScalar(p.s); holder.add(g)
++            for(const part of it.parts)
++            {
++                const s = part.material, m = new THREE.MeshStandardNodeMaterial()
++                for(const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'roughness', 'metalness', 'side']) if(s[k] !== undefined && s[k] !== null) m[k] = s[k]
++                m.color.copy(s.color); if(s.transparent || s.alphaTest) m.alphaTest = 0.4
++                this.lit(m, uniform(new THREE.Vector3(...(p.l ?? [0.8, 0.5, 0.4]).map(v => Math.min(1, v * 1.3)))), true, false)
++                const mesh = new THREE.Mesh(part.geometry, m); mesh.matrixAutoUpdate = false; mesh.matrix.multiplyMatrices(it.shift, part.matrix); mesh.receiveShadow = true; g.add(mesh)
++            }
++        }
++    }
++
++    floorAt(x, z)
++    {
++        if(!this.data) return null
++        const lx = x - this.x, lz = z - this.z
++        for(const [x0, x1, z0, z1, a, b] of this.data.floors) if(lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1) return a === b ? a : a + (b - a) * (lx - x0) / (x1 - x0)
++        return null
++    }
++
++    update(dt, player, { night = 0 } = {})
++    {
++        if(!this.data) return
++        const p = player.position, lx = p.x - this.x, lz = p.z - this.z, far = Math.hypot(Math.max(0, Math.abs(lx) - 13), Math.max(0, Math.abs(lz + 3) - 6))
++        this.dark.value = night; this.lampsOut.value = night; this.lampsIn.value = 0.55 + night * 0.45; this.daylight.value = 1 - night * 0.93
++        const close = far < this.interiorAt
++        if(close && !this.asked) { this.asked = true; this.loadInterior().catch(e => { this.asked = false; console.warn('interior de la estación', e) }) }
++        const show = close && !!this.inside; if(this.inside) this.inside.visible = show; if(this.furniture) this.furniture.visible = far < this.furnitureAt
++        this.near.value += ((show ? THREE.MathUtils.smoothstep(this.interiorAt - far, 0, 12) : 0) - this.near.value) * Math.min(1, dt * 4)
++        const simple = far > this.simpleAt
++        if(this.detail && simple !== this.simple) { this.simple = simple; for(const e of this.detail) e.o.geometry = simple ? e.low : e.high }
++
++        for(const d of this.doors)
++        {
++            if(!d.nodes.length) continue
++            // en los ejes de la puerta: u a lo largo de la hoja, v hacia un lado u otro
++            const dx = lx - d.x, dz = lz - d.z, c = Math.cos(d.rot), s = Math.sin(d.rot), u = dx * c - dz * s, v = dx * s + dz * c
++            const reach = Math.hypot(Math.max(0, Math.abs(u) - d.w / 2), v), level = p.y > 0.1 && p.y < 2.2, want = level && reach < (d.want ? AWAY : NEAR)
++            if(want !== d.want) { if(want && d.open < 0.05) d.side = Math.sign(v) || 1; d.want = want; this.onDoor?.(d, want) }
++            if(!want && d.open < 0.001) { d.box.off = false; continue }
++            // muelle suave: arranca despacio, acompaña y se asienta
++            d.speed = (d.speed ?? 0) + (((want ? 1 : 0) - d.open) * 34 - (d.speed ?? 0) * 9.5) * Math.min(dt, 0.04); d.open = THREE.MathUtils.clamp(d.open + d.speed * Math.min(dt, 0.04), 0, 1.04)
++            for(const l of d.nodes) l.node.rotation.y = d.side * l.dir * SWING * d.open
++            d.box.off = d.open > 0.35 || (d.open > 0.02 && reach < 0.45)
++        }
++        for(const f of this.fans) f.rotation.y += dt * 2.4
++        const r = this.data.rooms.find(q => lx > q.x0 && lx < q.x1 && lz > q.z0 && lz < q.z1)
++        // mismo formato que las casas de Interiors.js, para CameraRig.room
++        if(r?.id !== this.roomId) { this.roomId = r?.id; this.room = r ? { id: r.id, x: this.x + (r.x0 + r.x1) / 2, z: this.z + (r.z0 + r.z1) / 2, rot: 0, hx: (r.x1 - r.x0) / 2 - 0.12, hz: (r.z1 - r.z0) / 2 - 0.12, y0: r.y0 + 0.12, y1: r.y1 - 0.15 } : null }
++    }
++}
+diff --git a/world/src/world/Train.js b/world/src/world/Train.js
+index 4c8c31e..179293a 100644
+--- a/world/src/world/Train.js
++++ b/world/src/world/Train.js
+@@ -2,25 +2,37 @@ import * as THREE from 'three/webgpu'
+ import { STATION } from '../config.js'
+ import { trackSamples, halts } from './shapes.js'
+ import { loadModel } from './glb.js'
++import { Estacion } from './Estacion.js'
++import { tex } from './materials.js'
++import { day } from './daylight.js'
+ import { farGeometry } from './lod.js'
+ import { reach, cull } from './Chunks.js'
+ 
+ // La estación de Las Luciérnagas y el tren de vapor (blender/build_station.py y build_train.py).
+ // El tren da la vuelta al valle, para en cada andén y se puede viajar en la plataforma del vagón.
+-const CRUISE = 7.5, STOP = 14, GAP = [0, 5.31, 10.95]
+-// andén y peldaños: [x0, x1, z0, z1, altura]
+-const LEVELS = [[-7, 7, 1.55, 3.2, 0.55], [4.2, 7, -0.9, 1.55, 0.55], [-7, -4.2, -0.9, 1.55, 0.55], [4.33, 5.23, -1.22, -0.9, 0.367], [-5.23, -4.33, -1.22, -0.9, 0.367], [4.33, 5.23, -1.55, -1.22, 0.183], [-5.23, -4.33, -1.55, -1.22, 0.183], [-0.68, 0.68, -1.76, -1.55, 0.367], [-0.83, 0.83, -1.99, -1.76, 0.183]]
+-const BOXES = [[0, 0, 4.26, 1.62, 0], [-3.1, 1.97, 0.78, 0.3, 0], [2.5, 1.97, 0.83, 0.3, 0], [-5.6, -0.28, 0.78, 0.3, 0], [5.95, -0.42, 0.95, 0.16, 0], [-4.95, 1.35, 0.44, 0.27, 0.12], [-4.67, 1.88, 0.26, 0.1, 0.35], [-5.75, 1.3, 0.3, 0.25, -0.15], [-4.85, 2.06, 0.8, 0.32, 0.5], [-6.15, -0.78, 0.77, 0.05, 0], [6.15, -0.78, 0.77, 0.05, 0], [-6.88, 0.58, 0.05, 1.37, 0], [6.88, 0.58, 0.05, 1.37, 0], [-5.3, -1.22, 0.05, 0.3, 0], [5.3, -1.22, 0.05, 0.3, 0]]
+-const CIRCLES = [[-4.3, 2.72, 0.17], [-1.45, 2.72, 0.17], [1.45, 2.72, 0.17], [4.3, 2.72, 0.17], [-6.35, 2.35, 0.19], [6.35, 2.35, 0.19], [4.85, 1.15, 0.25], [5.75, 2.45, 0.18], [-6.35, 0.9, 0.3], [6.45, 0.9, 0.3], [-6.22, 1.33, 0.21], [0.98, 1.85, 0.18], [-0.95, 1.83, 0.16], [4.02, 1.85, 0.19], [-4, 1.83, 0.17], [5.3, 1.35, 0.2], [5.62, 1.12, 0.15]]
++// La estación es de Estacion.js (blender/build_estacion.py); la locomotora, la Mikado 141F-2111 a escala S.
++const CRUISE = 7.5, STOP = 14, GAP = [0, 8.27, 14.63], REACH = [1.85, 2.1, 1.9]
++const S = 1.2 / 1.668, AX = -0.723, WR = 0.78, CR = 0.355, ROD = 3.24, EC = 0.28, EA = 1.11701, LX = 1.09, LY = 1.45, LF = 0.66, LE = Math.hypot(LX - AX, LY - LF - WR)
++const RADII = [{ wheel_front: 0.43 * S, wheel_rear: 0.48 * S, all: WR * S }, { all: 0.465 * S }, { all: 0.3 }]
++// distribución Walschaerts: posición de cada barra según el ángulo de la manivela
++function motion(t)
++{
++    const px = AX + CR * Math.cos(t), py = WR + CR * Math.sin(t), phi = Math.asin((WR - py) / ROD), hx = px + ROD * Math.cos(phi)
++    const ex = AX + EC * Math.cos(t + EA), ey = WR + EC * Math.sin(t + EA), dx = LX - ex, dy = LY - ey, q = Math.hypot(dx, dy)
++    const f = Math.atan2(-dy, -dx) + Math.acos((q * q + LF * LF - LE * LE) / (2 * q * LF)), er = Math.atan2(LY + LF * Math.sin(f) - ey, LX + LF * Math.cos(f) - ex)
++    const lk = f + Math.PI / 2, v = 0.16 * Math.sin(lk), lv = Math.asin((hx + 0.45 - 2.95 - v) / 0.97)
++    return { coupling: [px, py, 0], connecting: [px, py, phi], piston: [hx, WR, 0], eccentric: [ex, ey, er], link: [LX, LY, lk], radius: [2.95 + v, 1.47, 0], lever: [2.95 + v, 1.47, lv] }
++}
+ 
+ export class Train
+ {
+     constructor({ scene, colliders, vapour })
+     {
+         this.scene = scene; this.colliders = colliders; this.vapour = vapour
+-        const { x, z } = STATION
+-        for(const [bx, bz, hw, hd, rot] of BOXES) colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot, h: hw > 4 ? 5.5 : 0 })
+-        for(const [cx, cz, r] of CIRCLES) colliders.circles.push({ x: x + cx, z: z + cz, r })
++        const base = import.meta.env.BASE_URL, single = new THREE.TextureLoader()
++        this.station = new Estacion({ scene, colliders, x: STATION.x, z: STATION.z, loadModel, simplify: farGeometry,
++            loadTexture: (name, shared) => shared ? tex(`m/${name}.webp`) : single.loadAsync(`${base}tex/${name}.webp`),
++            loadJson: name => fetch(`${base}models/${name}.json`).then(r => r.json()) })
+ 
+         // la vía, cada metro, con su longitud
+         this.track = trackSamples(1); this.track.pop()
+@@ -30,28 +42,26 @@ export class Train
+         {
+             let best = 0, d = Infinity
+             this.track.forEach((p, i) => { const e = Math.hypot(p.x - h.x, p.z - h.z); if(e < d) { d = e; best = i } })
+-            return { s: (best + 8) % this.length, name: h.name === 'El Bosque' ? 'Las Luciérnagas' : h.name }
++            return { s: (best + 7) % this.length, name: h.name === 'El Bosque' ? 'Las Luciérnagas' : h.name }
+         }).sort((a, b) => a.s - b.s)
+         const home = this.stops.findIndex(q => q.name === 'Las Luciérnagas')
+         this.s = this.stops[home].s; this.next = home; this.speed = 0; this.wait = STOP; this.travelled = 0
+-        this.boxes = [3.15, 2.4, 3.3].map(hw => { const b = { x: 0, z: -900, hw, hd: 1.12, rot: 0, h: 3.4 }; colliders.boxes.push(b); return b })
++        this.boxes = [5.2, 3.1, 3.25].map(hw => { const b = { x: 0, z: -900, hw, hd: 1.12, rot: 0, h: 3.4 }; colliders.boxes.push(b); return b })
+         this.rider = null
+         this.place(0)
+     }
+ 
+     async load()
+     {
+-        const [station, ...cars] = await Promise.all(['station', 'locomotive', 'tender', 'wagon'].map(loadModel))
++        const [cars] = await Promise.all([Promise.all(['mikado', 'mikado_tender', 'mikado_wagon'].map(loadModel)), this.station.load()])
+         const dress = (root, glow) => root.traverse(o =>
+         {
+             if(!o.isMesh) return
+-            const lit = /window_glow|lamp_glow/.test(o.material.name)
++            const lit = /window_glow|lamp_glow|dirt/.test(o.material.name)
++            if(o.material.name === 'dirt') Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+             o.castShadow = !lit; o.receiveShadow = true
+             if(o.material.map) o.material.map.anisotropy = 8
+         })
+-        dress(station.scene)
+-        const holder = new THREE.Group(); holder.position.set(STATION.x, 0, STATION.z); holder.add(station.scene); this.scene.add(holder)
+-        cull([{ x: STATION.x - 6, z: STATION.z }, { x: STATION.x + 6, z: STATION.z }], [holder], 190)
+         this.cars = cars.map(({ scene: model }) =>
+         {
+             dress(model)
+@@ -60,7 +70,7 @@ export class Train
+             model.traverse(o => { if(/^wheel_/.test(o.name) && !/^wheel_/.test(o.parent?.name ?? '')) wheels.push(o); if(o.isMesh) { const low = farGeometry(o.geometry); if(low) detail.push({ o, high: o.geometry, low }) } })
+             return { group, model, wheels, detail, simple: false }
+         })
+-        this.rods = Object.fromEntries(['coupling', 'connecting', 'piston'].flatMap(n => ['R', 'L'].map(s => [n + s, this.cars[0].model.getObjectByName(`rod_${n}_${s}`)])))
++        this.rods = Object.fromEntries(['coupling', 'connecting', 'piston', 'eccentric', 'link', 'radius', 'lever'].flatMap(n => ['R', 'L'].map(s => [n + s, this.cars[0].model.getObjectByName(`rod_${n}_${s}`)])))
+         this.place(0)
+     }
+ 
+@@ -75,7 +85,7 @@ export class Train
+         for(let c = 0; c < 3; c++)
+         {
+             // cada coche se apoya en dos puntos de la vía: gira como con sus bojes
+-            const s = this.s - GAP[c], f = this.at(s + 1.7), b = this.at(s - 1.7), x = (f.x + b.x) / 2, z = (f.z + b.z) / 2, yaw = Math.atan2(-(f.z - b.z), f.x - b.x)
++            const s = this.s - GAP[c], f = this.at(s + REACH[c]), b = this.at(s - REACH[c]), x = (f.x + b.x) / 2, z = (f.z + b.z) / 2, yaw = Math.atan2(-(f.z - b.z), f.x - b.x)
+             const box = this.boxes[c]; box.x = x; box.z = z; box.rot = yaw
+             const car = this.cars?.[c]
+             if(car) { car.group.position.set(x, 0, z); car.group.rotation.set(Math.sin(this.travelled * 1.3 + c) * 0.0025 * Math.min(1, this.speed), yaw, 0, 'YXZ') }
+@@ -85,10 +95,7 @@ export class Train
+     // el andén, a pie
+     floorAt(x, z)
+     {
+-        const lx = x - STATION.x, lz = z - STATION.z
+-        if(Math.abs(lx) > 7 || lz < -2 || lz > 3.2) return null
+-        for(const [x0, x1, z0, z1, y] of LEVELS) if(lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1) return y
+-        return null
++        return this.station.floorAt(x, z)
+     }
+ 
+     near(player) { const b = this.boxes[2]; return Math.hypot(player.position.x - b.x, player.position.z - b.z) < 4.6 }
+@@ -136,22 +143,23 @@ export class Train
+         {
+             this.beat %= 1
+             const slow = v < 3, many = slow ? 7 : 4
+-            for(let k = 0; k < many; k++) jet(1.85, 3.45 + k * 0.3, R(-0.05, 0.05), R(-0.3, 0.3), (slow ? 6.4 : 4.8) - k * (slow ? 0.65 : 0.9) + v * 0.12, R(-0.4, 0.4), { life: slow ? 6 : 4.4, size: slow ? 0.75 : 0.7, grow: slow ? 4.2 : 3.6, alpha: climb ? 0.92 : 0.85, tone: climb ? 0.66 + k * 0.05 : 0.8, fade: 0.9, ember: 1.6, drag: 1.15, rise: 1.0 })
++            for(let k = 0; k < many; k++) jet(3.06, 3.5 + k * 0.3, R(-0.05, 0.05), R(-0.3, 0.3), (slow ? 6.4 : 4.8) - k * (slow ? 0.65 : 0.9) + v * 0.12, R(-0.4, 0.4), { life: slow ? 6 : 4.4, size: slow ? 0.75 : 0.7, grow: slow ? 4.2 : 3.6, alpha: climb ? 0.92 : 0.85, tone: climb ? 0.66 + k * 0.05 : 0.8, fade: 0.9, ember: 1.6, drag: 1.15, rise: 1.0 })
+         }
+-        if(!working && every('idle', 0.2)) jet(1.85, 3.45, 0, 0, 1.9, 0, { life: 4.6, size: 0.5, grow: 3.8, alpha: 0.52, tone: 0.86, drag: 0.8, rise: 0.8 })
+-        if(working && v < 3.4 && every('cocks', 0.09)) for(const s of [-1, 1]) jet(2.35, 0.5, s * 1.0, 0.7, 0.25, s * R(2.6, 4), { life: 1.7, size: 0.34, grow: 4.4, alpha: 0.6 * (1 - v / 4), tone: 1.06, drag: 2.2, rise: 0.5 })
+-        if(!working && Math.sin(t * 0.55) > 0.45 && every('valve', 0.06)) jet(-0.75, 3.0, 0, R(-0.3, 0.3), 6.5, R(-0.3, 0.3), { life: 1.7, size: 0.2, grow: 7, alpha: 0.5, tone: 1.08, drag: 1.9, rise: 1.1, fade: 1.6 })
++        if(!working && every('idle', 0.2)) jet(3.06, 3.5, 0, 0, 1.9, 0, { life: 4.6, size: 0.5, grow: 3.8, alpha: 0.52, tone: 0.86, drag: 0.8, rise: 0.8 })
++        if(working && v < 3.4 && every('cocks', 0.09)) for(const s of [-1, 1]) jet(3.55, 0.45, s * 1.0, 0.7, 0.25, s * R(2.6, 4), { life: 1.7, size: 0.34, grow: 4.4, alpha: 0.6 * (1 - v / 4), tone: 1.06, drag: 2.2, rise: 0.5 })
++        if(!working && Math.sin(t * 0.55) > 0.45 && every('valve', 0.06)) jet(-2.68, 3.4, 0, R(-0.3, 0.3), 6.5, R(-0.3, 0.3), { life: 1.7, size: 0.2, grow: 7, alpha: 0.5, tone: 1.08, drag: 1.9, rise: 1.1, fade: 1.6 })
+         if(every('leak', 0.32)) jet(R(-1.5, 1.6), 0.45, R(-0.6, 0.6), 0, 0.2, R(-0.8, 0.8), { life: 1.6, size: 0.4, grow: 2.4, alpha: 0.24, tone: 1, drag: 1.4, rise: 0.35 })
+         if(this.blow)
+         {
+             this.blowing += dt
+-            if(this.blow.some(([a, b]) => this.blowing > a && this.blowing < b) && every('blow', 0.05)) jet(-1.15, 3.1, 0.25, 0, 9, 0.8, { life: 1.5, size: 0.22, grow: 7, alpha: 0.75, tone: 1.1, drag: 2.4, rise: 0.9, fade: 1.7 })
++            if(this.blow.some(([a, b]) => this.blowing > a && this.blowing < b) && every('blow', 0.05)) jet(-1.6, 3.4, 0.25, 0, 9, 0.8, { life: 1.5, size: 0.22, grow: 7, alpha: 0.75, tone: 1.1, drag: 2.4, rise: 0.9, fade: 1.7 })
+             if(this.blowing > 2.2) this.blow = null
+         }
+     }
+ 
+     update(dt, elapsed, player, wind)
+     {
++        this.station.update(dt, player, { night: day.night.value })
+         if(!this.cars) return
+         // conducción: frena para parar justo en la marca y arranca despacio
+         const stop = this.stops[this.next], left = ((stop.s - this.s) % this.length + this.length) % this.length
+@@ -172,14 +180,9 @@ export class Train
+ 
+         // ruedas y bielas
+         const d = this.travelled
+-        this.cars.forEach((car, i) => { const r = [0.4, 0.33, 0.3][i]; for(const w of car.wheels) w.rotation.z = -d / r })
+-        for(const [s, phase] of [['R', 0], ['L', Math.PI / 2]])
+-        {
+-            const R = 0.17, L = 1.13, Y = 0.6, t = -d / 0.4 + phase, px = 0.05 + R * Math.cos(t), py = Y + R * Math.sin(t), phi = Math.asin((Y - py) / L), phi0 = Math.asin(-R * Math.sin(phase) / L)
+-            this.rods['coupling' + s]?.position.set(px, py, 0)
+-            const rod = this.rods['connecting' + s]; if(rod) { rod.position.set(px, py, 0); rod.rotation.z = phi - phi0 }
+-            const piston = this.rods['piston' + s]; if(piston) piston.position.x = px + L * Math.cos(phi)
+-        }
++        this.cars.forEach((car, i) => { for(const w of car.wheels) w.rotation.z = -d / (RADII[i][w.name] ?? RADII[i].all) })
++        for(const [side, phase] of [['R', 0], ['L', Math.PI / 2]])
++            for(const [name, [x, y, turn]] of Object.entries(motion(-d / (WR * S) + phase))) { const rod = this.rods[name + side]; if(rod) { rod.position.set(x * S, 0.2 + y * S, 0); rod.rotation.z = turn } }
+ 
+         // detalle y sombra según la distancia
+         for(const car of this.cars)
+diff --git a/world/src/world/shapes.js b/world/src/world/shapes.js
+index 8b3b5f0..7c9df88 100644
+--- a/world/src/world/shapes.js
++++ b/world/src/world/shapes.js
+@@ -35,7 +35,7 @@ export function halts()
+         let nx = -t.z, nz = t.x
+         if(nx * (h.x - p.x) + nz * (h.z - p.z) < 0) { nx = -nx; nz = -nz }
+         // el pueblo tiene su andén en el centro de la recta
+-        const x = h.name === 'El Bosque' ? 0 : p.x, z = p.z
++        const x = h.name === 'El Bosque' ? STATION.x : p.x, z = p.z
+         return { name: h.name, hub: h, x, z, nx, nz, yaw: Math.atan2(nx, nz) }
+     })
+ }
+@@ -45,7 +45,7 @@ export function buildPaths()
+ {
+     const spawn = [SPAWN.x, SPAWN.z]
+     const cabin = [CABIN.x, CABIN.z + 5.5]
+-    const station = [STATION.x, STATION.z]
++    const station = [STATION.x, STATION.z - 11.5] // la plaza, delante de la escalinata
+     const [timber, brick, mill, stone] = HOUSES.slice(0, 4).map(h => front(h, 7.6))
+     const paths = [
+         { points: winding(spawn, cabin, 0.6), r: 1.35 },
+@@ -77,7 +77,7 @@ export function buildPaths()
+     // de cada aldea a su andén
+     // carretera a la Calle Mayor, desde la estación, y salida hacia la aldea del este
+     paths.push(
+-        { points: spline([[STATION.x + 5, STATION.z - 4], [11.5, 43], [13.5, 50], [16, 62], [27, AVENUE.z]]), r: 1.4 },
++        { points: spline([[STATION.x + 5, STATION.z - 13], [9.5, 35], [13, 43], [13.5, 50], [16, 62], [27, AVENUE.z]]), r: 1.4 },
+         { points: spline([[85, AVENUE.z], [98, 74], [111, 70], east]), r: 1.3 },
+     )
+     for(const h of halts().slice(1)) paths.push({ points: [[h.hub.x, h.hub.z], [h.x + h.nx * 4.5, h.z + h.nz * 4.5]], r: 1.1 })
+@@ -98,7 +98,9 @@ export function buildShapes()
+         const [x, z] = front(h, 1.5)
+         shapes.push({ type: 'circle', x, z, r: 7.4, soft: 1.4, strength: 0.9 })
+     }
+-    shapes.push({ type: 'circle', x: STATION.x, z: STATION.z, r: 6.5, soft: 1.2, strength: 0.95 })
++    // solar del edificio y plaza
++    shapes.push({ type: 'path', ax: STATION.x - 11, az: STATION.z - 4, bx: STATION.x + 11, bz: STATION.z - 4, r: 5.5, soft: 1.2, strength: 0.96 })
++    shapes.push({ type: 'path', ax: STATION.x - 7, az: STATION.z - 12.5, bx: STATION.x + 7, bz: STATION.z - 12.5, r: 3.6, soft: 1.2, strength: 0.95 })
+ 
+     shapes.push({ type: 'path', ax: AVENUE.x - 27, az: AVENUE.z, bx: AVENUE.x + 27, bz: AVENUE.z, r: 5.7, soft: 0.6 })
+     for(const [x, z] of AVENUE_HOUSES) shapes.push({ type: 'circle', ...avenueWorld(x, z), r: 4.6, soft: 0.8, strength: 0.95 })

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Estación de Las Luciérnagas</title>
+<meta name="claude:search" content="Paseo en 3D por una antigua estación de tren española con locomotora de vapor. Se anda en primera persona por el andén, el vestíbulo, la sala de espera, la cantina y el despacho; las puertas se abren solas y se puede cambiar de día a noche. Es una prueba de escenario para un videojuego.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#24382f;color:#f5efdc;font:16px/1.45 Georgia,'Times New Roman',serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#carga{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;background:#24382f;transition:opacity .6s}#carga h1{margin:0;font-size:clamp(30px,6vw,50px);line-height:1.05}#carga p{margin:0}
+#barra{width:min(320px,74vw);height:6px;background:#17251f;margin:auto}#barra i{display:block;height:100%;width:0;background:#e6b955}
+nav{position:fixed;top:12px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:8px}button{min-height:44px;padding:0 14px;border:1px solid #d9b45a;background:#1d3029e6;color:inherit;font:inherit;border-radius:4px;cursor:pointer}button:hover{background:#2d4a3e}button:focus-visible{outline:3px solid #f0d58c}
+#sala{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:7px 18px;background:#1c3b66;border:2px solid #f5efdc;font-weight:bold;white-space:nowrap}#ayuda{position:fixed;right:14px;bottom:14px;margin:0;padding:6px 10px;background:#1d3029c0;font-size:14px}
+#palanca{position:fixed;left:22px;bottom:26px;width:118px;height:118px;border-radius:50%;background:#1d302990;border:1px solid #d9b45a;display:none}#palanca i{position:absolute;left:34px;top:34px;width:50px;height:50px;border-radius:50%;background:#e6b955}
+@media(pointer:coarse){#palanca{display:block}#ayuda{display:none}#sala{bottom:160px}button{padding:0 10px;font-size:15px}}
+</style>
+<script type="importmap">{"imports":{"three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js","three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script></head>
+<body><div id="carga"><h1>Las Luciérnagas</h1><p id="aviso">Abriendo la estación…</p><div id="barra"><i></i></div></div>
+<nav aria-label="Lugares"><button data-ir="plaza">Plaza</button><button data-ir="vestibulo">Vestíbulo</button><button data-ir="espera">Sala de espera</button><button data-ir="cantina">Cantina</button><button data-ir="despacho">Despacho</button><button data-ir="anden">Andén</button><button id="hora">Hacer de noche</button></nav>
+<div id="sala">Plaza</div><p id="ayuda">WASD o flechas para andar · arrastra para mirar · Mayús para correr</p><div id="palanca"><i></i></div>
+<script type="module" src="demo.js"></script></body></html>

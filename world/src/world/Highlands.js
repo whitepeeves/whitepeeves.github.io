@@ -2,7 +2,9 @@ import * as THREE from 'three/webgpu'
 import { Mason, stuff } from './mason.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
-import { TRAILS, PADS, PONDS, sample, slope, clear, trailGap, aridity } from './wild.js'
+import { TRAILS, PADS, PONDS, pad, near, trail, sample, slope, shore, clear, aridity, coldness, autumn, golden, ashes } from './wild.js'
+import { leafFall } from './Horizon.js'
+import { TUNNELS } from '../config.js'
 import { border, beyond, rim } from './bounds.js'
 import { fromLibrary } from './materials.js'
 import { signTexture } from './textures.js'
@@ -21,56 +23,60 @@ export class Highlands
         this.forest(); this.shrubs(); this.rocks(); this.trailside(); this.refuge(); this.lookout(); this.camp(); this.chapel(); this.signs()
     }
 
-    // ── Árboles: pinar en las laderas y robles, abedules y cerezos sueltos por el prado
+    // un punto al azar a menos de `far` metros de una senda
+    beside(far) { const t = this.ways ??= TRAILS.flatMap(t => t.points.filter((_, i) => i % 4 === 0)), p = t[Math.floor(this.rand() * t.length)], a = this.R(0, 6.283), d = far * Math.sqrt(this.rand()); return [p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d] }
+
+    // ── Árboles de verdad junto a las sendas: pinar en las laderas, frondosas abajo, el bosque de otoño, los olivos
+    // y los pinos del norte; en los llanos, bosquetes y árboles solos con mucho sitio alrededor
     forest()
     {
         const { rand, R } = this, groves = valueNoise(37), out = [], grid = new Map()
-        const free = (x, z, d) => { const i = Math.floor(x / 5), j = Math.floor(z / 5); for(let a = -1; a < 2; a++) for(let b = -1; b < 2; b++) for(const o of grid.get(i + a + ',' + (j + b)) ?? []) if(Math.hypot(o.x - x, o.z - z) < d) return false; return true }
-        const add = (x, z, kind) => { const it = { x, z, y: sample(x, z) - 0.25, kind, rand: rand() }, key = Math.floor(x / 5) + ',' + Math.floor(z / 5); if(!grid.has(key)) grid.set(key, []); grid.get(key).push(it); out.push(it) }
-        for(let guard = 0, n = 0; n < 1250 && guard < 60000; guard++)
+        const free = (x, z, d) => { const i = Math.floor(x / 5), j = Math.floor(z / 5), m = Math.ceil(d / 5); for(let a = -m; a <= m; a++) for(let b = -m; b <= m; b++) for(const o of grid.get(i + a + ',' + (j + b)) ?? []) if(Math.hypot(o.x - x, o.z - z) < d) return false; return true }
+        const add = (x, z, kind, extra = {}) => { const it = { x, z, y: sample(x, z) - 0.25, kind, rand: rand(), ...extra }, key = Math.floor(x / 5) + ',' + Math.floor(z / 5); if(!grid.has(key)) grid.set(key, []); grid.get(key).push(it); out.push(it) }
+        const lookout = pad('mirador'), tarn = PONDS[2]
+        for(let guard = 0, n = 0; n < 3300 && guard < 260000; guard++)
         {
-            const x = R(-40, 420), z = R(-400, -182), g = trailGap(x, z)
-            if(g > 44 || rim(x, z) < -6 || border(x, z) < -6 || aridity(x, z) > 0.12 || !clear(x, z, 2.2) || slope(x, z, 2) > 0.85) continue
-            const y = sample(x, z), wood = fbm(groves, x * 0.03, z * 0.03, 2); if(y > 44 + rand() * 12 || (wood < 0.42 && rand() < 0.86) || !free(x, z, 3.1) || Math.abs(x - 92) < 9 && z > -212 || Math.abs(x - 184) < 9 && z > -210) continue
-            // sin tapar el refugio ni las vistas del mirador
-            if(PADS.some(q => Math.hypot(x - q.x, z - q.z) < q.r + 7) || Math.hypot(x - PONDS[2].x, z - PONDS[2].z) < PONDS[2].r + 12 || (Math.abs(x - PADS[1].x) < 20 && z > PADS[1].z - 2 && z < PADS[1].z + 46)) continue
-            add(x, z, rand() < 0.12 + 0.3 * Math.max(0, 1 - y / 18) ? (rand() < 0.75 ? 'birch' : 'oak') : 'pine'); n++
+            const [x, z] = this.beside(44), y = sample(x, z), flat = beyond(x, z) < 4 || rim(x, z) < 4; if(y < 0.6 || shore(x, z) < 18 || (flat && border(x, z) < 0)) continue
+            const dry = aridity(x, z), cold = coldness(x, z), rust = autumn(x, z), gold = golden(x, z); if(dry > 0.12 || ashes(x, z) > 0.3) continue
+            const wood = fbm(groves, x * 0.026, z * 0.026, 3), steep = slope(x, z, 2), hill = y > 12 || steep > 0.3; if(steep > 0.9 || y > 60 + rand() * 16 - cold * 22) continue
+            if(wood < (rust > 0.5 ? 0.36 : hill ? 0.42 : 0.56) && rand() < (hill ? 0.8 : 0.97)) continue
+            if(!clear(x, z, 2.2) || !free(x, z, rust > 0.5 ? 4.2 : hill ? 3.3 : 5.2)) continue
+            if(TUNNELS.some(t => Math.abs(x - t.x) < 9 && (Math.abs(z - t.z0) < 12 || Math.abs(z - t.z1) < 12))) continue
+            // sin tapar el refugio, el ibón ni las vistas de los miradores
+            if(PADS.some(q => Math.hypot(x - q.x, z - q.z) < q.r + 7) || Math.hypot(x - tarn.x, z - tarn.z) < tarn.r + 12 || (Math.abs(x - lookout.x) < 20 && z > lookout.z - 2 && z < lookout.z + 46)) continue
+            const pine = rand() < (hill ? 0.68 : 0.3) + cold * 0.5 - rust * 0.55 - gold * 0.35, kind = pine ? 'pine' : rand() < 0.5 ? 'oak' : rand() < 0.82 ? 'birch' : 'cherry'
+            add(x, z, kind, pine ? {} : rust > 0.4 ? { tint: leafFall(rand()) } : gold > 0.5 ? { tint: [1.05, 1.02, 0.8] } : {}); n++
         }
-        // el prado: bosquetes y árboles solos con mucho sitio alrededor
-        for(let guard = 0, n = 0; n < 250 && guard < 40000; guard++)
-        {
-            const x = R(-200, 215), z = R(-712, -385), b = beyond(x, z); if(b > -4 || aridity(x, z) > 0.25 || !clear(x, z, 3.4) || slope(x, z, 2) > 0.5) continue
-            const wood = fbm(groves, x * 0.022, z * 0.022, 3), edge = b > -34; if(!(wood > 0.6 || (edge && wood > 0.42) || rand() < 0.02) || !free(x, z, edge ? 4 : 5.5)) continue
-            add(x, z, edge && rand() < 0.6 ? 'pine' : rand() < 0.5 ? 'oak' : rand() < 0.75 ? 'birch' : 'cherry'); n++
-        }
-        this.trees = out; this.vegetation.plant(out, { scale: [0.7, 1.4], limit: 330 })
+        // olivares: en hileras, copa redonda y gris plateada
+        for(const [cx, cz, cols, rows, turn] of [[858, -132, 9, 7, 0.2], [842, -246, 8, 5, -0.3], [690, -214, 7, 6, 0.1], [900, -300, 7, 6, 0.35]]) for(let i = 0; i < cols; i++) for(let j = 0; j < rows; j++) { const u = (i - (cols - 1) / 2) * 7.5, v = (j - (rows - 1) / 2) * 7.5, x = cx + u * Math.cos(turn) + v * Math.sin(turn) + R(-0.4, 0.4), z = cz - u * Math.sin(turn) + v * Math.cos(turn) + R(-0.4, 0.4); if(clear(x, z, 2) && slope(x, z, 2) < 0.6 && free(x, z, 4)) add(x, z, 'oak', { tint: [1.12, 1.12, 1.35], small: true }) }
+        this.trees = out; this.vegetation.plant(out.filter(o => !o.small), { scale: [0.7, 1.4], limit: 520 }); this.vegetation.plant(out.filter(o => o.small), { scale: [0.42, 0.58], limit: 420 })
     }
 
     // matas y arbustos
     shrubs()
     {
-        const { rand, R } = this, list = [], src = this.assets.trees.oak.canopy, geometry = src.geometry.clone(); geometry.computeBoundingBox(); const b = geometry.boundingBox
+        const { rand } = this, list = [], src = this.assets.trees.oak.canopy, geometry = src.geometry.clone(); geometry.computeBoundingBox(); const b = geometry.boundingBox
         geometry.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); geometry.scale(0.24, 0.2, 0.24); geometry.translate(0, -0.14, 0); geometry.userData = { far: thinCanopy(geometry) }
-        for(let guard = 0; list.length < 620 && guard < 50000; guard++)
+        for(let guard = 0; list.length < 1500 && guard < 50000; guard++)
         {
-            const far = guard % 3 === 0, x = far ? R(-200, 220) : R(-40, 420), z = far ? R(-712, -385) : R(-400, -182); if(aridity(x, z) > 0.3 || rim(x, z) < (z > -330 ? -4 : -190) || trailGap(x, z) > (far ? 90 : 26) || !clear(x, z, 1.2) || slope(x, z) > 0.95 || sample(x, z) > 56) continue
-            list.push({ x, z, y: sample(x, z), rand: rand() })
+            const [x, z] = this.beside(28), y = sample(x, z); if(y < 0.4 || y > 78 || aridity(x, z) > 0.3 || ashes(x, z) > 0.4 || !clear(x, z, 1.2) || slope(x, z) > 0.95) continue
+            list.push({ x, z, y, rand: rand(), tint: autumn(x, z) > 0.5 && rand() < 0.7 ? leafFall(rand()) : null })
         }
-        const material = this.vegetation.treeMaterials.oak[1]
-        for(const cell of cells(list, 44)) { const mesh = this.vegetation.makeInstanced(shell(geometry), material, cell, { scale: [0.55, 1.35] }); mesh.castShadow = mesh.receiveShadow = true; cull(cell, [mesh], 70) }
+        const material = this.vegetation.treeMaterials.oak[1], c = new THREE.Color()
+        for(const cell of cells(list, 48)) { const mesh = this.vegetation.makeInstanced(shell(geometry), material, cell, { scale: [0.55, 1.35] }); cell.forEach((it, i) => mesh.setColorAt(i, c.setRGB(...(it.tint ?? [1, 1, 1])))); mesh.castShadow = mesh.receiveShadow = true; cull(cell, [mesh], 70) }
     }
 
     // peñas y canchales
     rocks()
     {
-        const { rand, R } = this, list = []
-        for(let guard = 0; list.length < 760 && guard < 60000; guard++)
+        const { rand, R } = this, list = [], kinds = this.assets.rocks.length
+        for(let guard = 0; list.length < 1700 && guard < 90000; guard++)
         {
-            const meadow = guard % 5 === 0, x = meadow ? R(-190, 230) : R(-40, 420), z = meadow ? R(-712, -385) : R(-405, -184); if(aridity(x, z) > 0.5 || trailGap(x, z) > (meadow ? 80 : 32) || rim(x, z) < (z > -330 ? -2 : -190) || !clear(x, z, 0.4)) continue
-            const s = slope(x, z), y = sample(x, z), chance = meadow ? 0.05 : 0.1 + s * 0.55 + (y > 36 ? 0.3 : 0); if(rand() > chance || s > 1.5) continue
-            const big = rand() < 0.16 && clear(x, z, 3), r = big ? R(1, 2.3) : R(0.16, 0.85); list.push({ x, z, y: y - r * 0.34, s: r, kind: Math.floor(rand() * this.assets.rocks.length), rot: R(0, 6.28), rand: rand(), tall: R(0.75, 1.25) })
+            const [x, z] = this.beside(34), y = sample(x, z), black = ashes(x, z) > 0.5; if(y < 0.3 || aridity(x, z) > 0.5 || !clear(x, z, 0.4)) continue
+            const s = slope(x, z); if(rand() > 0.07 + s * 0.5 + (y > 50 ? 0.3 : 0) + (black ? 0.3 : 0) || s > 1.5) continue
+            const big = rand() < 0.16 && clear(x, z, 3), r = big ? R(1, 2.3) : R(0.16, 0.85), kind = () => black ? [1, 3, 6][Math.floor(rand() * 3)] : Math.floor(rand() * kinds); list.push({ x, z, y: y - r * 0.34, s: r, kind: kind(), rot: R(0, 6.28), rand: rand(), tall: R(0.75, 1.25) })
             // un pedregal alrededor de las grandes
-            if(big) for(let k = 0; k < 5; k++) { const a = R(0, 6.28), d = r + R(0.1, 1.3), X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d, q = R(0.12, 0.42); if(clear(X, Z, 0.2)) list.push({ x: X, z: Z, y: sample(X, Z) - q * 0.3, s: q, kind: Math.floor(rand() * this.assets.rocks.length), rot: R(0, 6.28), rand: rand() }) }
+            if(big) for(let k = 0; k < 5; k++) { const a = R(0, 6.28), d = r + R(0.1, 1.3), X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d, q = R(0.12, 0.42); if(clear(X, Z, 0.2)) list.push({ x: X, z: Z, y: sample(X, Z) - q * 0.3, s: q, kind: kind(), rot: R(0, 6.28), rand: rand() }) }
         }
         for(const it of list) if(it.s > 0.42) this.colliders.circles.push({ x: it.x, z: it.z, r: it.s * 0.75, ghost: true })
         this.assets.placeBoulders(this.scene, list, 120, this.colliders)
@@ -80,7 +86,7 @@ export class Highlands
     trailside()
     {
         const wood = stuff('drift'), stone = stuff('rock'), rope = new THREE.MeshStandardNodeMaterial({ color: '#8f7a55', roughness: 0.95, vertexColors: true })
-        for(const t of TRAILS.filter(t => ['Senda del Puerto', 'Senda de las Águilas', 'Senda de la Ermita', 'La Cañada'].includes(t.name)))
+        for(const t of TRAILS.filter(t => !/Oasis|Barranco|Charca|Dos Tierras|Vega|Lavanda|Viejo|Leñador/.test(t.name)))
         {
             const P = t.points; let mason = new Mason(P.length), from = null, posts = [], next = 24
             const flush = () => { if(from) mason.build(this.scene, { distance: 95, items: [{ x: from[0], z: from[1] }] }); mason = new Mason(P.length + next); from = null; posts = [] }
@@ -96,7 +102,7 @@ export class Highlands
                 if(drop > 3.1 && t.name !== 'La Cañada')
                 {
                     const X = x - tz * side * (t.r + 0.32), Z = z + tx * side * (t.r + 0.32), Y = sample(X, Z), last = posts.at(-1)
-                    if(!last || Math.hypot(last[0] - X, last[2] - Z) > 2.6)
+                    if(near(trail, X, Z) < 0.5 && (!last || Math.hypot(last[0] - X, last[2] - Z) > 2.6))
                     {
                         mason.log(wood, [X, Y - 0.3, Z], [X + mason.R(-0.04, 0.04), Y + 1.02, Z + mason.R(-0.04, 0.04)], 0.06, { sides: 8 }); posts.push([X, Y, Z]); this.colliders.circles.push({ x: X, z: Z, r: 0.07, top: Y + 1.02 })
                         if(last && Math.hypot(last[0] - X, last[2] - Z) < 5.5) for(const h of [0.5, 0.92]) { let a = [last[0], last[1] + h, last[2]]; for(let q = 1; q <= 5; q++) { const u = q / 5, b = [last[0] + (X - last[0]) * u, last[1] + (Y - last[1]) * u + h - Math.sin(u * Math.PI) * 0.13, last[2] + (Z - last[2]) * u]; mason.log(rope, a, b, 0.016, { sides: 5, taper: 1, rough: 0 }); a = b } }
@@ -114,7 +120,7 @@ export class Highlands
     // ── El refugio del puerto: piedra, pizarra y chimenea
     refuge()
     {
-        const pad = PADS[0], g = this.place(pad.x - 0.5, pad.y, pad.z, 2.2), k = new Mason(9), stone = stuff('stone'), pale = stuff('flag'), slate = stuff('slate'), wood = stuff('barnwood'), beam = stuff('beam'), W = 5.2, D = 4, H = 2.35
+        const at = pad('refugio'), g = this.place(at.x - 0.5, at.y, at.z, 2.2), k = new Mason(9), stone = stuff('stone'), pale = stuff('flag'), slate = stuff('slate'), wood = stuff('barnwood'), beam = stuff('beam'), W = 5.2, D = 4, H = 2.35
         k.at(-W / 2, 0, D / 2, 0, () => k.wall(stone, W, H, 0.42, { y: -0.4, course: 0.2, holes: [[1.1, 2.1, 0, 2.42], [3.3, 4.1, 1.25, 2.1]] }))
         k.at(-W / 2, 0, -D / 2, 0, () => k.wall(stone, W, H, 0.42, { y: -0.4, course: 0.2 }))
         for(const s of [-1, 1]) k.at(s * W / 2, 0, D / 2, Math.PI / 2, () => k.wall(stone, D, H + 1.75, 0.42, { y: -0.4, course: 0.2, top: x => H + 0.02 + (1 - Math.abs(x - D / 2) / (D / 2)) * 1.7, holes: s > 0 ? [[1.6, 2.4, 1.6, 2.4]] : [] }))
@@ -134,7 +140,7 @@ export class Highlands
         k.at(1.1, 0, D / 2 + 0.55, 0, () => this.bench(k)); this.seat(g, 0.75, D / 2 + 0.55); this.seat(g, 1.5, D / 2 + 0.55)
         for(let y = 0; y < 5; y++) for(let i = 0; i < 9 - y % 2; i++) k.log(stuff('log_side'), [W / 2 + 0.3, 0.12 + y * 0.2, -1.5 + i * 0.23 + (y % 2) * 0.11], [W / 2 + 1.0 + k.R(-0.05, 0.05), 0.12 + y * 0.2, -1.5 + i * 0.23 + (y % 2) * 0.11], k.R(0.085, 0.115), { sides: 9, taper: 1 })
         this.lantern(k, g, -W / 2 + 0.75, 2.05, D / 2 + 0.36)
-        k.build(g, { distance: 150 }); this.solid(g, 0, 0, W / 2 + 0.2, D / 2 + 0.2, { h: pad.y + 4 }); this.solid(g, W / 2 + 0.65, -0.6, 0.4, 1.1, { top: pad.y + 1.05 })
+        k.build(g, { distance: 150 }); this.solid(g, 0, 0, W / 2 + 0.2, D / 2 + 0.2, { h: at.y + 4 }); this.solid(g, W / 2 + 0.65, -0.6, 0.4, 1.1, { top: at.y + 1.05 })
     }
     place(x, y, z, ry) { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; this.scene.add(g); g.updateMatrixWorld(true); return g }
     world(g, x, z) { const v = new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld); return { x: v.x, z: v.z } }
@@ -150,26 +156,26 @@ export class Highlands
     // ── El mirador: pretil curvo, bancos, mesa de orientación y catalejo
     lookout()
     {
-        const pad = PADS[1], g = this.place(pad.x, pad.y, pad.z, 0), k = new Mason(21), stone = stuff('stone'), pale = stuff('flag'), brass = fromLibrary('st_brass', { metalness: 0.8, vertexColors: true })
+        const at = pad('mirador'), g = this.place(at.x, at.y, at.z, 0), k = new Mason(21), stone = stuff('stone'), pale = stuff('flag'), brass = fromLibrary('st_brass', { metalness: 0.8, vertexColors: true })
         for(let i = 0; i < 40; i++) for(let r = 0; r < 14; r++) { const a = i * 2.4, d = Math.sqrt((r + i * 0.35) / 28) * 4.3; if(d < 4.1 && (i * 14 + r) % 7 === 0) k.stone(pale, k.R(0.7, 1.1), 0.12, k.R(0.6, 0.9), Math.cos(a) * d, 0.0, Math.sin(a) * d) }
         for(let i = 0; i <= 26; i++)
         {
             const a = 0.12 + i / 26 * (Math.PI - 0.24); k.at(Math.cos(a) * 4.5, 0, Math.sin(a) * 4.5, Math.PI / 2 - a, () => { for(let q = 0; q < 6; q++) k.box(stone, 0.52, 0.185, 0.42 - (q % 2) * 0.03, (q % 2 - 0.5) * 0.12, -0.12 + q * 0.19, 0, { bevel: 0.035, shade: k.R(0.85, 1.08) }); k.box(pale, 0.57, 0.1, 0.5, 0, 0.98, 0, { bevel: 0.03 }) })
-            if(i % 2 === 0) { const p = this.world(g, Math.cos(a) * 4.5, Math.sin(a) * 4.5); this.colliders.circles.push({ ...p, r: 0.42, top: pad.y + 1.04 }) }
+            if(i % 2 === 0) { const p = this.world(g, Math.cos(a) * 4.5, Math.sin(a) * 4.5); this.colliders.circles.push({ ...p, r: 0.42, top: at.y + 1.04 }) }
         }
         for(const a of [0.9, 2.24]) { k.at(Math.cos(a) * 2.6, 0, Math.sin(a) * 2.6, Math.PI / 2 - a, () => this.bench(k)); this.seat(g, Math.cos(a) * 2.6, Math.sin(a) * 2.6, Math.PI / 2 - a) }
         // mesa de orientación
         k.put(stone, new THREE.CylinderGeometry(0.32, 0.4, 0.85, 14), 0, 0.42, 1.5); k.put(pale, new THREE.CylinderGeometry(0.56, 0.54, 0.09, 24), 0, 0.89, 1.5); k.put(brass, new THREE.CylinderGeometry(0.42, 0.42, 0.012, 28), 0, 0.945, 1.5); for(let i = 0; i < 12; i++) k.box(stuff('iron'), 0.012, 0.006, 0.3, Math.sin(i * 0.5236) * 0.24, 0.954, 1.5 + Math.cos(i * 0.5236) * 0.24, { ry: i * 0.5236 })
         // catalejo
         k.log(stuff('iron'), [1.5, 0, 3.3], [1.5, 1.28, 3.3], 0.05); k.put(stuff('iron'), new THREE.CylinderGeometry(0.2, 0.24, 0.06, 16), 1.5, 0.03, 3.3); k.at(1.5, 1.42, 3.3, 0.2, () => { for(const s of [-0.075, 0.075]) { k.put(brass, new THREE.CylinderGeometry(0.06, 0.05, 0.5, 14), s, 0, 0, { rx: Math.PI / 2 + 0.08 }); k.put(stuff('iron'), new THREE.CylinderGeometry(0.07, 0.07, 0.06, 14), s, -0.02, 0.24, { rx: Math.PI / 2 + 0.08 }) } k.box(brass, 0.14, 0.1, 0.2, 0, 0, -0.02) })
-        this.colliders.circles.push({ ...this.world(g, 0, 1.5), r: 0.5, top: pad.y + 0.95 }, { ...this.world(g, 1.5, 3.3), r: 0.16 })
+        this.colliders.circles.push({ ...this.world(g, 0, 1.5), r: 0.5, top: at.y + 0.95 }, { ...this.world(g, 1.5, 3.3), r: 0.16 })
         k.build(g, { distance: 150 })
     }
 
     // ── La acampada junto al ibón: tienda, hoguera y troncos
     camp()
     {
-        const { x, z, y } = PADS[3], g = this.place(x, y, z, 0.9), k = new Mason(33), canvas = fromLibrary('canvas', { side: THREE.DoubleSide, vertexColors: true }), wood = stuff('drift')
+        const { x, z, y } = pad('acampada'), g = this.place(x, y, z, 0.9), k = new Mason(33), canvas = fromLibrary('canvas', { side: THREE.DoubleSide, vertexColors: true }), wood = stuff('drift')
         const L = 2.6, W = 1.25, H = 1.65, cloth = new THREE.BufferGeometry(), pos = [], uv = [], ix = [], n = 10
         for(const s of [-1, 1]) for(let j = 0; j <= n; j++) for(let i = 0; i <= n; i++) { const u = i / n, v = j / n, sag = Math.sin(v * Math.PI) * 0.13 + Math.sin(u * Math.PI * 4) * 0.015 * v; pos.push(s * (v * W - sag * 0.7), H * (1 - v) - sag * 0.4 - Math.sin(u * Math.PI) * 0.07 * (1 - v) + 0.03 - sampleGap(g, s * v * W, (u - 0.5) * L), (u - 0.5) * L); uv.push(u * L, v * 2) }
         function sampleGap(group, lx, lz) { const p = new THREE.Vector3(lx, 0, lz).applyMatrix4(group.matrixWorld); return Math.max(0, y - sample(p.x, p.z)) * 0.6 }
@@ -190,7 +196,7 @@ export class Highlands
     // ── La ermita del cerro: espadaña con campana, pórtico, ciprés y crucero
     chapel()
     {
-        const pad = PADS[2], g = this.place(pad.x, pad.y, pad.z, 0.55), k = new Mason(55), stone = stuff('stone'), pale = stuff('flag'), tile = stuff('rooftile'), white = stuff('plaster_white'), wood = stuff('barnwood'), iron = stuff('iron'), W = 4.8, D = 7, H = 3.3
+        const at = pad('ermita'), g = this.place(at.x, at.y, at.z, 0.55), k = new Mason(55), stone = stuff('stone'), pale = stuff('flag'), tile = stuff('rooftile'), white = stuff('plaster_white'), wood = stuff('barnwood'), iron = stuff('iron'), W = 4.8, D = 7, H = 3.3
         const door = (x) => { const u = x - W / 2; return u }, archTop = 2.0
         // fachada con arco, óculo y espadaña de dos cuerpos
         k.at(-W / 2, 0, D / 2, 0, () => k.wall(stone, W, 7.2, 0.55, { y: -0.4, course: 0.27, top: x => { const u = Math.abs(door(x)); return u < 1.15 ? 6.8 : H + 0.2 + (1 - u / (W / 2)) * 1.6 }, holes: [[W / 2 - 0.78, W / 2 + 0.78, 0, archTop + 0.4], [W / 2 - 0.5, W / 2 + 0.5, archTop + 0.4, archTop + 0.95], [W / 2 - 0.36, W / 2 + 0.36, 3.75, 4.4], [W / 2 - 0.5, W / 2 + 0.5, 5.25, 6.6]] }))
@@ -215,8 +221,8 @@ export class Highlands
         k.at(3.6, 0, D / 2 + 3, 0.3, () => { for(const [w, y] of [[1.5, 0.1], [1.1, 0.3], [0.7, 0.5]]) k.box(pale, w, 0.21, w, 0, y, 0, { bevel: 0.04 }); k.put(stone, new THREE.CylinderGeometry(0.13, 0.17, 2.3, 8), 0, 1.75, 0); k.box(pale, 0.42, 0.24, 0.42, 0, 2.95, 0, { bevel: 0.05 }); k.box(pale, 0.16, 1.05, 0.16, 0, 3.55, 0, { bevel: 0.04 }); k.box(pale, 0.7, 0.16, 0.16, 0, 3.72, 0, { bevel: 0.04 }) })
         k.at(-3.7, 0, D / 2 + 0.4, 0.5, () => this.bench(k)); this.seat(g, -3.7, D / 2 + 0.4, 0.5); this.lantern(k, g, 1.35, 2.5, D / 2 + 0.5)
         // tapia baja alrededor del cerro
-        for(let i = 0; i < 30; i++) { const a = 1.95 + i / 30 * 4.6, X = Math.cos(a) * 8.3, Z = Math.sin(a) * 8.3; k.at(X, 0, Z, Math.PI / 2 - a, () => k.wall(stone, 1.8, 0.85 + 0.25 * Math.sin(i * 1.7), 0.42, { x: -0.9, y: -0.35, course: 0.2 })); this.colliders.boxes.push({ ...this.world(g, X, Z), hw: 0.9, hd: 0.24, rot: g.rotation.y + Math.PI / 2 - a, top: pad.y + 0.6 }) }
-        k.build(g, { distance: 210 }); this.solid(g, 0, 0, W / 2 + 0.3, D / 2 + 0.3, { h: pad.y + 5 }); this.colliders.circles.push({ ...this.world(g, 3.6, D / 2 + 3), r: 0.75, top: pad.y + 0.6 })
+        for(let i = 0; i < 30; i++) { const a = 1.95 + i / 30 * 4.6, X = Math.cos(a) * 8.3, Z = Math.sin(a) * 8.3; k.at(X, 0, Z, Math.PI / 2 - a, () => k.wall(stone, 1.8, 0.85 + 0.25 * Math.sin(i * 1.7), 0.42, { x: -0.9, y: -0.35, course: 0.2 })); this.colliders.boxes.push({ ...this.world(g, X, Z), hw: 0.9, hd: 0.24, rot: g.rotation.y + Math.PI / 2 - a, top: at.y + 0.6 }) }
+        k.build(g, { distance: 210 }); this.solid(g, 0, 0, W / 2 + 0.3, D / 2 + 0.3, { h: at.y + 5 }); this.colliders.circles.push({ ...this.world(g, 3.6, D / 2 + 3), r: 0.75, top: at.y + 0.6 })
     }
 
     // ── Postes de dirección
@@ -234,9 +240,24 @@ export class Highlands
             [331, -398, ['Las Dunas', 320, -450], ['Las Águilas', 300, -368], ['Los Molinos', 345, -340]],
             [-14, -495, ['Las Dunas', 60, -520], ['Puerto', -52, -470], ['La Charca', -45, -526], ['Ermita', -60, -600]],
             [330.5, -514, ['El Oasis', 380, -540], ['El Barranco', 280, -530], ['Prado Alto', 240, -505], ['La Cañada', 314, -458]],
+            [-206, 50, ['La Vega', -300, 22], ['Las Granjas', -112, 62]],
+            [-394, 22, ['La Espiga', -404, 4], ['Los Girasoles', -470, -60], ['Puerto Viejo', -500, -10], ['El Bosque', -290, 22]],
+            [-512, -146, ['Molino Alto', -466, -184], ['La Espiga', -470, -60]],
+            [-416, -262, ['Bosque Rojo', -470, -424], ['La Centinela', -330, -210], ['Los Girasoles', -462, -190]],
+            [-462, -430, ['Granja Calabaza', -500, -556], ['Alto de Poniente', -430, -420], ['La Lavanda', -430, -280]],
+            [-396, -574, ['Lago Carmín', -395, -680], ['Prado Alto', -286, -572], ['Granja Calabaza', -500, -562]],
+            [-446, -800, ['Pico Mayor', -380, -900], ['El Leñador', -400, -700]],
+            [76, -534, ['Aldea Blanca', 90, -660], ['Las Dunas', 176, -528], ['Prado Alto', 26, -513]],
+            [142, -926, ['Las Termas', 38, -950], ['Los Menhires', 414, -960], ['Faro del Norte', 236, -1108], ['Prado Alto', 118, -802]],
+            [134, -884, ['La Cuchilla', 330, -806], ['Aldea Blanca', 150, -934]],
+            [440, -2, ['Los Olivares', 616, -46], ['La Bodega', 429, 5]],
+            [750, -118, ['Cala Azul', 990, -116], ['Viña Vieja', 800, -210], ['La Bodega', 616, -46]],
+            [798, -342, ['El Volcán', 702, -492], ['El Mirón', 890, -500], ['El Cortijo', 800, -210]],
+            [694, -608, ['El Volcán', 730, -660], ['Las Dunas', 634, -610], ['Viña Vieja', 702, -492]],
+            [361, -146, ['Peña del Águila', 400, -168], ['Los Molinos', 385, -97]],
         ])
         {
-            const y = sample(x, z), g = this.place(x, y, z, 0), k = new Mason(Math.round(x * 3)); k.log(stuff('drift'), [0, -0.4, 0], [0.03, 2.75, 0.02], 0.085, { sides: 10 }); for(let i = 0; i < 6; i++) k.stone(stuff('rock'), 0.42, 0.3, 0.36, Math.cos(i * 1.05) * 0.24, 0.05, Math.sin(i * 1.05) * 0.24)
+            const y = Math.max(0, sample(x, z)), g = this.place(x, y, z, 0), k = new Mason(Math.round(x * 3)); k.log(stuff('drift'), [0, -0.4, 0], [0.03, 2.75, 0.02], 0.085, { sides: 10 }); for(let i = 0; i < 6; i++) k.stone(stuff('rock'), 0.42, 0.3, 0.36, Math.cos(i * 1.05) * 0.24, 0.05, Math.sin(i * 1.05) * 0.24)
             list.forEach(([text, tx, tz], i) =>
             {
                 const h = new THREE.Group(); h.position.y = 2.42 - i * 0.37; h.rotation.y = Math.atan2(-(tz - z), tx - x); g.add(h)

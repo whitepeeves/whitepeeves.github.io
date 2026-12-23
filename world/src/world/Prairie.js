@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Fn, attribute, positionLocal, positionWorld, vec2, vec3, float, color, mix, smoothstep, texture, uniform, mod, sin, cos, time, normalize, transformNormalToView } from 'three/tsl'
-import { GRID, height, trail, rail, sample, slope, clear, aridity, trailGap, PONDS, open } from './wild.js'
+import { GRID, height, trail, rail, sample, slope, clear, aridity, golden, autumn, ashes, coldness, PONDS, TRAILS, shore, valley, tunnelOf } from './wild.js'
 import { FIELDS, HOUSES, PENS } from '../config.js'
 import { border, beyond, rim } from './bounds.js'
 import { mulberry32 } from './shapes.js'
@@ -30,21 +30,21 @@ export class Prairie
     plan()
     {
         const { x0, z0, cell, w, h } = GRID, data = new Uint16Array(w * h * 4), half = THREE.DataUtils.toHalfFloat, lush = valueNoise(71)
-        const rows = [...FIELDS, ...PENS].filter(f => f.z < -330), homes = HOUSES.filter(f => f.z < -330)
+        const rows = [...FIELDS, ...PENS].filter(f => !valley(f.x, f.z)), homes = HOUSES.filter(f => !valley(f.x, f.z))
         for(let j = 0; j < h; j++) for(let i = 0; i < w; i++)
         {
-            const k = j * w + i, x = x0 + i * cell, z = z0 + j * cell, y = height[k], dry = aridity(x, z)
+            const k = j * w + i, x = x0 + i * cell, z = z0 + j * cell, y = height[k], arid = aridity(x, z), gold = golden(x, z), dry = Math.max(arid, gold * 0.72, autumn(x, z) * 0.34)
             let g = 0
-            if(z < -170 && border(x, z) > -14)
+            if(y > 0.02 && border(x, z) > -14)
             {
                 const s = Math.hypot(height[k + 1] - height[k - 1] || 0, height[k + w] - height[k - w] || 0) / (2 * cell)
-                g = (1 - trail[k] * 1.6) * Math.min(1, Math.max(0, (rail[k] - 2.6) / 1.4)) * Math.min(1, Math.max(0, (0.95 - s) / 0.3)) * Math.min(1, Math.max(0, (50 - y) / 14))
-                if(y > 6) g *= 0.72
+                g = (1 - trail[k] * 1.6) * Math.min(1, Math.max(0, (rail[k] - 2.6) / 1.4)) * Math.min(1, Math.max(0, (0.95 - s) / 0.3)) * Math.min(1, Math.max(0, (74 - y) / 20))
+                if(y > 9) g *= 0.75; g *= Math.min(1, Math.max(0, (shore(x, z) - 14) / 8)) * (1 - ashes(x, z) * 0.93) * (1 - coldness(x, z) * 0.7)
                 // en el desierto, solo matas ralas
-                g *= 1 - dry * 0.97
+                g *= 1 - arid * 0.97
                 for(const f of rows) if(Math.abs(x - f.x) < f.w / 2 + 0.5 && Math.abs(z - f.z) < f.d / 2 + 0.5) g *= PENS.includes(f) ? 0.4 : 0
                 for(const q of homes) g *= Math.min(1, Math.max(0, (Math.hypot(x - q.x, z - q.z) - 5.5) / 3))
-                for(const q of PONDS) if(Math.abs(x - q.x) < 34 && Math.abs(z - q.z) < 34 && y < q.level + 0.14) g = 0
+                for(const q of PONDS) if(Math.abs(x - q.x) < q.r * 1.8 && Math.abs(z - q.z) < q.r * 1.8 && y < q.level + 0.14) g = 0
             }
             data[k * 4] = half(y); data[k * 4 + 1] = half(Math.max(0, g)); data[k * 4 + 2] = half(fbm(lush, x * 0.03, z * 0.03, 3)); data[k * 4 + 3] = half(dry)
         }
@@ -113,7 +113,10 @@ export class Prairie
             const kind = b > 0.6 ? 'poppy' : a > 0.62 ? 'daisy' : a > 0.5 ? (rand() < 0.75 ? 'buttercup' : 'daisy') : b > 0.54 ? (rand() < 0.6 ? 'bluebell' : 'poppy') : ['daisy', 'buttercup', 'clover', 'lavender'][Math.floor(rand() * 4)]
             put(kind, { x, z }); n++
         }
-        for(let guard = 0, n = 0; n < 1500 && guard < 60000; guard++) { const x = R(-40, 390), z = R(-400, -184); if(trailGap(x, z) > 13 || rim(x, z) < -4 || aridity(x, z) > 0.3 || !clear(x, z, 0.3) || slope(x, z) > 0.8 || sample(x, z) > 46) continue; const q = rand(); put(q < 0.36 ? 'fern' : q < 0.6 ? 'bluebell' : q < 0.76 ? 'buttercup' : q < 0.9 ? 'daisy' : 'lavender', { x, z }); n++ }
+        // por toda la isla, a los lados de los caminos y a corros en los llanos
+        const ways = TRAILS.flatMap(t => t.points.filter((_, i) => i % 4 === 0)), beside = (far) => { const p = ways[Math.floor(rand() * ways.length)], a = R(0, 6.283), d = far * Math.sqrt(rand()); return [p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d] }
+        for(let guard = 0, n = 0; n < 9000 && guard < 200000; guard++) { const [x, z] = beside(40); if(rim(x, z) < 4 || shore(x, z) < 20 || aridity(x, z) > 0.3 || ashes(x, z) > 0.3 || coldness(x, z) > 0.5 || !clear(x, z, 0.4) || slope(x, z) > 0.45 || sample(x, z) > 16) continue; const a = fbm(patch, x * 0.034, z * 0.034, 2), b = fbm(patch, x * 0.034 + 40, z * 0.034, 2); if(a < 0.54 && b < 0.56 && rand() < 0.96) continue; put(golden(x, z) > 0.5 ? (b > 0.56 ? 'poppy' : rand() < 0.6 ? 'lavender' : 'daisy') : b > 0.6 ? 'poppy' : a > 0.62 ? 'daisy' : rand() < 0.55 ? 'buttercup' : 'bluebell', { x, z }); n++ }
+        for(let guard = 0, n = 0; n < 2600 && guard < 90000; guard++) { const [x, z] = beside(13); if(rim(x, z) < -4 || aridity(x, z) > 0.3 || ashes(x, z) > 0.3 || !clear(x, z, 0.3) || slope(x, z) > 0.8 || sample(x, z) > 72 || sample(x, z) < 1) continue; const q = rand(); put(q < 0.36 ? 'fern' : q < 0.6 ? 'bluebell' : q < 0.76 ? 'buttercup' : q < 0.9 ? 'daisy' : 'lavender', { x, z }); n++ }
         const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), home = attribute('instOffset', 'vec2'), push = this.wind.offsetNode(home), k = smoothstep(0, 0.6, positionLocal.y)
         m.emissiveNode = attribute('color', 'vec3').mul(0.1).mul(day.ambient); m.positionNode = positionLocal.add(vec3(push.x, 0, push.y).mul(k).mul(0.42)).add(tread.pushNode(home).mul(vec3(0.34, -0.26, 0.34)).mul(k)); m.userData.snow = 'grass'
         const M = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), tint = new THREE.Color()
@@ -140,11 +143,11 @@ export class Prairie
         m.opacityNode = smoothstep(0.0, 0.09, depth)
         for(const q of PONDS)
         {
-            const n = 34, R = q.r * 1.32, pos = [], deep = [], ix = []
+            const n = Math.min(70, Math.round(20 + q.r)), R = q.r * 1.32, pos = [], deep = [], ix = []
             for(let j = 0; j <= n; j++) for(let i = 0; i <= n; i++) { const x = q.x + (i / n * 2 - 1) * R, z = q.z + (j / n * 2 - 1) * R; pos.push(x, q.level, z); deep.push(q.level - sample(x, z)) }
             for(let j = 0; j < n; j++) for(let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if(Math.max(deep[a], deep[b], deep[c], deep[d]) < -0.02) continue; ix.push(a, c, b, b, c, d) }
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('deep', new THREE.Float32BufferAttribute(deep, 1)); g.setIndex(ix); g.computeVertexNormals(); g.userData.whole = true
-            const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 2; this.scene.add(mesh); cull([{ x: q.x, z: q.z }], [mesh], 260)
+            const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 2; this.scene.add(mesh); cull([{ x: q.x, z: q.z }], [mesh], 320 + q.r * 4)
         }
         this.reeds()
     }
@@ -165,7 +168,7 @@ export class Prairie
         {
             for(const cat of [false, true])
             {
-                const list = []; for(let guard = 0; list.length < [120, 80, 26][w] / (cat ? 2 : 1) && guard < 9000; guard++) { const a = R(0, 6.28), r = q.r * R(0.72, 1.12), x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r, d = q.level - sample(x, z); if(d < -0.1 || d > 0.42 || Math.sin(a * 3 + w * 2) < -0.15) continue; list.push({ x, z }) }
+                const list = []; for(let guard = 0; list.length < [120, 80, 26, 240, 70, 0, 60, 90][w] / (cat ? 2 : 1) && guard < 9000; guard++) { const a = R(0, 6.28), r = q.r * R(0.72, 1.12), x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r, d = q.level - sample(x, z); if(d < -0.1 || d > 0.42 || Math.sin(a * 3 + w * 2) < -0.15) continue; list.push({ x, z }) }
                 if(!list.length) continue
                 const g = make(cat), mesh = new THREE.InstancedMesh(g, m, list.length), off = new Float32Array(list.length * 2); list.forEach((p, i) => { const s = R(0.7, 1.2); mesh.setMatrixAt(i, M.compose(new THREE.Vector3(p.x, sample(p.x, p.z), p.z), Q.setFromAxisAngle(UP, R(0, 6.28)), new THREE.Vector3(s, s, s))); off.set([p.x, p.z], i * 2) })
                 g.setAttribute('instOffset', new THREE.InstancedBufferAttribute(off, 2)); mesh.computeBoundingSphere(); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.noShelter = true; this.scene.add(mesh); cull(list, [mesh], 90)
@@ -176,9 +179,8 @@ export class Prairie
     // la hierba de siempre vive en los valles; ésta, donde el suelo sube y baja
     update(player, grass)
     {
-        const { x, y, z } = player, here = z < -176 && (open(x, z) || border(x, z) > -30) && !(y < 6 && Math.abs(x - 184) < 3 && z > -345 && z < -215) && !(y < 6 && Math.abs(x - 92) < 3 && z > -345 && z < -215)
-        for(const r of this.rings) r.visible = here;
-         this.focus.value.set(x, z)
-        const old = grass.mesh ?? grass.group; if(old) old.visible = z > -205 || y > 200
+        const { x, y, z } = player, b = border(x, z), here = b > -40 && !tunnelOf(x, z, y)
+        for(const r of this.rings) r.visible = here; this.focus.value.set(x, z)
+        const old = grass.mesh ?? grass.group; if(old) old.visible = b < 26 && z < 200 || y > 200
     }
 }

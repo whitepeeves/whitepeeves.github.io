@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu'
 import { Fn, vec2, vec3, float, mix, smoothstep, texture, positionWorld, positionView, normalWorldGeometry, color, transformNormalToView, normalize, sin, attribute } from 'three/tsl'
 import { albedo, normalOf } from './materials.js'
 import { floorLayer } from './Snow.js'
-import { SAND } from './coast.js'
+import { SAND, coastZ } from './coast.js'
+import { border } from './bounds.js'
 import { RIVERS, BANK, bedProfile, riverOutline } from './river.js'
 
 // El suelo: pradera, caminos, playa y el cauce del río, con texturas escaneadas a dos escalas para que no se repitan.
@@ -61,10 +62,15 @@ export class Ground
         material.userData.snow = 'ground'
         this.material = material
 
-        // llano con la zanja del río recortada
-        // (por el norte acaba bajo la cordillera: más allá el suelo es el de Mountains.js)
-        const NORTH = 262, S = 900, E = 1250, shape = new THREE.Shape([new THREE.Vector2(-S, -S), new THREE.Vector2(E, -S), new THREE.Vector2(E, NORTH), new THREE.Vector2(-S, NORTH)])
-        for(const list of RIVERS) shape.holes.push(new THREE.Path(riverOutline(list).map(([x, z]) => new THREE.Vector2(x, -z))))
+        // llano de los dos valles, con la zanja del río recortada: acaba bajo los montes y en la orilla; lo demás es de Mountains.js
+        const CX = 150, CZ = -10, rim = []
+        for(let i = 0; i < 900; i++)
+        {
+            const a = -i / 900 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let lo = 0, hi = 560; for(let k = 0; k < 22; k++) { const m = (lo + hi) / 2, x = CX + c * m, z = CZ + s * m; if(border(x, z) < 22 && z < coastZ(x) + 1.5) lo = m; else hi = m }
+            rim.push(new THREE.Vector2(CX + c * lo, -(CZ + s * lo)))
+        }
+        const shape = new THREE.Shape(rim)
+        for(const list of RIVERS) shape.holes.push(new THREE.Path(riverOutline(list).map(([x, z]) => new THREE.Vector2(x, -Math.min(z, coastZ(x) + 0.8)))))
         const plain = new THREE.ShapeGeometry(shape)
         plain.rotateX(-Math.PI / 2)
         const ground = new THREE.Mesh(plain, material)

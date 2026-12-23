@@ -67,7 +67,6 @@ export function buildPaths()
         { points: spline([[CABIN.x + 6, CABIN.z], [14, -52], [2, -84], north]), r: 1.3 },
         { points: spline([[25.5, 56], [16, 66], [0, 70.5], [-13, 77], south]), r: 1.3 },
         { points: spline([south, [-26, 112], [-16, 124], [-20, 134]]), r: 1.2 },
-        { points: spline([[8, -122], [-30, -123], [-68, -132], [-102, -126], [-129, -129]]), r: 1.2 },
     )
     for(const h of HOUSES.slice(4))
     {

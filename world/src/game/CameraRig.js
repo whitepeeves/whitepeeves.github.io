@@ -1,9 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { wildGround } from '../world/wild.js'
-import { peakHeight } from '../world/terrain.js'
 import { riverGround } from '../world/river.js'
 
-const groundHeight = (x, z, y) => { const w = wildGround(x, z, y); if(w != null) return w; const h = peakHeight(x, z); return h > 0 ? h : Math.max(riverGround(x, z), -0.35) }
+const groundHeight = (x, z, y) => { const w = wildGround(x, z, y); if(w != null) return Math.max(w, -0.35); return Math.max(riverGround(x, z), -0.35) }
 
 const damp = (a, b, lambda, dt) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-lambda * dt))
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { If, uv, texture, uniform, vec2, vec3, float, mix, smoothstep, positionWorld, normalWorldGeometry, faceDirection, sin, step, diffuseContribution, roughness, metalness } from 'three/tsl'
 import { SAND } from './coast.js'
-import { aridNode, snowlineNode, tunnelShade } from './wildnodes.js'
+import { aridNode, ashNode, snowlineNode, tunnelShade } from './wildnodes.js'
 
 // Lo que comparten el manto de nieve, los copos y todos los materiales del mundo:
 // cuánta nieve hay y el mapa cenital que dice dónde puede caer (nada bajo un tejado, un porche o un puente).
@@ -37,7 +37,7 @@ export const lying = (p, m) =>
     const drifts = n.mul(0.62).add(0.66).add(f.sub(0.5).mul(0.16)).add(m.a.mul(0.75))
     const coast = float(152).add(sin(p.x.mul(0.035)).mul(6)).add(sin(p.x.mul(0.11).add(1)).mul(2.5))
     const dry = smoothstep(-0.44, -0.3, y).mul(smoothstep(1.2, 4, coast.sub(p.y))) // ni en el agua ni donde rompen las olas
-    return snow.depth.max(high).mul(drifts).mul(m.b).mul(dry).mul(aridNode(p).oneMinus())
+    return snow.depth.max(high).mul(drifts).mul(m.b).mul(dry).mul(aridNode(p).oneMinus()).mul(ashNode(p).oneMinus())
 }
 
 export const snowTint = (p) => mix(vec3(0.70, 0.78, 0.90), vec3(0.93, 0.95, 0.98), texture(snow.noise, p.mul(0.13)).r.mul(0.6).add(texture(snow.noise, p.mul(1.7)).r.mul(0.4)))
@@ -61,7 +61,7 @@ function cover(mode, double)
         c = c.max(smoothstep(0.35, 0.95, normalWorldGeometry.xz.dot(snow.wind).negate()).mul(snow.plaster).mul(smoothstep(0.42, 0.62, blot)).mul(mode === 'body' ? 0.55 : 0.75))
     }
     // en el desierto no cuaja
-    if(mode !== 'body') c = c.mul(aridNode(flat).oneMinus())
+    if(mode !== 'body') c = c.mul(aridNode(flat).oneMinus()).mul(ashNode(flat).oneMinus())
     // el suelo ya usa las 16 texturas que admite WebGPU, así que no consulta el mapa: de cerca lo tapa el manto, que sí lo hace
     if(mode === 'ground') return c.mul(smoothstep(17, 21, flat.sub(snow.eye.xz).length())).clamp(0, 1)
     // los coches se mueven y no salen en el mapa cenital: su techo se tiene en cuenta aquí

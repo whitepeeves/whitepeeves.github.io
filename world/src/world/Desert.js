@@ -144,10 +144,10 @@ export class Desert
             const X = ex * 10.6, Y = ey * 11.5 - 1.2, ca = Math.cos(a), sa = Math.sin(a), nx = ex * ca, ny = ey * ca, lump = (fbm(rough, X * 0.24 + ca * 1.4 + 9, Y * 0.3 + sa * 1.6, 4) - 0.5) * 2.7, ledge = (fine(Math.floor((Y + ny * thick) * 1.5) * 3.1, 7) - 0.5) * 0.65
             const r = Math.max(1.3, thick + lump + ledge); const inner = ca < 0 ? Math.min(r, Math.max(1.2, 10.6 - 5.4 - Math.max(0, 3 - Y) * 0.1)) : r
             const lx = X + nx * (ca < 0 ? inner : r), ly = Y + ny * (ca < 0 ? inner : r), lz = sa * r * 1.12
-            pos.push(p.x + lx * c + lz * s, ly, p.z - lx * s + lz * c); land.push(0, 0)
+            pos.push(p.x + lx * c + lz * s, ly, p.z - lx * s + lz * c); land.push(0, 0, 0)
         }
         for(let j = 0; j < along; j++) for(let k = 0; k < around; k++) { const a = j * (around + 1) + k, b = a + 1, d = a + around + 1, e = d + 1; ix.push(a, d, b, b, d, e) }
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('land', new THREE.Float32BufferAttribute(land, 2)); g.setIndex(ix); g.computeVertexNormals()
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('land', new THREE.Float32BufferAttribute(land, 3)); g.setIndex(ix); g.computeVertexNormals()
         // la cara de fuera tiene que mirar hacia fuera
         { const N = g.attributes.normal, m = Math.floor(along / 2) * (around + 1); if(N.getY(m) < 0) { g.setIndex(ix.reverse()); g.computeVertexNormals() } }
         g.userData.whole = true; const mesh = new THREE.Mesh(g, this.skin); mesh.castShadow = mesh.receiveShadow = true; this.scene.add(mesh); mesh.userData.managed = true

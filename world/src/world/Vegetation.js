@@ -8,7 +8,6 @@ import { cells, cull } from './Chunks.js'
 import { coastZ, SAND } from './coast.js'
 import { insideAvenue } from './avenue.js'
 import { valueNoise, fbm } from './noise.js'
-import { PEAK, peakDistance } from './terrain.js'
 import { border, BOX } from './bounds.js'
 import { billboards } from './Horizon.js'
 import { thinCanopy, shell } from './lod.js'
@@ -74,7 +73,6 @@ export class Vegetation
             let x = Math.cos(a) * r, z = Math.sin(a) * r
             if(east) { x = 90 + rand() * (BOX.x1 - 90); z = BOX.z0 + rand() * (BOX.z1 - BOX.z0); if(Math.hypot(x, z) < maxRadius || border(x, z) > maxRadius - WORLD_RADIUS) continue }
             if(z > coastZ(x) - SAND - 3) continue
-            if(peakDistance(x, z) < PEAK.radius + 3) continue
             if(insideAvenue(x, z, 1)) continue
             if(accept && !accept(x, z, rand())) continue
             if(distanceToShapes(this.shapes, x, z) < clearance) continue
@@ -186,13 +184,13 @@ export class Vegetation
                 {
                     const mesh = this.makeInstanced(shell(part.geometry), material, items, { scale })
                     mesh.castShadow = true; mesh.receiveShadow = true
-                    if(part === src.canopy) items.forEach((it, i) => mesh.setColorAt(i, tint.setRGB(0.82 + (it.rand * 13 % 1) * 0.36, 0.88 + (it.rand * 5 % 1) * 0.2, 0.8 + (it.rand * 3 % 1) * 0.3)))
+                    if(part === src.canopy) items.forEach((it, i) => { const c = it.tint ?? [1, 1, 1]; mesh.setColorAt(i, tint.setRGB((0.82 + (it.rand * 13 % 1) * 0.36) * c[0], (0.88 + (it.rand * 5 % 1) * 0.2) * c[1], (0.8 + (it.rand * 3 % 1) * 0.3) * c[2])) })
                     meshes.push(mesh)
                 }
                 for(const it of items) this.colliders.circles.push({ x: it.x, z: it.z, r: trunkRadius[kind] * it.scale })
             }
             // a lo lejos, dos planos cruzados con la silueta de cada árbol
-            const far = billboards(this.assets.treeline, cell.map(it => ({ x: it.x, z: it.z, y: it.y === undefined ? undefined : it.y - 0.2, size: sizes[it.kind] * it.scale, tile: tiles[it.kind] })), true)
+            const far = billboards(this.assets.treeline, cell.map(it => ({ x: it.x, z: it.z, y: it.y === undefined ? undefined : it.y - 0.2, size: sizes[it.kind] * it.scale, tile: tiles[it.kind], tint: it.tint })), true)
             this.group.add(far)
             cull(cell, meshes, distance, far, limit)
         }

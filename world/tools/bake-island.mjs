@@ -1,0 +1,293 @@
+// Hornea el relieve de la isla: npm run isla  (tarda un par de minutos)
+// 1. las sierras se levantan y los ríos las van gastando (erosión fluvial implícita, Braun y Willett 2013), que es
+//    lo que da a las montañas sus crestas y barrancos ramificados; 2. gotas de lluvia que afinan el detalle;
+// 3. valles, desierto, costa, volcán, vía; 4. las sendas, buscadas con A* para que suban con poca cuesta.
+// Escribe public/terrain/isla.bin (gzip), que es lo que lee src/world/wild.js.
+import fs from 'node:fs'
+import zlib from 'node:zlib'
+import { fileURLToPath } from 'node:url'
+import * as I from '../src/world/island.js'
+import { valueNoise, fbm } from '../src/world/noise.js'
+import { border, beyond } from '../src/world/bounds.js'
+import { FALLS } from '../src/world/river.js'
+import { trackSamples, buildPaths } from '../src/world/shapes.js'
+import { spline } from '../src/world/path.js'
+import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS } from '../src/config.js'
+
+const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, mix = (a, b, t) => a + (b - a) * t, clock = Date.now(), log = (...a) => console.log(((Date.now() - clock) / 1000).toFixed(1) + ' s', ...a)
+const { x0, z0, cell, w, h } = I.GRID, C4 = 4, W = (w - 1) / 2 + 1, H = (h - 1) / 2 + 1 // rejilla basta, de 4 m
+const n1 = valueNoise(31), n2 = valueNoise(47), n3 = valueNoise(63), swell = valueNoise(17), grit = valueNoise(29)
+
+// montículo binario de [clave, valor]
+class Heap
+{
+    constructor(n) { this.k = new Float64Array(n); this.v = new Int32Array(n); this.n = 0 }
+    push(k, v) { let i = this.n++; while(i) { const p = (i - 1) >> 1; if(this.k[p] <= k) break; this.k[i] = this.k[p]; this.v[i] = this.v[p]; i = p } this.k[i] = k; this.v[i] = v }
+    pop() { const v = this.v[0]; this.key = this.k[0]; const k = this.k[--this.n], q = this.v[this.n]; let i = 0; for(;;) { let c = i * 2 + 1; if(c >= this.n) break; if(c + 1 < this.n && this.k[c + 1] < this.k[c]) c++; if(this.k[c] >= k) break; this.k[i] = this.k[c]; this.v[i] = this.v[c]; i = c } this.k[i] = k; this.v[i] = q; return v }
+}
+
+// ── Distancia a la costa (positiva tierra adentro)
+const shore = new Float32Array(W * H)
+{
+    const P = I.COAST, n = P.length
+    for(let j = 0; j < H; j++)
+    {
+        const z = z0 + j * C4, cuts = []
+        for(let k = 0; k < n; k++) { const a = P[k], b = P[(k + 1) % n]; if((a[1] > z) !== (b[1] > z)) cuts.push(a[0] + (z - a[1]) / (b[1] - a[1]) * (b[0] - a[0])) }
+        cuts.sort((a, b) => a - b)
+        for(let i = 0; i < W; i++)
+        {
+            const x = x0 + i * C4; let best = 1e9; for(let k = 0; k < n; k++) { const d = (P[k][0] - x) ** 2 + (P[k][1] - z) ** 2; if(d < best) best = d }
+            shore[j * W + i] = Math.sqrt(best) * (cuts.filter(c => c < x).length % 2 ? 1 : -1)
+        }
+    }
+}
+const lerp4 = (f, x, z) => { const u = Math.min(W - 1.001, Math.max(0, (x - x0) / C4)), v = Math.min(H - 1.001, Math.max(0, (z - z0) / C4)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * W + i; return mix(mix(f[k], f[k + 1], a), mix(f[k + W], f[k + W + 1], a), b) }
+log('costa')
+
+// ── Sierras
+const flats = [
+    ...HOUSES.filter(q => q.z < -330 || q.x < -200 || q.x > 570).map(q => ({ x: q.x, z: q.z, r: 13, soft: 14 })),
+    { x: -10, z: -515, r: 19, soft: 12 }, { x: 341, z: -513, r: 24, soft: 11 }, ...HAMLETS.filter(q => q.x < -200 || q.x > 570 || q.z < -700).map(q => ({ x: q.x, z: q.z, r: 18, soft: 18 })),
+    ...[...FIELDS, ...PENS].filter(f => f.z < -330 || f.x < -200 || f.x > 570).map(f => ({ x: f.x, z: f.z, hx: f.w / 2 + 1, hz: f.d / 2 + 1, soft: 14 })),
+    { x: -470, z: -742, r: 74, soft: 40 },
+    ...I.PADS.filter(p => p.zero).map(p => ({ x: p.x, z: p.z, r: p.r, soft: p.soft })),
+]
+const flat = (f, x, z) => { const d = f.r ? Math.hypot(x - f.x, z - f.z) - f.r : Math.hypot(Math.max(0, Math.abs(x - f.x) - f.hx), Math.max(0, Math.abs(z - f.z) - f.hz)); return 1 - step(0, f.soft, d) }
+const volcano = (x, z) => Math.hypot(x - I.VOLCANO.x, z - I.VOLCANO.z)
+
+const U = new Float32Array(W * H), base = new Uint8Array(W * H), E = new Float32Array(W * H)
+for(let j = 0; j < H; j++) for(let i = 0; i < W; i++)
+{
+    const x = x0 + i * C4, z = z0 + j * C4, k = j * W + i, sd = shore[k]
+    if(sd < 3 || border(x, z) < -5 || beyond(x, z) < -8 || i < 1 || j < 1 || i > W - 2 || j > H - 2 || flats.some(f => flat(f, x, z) > 0.4) || volcano(x, z) < 170) { base[k] = 1; continue }
+    const wx = x + (fbm(n2, x * 0.011, z * 0.011, 3) - 0.5) * 118, wz = z + (fbm(n2, x * 0.011 + 40, z * 0.011 + 9, 3) - 0.5) * 118
+    let u = 0
+    for(const line of I.RANGES) for(let q = 0; q < line.length - 1; q++)
+    {
+        const [ax, az, as, aw] = line[q], [bx, bz, bs, bw] = line[q + 1], dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((wx - ax) * dx + (wz - az) * dz) / (dx * dx + dz * dz))), d = Math.hypot(wx - ax - dx * t, wz - az - dz * t)
+        u = Math.max(u, mix(as, bs, t) * Math.exp(-((d / mix(aw, bw, t)) ** 2) * 1.05) * (0.42 + 1.1 * fbm(n1, wx * 0.0105 + 3, wz * 0.0105, 2)))
+    }
+    for(const [px, pz, r] of I.PASSES) u *= 1 - 0.74 * Math.exp(-(((x - px) ** 2 + (z - pz) ** 2) / (r * r)))
+    U[k] = 0.2 * (u + 0.022 + 0.03 * Math.max(0, fbm(n3, x * 0.007, z * 0.007, 2) - 0.45))
+    E[k] = n3(x * 0.31, z * 0.31) * 0.5 + U[k]
+}
+{
+    const N = W * H, to = new Int32Array(N), order = new Int32Array(N), area = new Float32Array(N), seen = new Uint8Array(N), fill = new Float32Array(N), D = [[-1, 0, 1], [1, 0, 1], [0, -1, 1], [0, 1, 1], [-1, -1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [1, 1, 1.4142]], heap = new Heap(N * 2)
+    const K = 0.0105, M = 0.43, dt = 9
+    for(let it = 0; it < 150; it++)
+    {
+        // de abajo arriba, inundando las hoyas: cada punto desagua por su vecino más hondo
+        seen.fill(0); heap.n = 0; let n = 0
+        for(let k = 0; k < N; k++) if(base[k]) { seen[k] = 1; to[k] = k; fill[k] = 0; let edge = false; const i = k % W, j = (k / W) | 0; for(const [a, b] of D) if(i + a >= 0 && j + b >= 0 && i + a < W && j + b < H && !base[k + b * W + a]) edge = true; if(edge) heap.push(0, k); else order[n++] = k }
+        while(heap.n)
+        {
+            const k = heap.pop(), i = k % W; order[n++] = k
+            for(const [a, b] of D) { const q = k + b * W + a; if(i + a < 0 || i + a >= W || q < 0 || q >= N || seen[q]) continue; seen[q] = 1; to[q] = k; fill[q] = Math.max(E[q], fill[k] + 1e-4); heap.push(fill[q], q) }
+        }
+        for(let k = 0; k < N; k++) if(!base[k]) { const i = k % W; let best = 0, r = to[k]; for(const [a, b, l] of D) { const q = k + b * W + a; if(i + a < 0 || i + a >= W) continue; const s = (fill[k] - fill[q]) / l; if(s > best) { best = s; r = q } } to[k] = r }
+        area.fill(16); for(let m = n - 1; m >= 0; m--) { const k = order[m]; if(to[k] !== k) area[to[k]] += area[k] }
+        for(let m = 0; m < n; m++)
+        {
+            const k = order[m]; if(base[k]) { E[k] = 0; continue }
+            const r = to[k], diag = Math.abs(k - r) === 1 || Math.abs(k - r) === W ? 4 : 5.657, F = K * dt * Math.pow(area[k], M) / diag * (0.1 + 0.9 * step(120, 1100, area[k])) // por debajo de cierta cuenca no hay arroyo, solo ladera
+            E[k] = (E[k] + dt * U[k] + F * E[r]) / (1 + F)
+        }
+        // las laderas reptan un poco y lo que pasa de 47° se desploma
+        const src = E.slice(); for(let k = W; k < N - W; k++) if(!base[k]) { const lap = src[k - 1] + src[k + 1] + src[k - W] + src[k + W] - 4 * src[k]; E[k] += lap * 0.1 }
+        for(let pass = 0; pass < 2; pass++) for(let k = W + 1; k < N - W - 1; k++) if(!base[k]) for(const [a, b, l] of D) { const q = k + b * W + a, over = E[k] - E[q] - 1.12 * 4 * l; if(over > 0) { E[k] -= over * 0.28; if(!base[q]) E[q] += over * 0.28 } }
+    }
+    let top = 0; for(let k = 0; k < N; k++) top = Math.max(top, E[k]); const s = Math.min(1.35, 178 / top); log('erosión, techo', top.toFixed(1), 'escala', s.toFixed(2)); for(let k = 0; k < N; k++) E[k] *= s
+}
+
+// ── A 2 m: interpolación cúbica y detalle
+const height = new Float32Array(w * h), N = w * h
+const cubic = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
+const at4 = (i, j) => E[Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))]
+const up = new Float32Array(N)
+for(let j = 0; j < h; j++) for(let i = 0; i < w; i++)
+{
+    const u = i / 2, v = j / 2, a = Math.floor(u), b = Math.floor(v), row = q => cubic(at4(a - 1, b + q), at4(a, b + q), at4(a + 1, b + q), at4(a + 2, b + q), u - a), y = Math.max(0, cubic(row(-1), row(0), row(1), row(2), v - b)), x = x0 + i * cell, z = z0 + j * cell
+    // roca viva: crestones y surcos finos, más cuanto más alto
+    const crag = 1 - Math.abs(fbm(n1, x * 0.045, z * 0.045, 4) * 2 - 1), k = step(6, 60, y); up[j * w + i] = y + ((crag - 0.62) * 6 + (fbm(n3, x * 0.16, z * 0.16, 2) - 0.5) * 1.5) * k + (fbm(n3, x * 0.085, z * 0.085, 3) - 0.5) * 2.4 * step(0.5, 6, y)
+}
+{
+    // gotas: arrancan donde aceleran y sueltan donde frenan
+    let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }, P = up
+    const grad = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, k = j * w + i, A = P[k], B = P[k + 1], C = P[k + w], D = P[k + w + 1]; return [(B - A) * (1 - b) + (D - C) * b, (C - A) * (1 - a) + (D - B) * a, A * (1 - a) * (1 - b) + B * a * (1 - b) + C * (1 - a) * b + D * a * b, k, a, b] }
+    for(let d = 0; d < 200000; d++)
+    {
+        let x = 2 + rnd() * (w - 5), y = 2 + rnd() * (h - 5), dx = 0, dy = 0, v = 1, water = 1, load = 0; if(P[(y | 0) * w + (x | 0)] < 9) continue
+        for(let s = 0; s < 60; s++)
+        {
+            const [gx, gy, z, k, a, b] = grad(x, y); dx = dx * 0.08 - gx * 0.92; dy = dy * 0.08 - gy * 0.92; const l = Math.hypot(dx, dy); if(l < 1e-6) break; dx /= l; dy /= l; const X = x + dx, Y = y + dy; if(X < 2 || Y < 2 || X > w - 3 || Y > h - 3) break
+            const dz = grad(X, Y)[2] - z, cap = Math.max(-dz, 0.02) * v * water * 3.2
+            const put = (q) => { P[k] += q * (1 - a) * (1 - b); P[k + 1] += q * a * (1 - b); P[k + w] += q * (1 - a) * b; P[k + w + 1] += q * a * b }
+            if(load > cap || dz > 0) { const q = dz > 0 ? Math.min(dz, load) : (load - cap) * 0.25; load -= q; put(q) } else { const q = Math.min((cap - load) * 0.12, -dz) * 0.8; load += q; put(-q) }
+            v = Math.sqrt(Math.max(0.05, v * v - dz * 4 * 0.25)); water *= 0.975; x = X; y = Y; if(P[k] < 3) break
+        }
+    }
+    const src = P.slice(); for(let j = 1; j < h - 1; j++) for(let i = 1; i < w - 1; i++) { const k = j * w + i, m = (src[k - 1] + src[k + 1] + src[k - w] + src[k + w]) / 4; P[k] = mix(src[k], m, 0.5) }
+    // canchales: lo que está demasiado empinado se derrumba, salvo donde la roca es dura
+    const hard = new Float32Array(N); for(let k = 0; k < N; k++) { const x = x0 + (k % w) * cell, z = z0 + ((k / w) | 0) * cell; hard[k] = 0.98 + 0.9 * step(0.5, 0.72, fbm(n2, x * 0.016 + 7, z * 0.016, 3)) }
+    for(let pass = 0; pass < 14; pass++) for(let j = 1; j < h - 1; j++) for(let i = 1; i < w - 1; i++) { const k = j * w + i; if(P[k] < 4) continue; for(const [q, l] of [[k - 1, 2], [k + 1, 2], [k - w, 2], [k + w, 2], [k - w - 1, 2.83], [k + w + 1, 2.83], [k - w + 1, 2.83], [k + w - 1, 2.83]]) { const over = P[k] - P[q] - hard[k] * l; if(over > 0) { P[k] -= over * 0.22; if(P[q] > 1) P[q] += over * 0.22 } } }
+}
+log('gotas')
+
+// ── Lo demás
+const canyonDepth = (z) => I.CANYON.depth * step(I.CANYON.z0, I.CANYON.z0 + 44, z) * (1 - step(I.CANYON.z1 - 46, I.CANYON.z1, z))
+function basin(x, z, dry)
+{
+    const green = 0.12 + Math.max(0, fbm(swell, x * 0.0125, z * 0.0125, 3) - 0.36) * 15 + fbm(grit, x * 0.06, z * 0.06, 2) * 0.5; if(dry <= 0) return green
+    // dunas: barlovento largo y sotavento empinado
+    const bend = fbm(swell, x * 0.013 + 5, z * 0.013, 2) * 3.4, t = ((x * 0.034 + z * 0.012 + bend) % 1 + 1) % 1, crest = t < 0.72 ? step(0, 0.72, t) : 1 - step(0.72, 1, t), field = step(0.42, 0.62, fbm(swell, x * 0.011 + 31, z * 0.011 + 8, 2)) * 0.8 + 0.2
+    return mix(green, 0.12 + crest * 6.2 * field + fbm(grit, x * 0.05, z * 0.05, 3) * 0.9, dry)
+}
+function mesas(x, z, y)
+{
+    for(const m of I.MESAS)
+    {
+        const d0 = Math.hypot(x - m.x, z - m.z); if(d0 > m.r * 2.4 + 12) continue
+        const d = d0 + (fbm(n3, x * 0.06 + m.x, z * 0.06, 3) - 0.5) * m.r * 1.05 + (n3(x * 0.23, z * 0.23) - 0.5) * 3.2, tier = 0.42 * step(m.r + 1, m.r - 2.4, d) + 0.33 * step(m.r - 4.6, m.r - 7.6, d) + 0.25 * step(m.r - 8.6, m.r - 11, d)
+        y = Math.max(y, 0.34 * m.h * Math.pow(step(m.r + m.h * 0.75, m.r - 1, d), 1.3) + tier * m.h * 0.72)
+    }
+    return y
+}
+function cone(x, z)
+{
+    const v = I.VOLCANO, d = volcano(x, z); if(d > v.r + 30) return 0
+    const a = Math.atan2(z - v.z, x - v.x), t = Math.max(0, 1 - (d - v.crater) / (v.r - v.crater)), up = v.h * Math.pow(Math.min(1, t), 1.55)
+    // barrancos que bajan del borde, y coladas de lava
+    const ca = Math.cos(a), sa = Math.sin(a), g = Math.abs(fbm(n1, ca * 4.2 + 20, sa * 4.2 + fbm(n3, x * 0.018, z * 0.018, 2) * 1.6, 3) * 2 - 1), rib = Math.abs(fbm(n1, ca * 11 + 60, sa * 11 + d * 0.012 + fbm(n3, x * 0.03, z * 0.03, 2) * 1.5, 2) * 2 - 1), body = step(1, 0.75, t) * step(0, 0.25, t)
+    const slope = up + (g * 21 + rib * 5 - 8) * body + (fbm(n3, x * 0.09, z * 0.09, 3) - 0.5) * 3
+    if(d >= v.crater + 2) return Math.max(0, slope * step(v.r + 26, v.r - 20, d))
+    const rim = v.h - 3 + (fbm(n1, ca * 3 + 5, sa * 3, 2) - 0.5) * 10; return mix(rim - 27, rim, Math.pow(step(9, v.crater + 1, d), 1.4)) + (n3(x * 0.2, z * 0.2) - 0.5) * 2
+}
+for(let j = 0; j < h; j++) for(let i = 0; i < w; i++)
+{
+    const x = x0 + i * cell, z = z0 + j * cell, k = j * w + i, sd = lerp4(shore, x, z), dry = I.aridity(x, z), b1 = border(x, z), b2 = beyond(x, z)
+    if(sd <= 0) { const d = -sd; height[k] = -0.03 - Math.min(d, 26) * 0.062 - Math.max(0, d - 26) * 0.2 - fbm(n3, x * 0.03, z * 0.03, 2) * Math.min(1, d / 20) * 1.2; height[k] = Math.max(-19, height[k]); continue }
+    let y = up[k]
+    // las lomas de fuera de los valles; cerca del mar bajan a la playa o acaban en cantil
+    if(b1 > -14)
+    {
+        const outer = step(20, 90, b1) * step(0, 60, b2), cold = I.coldness(x, z), hills = basin(x, z, 0) * mix(0.75, 1.3, cold) + Math.max(0, fbm(swell, x * 0.006 + 60, z * 0.006, 2) - 0.45) * 40 * (I.farmland(x, z) * 0.35 + cold * 0.9 + I.golden(x, z) * 0.8 + I.autumn(x, z) * 0.6)
+        y = Math.max(y, y * 0.6 + hills * outer)
+        if(b2 < 14) y = y * step(-10, 8, b2) + basin(x, z, dry) * step(12, -26, b2)
+        if(dry > 0.2) y = mesas(x, z, y)
+        const cliff = step(0.46, 0.6, fbm(n2, x * 0.0085 + 90, z * 0.0085, 2)) * (1 - step(-520, -440, x) * step(-60, 0, z) * (1 - step(720, 800, x)))
+        y = mix(0.05 + Math.min(sd, 30) * 0.032, y, mix(step(6, 62, sd), step(1.5, 11, sd), cliff)) + cliff * step(1, 9, sd) * step(90, 20, sd) * (5 + 7 * fbm(n1, x * 0.02, z * 0.02, 2)) * step(0, 30, b1)
+    }
+    y = Math.max(y, cone(x, z) * step(2, 40, sd))
+    { const d = Math.hypot(x - I.HILL.x, z - I.HILL.z) + (n3(x * 0.05, z * 0.05) - 0.5) * 12; if(d < 60) y = mix(y, I.HILL.h, step(54, 9, d)) }
+    if(b1 < -6) y = 0
+    // la meseta de la que cae la cascada
+    { const behind = FALLS.z - 5 - z, side = Math.abs(x - FALLS.x); if(side <= 60 && behind >= -40 && z > -300) { const shelf = 9.1 * step(-1, 5, behind) * (1 - step(13, 40, side)); y = Math.max((b1 < -6 ? 0 : y) * step(-3, 14, Math.max(behind, side - 16)), shelf) } }
+    for(const f of flats) { const q = flat(f, x, z); if(q > 0) y = mix(y, 0, q) }
+    if(z < I.GORGE.z0 + 30 && z > I.GORGE.z1 - 30)
+    {
+        const d = Math.abs(x - I.gorgeX(z)) + (n3(x * 0.16, z * 0.16) - 0.5) * 3.4, t = (I.GORGE.z0 - z) / (I.GORGE.z0 - I.GORGE.z1), floor = 5.5 * step(0, 0.45, t) * (1 - step(0.6, 1, t)) + 0.1
+        if(y > floor) y = mix(floor, y, step(5.2, 9.5, d) * 0.62 + step(11, 30, d) * 0.38)
+    }
+    if(z < I.CANYON.z1 && z > I.CANYON.z0) { const d = Math.abs(x - I.canyonX(z)) + (n3(x * 0.2, z * 0.2) - 0.5) * 2.4, deep = canyonDepth(z), cut = 1 - (0.55 * step(3.2, 5.6, d) + 0.45 * step(6.4, 10.5, d)); y -= (y + deep) * cut * step(0, 1.5, deep) }
+    height[k] = y
+}
+function sample(x, z) { const u = Math.min(w - 1.001, Math.max(0, (x - x0) / cell)), v = Math.min(h - 1.001, Math.max(0, (z - z0) / cell)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * w + i, p = height[k + 1], q = height[k + w]; return a + b < 1 ? height[k] + (p - height[k]) * a + (q - height[k]) * b : height[k + w + 1] + (q - height[k + w + 1]) * (1 - a) + (p - height[k + w + 1]) * (1 - b) }
+const around = (x, z, R, fn) => { const i0 = Math.max(0, Math.ceil((x - R - x0) / cell)), i1 = Math.min(w - 1, Math.floor((x + R - x0) / cell)), j0 = Math.max(0, Math.ceil((z - R - z0) / cell)), j1 = Math.min(h - 1, Math.floor((z + R - z0) / cell)); for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++) fn(j * w + i, x0 + i * cell, z0 + j * cell) }
+log('relieve')
+
+const ponds = I.PONDS.map(p => ({ ...p, level: p.level ?? +(sample(p.x, p.z) * 0.9).toFixed(2) }))
+const summits = I.SUMMITS.map(s => { let best = -1, at; around(s.near[0], s.near[1], s.reach, (k, x, z) => { if(height[k] > best && Math.hypot(x - s.near[0], z - s.near[1]) < s.reach) { best = height[k]; at = [x, z] } }); return { name: s.name, x: at[0], z: at[1], y: best } })
+// el cerro de cada boca: monte de sobra encima del arco
+for(const t of TUNNELS) for(const [mouth, dir] of [[t.z0, -1], [t.z1, 1]]) around(t.x, mouth, 62, (k, x, z) =>
+{
+    const along = (z - mouth) * dir, lat = Math.abs(x - t.x); if(along < 0 || along > 60 || lat > 34) return
+    const want = 8.4 + along * 0.62 + (n3(x * 0.13, z * 0.13) - 0.5) * 3 * step(3, 9, lat + along); height[k] = mix(height[k], Math.max(height[k], want * (1 - step(9, 34, lat) * 0.75)), 1 - step(40, 60, along))
+})
+for(const t of TUNNELS) around(t.x, (t.z0 + t.z1) / 2, 90, (k, x, z) => { if(Math.abs(x - t.x) < 9 && z < t.z0 - 20 && z > t.z1 + 20) height[k] = Math.max(height[k], 13) })
+
+// ── Buscar sendas
+const track = trackSamples(1), rail = new Float32Array(N).fill(99); for(const p of track) around(p.x, p.z, 24, (k, x, z) => { const d = Math.hypot(x - p.x, z - p.z); if(d < rail[k]) rail[k] = d })
+const cost = new Float32Array(W * H).fill(1), used = new Uint8Array(W * H)
+for(let j = 0; j < H; j++) for(let i = 0; i < W; i++)
+{
+    const x = x0 + i * C4, z = z0 + j * C4, k = j * W + i; let c = 1; const r = rail[j * 2 * w + i * 2]
+    if(shore[k] < 7) c = 1e6; if(r < 9 && !TUNNELS.some(t => Math.abs(x - t.x) < 14 && z < t.z0 - 14 && z > t.z1 + 14)) c += 3
+    for(const p of ponds) if(Math.hypot(x - p.x, z - p.z) < p.r * 1.25 + 2) c = 1e6
+    for(const q of HOUSES) if(Math.hypot(x - q.x, z - q.z) < 11) c += 300
+    for(const f of [...FIELDS, ...PENS]) if(Math.abs(x - f.x) < f.w / 2 + 3 && Math.abs(z - f.z) < f.d / 2 + 3) c += 25
+    for(const m of I.MESAS) if(Math.hypot(x - m.x, z - m.z) < m.r * 1.2) c += 30
+    if(z < I.CANYON.z1 && z > I.CANYON.z0 && Math.abs(x - I.canyonX(z)) < 14) c += 25
+    cost[k] = c
+}
+const DIRS = []; for(let a = -2; a <= 2; a++) for(let b = -2; b <= 2; b++) if((a || b) && !(Math.abs(a) % 2 === 0 && Math.abs(b) % 2 === 0)) DIRS.push([a, b, Math.hypot(a, b) * C4])
+function route(from, to, steep)
+{
+    const idx = ([x, z]) => Math.round((z - z0) / C4) * W + Math.round((x - x0) / C4), s = idx(from), e = idx(to), G = new Float64Array(W * H).fill(1e18), prev = new Int32Array(W * H).fill(-1), done = new Uint8Array(W * H), heap = new Heap(W * H * 6), ex = e % W, ey = (e / W) | 0, y4 = k => height[((k / W) | 0) * 2 * w + (k % W) * 2]
+    G[s] = 0; heap.push(0, s)
+    while(heap.n)
+    {
+        const k = heap.pop(); if(done[k]) continue; done[k] = 1; if(k === e) break; const i = k % W, j = (k / W) | 0, y = y4(k)
+        for(const [a, b, l] of DIRS)
+        {
+            const I2 = i + a, J = j + b; if(I2 < 1 || J < 1 || I2 >= W - 1 || J >= H - 1) continue; const q = J * W + I2; if(done[q]) continue
+            const s2 = Math.abs(y4(q) - y) / l, side = Math.abs(y4(Math.min(W * H - 1, q + 1)) - y4(q - 1)) / 8 + Math.abs(y4(Math.min(W * H - 1, q + W)) - y4(Math.max(0, q - W))) / 8
+            const g = G[k] + l * (cost[q] * (used[q] ? 0.55 : 1) + (s2 / steep) ** 3 * 3 + Math.max(0, side - 0.7) * 1.4); if(g < G[q]) { G[q] = g; prev[q] = k; heap.push(g + Math.hypot(I2 - ex, J - ey) * C4 * 0.55, q) }
+        }
+    }
+    const out = []; for(let k = e; k !== -1; k = prev[k]) out.push([x0 + (k % W) * C4, z0 + ((k / W) | 0) * C4]); out.reverse(); if(out.length < 2) throw new Error('sin camino ' + from + ' → ' + to); out[0] = [...from]; out[out.length - 1] = [...to]; return out
+}
+const trails = I.HAND.map(([name, r, p]) => ({ name, r, points: spline(p, 2) })), mark4 = (P) => { for(const [x, z] of P) { const i = Math.round((x - x0) / C4), j = Math.round((z - z0) / C4); for(let a = -1; a < 2; a++) for(let b = -1; b < 2; b++) used[(j + b) * W + i + a] = 1 } }
+for(const t of [...trails, ...buildPaths()]) mark4(t.points)
+for(const [name, r, via] of I.FOUND)
+{
+    let P = []; const place = q => { if(typeof q !== 'string') return q; if(q === '@volcan') { const v = I.VOLCANO, a = Math.atan2(118, -108); return [v.x + Math.cos(a) * (v.crater + 5), v.z + Math.sin(a) * (v.crater + 5)] } const s = summits.find(s => '@' + s.name === q); return [s.x, s.z] }
+    for(let i = 1; i < via.length; i++) { const leg = route(place(via[i - 1]), place(via[i]), typeof via[i] === 'string' ? 0.3 : 0.24); P.push(...(i > 1 ? leg.slice(1) : leg)) }
+    // suaviza el zigzag de la rejilla sin mover las puntas ni comerse las revueltas
+    P = P.filter((q, i) => !i || Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]) > 0.5); for(let s = 0; s < 3; s++) P = P.map((q, i) => i && i < P.length - 1 ? [(P[i - 1][0] + q[0] * 2 + P[i + 1][0]) / 4, (P[i - 1][1] + q[1] * 2 + P[i + 1][1]) / 4] : q)
+    const t = { name, r, points: spline(P, 2) }; trails.push(t); mark4(P); log('senda', name, (t.points.length * 2) + ' m')
+}
+
+// ── Abrirlas
+const over = (x, z) => TUNNELS.some(t => Math.abs(x - t.x) < 7.4 && z <= t.z0 && z >= t.z1), nearest = new Float32Array(N).fill(99), sum = new Float32Array(N), mass = new Float32Array(N), half = new Float32Array(N), trail = new Float32Array(N), done = []
+for(const t of trails)
+{
+    const P = t.points, n = P.length, L = P.map(([x, z]) => sample(x, z)), y = L.map((_, i) => { let s = 0, m = 0; for(let k = -8; k <= 8; k++) { const g = Math.exp(-k * k / 26); s += L[Math.min(n - 1, Math.max(0, i + k))] * g; m += g } return s / m }), up2 = /Subida/.test(t.name) ? 0.44 : 0.36
+    // puntos con la altura obligada: las puntas y donde pisa otra senda ya hecha
+    const loose = /Ermita|Subida/.test(t.name), fixed = P.map((p, i) => { let best = 3.2, y0 = null; for(const o of done) for(const q of o) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if(d < best) { best = d; y0 = q[2] } } if(border(p[0], p[1]) < -9) return 0; return y0 ?? (i === 0 || (i === n - 1 && !loose) ? L[i] : null) }), run = [0]
+    for(let i = 1; i < n; i++) run[i] = run[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) * up2
+    // entre ellos, ninguna cuesta de más: se recorta al cono de cada extremo y se promedian las envolventes de arriba y de abajo
+    const set = fixed.map((v, i) => v == null ? -1 : i).filter(i => i >= 0); for(const i of set) y[i] = fixed[i]
+    const cut = (a, b) => { for(let i = a + 1; i < b; i++) { const lo = Math.max(y[a] - (run[i] - run[a]), b < n ? y[b] - (run[b] - run[i]) : -99), hi = Math.min(y[a] + run[i] - run[a], b < n ? y[b] + run[b] - run[i] : 999); y[i] = lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, y[i])) } }
+    for(let k = 0; k < set.length; k++) cut(set[k], set[k + 1] ?? n)
+    const inf = y.slice(), sup = y.slice(); for(let i = 1; i < n; i++) { const d = run[i] - run[i - 1]; inf[i] = Math.min(inf[i], inf[i - 1] + d); sup[i] = Math.max(sup[i], sup[i - 1] - d) } for(let i = n - 2; i >= 0; i--) { const d = run[i + 1] - run[i]; inf[i] = Math.min(inf[i], inf[i + 1] + d); sup[i] = Math.max(sup[i], sup[i + 1] - d) } for(let i = 0; i < n; i++) y[i] = (inf[i] + sup[i]) / 2
+    for(let i = 0; i < n; i++) P[i] = [P[i][0], P[i][1], Math.max(y[i], over(P[i][0], P[i][1]) ? 13 : -20)]
+    done.push(P); for(const [x, z, e] of P) around(x, z, 14, (k, X, Z) => { const d = Math.hypot(X - x, Z - z), g = 1 / (d * d * d * d + 0.6); if(d < nearest[k]) { nearest[k] = d; half[k] = t.r } sum[k] += e * g; mass[k] += g })
+}
+for(let k = 0; k < N; k++) { if(nearest[k] > 14 || !mass[k]) continue; const e = sum[k] / mass[k], gap = Math.abs(e - height[k]), a = half[k] + 0.7; height[k] = mix(e, height[k], step(a, Math.min(13.5, a + 2.4 + gap * 1.15), nearest[k])); trail[k] = 1 - step(half[k] * 0.55, half[k] + 1.25, nearest[k]) }
+// caminos de las casas y plazas
+const mark = (x, z, r) => around(x, z, r + 3, (k, X, Z) => { trail[k] = Math.max(trail[k], 1 - step(r - 0.6, r + 1.6, Math.hypot(X - x, Z - z))) }), far = ([x, z]) => z < -330 || x < -205 || x > 575
+for(const p of buildPaths()) if(far(p.points[0])) for(const [x, z] of spline(p.points, 1.5)) mark(x, z, p.r)
+for(const q of HAMLETS) if(far([q.x, q.z])) mark(q.x, q.z, 6); mark(341, -512, 9)
+const pads = [...I.PADS, ...summits.map(s => ({ name: s.name, x: s.x, z: s.z, r: 3.2, soft: 5, bare: true, summit: true }))].map(q => { const y = q.zero ? 0 : +sample(q.x, q.z).toFixed(3); around(q.x, q.z, q.r + q.soft, (k, X, Z) => { const d = Math.hypot(X - q.x, Z - q.z); height[k] = mix(y, height[k], step(q.r, q.r + q.soft, d)); if(q.bare) trail[k] = Math.max(trail[k], 1 - step(q.r * 0.6, q.r + 0.5, d)) }); return { ...q, y } })
+for(const q of ponds) around(q.x, q.z, q.r * 2, (k, x, z) =>
+{
+    const a = Math.atan2(z - q.z, x - q.x), d = Math.hypot(x - q.x, z - q.z) / (q.r * (1 + 0.13 * Math.sin(a * 2 + q.x) + 0.08 * Math.sin(a * 5 + 1))); if(d > 1.6) return
+    height[k] = d < 1 ? mix(q.level - (q.r > 24 ? 2.4 : 1.35), q.level + 0.28, Math.pow(step(0.25, 1.02, d), 0.9)) : mix(q.level + 0.28, height[k], step(1, 1.6, d))
+})
+// la vía: trinchera en el monte, llano en la hondonada y nada donde va por dentro
+for(let k = 0; k < N; k++)
+{
+    const d = rail[k], x = x0 + (k % w) * cell, z = z0 + ((k / w) | 0) * cell; if(d > 24 || TUNNELS.some(t => Math.abs(x - t.x) < 30 && z <= t.z0 && z >= t.z1)) continue
+    const y = height[k]; if(I.CANYON.z0 < z && z < I.CANYON.z1 && Math.abs(x - I.canyonX(z)) < 13) { if(y > 0) height[k] = Math.min(y, 0); continue }
+    height[k] = mix(-0.03, y, step(4.6, Math.min(23, 7 + Math.abs(y) * 1.05), d))
+}
+
+// ── Escribir: cabecera JSON y planos de bytes con diferencias entre vecinos (comprimen mucho mejor)
+const q16 = new Uint16Array(N), hi = new Uint8Array(N), lo = new Uint8Array(N), t8 = new Uint8Array(N), r8 = new Uint8Array(N); for(let k = 0; k < N; k++) { q16[k] = Math.round(Math.min(65535, Math.max(0, (height[k] + 24) * 240))); t8[k] = Math.round(trail[k] * 255); r8[k] = Math.round(Math.min(255, rail[k] * 8)) }
+for(let k = 0; k < N; k++) { const left = k % w ? q16[k - 1] : 0, top = k >= w ? q16[k - w] : 0, both = k % w && k >= w ? q16[k - w - 1] : 0, d = (q16[k] - (left + top - both)) & 0xffff, z = (d & 0x8000 ? ((~d & 0xffff) << 1 | 1) : d << 1) & 0xffff; hi[k] = z >> 8; lo[k] = z & 255 }
+const s8 = new Int8Array(W * H); for(let k = 0; k < W * H; k++) s8[k] = Math.round(Math.min(127, Math.max(-127, shore[k])))
+const head = Buffer.from(JSON.stringify({ trails: trails.map(t => ({ name: t.name, r: t.r, points: t.points.map(p => p.map(v => +v.toFixed(2))) })), ponds, pads, summits })), size = Buffer.alloc(4); size.writeUInt32LE(head.length)
+const out = zlib.gzipSync(Buffer.concat([size, head, hi, lo, t8, r8, Buffer.from(s8.buffer)]), { level: 9 }), file = fileURLToPath(new URL('../public/terrain/isla.bin', import.meta.url)); fs.writeFileSync(file, out); log('escrito', (out.length / 1e6).toFixed(2) + ' MB', summits.map(s => s.name + ' ' + s.y.toFixed(0) + ' m').join(', '))
+if(process.argv[2]) fs.writeFileSync(process.argv[2], Buffer.from(height.buffer))
+if(process.argv[2]) fs.writeFileSync(process.argv[2] + '.t', Buffer.from(trail.buffer))

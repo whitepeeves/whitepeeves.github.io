@@ -1,9 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Character } from './Character.js'
-import { wildGround, open, tunnelOf, BORE } from '../world/wild.js'
-import { border } from '../world/bounds.js'
+import { wildGround, tunnelOf, BORE, deep, valley, waterAt } from '../world/wild.js'
 import { coastZ, JETTY } from '../world/coast.js'
-import { PEAK, peakHeight, peakDistance, walkable, nearestPath, PATH_HALF } from '../world/terrain.js'
 import { avenueHeight } from '../world/avenue.js'
 import { riverGround } from '../world/river.js'
 
@@ -73,8 +71,10 @@ export class Player
     {
         const home = this.interiors?.floorAt(x, z, y) ?? this.train?.floorAt(x, z, y) ?? this.lighthouse?.floorAt(x, z, y) ?? this.railway?.floorAt(x, z, y)
         if(home != null) return home
+        if(this.onJetty(x, z)) return 0.34
+        const deck = this.lands?.deck(x, z); if(deck != null && y > -0.35) return deck
         const wild = wildGround(x, z, y); if(wild != null) return wild + (wild > 0.021 ? this.snow?.footing(x, z, wild) ?? 0 : 0)
-        const high = Math.max(avenueHeight(x, z), peakHeight(x, z))
+        const high = avenueHeight(x, z)
         // sobre la nieve apretada se pisa algo más alto que el suelo
         if(high > 0) return high + (this.snow?.footing(x, z, high) ?? 0)
         if(this.onJetty(x, z)) return 0.34
@@ -116,7 +116,7 @@ export class Player
     {
         const p = { x, z }
         this.colliders.resolve(p, 0.2, y, 0.2)
-        return Math.hypot(p.x - x, p.z - z) < 0.12 && (border(x, z) < -11 || open(x, z))
+        return Math.hypot(p.x - x, p.z - z) < 0.12 && !deep(x, z)
     }
 
     // sitio donde quedarse encima de algo, apartándose un poco si al lado hay algo más alto
@@ -124,7 +124,7 @@ export class Player
     {
         const p = { x, z }
         for(let k = 0; k < 3; k++) this.colliders.resolve(p, 0.2, y, 0.3)
-        if(Math.hypot(p.x - x, p.z - z) > 0.6 || (border(p.x, p.z) > -11 && !open(p.x, p.z))) return null
+        if(Math.hypot(p.x - x, p.z - z) > 0.6 || deep(p.x, p.z)) return null
         const top = Math.max(this.colliders.support(p.x, p.z, y + 0.3), this.terrain(p.x, p.z, y + 0.3))
         return top > y - 0.4 ? { ...p, y: top } : null
     }
@@ -186,7 +186,7 @@ export class Player
     }
 
     // orilla del mar, borde del mapa y lago hondo: ahí no se aterriza
-    forbidden(x, z) { return (this.lighthouse?.floorAt(x, z, 1) == null && z > coastZ(x) - 0.4 && !this.onJetty(x, z)) || (border(x, z) > -11.5 && !open(x, z)) || (this.river?.deck(x, z) == null && riverGround(x, z) < -1.75) }
+    forbidden(x, z) { return !this.onJetty(x, z) && this.lighthouse?.floorAt(x, z, 1) == null && ((waterAt(x, z) ?? -99) > this.terrain(x, z, 0) + 0.25 || (this.river?.deck(x, z) == null && riverGround(x, z) < -1.2)) }
 
     // acciones con guion: trayectoria calculada, animación acompasada y manos en su sitio
     act(dt, state)
@@ -487,36 +487,17 @@ export class Player
         const free = this.aboard || this.lighthouse?.floorAt(p.x, p.z, p.y) != null
         if(!free)
         {
-            // al pie de los montes se resbala de vuelta al valle
-            const out = border(p.x, p.z) + 12, roam = open(p.x, p.z)
-            // por los montes y al otro lado se anda libremente hasta sus propios límites
-            if(!roam && open(from.x, from.z) && out > 0) { if(open(from.x, p.z)) p.x = from.x; else if(open(p.x, from.z)) p.z = from.z; else { p.x = from.x; p.z = from.z } }
-            else if(!roam && out > 0 && peakDistance(p.x, p.z) >= PEAK.radius)
+            // el único límite es el agua: se entra hasta el pecho, y más adentro no (mar, charcas y lago)
+            const sunk = (x, z) => this.river?.deck(x, z) == null && !this.onJetty(x, z) && this.lands?.deck(x, z) == null && (deep(x, z) || (valley(x, z) && riverGround(x, z) < -1.75))
+            if(sunk(p.x, p.z) && !sunk(from.x, from.z))
             {
-                const e = 0.5, gx = border(p.x + e, p.z) - border(p.x - e, p.z), gz = border(p.x, p.z + e) - border(p.x, p.z - e), l = Math.hypot(gx, gz) || 1
-                p.x -= gx / l * out; p.z -= gz / l * out
-            }
-            // en el lago se entra hasta la cintura; más adentro no
-            if(this.river?.deck(p.x, p.z) == null && riverGround(p.x, p.z) < -1.75)
-            {
-                if(riverGround(from.x, p.z) >= -1.75) p.x = from.x
-                else if(riverGround(p.x, from.z) >= -1.75) p.z = from.z
-                else { p.x = from.x; p.z = from.z }
-            }
-            // no se entra en el mar, salvo por el muelle
-            const jetty = Math.abs(p.x - JETTY.x) < JETTY.hw - 0.2 && p.z > coastZ(JETTY.x) - 4
-            const edge = jetty ? coastZ(JETTY.x) - 4 + JETTY.length - 0.1 : coastZ(p.x) - 0.6
-            if(p.z > edge) { p.z = from.z > edge + 1 ? Math.max(edge, from.z) : edge; if(from.z > edge + 1) p.x = from.x }
-            // en el monte solo se anda por la senda y la cumbre: fuera de ellas se resbala de vuelta
-            if(!walkable(p.x, p.z))
-            {
-                const near = nearestPath(p.x, p.z), d = peakDistance(p.x, p.z), to = near && near.off < 5 ? clamp(d, near.r - PATH_HALF, near.r + PATH_HALF) : PEAK.radius - 2
-                p.x = PEAK.x + (p.x - PEAK.x) * to / d; p.z = PEAK.z + (p.z - PEAK.z) * to / d
+                if(!sunk(from.x, p.z)) p.x = from.x; else if(!sunk(p.x, from.z)) p.z = from.z; else { p.x = from.x; p.z = from.z }
+                this.onDeep?.()
             }
         }
 
         // un escalón más alto que la rodilla no se sube andando; por una roca empinada tampoco: se prueba a deslizar por un lado
-        const steep = (x, z, dx, dz) => { if(z > -165 || p.y > feet + 0.4) return false; const h = wildGround(x + dx * 0.9, z + dz * 0.9, feet); return h != null && h - feet > 1.02 }
+        const steep = (x, z, dx, dz) => { if(p.y > feet + 0.4 || valley(x, z)) return false; return this.terrain(x + dx * 0.9, z + dz * 0.9, feet) - feet > 1.06 }
         const wall = (x, z) => { const h = Math.max(this.terrain(x, z, feet), this.colliders.support(x, z, feet + 1.6, 0.02)); return h - feet > (this.grounded ? STEP : 0.2) }
         const lead = (x, z) => { const dx = x - from.x, dz = z - from.z, l = Math.hypot(dx, dz); return l < 1e-5 ? false : wall(x, z) || steep(x, z, dx / l, dz / l) || (this.grounded && wall(x + dx / l * 0.2, z + dz / l * 0.2)) }
         if(lead(p.x, p.z))

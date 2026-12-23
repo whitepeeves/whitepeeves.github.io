@@ -30,6 +30,17 @@ export const HOUSES = [
     house('house_mill', 447, -105, 425, -92), house('house_mill', 401, -104, 425, -92), house('house_timber', 449, -78, 425, -92),
     // Prado Alto, al otro lado de la cordillera
     house('house_stone', -32, -514, -8, -506), house('house_timber', 16, -530, -8, -506), house('house_barn', -20, -534, -8, -506),
+    // La Vega, a poniente: Granja La Espiga, Los Girasoles y La Lavanda
+    house('house_brick', -424, -6, -404, 14), house('house_barn', -384, -10, -404, 14), house('house_timber', -426, 34, -404, 14),
+    house('house_stone', -544, -150, -520, -156), house('house_barn', -508, -182, -520, -156),
+    house('house_timber', -446, -284, -424, -272), house('house_barn', -404, -294, -424, -272),
+    // Bosque Rojo: Granja Calabaza
+    house('house_timber', -520, -546, -500, -564), house('house_barn', -478, -546, -500, -564),
+    // Costa Fría: Aldea Blanca
+    house('house_stone', 128, -950, 150, -934), house('house_timber', 172, -952, 150, -934), house('house_stone', 150, -912, 150, -934),
+    // Los Olivares: el cortijo y Viña Vieja
+    house('house_brick', 720, -128, 742, -110), house('house_barn', 764, -130, 742, -110), house('house_stone', 742, -84, 742, -110),
+    house('house_stone', 768, -340, 792, -334), house('house_barn', 814, -350, 792, -334),
 ]
 
 export const HAMLETS = [
@@ -41,6 +52,13 @@ export const HAMLETS = [
     { name: 'La Bodega', x: 429, z: 5 },
     { name: 'Los Molinos', x: 425, z: -92 },
     { name: 'Prado Alto', x: -8, z: -506 },
+    { name: 'Granja La Espiga', x: -404, z: 14 },
+    { name: 'Los Girasoles', x: -520, z: -156 },
+    { name: 'La Lavanda', x: -424, z: -272 },
+    { name: 'Granja Calabaza', x: -500, z: -564 },
+    { name: 'Aldea Blanca', x: 150, z: -934 },
+    { name: 'Cortijo del Olivar', x: 742, z: -110 },
+    { name: 'Viña Vieja', x: 792, z: -334 },
 ]
 
 // La estación: eje del edificio. Vía 1 a z + 9,4; andén de 62 m, de x − 31 a x + 31 (medidas en estacion/README.md)
@@ -78,13 +96,17 @@ export const HALTS = [
 ]
 
 // Cercados con ovejas
-export const PENS = [{ x: -84, z: 80, w: 16, d: 13 }, { x: -4, z: 104, w: 18, d: 14 }, { x: -30, z: -138, w: 15, d: 12 }, { x: 472, z: -78, w: 18, d: 14 }, { x: 212, z: -52, w: 18, d: 14 }, { x: 44, z: -502, w: 22, d: 16 }]
+export const PENS = [{ x: -84, z: 80, w: 16, d: 13 }, { x: -4, z: 104, w: 18, d: 14 }, { x: -30, z: -138, w: 15, d: 12 }, { x: 472, z: -78, w: 18, d: 14 }, { x: 212, z: -52, w: 18, d: 14 }, { x: 44, z: -502, w: 22, d: 16 }, { x: -360, z: 24, w: 24, d: 18 }, { x: -560, z: -186, w: 24, d: 18 }, { x: -382, z: -250, w: 20, d: 16 }, { x: -452, z: -578, w: 22, d: 16 }, { x: 790, z: -98, w: 24, d: 16 }, { x: 838, z: -330, w: 20, d: 16 }]
 
 export const FIELDS = [
     { x: -77, z: -68, w: 36, d: 26, crop: 'wheat' }, { x: 68, z: -82, w: 40, d: 28, crop: 'corn' }, { x: 100, z: 114, w: 32, d: 22, crop: 'garden' }, { x: 62, z: 112, w: 34, d: 24, crop: 'sunflower' },
     { x: 238, z: 99, w: 46, d: 30, crop: 'lavender' }, { x: 300, z: 101, w: 40, d: 30, crop: 'vine' }, { x: 402, z: 95, w: 52, d: 32, crop: 'lavender' },
     { x: 460, z: 82, w: 42, d: 26, crop: 'wheat' }, { x: 470, z: -34, w: 38, d: 36, crop: 'vine' }, { x: 206, z: 4, w: 30, d: 34, crop: 'orchard' },
     { x: 62, z: -556, w: 52, d: 32, crop: 'lavender' }, { x: 4, z: -568, w: 34, d: 24, crop: 'sunflower' },
+    { x: -404, z: 62, w: 62, d: 36, crop: 'wheat' }, { x: -456, z: 58, w: 30, d: 28, crop: 'garden' }, { x: -366, z: -44, w: 38, d: 28, crop: 'corn' },
+    { x: -574, z: -132, w: 50, d: 40, crop: 'sunflower' }, { x: -480, z: -124, w: 34, d: 26, crop: 'wheat' }, { x: -470, z: -248, w: 44, d: 46, crop: 'lavender' }, { x: -398, z: -224, w: 56, d: 24, crop: 'lavender' },
+    { x: -540, z: -588, w: 40, d: 30, crop: 'garden' }, { x: -470, z: -608, w: 34, d: 24, crop: 'corn' },
+    { x: 700, z: -82, w: 40, d: 34, crop: 'vine' }, { x: 776, z: -62, w: 40, d: 28, crop: 'wheat' }, { x: 748, z: -300, w: 46, d: 40, crop: 'vine' }, { x: 806, z: -294, w: 40, d: 36, crop: 'lavender' }, { x: 742, z: -164, w: 40, d: 30, crop: 'orchard' },
 ]
 
 // Castillo en ruinas sobre el lago

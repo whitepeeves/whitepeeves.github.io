@@ -1,12 +1,17 @@
 import * as THREE from 'three/webgpu'
 import { Fn, uniform, vec2, vec3, float, mix, smoothstep, sin, exp, abs, max, min, mod, color } from 'three/tsl'
-import { PEAK } from './terrain.js'
 import { TUNNELS } from '../config.js'
+import { VOLCANO } from './island.js'
 import { day } from './daylight.js'
 
-// Lo mismo que calcula wild.js, para los sombreadores.
-export const aridNode = (p) => smoothstep(158, 236, p.x.add(sin(p.y.mul(0.021)).mul(20))).mul(smoothstep(-300, -372, p.y))
-export const snowlineNode = (p) => smoothstep(PEAK.radius + 12, PEAK.radius + 26, p.sub(vec2(PEAK.x, PEAK.z)).length()).mul(32).add(14)
+// Lo mismo que calcula island.js, para los sombreadores.
+const wave = (x, k, o = 0) => sin(x.mul(k).add(o))
+export const aridNode = (p) => smoothstep(158, 236, p.x.add(wave(p.y, 0.021).mul(20))).mul(smoothstep(-300, -372, p.y)).mul(smoothstep(626, 566, p.x.add(wave(p.y, 0.03).mul(12)))).mul(smoothstep(-830, -775, p.y))
+export const coldNode = (p) => smoothstep(-800, -884, p.y.add(wave(p.x, 0.013).mul(20))).mul(smoothstep(-340, -260, p.x)).mul(smoothstep(650, 560, p.x))
+export const ashNode = (p) => smoothstep(285, 175, p.sub(vec2(VOLCANO.x, VOLCANO.z)).length().add(sin(p.x.mul(0.027).add(p.y.mul(0.019))).mul(22)))
+export const autumnNode = (p) => smoothstep(-236, -300, p.x).mul(smoothstep(-448, -500, p.y.add(wave(p.x, 0.03).mul(16)))).mul(coldNode(p).oneMinus())
+export const goldenNode = (p) => smoothstep(584, 640, p.x).mul(smoothstep(-540, -470, p.y))
+export const snowlineNode = (p) => float(96).sub(coldNode(p).mul(128))
 
 // ── Luz de los túneles: el día que entra por las bocas, un farol cada 16 m a lados alternos y el foco del tren
 export const LAMP = { gap: 16, height: 3.45 }

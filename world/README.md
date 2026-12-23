@@ -15,8 +15,8 @@ Se publica solo: cada push a `mundo-juego` se despliega en Railway (carpeta `wor
 ## Cómo está hecho
 
 - `src/engine/`: césped, viento y ruido del portfolio antiguo.
-- `src/config.js`: dónde está cada cosa (casas, aldeas, vía, campos). `src/world/bounds.js`: contorno de los dos valles; `river.js`: río y lago.
-- `src/world/`: terreno, río, mar, cumbre, casas e interiores, tren, animales, cultivos. `Chunks.js` y `lod.js` bajan el detalle de lo lejano; `daylight.js` lleva la hora del día.
+- `src/config.js`: dónde está cada cosa (casas, aldeas, vía, campos). `src/world/bounds.js`: contorno de los dos valles y la hondonada; `river.js`: río y lago.
+- `src/world/`: terreno, río, mar, casas e interiores, tren, animales, cultivos. `Chunks.js` y `lod.js` bajan el detalle de lo lejano; `daylight.js` lleva la hora del día.
 - `src/world/Snow.js`, `snowcover.js` y `Weather.js`: la nieve (ver abajo).
 - `src/game/`: jugador, cámara, controles, luciérnagas, sonido (`Sound.js`, sintetizado, sin archivos) y calidades (`Quality.js`).
 - Movimiento: `Player.js` (salto, inercia, vallas, trepar, escalar, sentarse) y `Character.js` (mezcla de animaciones, pies y manos apoyados). `Colliders.js` guarda los obstáculos con su altura: uno con `top` se puede saltar o pisar, sin `top` es una pared.
@@ -27,17 +27,19 @@ Se publica solo: cada push a `mundo-juego` se despliega en Railway (carpeta `wor
 - `blender/`: scripts con los que se generaron los modelos. El tren (Mikado RENFE 141F-2111) y la estación, en `blender/README-estacion-tren.md`.
 - La versión portfolio está en la rama `mundo-3d`.
 
-## Montes, túneles y el otro lado
+## La isla
 
-Al norte de los valles se puede andar por la cordillera y cruzarla: por el puerto se llega al **prado**, y por la Cañada (o en tren) al **desierto**.
+El mundo es una isla de unos 1,9 × 1,4 km. No hay barreras: se anda por donde la cuesta lo permita y solo para el agua honda.
 
-- `src/world/wild.js`: todo el relieve, en cálculo puro. Hornea las alturas en una rejilla de 2 m de la que leen la malla, el jugador, los árboles, los animales y la hierba. Ahí están las sendas (`TRAILS`), charcas (`PONDS`), mesetas (`MESAS`), el barranco, la garganta y los rellanos (`PADS`). `sample(x, z)` da la altura; `aridity(x, z)`, cuánto hay de desierto; `open(x, z)`, por dónde se deja andar.
-- `src/world/wildnodes.js`: lo mismo para los sombreadores, y la luz de los túneles. Si cambias `aridity` o `snowline`, cambia también aquí.
-- `Mountains.js`: la malla (teselas finas cerca, bastas lejos) y su material, que es el de toda la cordillera. Lleva unas 13 texturas de las 16 que admite WebGPU.
-- `Tunnels.js`: bóveda, faroles, portadas y el puente de caballetes. Los túneles están en `TUNNELS` (`config.js`), rectos y paralelos al eje z; la vía (`TRACK_POINTS`) tiene que pasar por su centro.
-- `Highlands.js` (bosque, refugio, mirador, ermita, acampada, postes), `Prairie.js` (hierba en cuesta, flores, agua quieta) y `Desert.js` (cactus, arco, oasis, poblado de adobe).
+- `src/world/island.js` es el plano: costa, sierras (`RANGES`, `PASSES`), biomas, charcas, cumbres y por dónde pasan las sendas (`HAND`, a mano; `FOUND`, buscadas solas).
+- `tools/bake-island.mjs` hornea el relieve: levanta las sierras, las gasta con erosión fluvial y lluvia, y busca los senderos con A* para que suban con poca cuesta. **Si cambias el plano, o mueves casas, campos o la vía, ejecuta `npm run isla`** (medio minuto): reescribe `public/terrain/isla.bin`.
+- `src/world/wild.js` lee ese archivo y responde al resto del juego: `sample(x, z)` (altura), `shore(x, z)` (metros a la orilla), `waterAt`, `deep`, `clear`, `slope`, `trailGap`.
+- `wildnodes.js` repite para los sombreadores los biomas y la línea de nieve de `island.js`: si cambias unos, cambia los otros. También lleva la luz de los túneles.
+- `Mountains.js`: malla en teselas de 2, 4 y 8 m que se construyen al acercarse, y el material de toda la isla (unas 13 texturas de las 16 que admite WebGPU).
+- `Highlands.js` (bosques, refugio, mirador, ermita, postes), `Prairie.js` (hierba, flores, charcas), `Desert.js`, `Tunnels.js` y `Lands.js` (granjas, molinos, puertos, faro, volcán, globos, veleros).
+- Las casas y los campos de fuera de los valles van en `config.js` y siempre a cota 0; el horneado allana el sitio.
 - `mason.js`: taller de sillares, maderos y piedras; todo lo de un mismo material acaba en una sola malla.
-- En el desierto no cuaja la nieve.
+- En el desierto y el volcán no cuaja la nieve; en la costa del norte no se va nunca.
 
 ## Nieve
 

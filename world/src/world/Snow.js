@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Fn, If, Loop, attribute, texture, uniform, uniformArray, uv, vec2, vec3, vec4, float, int, mix, smoothstep, step, max, min, sin, cos, floor, fract, hash, normalize, positionLocal, positionWorld, positionView, cameraPosition, transformNormalToView, varying } from 'three/tsl'
-import { eternal, aridity } from './wild.js'
+import { eternal, aridity, ashes, waterAt, valley, sample } from './wild.js'
 import { snow, MAP, mapUV, insideMap, lying, snowTint } from './snowcover.js'
 import { normalOf } from './materials.js'
 import { day } from './daylight.js'
@@ -261,8 +261,8 @@ export class Snow
     // ── Para el juego: cuánta nieve hay en un punto y cuánto cede
     at(x, z, y = 0)
     {
-        if(this.sheltered || this.weather.depth < 0.001 && y < 14 || y > 6 && z < -160 && this.weather.depth < 0.001 && eternal(x, z, y) <= 0 || this.covered(x, z, y)) return 0
-        return Math.max(this.weather.depth * (1 - aridity(x, z)), eternal(x, z, y) * 0.24)
+        if(this.sheltered || this.weather.depth < 0.001 && eternal(x, z, y) <= 0 || this.covered(x, z, y)) return 0
+        return Math.max(this.weather.depth * (1 - aridity(x, z)) * (1 - ashes(x, z)), eternal(x, z, y) * 0.24)
     }
     // casas, porches, tren, puentes, agua y orilla del mar
     covered(x, z, y = 0)
@@ -270,7 +270,7 @@ export class Snow
         const c = this.lastCover ??= { x: 1e9, z: 0, value: false }
         if(Math.abs(c.x - x) + Math.abs(c.z - z) < 0.05) return c.value
         c.x = x; c.z = z
-        return c.value = this.interiors?.floorAt(x, z, y) != null || this.train?.floorAt?.(x, z, y) != null || this.lighthouse?.floorAt(x, z, y) != null || this.railway?.floorAt?.(x, z, y) != null || this.river?.deck(x, z) != null || riverGround(x, z) < -0.3 || z > coastZ(x) - 2
+        return c.value = this.interiors?.floorAt(x, z, y) != null || this.train?.floorAt?.(x, z, y) != null || this.lighthouse?.floorAt(x, z, y) != null || this.railway?.floorAt?.(x, z, y) != null || this.river?.deck(x, z) != null || riverGround(x, z) < -0.3 || !valley(x, z) && (waterAt(x, z) ?? -99) > sample(x, z) - 0.05 || z > coastZ(x) - 2
     }
     cell(x, z) { return Math.round(x / 0.45) * 100003 + Math.round(z / 0.45) }
     // 0 = sin pisar, 1 = ya hay camino abierto

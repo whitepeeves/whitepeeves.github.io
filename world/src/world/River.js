@@ -8,6 +8,7 @@ import { albedo, fromLibrary } from './materials.js'
 import { mulberry32, buildPaths, trackSamples } from './shapes.js'
 import { Falls } from './Falls.js'
 import { cull } from './Chunks.js'
+import { waterAt } from './wild.js'
 import { coastZ } from './coast.js'
 import { LAKE_JETTY } from '../config.js'
 
@@ -468,6 +469,7 @@ export class River
     wading(position)
     {
         if(this.deck(position.x, position.z) !== null) return 0
+        const sea = waterAt(position.x, position.z); if(sea != null) return Math.max(0, Math.min(1.8, sea - position.y))
         const r = riverAt(position.x, position.z, 16)
         return r && r.d < r.w + 0.3 ? Math.max(0, r.level - position.y) : 0
     }

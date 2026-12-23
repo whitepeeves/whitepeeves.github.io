@@ -201,6 +201,7 @@ export class Railway
         this.halts = this.stops.list
         this.ready = Promise.all([this.ready, Promise.all([loadModel('apeadero'), this.luz.bake('estacion_apeadero')]).then(([m, light]) => this.stops.build(m.scene, light))])
 
+
         // telégrafo: postes con cruceta y aisladores, y cables que cuelgan entre ellos
         const stops = halts()
         const spots = frames(9).slice(0, -1).filter(f => crossings.every(c => c.distanceTo(f.p) > 4.5)

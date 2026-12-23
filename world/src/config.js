@@ -54,15 +54,15 @@ export const TRACK_POINTS = [
 // punto de la vía en cuyo entorno está el monte con el túnel
 export const TUNNEL = { x: 150, z: -97, length: 34 }
 
-// Apeaderos: uno por aldea y el del pueblo (que ocupará la estación)
+// Paradas del tren, con nombres del Viejo Oeste: la estación grande (main) y un apeadero por aldea
 export const HALTS = [
-    { name: 'El Bosque', x: 0, z: 30 },
-    { name: 'Las Granjas', x: -112, z: 62 },
-    { name: 'Aldea del Este', x: 120, z: 66 },
-    { name: 'El Molino', x: 8, z: -122 },
-    { name: 'Villa del Lago', x: 262, z: 6 },
-    { name: 'La Bodega', x: 427, z: 6 },
-    { name: 'Los Molinos', x: 424, z: -92 },
+    { name: 'Coyote Junction', x: 0, z: 30, main: true },
+    { name: 'Rancho Bravo', x: -112, z: 62 },
+    { name: 'Dry Gulch', x: 120, z: 66 },
+    { name: 'Broken Wheel', x: 8, z: -122 },
+    { name: 'Silver Lake', x: 262, z: 6 },
+    { name: 'Whiskey Creek', x: 427, z: 6 },
+    { name: 'Tumbleweed', x: 424, z: -92 },
 ]
 
 // Cercados con ovejas

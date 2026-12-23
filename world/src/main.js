@@ -132,6 +132,7 @@ async function main()
     const shapes = buildShapes()
     const mask = createGrassMask(shapes)
 
+    await document.fonts.load('84px Rye').catch(() => {}) // la letra de los carteles del tren
     setProgress(0.35, 'Cargando modelos…')
     await lodReady
     const assets = await loadAssets(v => setProgress(0.35 + v * 0.2, 'Cargando modelos…'))

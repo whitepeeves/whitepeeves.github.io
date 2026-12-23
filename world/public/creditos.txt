@@ -2,6 +2,7 @@
 
 - Personaje: Microsoft Rocketbox (MIT), ver `public/models/avatar-LICENSE.md`. Mochila propia.
 - Animaciones de saltar, trepar, rodar y sentarse: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+- Letra de los carteles del tren: Rye, de Sorkin Type (SIL Open Font License 1.1).
 - Física de objetos: Rapier (Apache 2.0), https://rapier.rs
 - Texturas escaneadas, cielo HDRI, muebles y rocas: [Poly Haven](https://polyhaven.com) (CC0).
 - Animales: modelos de Sketchfab con licencia CC BY 4.0 (reducidos, reescalados y animados para este juego):

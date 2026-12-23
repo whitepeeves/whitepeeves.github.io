@@ -63,7 +63,7 @@ def hydraulic():
 # ───────────── Papeles, rótulos y relojes ─────────────
 A = 2048; atlas = Image.new('RGB', (A, A), '#cdbf9d'); cells = {}
 F = lambda n, s: ImageFont.truetype(f'{FD}/{n}.ttf', s)
-PF, OS, LL, TY, AB, CH = 'playfair-display-700', 'oswald-500', 'limelight-400', 'special-elite-400', 'abril-fatface-400', 'caveat-brush-400'
+PF, OS, LL, TY, AB, CH, RY = 'playfair-display-700', 'oswald-500', 'limelight-400', 'special-elite-400', 'abril-fatface-400', 'caveat-brush-400', 'rye-400'
 def put(name, im, x, y, w, h):
     im = im.resize((w, h), Image.LANCZOS); atlas.paste(im, (x, y)); cells[name] = [x + 1, y + 1, x + w - 1, y + h - 1]
 def fit(d, box, text, font, col, anchor='mm', maxs=400):
@@ -123,14 +123,14 @@ def posters():
         hills(d, W, 760 + lay * 90, 16, col, lay + 5, H)
     d.rectangle([0, 868, W, 876], fill='#c9a56a'); loco(d, 720, 868, 30, '#050d0d', '#ffd27a'); g = Image.new('RGB', im.size, 0); q = ImageDraw.Draw(g)
     for _ in range(75): x, y, r = random.randint(20, W - 20), random.randint(380, 980), random.choice((3, 4, 6)); q.ellipse([x - r, y - r, x + r, y + r], fill='#ffe88a')
-    q.polygon([(722, 830), (W, 790), (W, 890)], fill='#6e5a2c'); from PIL import ImageChops; im = ImageChops.add(ImageChops.add(im, g.filter(ImageFilter.GaussianBlur(11))), g.filter(ImageFilter.GaussianBlur(2))); put('cartel_bosque', age(frame(im, 'LAS LUCIÉRNAGAS', 'EL BOSQUE DE NOCHE · TREN DE LAS NUEVE', '#0a201d', '#f5dd92', PF), .4, 3), 820, 0, 410, 600)
+    q.polygon([(722, 830), (W, 790), (W, 890)], fill='#6e5a2c'); from PIL import ImageChops; im = ImageChops.add(ImageChops.add(im, g.filter(ImageFilter.GaussianBlur(11))), g.filter(ImageFilter.GaussianBlur(2))); put('cartel_bosque', age(frame(im, 'COYOTE JUNCTION', 'EL BOSQUE DE NOCHE · TREN DE LAS NUEVE', '#0a201d', '#f5dd92', RY), .4, 3), 820, 0, 410, 600)
     im = grad(W, H, [(0, '#2f7fa8'), (.6, '#a9d3dc'), (1, '#e8eee2')]); d = ImageDraw.Draw(im); d.polygon([(-50, 800), (300, 210), (420, 390), (560, 150), (900, 800)], fill='#5d7d92'); d.polygon([(300, 210), (210, 362), (270, 340), (310, 400), (350, 350), (420, 390)], fill='#f7f7f2'); d.polygon([(560, 150), (430, 368), (500, 330), (545, 430), (600, 340), (660, 420), (705, 358)], fill='#f7f7f2'); hills(d, W, 760, 40, '#3e6b4b', 9, H); hills(d, W, 850, 30, '#2c5038', 10, H)
     smoke(im, [(610 - i * 42, 740 - i * 20) for i in range(13)], (255, 255, 255), 18, 80, 170); d = ImageDraw.Draw(im); d.rectangle([0, 850, W, 860], fill='#4a3526'); loco(d, 700, 850, 34, '#7e1f1a', '#f6e3ad'); put('cartel_sierra', age(frame(im, 'LA SIERRA', 'NIEVE Y SOL · TRENES DIARIOS', '#7e1f1a', '#f7ecd0', AB), .5, 4), 1230, 0, 410, 600)
 
 def boards():
     # gran cuadro de trenes
     w, h = 1640, 1000; im = Image.new('RGB', (w, h), '#1d2321'); d = ImageDraw.Draw(im); fit(d, (0, 18, w, 100), 'HORARIO DE TRENES', LL, '#f0d58c'); d.line([(40, 112), (w - 40, 112)], fill='#c79b45', width=5)
-    st = ['LAS GRANJAS', 'ALDEA DEL ESTE', 'EL MOLINO', 'LAS LUCIÉRNAGAS']; cl = ['CORREO', 'ÓMNIBUS', 'MIXTO', 'RÁPIDO', 'EXPRESO']; r = random.Random(12)
+    st = ['RANCHO BRAVO', 'DRY GULCH', 'BROKEN WHEEL', 'COYOTE JUNCTION']; cl = ['CORREO', 'ÓMNIBUS', 'MIXTO', 'RÁPIDO', 'EXPRESO']; r = random.Random(12)
     for side, t in ((0, 'SALIDAS'), (1, 'LLEGADAS')):
         X = 40 + side * 800; fit(d, (X, 122, X + 760, 176), t, OS, '#f0d58c')
         for i, q in enumerate(('HORA', 'TREN', 'DESTINO' if not side else 'PROCEDENCIA', 'VÍA')): d.text((X + (10, 130, 320, 690)[i], 184), q, font=F(OS, 26), fill='#b9ad8c')
@@ -147,11 +147,11 @@ def boards():
         a, b, c, e = P[i - 1 if i else -2], P[i], P[i + 1], P[(i + 2) % (len(P) - 1)]
         for k in range(12): t = k / 12; pts.append(tuple(.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - e[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + e[j]) * t ** 3) for j in (0, 1)))
     pts.append(pts[0]); d.line(pts, fill='#2a211a', width=13); d.line(pts, fill='#e9dcb9', width=5); [d.line(pts[i:i + 2], fill='#2a211a', width=7) for i in range(0, len(pts) - 1, 4)]; d.line([(620, 60), (600, 330), (660, 520), (600, 800)], fill='#7fa9b0', width=10, joint='curve')
-    for (x, y), t in (((520, 650), 'Las Luciérnagas'), ((1010, 500), 'Aldea del Este'), ((560, 200), 'El Molino'), ((190, 560), 'Las Granjas')): d.ellipse([x - 16, y - 16, x + 16, y + 16], fill='#a3261c', outline='#2a211a', width=4); d.text((x + (24 if x < 900 else -24), y + 34), t, font=F(PF, 40), fill='#3a2a1a', anchor='lm' if x < 900 else 'rm')
+    for (x, y), t in (((520, 650), 'Coyote Junction'), ((1010, 500), 'Dry Gulch'), ((560, 200), 'Broken Wheel'), ((190, 560), 'Rancho Bravo')): d.ellipse([x - 16, y - 16, x + 16, y + 16], fill='#a3261c', outline='#2a211a', width=4); d.text((x + (24 if x < 900 else -24), y + 34), t, font=F(PF, 40), fill='#3a2a1a', anchor='lm' if x < 900 else 'rm')
     fit(d, (150, 40, 1050, 110), 'PLANO GENERAL DE LA LÍNEA', PF, '#5b2a1a'); d.text((600, 900), 'M A R', font=F(PF, 64), fill='#4e7f86', anchor='mm'); put('mapa', age(im, .75, 6), 820, 600, 480, 400)
     # precios
     im = Image.new('RGB', (700, 1000), '#f0e6cb'); d = ImageDraw.Draw(im); fit(d, (40, 30, 660, 110), 'TARIFAS', AB, '#7e1f1a'); d.line([(40, 122), (660, 122)], fill='#7e1f1a', width=4); [d.text((x, 140), t, font=F(OS, 30), fill='#7e1f1a', anchor='ma') for x, t in ((440, '1.ª'), (530, '2.ª'), (620, '3.ª'))]
-    for k, (t, a) in enumerate((('Las Granjas', 14), ('Aldea del Este', 19), ('El Molino', 23), ('Vuelta completa', 41), ('Ida y vuelta', 26), ('Niños', 7), ('Perros', 5), ('Equipaje, 10 kg', 3), ('Bultos', 6), ('Andén', 1))):
+    for k, (t, a) in enumerate((('Rancho Bravo', 14), ('Dry Gulch', 19), ('Broken Wheel', 23), ('Vuelta completa', 41), ('Ida y vuelta', 26), ('Niños', 7), ('Perros', 5), ('Equipaje, 10 kg', 3), ('Bultos', 6), ('Andén', 1))):
         y = 200 + k * 64; d.text((44, y), t, font=F('playfair-display-400', 36), fill='#2d2219'); [d.text((x, y), f'{a * m:.2f}'.replace('.', ','), font=F(TY, 31), fill='#2d2219', anchor='ma') for x, m in ((440, 1.6), (530, 1), (620, .65))]; d.line([(44, y + 52), (656, y + 52)], fill='#cbb98f', width=2)
     d.text((350, 930), 'Precios en pesetas. Conserve su billete.', font=F(TY, 25), fill='#6a5238', anchor='mm'); put('tarifas', age(im, .5, 7), 1300, 600, 280, 400)
     # pizarra de la cantina
@@ -170,11 +170,11 @@ def boards():
     s = 1000; im = Image.new('RGB', (s, s), '#f1e9d3'); d = ImageDraw.Draw(im); d.ellipse([14, 14, 986, 986], outline='#241c14', width=12); d.ellipse([60, 60, 940, 940], outline='#241c14', width=4)
     for k in range(60): a = k * math.pi / 30; r0 = 400 if k % 5 == 0 else 424; d.line([(500 + 440 * math.sin(a), 500 - 440 * math.cos(a)), (500 + r0 * math.sin(a), 500 - r0 * math.cos(a))], fill='#241c14', width=12 if k % 5 == 0 else 5)
     for k, t in enumerate(('XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI')): a = k * math.pi / 6; q = Image.new('L', (220, 140), 0); ImageDraw.Draw(q).text((110, 70), t, font=F(PF, 98), fill=255, anchor='mm'); q = q.rotate(-math.degrees(a), expand=True, resample=Image.BICUBIC); im.paste(Image.new('RGB', q.size, '#241c14'), (int(500 + 330 * math.sin(a) - q.width / 2), int(500 - 330 * math.cos(a) - q.height / 2)), q)
-    fit(d, (390, 640, 610, 690), 'P. GARNIER', PF, '#5a4632') if 0 else fit(d, (380, 640, 620, 690), 'Las Luciérnagas', PF, '#5a4632'); put('reloj', age(im, .35, 10), 1640, 280, 320, 320)
+    fit(d, (390, 640, 610, 690), 'P. GARNIER', PF, '#5a4632') if 0 else fit(d, (380, 640, 620, 690), 'Coyote Junction', RY, '#5a4632'); put('reloj', age(im, .35, 10), 1640, 280, 320, 320)
 
 def signs():
     y = 1104; B, W_, G, C, R_ = '#1c3b66', '#f5efdc', '#24493c', '#efe3c4', '#8c2018'
-    put('nombre', plate('LAS LUCIÉRNAGAS', 1000, 150, B, W_, PF), 0, y, 1000, 150); put('estacion', plate('ESTACIÓN', 620, 150, G, '#f0d58c', LL), 1004, y, 620, 150); put('cantina', plate('CANTINA', 400, 150, R_, '#f6e2ae', LL), 1628, y, 418, 150); y += 154
+    put('nombre', plate('COYOTE JUNCTION', 1000, 150, '#5a3218', '#f6e2ae', RY), 0, y, 1000, 150); put('estacion', plate('ESTACIÓN', 620, 150, G, '#f0d58c', LL), 1004, y, 620, 150); put('cantina', plate('CANTINA', 400, 150, R_, '#f6e2ae', LL), 1628, y, 418, 150); y += 154
     for i, (n, t, bg, fg) in enumerate((('espera', 'SALA DE ESPERA', B, W_), ('billetes', 'DESPACHO DE BILLETES', G, '#f0d58c'), ('jefe', 'JEFE DE ESTACIÓN', B, W_), ('salida', 'SALIDA', B, W_))): put(n, plate(t, 508, 96, bg, fg, seed=20 + i), i * 512, y, 508, 96)
     y += 100
     for i, (n, t, bg, fg) in enumerate((('andenes', 'A LOS ANDENES', B, W_), ('privado', 'PRIVADO', W_, R_), ('equipajes', 'EQUIPAJES', G, '#f0d58c'), ('prensa', 'PRENSA Y LIBROS', R_, '#f6e2ae'))): put(n, plate(t, 508, 96, bg, fg, seed=30 + i), i * 512, y, 508, 96)
@@ -202,7 +202,14 @@ def signs():
     # azulejo de zócalo (cenefa) y piel de jamón no hacen falta: colores lisos teñibles
     put('blanco', Image.new('RGB', (64, 64), '#ffffff'), 0, y, 64, 64); print('altura usada', y + 64)
 
-surfaces(); posters(); boards(); signs()
+# SOLO="nombre horario …" rehace esos recortes sobre el atlas que ya hay, sin los escaneos
+ONLY = os.environ.get('SOLO', '').split()
+if not ONLY: surfaces()
+posters(); boards(); signs()
+if ONLY:
+    base = Image.open(f'{OUT}/st_atlas_a.webp').convert('RGB')
+    for k in ONLY: x0, y0, x1, y1 = cells[k]; base.paste(atlas.crop((x0 - 1, y0 - 1, x1 + 1, y1 + 1)), (x0 - 1, y0 - 1))
+    cv2.imwrite(f'{OUT}/st_atlas_a.webp', cv2.cvtColor(np.array(base), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_WEBP_QUALITY, 90]); raise SystemExit
 a = cv2.cvtColor(np.array(atlas), cv2.COLOR_RGB2BGR); cv2.imwrite(f'{OUT}/st_atlas_a.webp', a, [cv2.IMWRITE_WEBP_QUALITY, 84]); os.makedirs(f'{HERE}/tex', exist_ok=True); json.dump({k: [v[0] / A, 1 - v[3] / A, v[2] / A, 1 - v[1] / A] for k, v in cells.items()}, open(f'{HERE}/tex/st_atlas.json', 'w'))
 d = Image.open(f'{HERE}/tex/rail_decals.png'); d.save(f'{OUT}/st_dirt_a.webp', quality=80)
 print(sum(os.path.getsize(f'{OUT}/{f}') for f in os.listdir(OUT) if f.startswith('st_')) / 1e6, 'MB')

@@ -273,7 +273,7 @@ export class Falls
         {
             this.clock += 0.1
             const R = (a, b) => a + Math.random() * (b - a), low = Math.random() < 0.8 || !this.ledge.length, q = low ? { x: R(-this.half, this.half), y: POOL + 0.1, z: this.poolZ + 0.3 } : this.ledge[Math.floor(Math.random() * this.ledge.length)]
-            vapour.emit(this.x + q.x, q.y, this.z + q.z + 0.3, R(-1.1, 1.1), low ? R(0.7, 2.1) : 0.6, R(0.5, 1.7), { life: low ? 3.4 : 2, size: low ? 1.1 : 0.6, grow: 2.8, alpha: low ? 0.5 : 0.36, tone: 1.12, drag: 0.4, rise: 0.15, fade: 1.4 })
+            vapour.emit(this.x + q.x, q.y, this.z + q.z + 0.3, R(-0.8, 0.8), low ? R(0.5, 1.7) : 0.5, R(0.7, 2.2), { soft: true, life: low ? 3.4 : 2, size: low ? 1.7 : 1.0, grow: 1.9, alpha: low ? 0.42 : 0.34, tone: 1.1, drag: 0.3, rise: 0.15, fade: 1.4 })
         }
     }
 }

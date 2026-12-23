@@ -47,7 +47,8 @@ export class Vapour
         g.setAttribute('look', this.look = dynamic(4))   // opacidad, casilla, desgaste, tono
         g.setAttribute('lit', this.lit = dynamic(4))     // sol visto desde la bocanada (derecha, arriba, frente) y brasa
         const look = attribute('look', 'vec4'), lit = attribute('lit', 'vec4'), c = uv()
-        const cell = vec2(look.y.mod(2), look.y.div(2).floor()), puff = texture(puffAtlas(), c.mul(0.984).add(0.008).add(cell).mul(0.5))
+        const soft = smoothstep(3.5, 3.6, look.y), tile = look.y.mod(4) // +4: bruma, sin relieve ni bordes
+        const cell = vec2(tile.mod(2), tile.div(2).floor()), puff = texture(puffAtlas(), c.mul(0.984).add(0.008).add(cell).mul(0.5))
         const frays = texture(noises.perlin, c.mul(0.42).add(vec2(look.y.mul(0.31), look.z.mul(0.35)))).r
         const nx = puff.r.mul(2).sub(1), ny = puff.g.mul(2).sub(1), nz = max(float(1).sub(nx.mul(nx)).sub(ny.mul(ny)), 0).sqrt()
         const facing = nx.mul(lit.x).add(ny.mul(lit.y)).add(nz.mul(lit.z))
@@ -55,10 +56,11 @@ export class Vapour
         // cara al sol, luz que atraviesa los bordes finos cuando está detrás, y cielo por arriba
         const sun = smoothstep(-0.55, 1, facing).mul(0.62).add(max(lit.z.negate(), 0).mul(float(1).sub(puff.b)).mul(0.9))
         const sky = ny.mul(0.16).add(0.46).mul(puff.b.mul(0.3).add(0.75))
-        m.colorNode = day.shine.mul(sun).add(day.ambient.mul(vec3(0.86, 0.92, 1.0)).mul(sky)).mul(look.w).add(color('#ff7a2a').mul(lit.w).mul(puff.b))
+        const plain = day.ambient.mul(0.62).add(day.shine.mul(0.2)).mul(vec3(0.93, 0.98, 1.0)), haze = smoothstep(0.5, 0.0, c.sub(0.5).length()).pow(1.6).mul(frays.mul(0.8).add(0.55))
+        m.colorNode = mix(day.shine.mul(sun).add(day.ambient.mul(vec3(0.86, 0.92, 1.0)).mul(sky)).mul(look.w), plain.mul(look.w), soft).add(color('#ff7a2a').mul(lit.w).mul(puff.b))
         // al envejecer se abre en jirones, y no corta en seco contra el suelo
         const body = puff.a.mul(mix(float(1), smoothstep(0.2, 0.75, frays), look.z.mul(0.85)))
-        m.opacityNode = smoothstep(look.z.mul(0.5), look.z.mul(0.5).add(0.5), body).mul(look.x).mul(smoothstep(-0.7, 0.5, positionWorld.y))
+        m.opacityNode = mix(smoothstep(look.z.mul(0.5), look.z.mul(0.5).add(0.5), body), haze, soft).mul(look.x).mul(smoothstep(-0.7, 0.5, positionWorld.y))
         this.mesh = new THREE.InstancedMesh(g, m, count); this.mesh.frustumCulled = false; this.mesh.renderOrder = 7
         this.puffs = Array.from({ length: count }, (_, i) => ({ p: new THREE.Vector3(0, -80, 0), v: new THREE.Vector3(), age: 9, life: 1, tile: i % 4 }))
         this.order = [...this.puffs]; this.air = { x: 0, z: 0 }
@@ -67,11 +69,11 @@ export class Vapour
     }
 
     // drag: con qué rapidez coge la velocidad del aire · rise: a qué velocidad acaba subiendo
-    emit(x, y, z, vx, vy, vz, { life = 4, size = 0.5, grow = 3, alpha = 0.6, tone = 1, ember = 0, drag = 1, rise = 0.7, fade = 1.3 } = {})
+    emit(x, y, z, vx, vy, vz, { life = 4, size = 0.5, grow = 3, alpha = 0.6, tone = 1, ember = 0, drag = 1, rise = 0.7, fade = 1.3, soft = false } = {})
     {
         const q = this.puffs[this.cursor++ % this.count]
         q.p.set(x, y, z); q.v.set(vx, vy, vz)
-        Object.assign(q, { age: 0, life: life * (0.8 + Math.random() * 0.4), size: size * (0.8 + Math.random() * 0.4), grow, alpha, tone, ember, drag, rise, fade, roll: Math.random() * 6.28, spin: (Math.random() - 0.5) * 0.7, tile: Math.random() * 4 | 0 })
+        Object.assign(q, { age: 0, life: life * (0.8 + Math.random() * 0.4), size: size * (0.8 + Math.random() * 0.4), grow, alpha, tone, ember, drag, rise, fade, roll: Math.random() * 6.28, spin: (Math.random() - 0.5) * 0.7, tile: (Math.random() * 4 | 0) + (soft ? 4 : 0) })
     }
 
     // un hogar encendido: object + punto local de la boca

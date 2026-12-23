@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { texture, triplanarTexture, positionWorld, color, mix, normalWorld, float } from 'three/tsl'
 import { day } from './daylight.js'
@@ -7,7 +8,10 @@ import { batch } from './batch.js'
 import { mulberry32, trackSamples, buildPaths, halts } from './shapes.js'
 import { cells, cull } from './Chunks.js'
 import { billboards } from './Horizon.js'
+import { valueNoise, fbm } from './noise.js'
 import { plankTexture, signTexture } from './textures.js'
+import { riverMargin } from './river.js'
+import { albedo } from './materials.js'
 
 // Vía del tren: balasto, piedras, traviesas, placas, raíles y poste de telégrafo con cables.
 // Medidas (las mismas que usará el tren): 1,2 m entre centros de raíl y cabeza del raíl a 0,20 m.
@@ -77,7 +81,17 @@ export class Railway
         // balasto
         const bed = new THREE.MeshStandardNodeMaterial({ roughness: 1, side: THREE.DoubleSide })
         bed.colorNode = texture(assets.dirtColor, positionWorld.xz.mul(0.7)).rgb.mul(color('#8d8a86'))
-        for(const g of sweep(line, [[1.55, 0.002], [1.1, 0.075], [-1.1, 0.075], [-1.55, 0.002]])) add(new THREE.Mesh(g, bed), false)
+        const runs = []; for(let i = 0; i < line.length - 1; i += 120) runs.push(line.slice(i, i + 121))
+const lay = (profiles, material) =>
+        {
+            for(const run of runs)
+            {
+                const g = mergeGeometries(profiles.flatMap(p => sweep(run, p))); g.userData.far = g
+                const mesh = add(new THREE.Mesh(g, material), false)
+                cull(run.filter((_, i) => i % 20 === 0), [mesh], 330)
+            }
+        }
+        lay([[[1.55, 0.002], [1.1, 0.075], [-1.1, 0.075], [-1.55, 0.002]]], bed)
 
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1)
         const entry = (position, matrix, color) => ({ x: position.x, z: position.z, matrix: matrix.clone(), color })
@@ -128,12 +142,14 @@ export class Railway
         const top = normalWorld.y.abs().smoothstep(0.7, 0.95)
         steel.colorNode = mix(color('#6b4a38'), color('#9b9ea4'), top)
         steel.roughnessNode = mix(0.7, 0.42, top)
+        const rails = []
         for(const side of [-1, 1])
         {
             const x = side * GAUGE / 2
             const profile = [[0.065, 0.135], [0.065, 0.15], [0.014, 0.158], [0.014, 0.175], [0.035, 0.178], [0.035, RAIL_TOP - 0.004], [0.024, RAIL_TOP], [-0.024, RAIL_TOP], [-0.035, RAIL_TOP - 0.004], [-0.035, 0.178], [-0.014, 0.175], [-0.014, 0.158], [-0.065, 0.15], [-0.065, 0.135]]
-            for(const g of sweep(line, profile.map(([r, y]) => [x + r, y]))) add(new THREE.Mesh(g, steel), false)
+            rails.push(profile.map(([r, y]) => [x + r, y]))
         }
+        lay(rails, steel)
 
         // pasos a nivel: donde un camino cruza la vía, tablones enrasados con los raíles y aspas de aviso
         const roads = buildPaths()
@@ -178,10 +194,10 @@ export class Railway
         const rock = new THREE.MeshStandardNodeMaterial({ roughness: 1 })
         // proyección en los tres ejes para que la textura no se estire en las laderas
         const tri = (map, scale) => triplanarTexture(texture(map), null, null, float(scale), positionWorld, normalWorld).rgb
-        const cliff = tri(assets.dirtColor, 0.16).mul(color('#d8d2c6')).add(color('#1c1b18'))
-        const meadow = mix(color('#5b8a2c'), color('#93ad3e'), tri(assets.forestColor, 0.12).g.mul(2.2))
-        rock.colorNode = mix(cliff, meadow, normalWorld.y.smoothstep(0.2, 0.6))
-        rock.emissiveNode = rock.colorNode.mul(0.12).mul(day.ambient)
+        // ladera de hierba y hojarasca, con la roca asomando donde se empina
+        const speck = tri(albedo('ground_leaf'), 0.031).g, turf = mix(tri(albedo('ground_grass'), 0.23), tri(albedo('ground_leaf'), 0.19), speck.smoothstep(0.16, 0.34)).mul(mix(color('#b9c78a'), color('#e6d9a0'), speck.mul(2)))
+        const crag = tri(albedo('rock'), 0.13).mul(color('#b3a08c')).mul(tri(albedo('rock'), 0.03).g.mul(1.6).add(0.35))
+        rock.colorNode = mix(crag, turf, normalWorld.y.add(speck.sub(0.25).mul(0.9)).smoothstep(0.42, 0.62))
         const ashlar = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
         ashlar.colorNode = tri(assets.dirtColor, 0.7).mul(color('#e4e0d6')).add(color('#26251f'))
         ashlar.emissiveNode = ashlar.colorNode.mul(0.14).mul(day.ambient)
@@ -227,15 +243,15 @@ export class Railway
             const a = mouths[0].p, b = mouths[1].p
             const mid = a.clone().add(b).multiplyScalar(0.5), axis = b.clone().sub(a)
             const reach = axis.length() / 2, R0 = 24
-            const hill = new THREE.SphereGeometry(R0, 72, 30, 0, Math.PI * 2, 0, Math.PI / 2)
+            const bumps = valueNoise(77), hill = new THREE.SphereGeometry(R0, 150, 60, 0, Math.PI * 2, 0, Math.PI / 2)
             const hp = hill.attributes.position
             for(let i = 0; i < hp.count; i++)
             {
                 const x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i)
-                const k = 1 + Math.sin(x * 0.19 + z * 0.13) * 0.05 + Math.sin(z * 0.31 - x * 0.24) * 0.03 + Math.sin(x * 1.1) * Math.sin(z * 1.3) * 0.008
+                const u = Math.atan2(z, x), k = 0.94 + (fbm(bumps, x * 0.09 + 7, z * 0.09 + y * 0.12, 4) - 0.5) * 0.42 + Math.sin(u * 3 + 1) * 0.05
                 const nx = x * k
                 let nz = z * k
-                if(Math.abs(nx) < 6.5) nz = THREE.MathUtils.clamp(nz, -reach + 1.4, reach - 1.4)
+                { const lim = reach - 1.4 + Math.pow(Math.max(0, Math.abs(nx) - 5), 1.5) * 0.9; nz = THREE.MathUtils.clamp(nz, -lim, lim) }
                 hp.setXYZ(i, nx, y * k * 0.56, nz)
             }
             hill.computeVertexNormals()
@@ -257,6 +273,17 @@ export class Railway
                 woods.push({ x: mid.x + lx * c + lz * s, z: mid.z - lx * s + lz * c, y: Math.sqrt(R0 * R0 - r * r) * 0.56 - 1.1, size: pine ? R(3.5, 7) : R(2.5, 4.5), tile: pine ? 3 : Math.floor(rand() * 2) })
             }
             group.add(billboards(assets.treeline, woods, true))
+            // peñas a los lados de cada boca y por la falda
+            const crags = []
+            for(let i = 0; i < 90; i++)
+            {
+                const mouth = i < 44, side = i % 2 ? 1 : -1, end = i % 4 < 2 ? 1 : -1, s = R(0.5, 1.7)
+                const angle = R(0, Math.PI * 2), lx = mouth ? side * R(5.4, 10) : Math.cos(angle) * R(19, 24), lz = mouth ? end * (reach + R(-3, 1.8)) : Math.sin(angle) * R(19, 24)
+                if(!mouth && Math.abs(lx) < 7) continue
+                const c = Math.cos(mound.rotation.y), sn = Math.sin(mound.rotation.y), x = mid.x + lx * c + lz * sn, z = mid.z - lx * sn + lz * c
+                crags.push({ x, z, y: -0.25 * s, s, kind: Math.floor(rand() * assets.boulders.length), rot: R(0, 6.28), rand: rand() }); if(s > 0.8) colliders.circles.push({ x, z, r: s * 0.6 })
+            }
+            assets.placeBoulders(scene, crags, 130)
         }
 
         // apeaderos: andén de piedra con tablones, marquesina, banco, farola, rótulo y señal
@@ -321,7 +348,7 @@ export class Railway
         // telégrafo: postes con cruceta y aisladores, y cables que cuelgan entre ellos
         const stops = halts()
         const spots = frames(9).slice(0, -1).filter(f => crossings.every(c => c.distanceTo(f.p) > 4.5)
-            && stops.every(h => Math.hypot(h.x - f.x, h.z - f.z) > 12) && Math.hypot(f.x - TUNNEL.x, f.z - TUNNEL.z) > 23)
+            && stops.every(h => Math.hypot(h.x - f.x, h.z - f.z) > 12) && Math.hypot(f.x - TUNNEL.x, f.z - TUNNEL.z) > 23 && riverMargin(f.x + f.n.x * 2.8, f.z + f.n.z * 2.8) > 0.4)
         const porcelain = new THREE.MeshStandardNodeMaterial({ color: '#dfe8e4', roughness: 0.25 })
         const post = new THREE.CylinderGeometry(0.07, 0.11, 4.6, 9), arm = new THREE.BoxGeometry(1.1, 0.08, 0.09)
         const cup = new THREE.CylinderGeometry(0.035, 0.05, 0.11, 8), brace = new THREE.BoxGeometry(0.62, 0.04, 0.04)
@@ -342,13 +369,13 @@ export class Railway
         for(let i = 0; i < heads.length; i++)
         {
             const a = heads[i], b = heads[(i + 1) % heads.length]
-            if(a.base.distanceTo(b.base) > 22) continue
+            if(a.base.distanceTo(b.base) > 72) continue // sobre el lago, un vano largo
             for(const x of [-0.46, -0.24, 0.24, 0.46]) for(const y of [4.45, 4.1])
             {
                 const p = (t) =>
                 {
                     const v = a.base.clone().addScaledVector(a.n, x).lerp(b.base.clone().addScaledVector(b.n, x), t)
-                    v.y = y - Math.sin(Math.PI * t) * 0.24
+                    v.y = y - Math.sin(Math.PI * t) * 0.24 * Math.max(1, a.base.distanceTo(b.base) / 26)
                     return v
                 }
                 for(let k = 0; k < 8; k++) wire.push(p(k / 8), p((k + 1) / 8))

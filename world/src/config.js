@@ -1,6 +1,8 @@
 // Disposición del mundo. Todas las distancias están en metros.
 export const SPAWN = { x: 0, z: 0 }
 export const WORLD_RADIUS = 200
+// El Valle del Lago: se abre al este del valle original (ver world/bounds.js)
+export const EAST = { x0: 235, x1: 385, z: -20, r: 178 }
 
 export const CABIN = { x: 0, z: -24 }
 
@@ -20,6 +22,12 @@ export const HOUSES = [
     house('house_timber', 118, 84, 120, 66), house('house_brick', 138, 62, 120, 66), house('house_stone', 104, 58, 120, 66),
     // molino del norte
     house('house_mill', 24, -132, 8, -122), house('house_timber', -10, -136, 8, -122),
+    // Villa del Lago, en la orilla oeste
+    house('house_timber', 241, 22, 262, 6), house('house_brick', 239, -8, 262, 6), house('house_stone', 285, 24, 262, 6), house('house_timber', 281, -15, 262, 6),
+    // La Bodega, entre viñas, en la orilla este
+    house('house_barn', 453, 11, 429, 5), house('house_stone', 405, 19, 429, 5), house('house_brick', 408, -14, 429, 5),
+    // Los Molinos, al nordeste
+    house('house_mill', 447, -105, 425, -92), house('house_mill', 401, -104, 425, -92), house('house_timber', 449, -78, 425, -92),
 ]
 
 export const HAMLETS = [
@@ -27,6 +35,9 @@ export const HAMLETS = [
     { name: 'Aldea del este', x: 120, z: 66 },
     { name: 'Molino del norte', x: 8, z: -122 },
     { name: 'Granja del sur', x: -16, z: 92 },
+    { name: 'Villa del Lago', x: 262, z: 6 },
+    { name: 'La Bodega', x: 429, z: 5 },
+    { name: 'Los Molinos', x: 425, z: -92 },
 ]
 
 // Explanada reservada para la estación, junto a la vía
@@ -35,12 +46,13 @@ export const STATION = { x: 0, z: 44 }
 // Vía del tren: un circuito irregular por todo el valle, que pasa junto a cada aldea.
 // Recta a la altura de la estación del pueblo (z = STATION.z + 4,5).
 export const TRACK_POINTS = [
-    [-30, 48.5], [-10, 48.5], [10, 48.5], [30, 48.5], [60, 45], [96, 36], [130, 36], [157, 20], [164, -20], [147, -61],
-    [114, -93], [72, -105], [30, -102], [-10, -104], [-55, -112], [-104, -99], [-145, -63], [-163, -24], [-152, 12], [-126, 28],
+    [-30, 48.5], [-10, 48.5], [10, 48.5], [30, 48.5], [60, 45], [96, 36], [130, 36], [170, 41], [212, 48], [256, 50], [302, 47], [350, 44], [400, 45],
+    [446, 38], [486, 17], [509, -18], [511, -62], [491, -99], [466, -117], [441, -123.5], [424, -124], [407, -122], [388, -112], [370, -108], [350, -108], [330, -108], [310, -108], [292, -108], [252, -112], [214, -109],
+    [180, -101], [150, -97], [114, -97], [72, -105], [30, -102], [-10, -104], [-55, -112], [-104, -99], [-145, -63], [-163, -24], [-152, 12], [-126, 28],
     [-92, 34], [-58, 46],
 ]
 // punto de la vía en cuyo entorno está el monte con el túnel
-export const TUNNEL = { x: 132, z: -78, length: 34 }
+export const TUNNEL = { x: 150, z: -97, length: 34 }
 
 // Apeaderos: uno por aldea y el del pueblo (que ocupará la estación)
 export const HALTS = [
@@ -48,11 +60,21 @@ export const HALTS = [
     { name: 'Las Granjas', x: -112, z: 62 },
     { name: 'Aldea del Este', x: 120, z: 66 },
     { name: 'El Molino', x: 8, z: -122 },
+    { name: 'Villa del Lago', x: 262, z: 6 },
+    { name: 'La Bodega', x: 427, z: 6 },
+    { name: 'Los Molinos', x: 424, z: -92 },
 ]
 
 // Cercados con ovejas
-export const PENS = [{ x: -84, z: 80, w: 16, d: 13 }, { x: -4, z: 104, w: 18, d: 14 }, { x: -30, z: -138, w: 15, d: 12 }]
+export const PENS = [{ x: -84, z: 80, w: 16, d: 13 }, { x: -4, z: 104, w: 18, d: 14 }, { x: -30, z: -138, w: 15, d: 12 }, { x: 472, z: -78, w: 18, d: 14 }, { x: 212, z: -52, w: 18, d: 14 }]
 
 export const FIELDS = [
     { x: -77, z: -68, w: 36, d: 26, crop: 'wheat' }, { x: 68, z: -82, w: 40, d: 28, crop: 'corn' }, { x: 100, z: 114, w: 32, d: 22, crop: 'garden' }, { x: 62, z: 112, w: 34, d: 24, crop: 'sunflower' },
+    { x: 238, z: 99, w: 46, d: 30, crop: 'lavender' }, { x: 300, z: 101, w: 40, d: 30, crop: 'vine' }, { x: 402, z: 95, w: 52, d: 32, crop: 'lavender' },
+    { x: 460, z: 82, w: 42, d: 26, crop: 'wheat' }, { x: 470, z: -34, w: 38, d: 36, crop: 'vine' }, { x: 206, z: 4, w: 30, d: 34, crop: 'orchard' },
 ]
+
+// Castillo en ruinas sobre el lago
+export const CASTLE = { x: 249, z: -66, w: 34, d: 28 }
+// Embarcadero del lago: desde la orilla oeste hacia dentro
+export const LAKE_JETTY = { x: 306, z: 1, length: 21.6 }

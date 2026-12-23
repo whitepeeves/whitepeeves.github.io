@@ -2,12 +2,13 @@ import * as THREE from 'three/webgpu'
 import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry, cameraPosition } from 'three/tsl'
 import { day } from './daylight.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
-import { WORLD_RADIUS, FIELDS, PENS, TUNNEL } from '../config.js'
+import { WORLD_RADIUS, FIELDS, PENS, TUNNEL, CASTLE } from '../config.js'
 import { cells, cull } from './Chunks.js'
 import { coastZ, SAND } from './coast.js'
 import { insideAvenue } from './avenue.js'
 import { valueNoise, fbm } from './noise.js'
 import { PEAK, peakDistance } from './terrain.js'
+import { border, BOX } from './bounds.js'
 import { billboards } from './Horizon.js'
 import { thinCanopy } from './lod.js'
 import { fromLibrary } from './materials.js'
@@ -58,7 +59,7 @@ export class Vegetation
     }
 
     // Colocación por muestreo con rechazo: fuera de claros y senderos, sin amontonarse
-    scatter(count, { seed, minDistance, minRadius = 7, maxRadius = WORLD_RADIUS - 4, clearance = 1.5, keepOut = [], accept = null })
+    scatter(count, { seed, minDistance, minRadius = 7, maxRadius = WORLD_RADIUS - 4, clearance = 1.5, keepOut = [], accept = null, east = false })
     {
         const rand = mulberry32(seed)
         const out = []
@@ -67,12 +68,14 @@ export class Vegetation
         {
             const a = rand() * Math.PI * 2
             const r = Math.sqrt(minRadius * minRadius + rand() * (maxRadius * maxRadius - minRadius * minRadius))
-            const x = Math.cos(a) * r, z = Math.sin(a) * r
+            let x = Math.cos(a) * r, z = Math.sin(a) * r
+            if(east) { x = 90 + rand() * (BOX.x1 - 90); z = BOX.z0 + rand() * (BOX.z1 - BOX.z0); if(Math.hypot(x, z) < maxRadius || border(x, z) > maxRadius - WORLD_RADIUS) continue }
             if(z > coastZ(x) - SAND - 3) continue
             if(peakDistance(x, z) < PEAK.radius + 3) continue
             if(insideAvenue(x, z, 1)) continue
             if(accept && !accept(x, z, rand())) continue
             if(distanceToShapes(this.shapes, x, z) < clearance) continue
+            if(Math.abs(x - CASTLE.x) < CASTLE.w / 2 + 5 && Math.abs(z - CASTLE.z) < CASTLE.d / 2 + 5) continue
             if(Math.hypot(x - TUNNEL.x, z - TUNNEL.z) < 27) continue
             if([...FIELDS, ...PENS].some(f => Math.abs(x - f.x) < f.w / 2 + 3 && Math.abs(z - f.z) < f.d / 2 + 3)) continue
             let ok = true
@@ -133,8 +136,9 @@ export class Vegetation
         // bosques en manchas, con praderas abiertas entre medias
         const groves = valueNoise(21), species = valueNoise(83)
         const density = (x, z) => fbm(groves, x * 0.024, z * 0.024, 3)
-        const all = this.scatter(760, { seed: 11, minDistance: 4.6, minRadius: 10, maxRadius: WORLD_RADIUS - 8, clearance: 3.0,
-            accept: (x, z, r) => (z < 100 && density(x, z) > 0.57) || r < (Math.hypot(x, z) < 50 ? 0.16 : 0.025) })
+        const wild = { seed: 11, minDistance: 4.6, minRadius: 10, maxRadius: WORLD_RADIUS - 8, clearance: 3.0,
+            accept: (x, z, r) => (z < 100 && density(x, z) > 0.57) || r < (Math.hypot(x, z) < 50 ? 0.16 : 0.025) }
+        const all = [...this.scatter(760, wild), ...this.scatter(620, { ...wild, seed: 12, east: true })]
 
         const materials = {}, sizes = {}
         for(const kind of kinds)
@@ -155,7 +159,7 @@ export class Vegetation
         const mix = mulberry32(8)
         for(const it of all)
         {
-            const s = fbm(species, it.x * 0.016, it.z * 0.016, 2) + (it.z < -55 || Math.hypot(it.x, it.z) > 150 ? 0.24 : 0)
+            const s = fbm(species, it.x * 0.016, it.z * 0.016, 2) + (it.z < -55 || border(it.x, it.z) > -50 ? 0.24 : 0)
             const roll = mix()
             it.kind = roll < 0.05 ? 'cherry' : s > 0.6 ? (roll < 0.9 ? 'pine' : 'birch') : s < 0.4 ? (roll < 0.75 ? 'birch' : 'oak') : (roll < 0.82 ? 'oak' : 'birch')
             if(Math.hypot(it.x, it.z) < 55 && roll > 0.72) it.kind = 'cherry'
@@ -189,7 +193,7 @@ export class Vegetation
     buildBushes()
     {
         // Los arbustos reutilizan la copa del roble, a pequeña escala y apoyada en el suelo
-        const items = this.scatter(420, { seed: 29, minDistance: 3.4, minRadius: 6, clearance: 1.7 })
+        const thick = { seed: 29, minDistance: 3.4, minRadius: 6, clearance: 1.7 }, items = [...this.scatter(420, thick), ...this.scatter(340, { ...thick, seed: 30, east: true })]
         const src = this.assets.trees.oak.canopy
         const geometry = src.geometry.clone()
         geometry.computeBoundingBox()
@@ -211,7 +215,7 @@ export class Vegetation
 
     buildRocks()
     {
-        const items = this.scatter(200, { seed: 63, minDistance: 5, minRadius: 6, clearance: 1.4 })
+        const loose = { seed: 63, minDistance: 5, minRadius: 6, clearance: 1.4 }, items = [...this.scatter(200, loose), ...this.scatter(160, { ...loose, seed: 64, east: true })]
         const rocks = this.assets.rocks.slice(0, 6)
         for(let k = 0; k < rocks.length; k++)
         {

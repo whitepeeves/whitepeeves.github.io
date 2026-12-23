@@ -1,13 +1,36 @@
 import * as THREE from 'three/webgpu'
+import { smoothstep, positionLocal } from 'three/tsl'
 import { STATION } from '../config.js'
 import { trackSamples, halts } from './shapes.js'
 import { loadModel } from './glb.js'
 import { farGeometry } from './lod.js'
 import { reach, cull } from './Chunks.js'
+import { day } from './daylight.js'
 
-// La estación de Las Luciérnagas y el tren de vapor (blender/build_station.py y build_train.py).
-// El tren da la vuelta al valle, para en cada andén y se puede viajar en la plataforma del vagón.
-const CRUISE = 7.5, STOP = 14, GAP = [0, 5.31, 10.95]
+// La estación de Las Luciérnagas y su tren: la Mikado RENFE 141F-2111 «Galicia», ténder de fuel y tres coches
+// (blender/build_station.py y build_train.py; medidas y mecánica en blender/README-estacion-tren.md).
+// Da la vuelta a los dos valles, para en cada andén y se puede viajar en la plataforma de cualquier coche.
+const CRUISE = 10.5, STOP = 15
+// cada vehículo: modelo, distancia al centro de la locomotora, medio empate, media caja y ruedas [nombre, radio]
+const S = 1.2 / 1.668 // de metros reales a la vía del juego
+const CARS = [
+    { model: 'locomotive', gap: 0, wheelbase: 1.85, hw: 5.1, wheels: [['wheel_1', 0.78 * S], ['wheel_2', 0.78 * S], ['wheel_3', 0.78 * S], ['wheel_4', 0.78 * S], ['wheel_front', 0.43 * S], ['wheel_rear', 0.48 * S]] },
+    { model: 'tender', gap: 8.27, wheelbase: 2.1, hw: 3.1, wheels: [1, 2, 3, 4].map(i => ['wheel_' + i, 0.465 * S]) },
+    ...[14.63, 21.17, 27.71].map(gap => ({ model: 'wagon', gap, wheelbase: 1.9, hw: 3.25, wheels: [1, 2, 3, 4].map(i => ['wheel_' + i, 0.3]) })),
+]
+const COACHES = [2, 3, 4]
+
+// distribución Walschaerts: posición de cada biela según el ángulo t de la manivela (en metros reales)
+const AX = -0.723, WR = 0.78, CR = 0.355, ROD = 3.24, EC = 0.28, EA = 1.11701, LX = 1.09, LY = 1.45, LF = 0.66, LE = Math.hypot(LX - AX, LY - LF - WR)
+function motion(t)
+{
+    const px = AX + CR * Math.cos(t), py = WR + CR * Math.sin(t), phi = Math.asin((WR - py) / ROD), hx = px + ROD * Math.cos(phi)
+    const ex = AX + EC * Math.cos(t + EA), ey = WR + EC * Math.sin(t + EA), dx = LX - ex, dy = LY - ey, q = Math.hypot(dx, dy)
+    const f = Math.atan2(-dy, -dx) + Math.acos((q * q + LF * LF - LE * LE) / (2 * q * LF))
+    const er = Math.atan2(LY + LF * Math.sin(f) - ey, LX + LF * Math.cos(f) - ex), lk = f + Math.PI / 2, v = 0.16 * Math.sin(lk)
+    return { px, py, phi, hx, ex, ey, er, lk, v, lv: Math.asin((hx + 0.45 - 2.95 - v) / 0.97) }
+}
+
 // andén y peldaños: [x0, x1, z0, z1, altura]
 const LEVELS = [[-7, 7, 1.55, 3.2, 0.55], [4.2, 7, -0.9, 1.55, 0.55], [-7, -4.2, -0.9, 1.55, 0.55], [4.33, 5.23, -1.22, -0.9, 0.367], [-5.23, -4.33, -1.22, -0.9, 0.367], [4.33, 5.23, -1.55, -1.22, 0.183], [-5.23, -4.33, -1.55, -1.22, 0.183], [-0.68, 0.68, -1.76, -1.55, 0.367], [-0.83, 0.83, -1.99, -1.76, 0.183]]
 const BOXES = [[0, 0, 4.26, 1.62, 0], [-3.1, 1.97, 0.78, 0.3, 0], [2.5, 1.97, 0.83, 0.3, 0], [-5.6, -0.28, 0.78, 0.3, 0], [5.95, -0.42, 0.95, 0.16, 0], [-4.95, 1.35, 0.44, 0.27, 0.12], [-4.67, 1.88, 0.26, 0.1, 0.35], [-5.75, 1.3, 0.3, 0.25, -0.15], [-4.85, 2.06, 0.8, 0.32, 0.5], [-6.15, -0.78, 0.77, 0.05, 0], [6.15, -0.78, 0.77, 0.05, 0], [-6.88, 0.58, 0.05, 1.37, 0], [6.88, 0.58, 0.05, 1.37, 0], [-5.3, -1.22, 0.05, 0.3, 0], [5.3, -1.22, 0.05, 0.3, 0]]
@@ -30,37 +53,49 @@ export class Train
         {
             let best = 0, d = Infinity
             this.track.forEach((p, i) => { const e = Math.hypot(p.x - h.x, p.z - h.z); if(e < d) { d = e; best = i } })
-            return { s: (best + 8) % this.length, name: h.name === 'El Bosque' ? 'Las Luciérnagas' : h.name }
+            return { s: (best + 3) % this.length, name: h.name === 'El Bosque' ? 'Las Luciérnagas' : h.name }
         }).sort((a, b) => a.s - b.s)
         const home = this.stops.findIndex(q => q.name === 'Las Luciérnagas')
         this.s = this.stops[home].s; this.next = home; this.speed = 0; this.wait = STOP; this.travelled = 0
-        this.boxes = [3.15, 2.4, 3.3].map(hw => { const b = { x: 0, z: -900, hw, hd: 1.12, rot: 0, h: 3.4 }; colliders.boxes.push(b); return b })
+        this.boxes = CARS.map(({ hw }) => { const b = { x: 0, z: -900, hw, hd: 1.08, rot: 0, h: 3.4 }; colliders.boxes.push(b); return b })
+        this.seat = 2
         this.rider = null
         this.place(0)
     }
 
     async load()
     {
-        const [station, ...cars] = await Promise.all(['station', 'locomotive', 'tender', 'wagon'].map(loadModel))
-        const dress = (root, glow) => root.traverse(o =>
+        const [station, ...models] = await Promise.all(['station', 'locomotive', 'tender', 'wagon'].map(loadModel))
+        const dress = (root) => root.traverse(o =>
         {
             if(!o.isMesh) return
-            const lit = /window_glow|lamp_glow/.test(o.material.name)
-            o.castShadow = !lit; o.receiveShadow = true
+            const flat = /glow|dirt/.test(o.material.name)
+            o.castShadow = !flat; o.receiveShadow = true
+            if(o.material.name === 'dirt') Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false })
             if(o.material.map) o.material.map.anisotropy = 8
         })
         dress(station.scene)
         const holder = new THREE.Group(); holder.position.set(STATION.x, 0, STATION.z); holder.add(station.scene); this.scene.add(holder)
         cull([{ x: STATION.x - 6, z: STATION.z }, { x: STATION.x + 6, z: STATION.z }], [holder], 190)
-        this.cars = cars.map(({ scene: model }) =>
+        for(const x of [2.33, 2.67]) this.vapour?.chimney(holder, x, 6.56, -0.55)
+        const byName = Object.fromEntries(['locomotive', 'tender', 'wagon'].map((n, i) => [n, models[i].scene]))
+        Object.values(byName).forEach(dress)
+        const used = new Set()
+        this.cars = CARS.map(spec =>
         {
-            dress(model)
+            const model = used.has(spec.model) ? byName[spec.model].clone(true) : byName[spec.model]; used.add(spec.model)
             const group = new THREE.Group(); group.add(model); this.scene.add(group)
-            const wheels = [], detail = []
-            model.traverse(o => { if(/^wheel_/.test(o.name) && !/^wheel_/.test(o.parent?.name ?? '')) wheels.push(o); if(o.isMesh) { const low = farGeometry(o.geometry); if(low) detail.push({ o, high: o.geometry, low }) } })
-            return { group, model, wheels, detail, simple: false }
+            const wheels = spec.wheels.map(([name, r]) => ({ o: model.getObjectByName(name), r })).filter(w => w.o), detail = [], small = []
+            model.traverse(o => { if(o.isMesh) { const low = farGeometry(o.geometry); if(low) detail.push({ o, high: o.geometry, low }); if(/dirt/.test(o.material.name)) small.push(o) } })
+            return { group, model, wheels, detail, small, simple: false }
         })
-        this.rods = Object.fromEntries(['coupling', 'connecting', 'piston'].flatMap(n => ['R', 'L'].map(s => [n + s, this.cars[0].model.getObjectByName(`rod_${n}_${s}`)])))
+        const loco = this.cars[0].model
+        this.rods = Object.fromEntries(['coupling', 'connecting', 'piston', 'eccentric', 'link', 'radius', 'lever'].flatMap(n => ['R', 'L'].map(s => [n + s, loco.getObjectByName(`rod_${n}_${s}`)])))
+        // faro: un haz que se enciende al anochecer
+        const beam = new THREE.CylinderGeometry(3.4, 0.16, 30, 24, 1, true); beam.rotateZ(-Math.PI / 2); beam.translate(15, 0, 0)
+        const ray = new THREE.MeshBasicNodeMaterial({ color: '#fff0c8', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+        ray.opacityNode = day.night.mul(0.16).mul(smoothstep(30, 1, positionLocal.x))
+        this.beam = new THREE.Mesh(beam, ray); this.beam.position.set(4.3, 3.19, 0); this.beam.rotation.z = -0.07; this.beam.renderOrder = 8; this.cars[0].group.add(this.beam)
         this.place(0)
     }
 
@@ -72,10 +107,10 @@ export class Train
 
     place()
     {
-        for(let c = 0; c < 3; c++)
+        for(let c = 0; c < CARS.length; c++)
         {
             // cada coche se apoya en dos puntos de la vía: gira como con sus bojes
-            const s = this.s - GAP[c], f = this.at(s + 1.7), b = this.at(s - 1.7), x = (f.x + b.x) / 2, z = (f.z + b.z) / 2, yaw = Math.atan2(-(f.z - b.z), f.x - b.x)
+            const w = CARS[c].wheelbase, s = this.s - CARS[c].gap, f = this.at(s + w), b = this.at(s - w), x = (f.x + b.x) / 2, z = (f.z + b.z) / 2, yaw = Math.atan2(-(f.z - b.z), f.x - b.x)
             const box = this.boxes[c]; box.x = x; box.z = z; box.rot = yaw
             const car = this.cars?.[c]
             if(car) { car.group.position.set(x, 0, z); car.group.rotation.set(Math.sin(this.travelled * 1.3 + c) * 0.0025 * Math.min(1, this.speed), yaw, 0, 'YXZ') }
@@ -91,7 +126,13 @@ export class Train
         return null
     }
 
-    near(player) { const b = this.boxes[2]; return Math.hypot(player.position.x - b.x, player.position.z - b.z) < 4.6 }
+    // coche más cercano al que se puede subir
+    near(player)
+    {
+        let best = null, bd = 4.8
+        for(const i of COACHES) { const b = this.boxes[i], d = Math.hypot(player.position.x - b.x, player.position.z - b.z); if(d < bd) { bd = d; best = i } }
+        return best
+    }
     get stopped() { return this.speed < 0.15 }
 
     prompt(player)
@@ -108,12 +149,12 @@ export class Train
         if(this.rider)
         {
             if(!this.stopped) return true
-            const b = this.boxes[2], c = Math.cos(b.rot), s = Math.sin(b.rot)
+            const b = this.boxes[this.seat], c = Math.cos(b.rot), s = Math.sin(b.rot)
             // baja por el lado del andén más cercano
             const h = halts().reduce((p, q) => Math.hypot(p.x - b.x, p.z - b.z) < Math.hypot(q.x - b.x, q.z - b.z) ? p : q), side = Math.sign((h.x + h.nx * 3 - b.x) * s + (h.z + h.nz * 3 - b.z) * c) || 1
             this.rider = null; player.riding = false; player.teleport(b.x + s * side * 2.0, b.z + c * side * 2.0, player.heading); return true
         }
-        if(this.near(player) && this.stopped) { this.rider = player; player.riding = true; this.wait = Math.min(this.wait, 5); return true }
+        if(this.near(player) && this.stopped) { this.seat = this.near(player); this.rider = player; player.riding = true; this.wait = Math.min(this.wait, 5); return true }
         return false
     }
 
@@ -136,16 +177,16 @@ export class Train
         {
             this.beat %= 1
             const slow = v < 3, many = slow ? 7 : 4
-            for(let k = 0; k < many; k++) jet(1.85, 3.45 + k * 0.3, R(-0.05, 0.05), R(-0.3, 0.3), (slow ? 6.4 : 4.8) - k * (slow ? 0.65 : 0.9) + v * 0.12, R(-0.4, 0.4), { life: slow ? 6 : 4.4, size: slow ? 0.75 : 0.7, grow: slow ? 4.2 : 3.6, alpha: climb ? 0.92 : 0.85, tone: climb ? 0.66 + k * 0.05 : 0.8, fade: 0.9, ember: 1.6, drag: 1.15, rise: 1.0 })
+            for(let k = 0; k < many; k++) jet(3.06, 3.5 + k * 0.3, R(-0.05, 0.05), R(-0.3, 0.3), (slow ? 6.4 : 4.8) - k * (slow ? 0.65 : 0.9) + v * 0.12, R(-0.4, 0.4), { life: slow ? 6 : 4.4, size: slow ? 0.75 : 0.7, grow: slow ? 4.2 : 3.6, alpha: climb ? 0.92 : 0.85, tone: climb ? 0.66 + k * 0.05 : 0.8, fade: 0.9, ember: 1.6, drag: 1.15, rise: 1.0 })
         }
-        if(!working && every('idle', 0.2)) jet(1.85, 3.45, 0, 0, 1.9, 0, { life: 4.6, size: 0.5, grow: 3.8, alpha: 0.52, tone: 0.86, drag: 0.8, rise: 0.8 })
-        if(working && v < 3.4 && every('cocks', 0.09)) for(const s of [-1, 1]) jet(2.35, 0.5, s * 1.0, 0.7, 0.25, s * R(2.6, 4), { life: 1.7, size: 0.34, grow: 4.4, alpha: 0.6 * (1 - v / 4), tone: 1.06, drag: 2.2, rise: 0.5 })
-        if(!working && Math.sin(t * 0.55) > 0.45 && every('valve', 0.06)) jet(-0.75, 3.0, 0, R(-0.3, 0.3), 6.5, R(-0.3, 0.3), { life: 1.7, size: 0.2, grow: 7, alpha: 0.5, tone: 1.08, drag: 1.9, rise: 1.1, fade: 1.6 })
-        if(every('leak', 0.32)) jet(R(-1.5, 1.6), 0.45, R(-0.6, 0.6), 0, 0.2, R(-0.8, 0.8), { life: 1.6, size: 0.4, grow: 2.4, alpha: 0.24, tone: 1, drag: 1.4, rise: 0.35 })
+        if(!working && every('idle', 0.2)) jet(3.06, 3.5, 0, 0, 1.9, 0, { life: 4.6, size: 0.5, grow: 3.8, alpha: 0.52, tone: 0.86, drag: 0.8, rise: 0.8 })
+        if(working && v < 3.4 && every('cocks', 0.09)) for(const s of [-1, 1]) jet(3.75, 0.42, s * 0.95, 0.9, 0.25, s * R(2.6, 4), { life: 1.7, size: 0.34, grow: 4.4, alpha: 0.6 * (1 - v / 4), tone: 1.06, drag: 2.2, rise: 0.5 })
+        if(!working && Math.sin(t * 0.55) > 0.45 && every('valve', 0.06)) jet(-2.68, 3.45, 0, R(-0.3, 0.3), 6.5, R(-0.3, 0.3), { life: 1.7, size: 0.2, grow: 7, alpha: 0.5, tone: 1.08, drag: 1.9, rise: 1.1, fade: 1.6 })
+        if(every('leak', 0.32)) jet(R(-2.4, 2.6), 0.45, R(-0.6, 0.6), 0, 0.2, R(-0.8, 0.8), { life: 1.6, size: 0.4, grow: 2.4, alpha: 0.24, tone: 1, drag: 1.4, rise: 0.35 })
         if(this.blow)
         {
             this.blowing += dt
-            if(this.blow.some(([a, b]) => this.blowing > a && this.blowing < b) && every('blow', 0.05)) jet(-1.15, 3.1, 0.25, 0, 9, 0.8, { life: 1.5, size: 0.22, grow: 7, alpha: 0.75, tone: 1.1, drag: 2.4, rise: 0.9, fade: 1.7 })
+            if(this.blow.some(([a, b]) => this.blowing > a && this.blowing < b) && every('blow', 0.05)) jet(-1.9, 3.4, 0.3, 0, 9, 0.8, { life: 1.5, size: 0.22, grow: 7, alpha: 0.75, tone: 1.1, drag: 2.4, rise: 0.9, fade: 1.7 })
             if(this.blowing > 2.2) this.blow = null
         }
     }
@@ -171,21 +212,23 @@ export class Train
         this.place()
 
         // ruedas y bielas
-        const d = this.travelled
-        this.cars.forEach((car, i) => { const r = [0.4, 0.33, 0.3][i]; for(const w of car.wheels) w.rotation.z = -d / r })
-        for(const [s, phase] of [['R', 0], ['L', Math.PI / 2]])
+        const d = this.travelled, t0 = -d / (WR * S)
+        this.cars.forEach(car => { for(const w of car.wheels) w.o.rotation.z = -d / w.r })
+        const close = Math.hypot(this.boxes[0].x - player.position.x, this.boxes[0].z - player.position.z) < 90
+        if(close) for(const [s, phase] of [['R', 0], ['L', Math.PI / 2]])
         {
-            const R = 0.17, L = 1.13, Y = 0.6, t = -d / 0.4 + phase, px = 0.05 + R * Math.cos(t), py = Y + R * Math.sin(t), phi = Math.asin((Y - py) / L), phi0 = Math.asin(-R * Math.sin(phase) / L)
-            this.rods['coupling' + s]?.position.set(px, py, 0)
-            const rod = this.rods['connecting' + s]; if(rod) { rod.position.set(px, py, 0); rod.rotation.z = phi - phi0 }
-            const piston = this.rods['piston' + s]; if(piston) piston.position.x = px + L * Math.cos(phi)
+            const m = motion(t0 + phase), put = (name, x, y, r) => { const o = this.rods[name + s]; if(o) { o.position.set(x * S, 0.2 + y * S, 0); o.rotation.z = r } }
+            put('coupling', m.px, m.py, 0); put('connecting', m.px, m.py, m.phi); put('piston', m.hx, WR, 0); put('eccentric', m.ex, m.ey, m.er)
+            put('link', LX, LY, m.lk); put('radius', 2.95 + m.v, 1.47, 0); put('lever', 2.95 + m.v, 1.47, m.lv)
         }
+        this.beam.visible = day.night.value > 0.03
 
         // detalle y sombra según la distancia
         for(const car of this.cars)
         {
             const far = Math.hypot(car.group.position.x - player.position.x, car.group.position.z - player.position.z), simple = far > reach.lod + 16
             car.group.visible = far < 260
+            for(const o of car.small) o.visible = far < 45
             if(simple !== car.simple) { car.simple = simple; for(const e of car.detail) { e.o.geometry = simple ? e.low : e.high } }
         }
 
@@ -194,7 +237,7 @@ export class Train
         // viajero en la plataforma trasera del vagón
         if(this.rider)
         {
-            const g = this.cars[2].group, cc = Math.cos(g.rotation.y), nn = Math.sin(g.rotation.y), lx = -2.78
+            const g = this.cars[this.seat].group, cc = Math.cos(g.rotation.y), nn = Math.sin(g.rotation.y), lx = -2.78
             player.position.set(g.position.x + lx * cc, 1.02, g.position.z - lx * nn); player.velocity.set(0, 0, 0); player.speed = 0
         }
     }

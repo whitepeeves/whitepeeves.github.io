@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Character } from './Character.js'
-import { WORLD_RADIUS } from '../config.js'
+import { border } from '../world/bounds.js'
 import { coastZ, JETTY } from '../world/coast.js'
 import { PEAK, peakHeight, peakDistance, walkable, nearestPath, PATH_HALF } from '../world/terrain.js'
 import { avenueHeight } from '../world/avenue.js'
@@ -95,12 +95,19 @@ export class Player
 
         this.colliders.resolve(this.position, RADIUS)
 
-        const dist = Math.hypot(this.position.x, this.position.z)
-        const limit = WORLD_RADIUS - 12
-        if(dist > limit && peakDistance(this.position.x, this.position.z) >= PEAK.radius)
+        // al pie de los montes se resbala de vuelta al valle
+        const out = border(this.position.x, this.position.z) + 12
+        if(out > 0 && peakDistance(this.position.x, this.position.z) >= PEAK.radius)
         {
-            this.position.x *= limit / dist
-            this.position.z *= limit / dist
+            const e = 0.5, gx = border(this.position.x + e, this.position.z) - border(this.position.x - e, this.position.z), gz = border(this.position.x, this.position.z + e) - border(this.position.x, this.position.z - e), l = Math.hypot(gx, gz) || 1
+            this.position.x -= gx / l * out; this.position.z -= gz / l * out
+        }
+        // en el lago se entra hasta la cintura; más adentro no
+        if(this.river?.deck(this.position.x, this.position.z) == null && riverGround(this.position.x, this.position.z) < -1.75 && !this.riding)
+        {
+            if(riverGround(from.x, this.position.z) >= -1.75) this.position.x = from.x
+            else if(riverGround(this.position.x, from.z) >= -1.75) this.position.z = from.z
+            else { this.position.x = from.x; this.position.z = from.z }
         }
 
         // no se entra en el mar, salvo por el muelle

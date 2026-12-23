@@ -3,6 +3,8 @@ import { Fn, positionWorld, positionView, texture, vec2, vec3, float, color, mix
 import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
 import { coastZ, SAND, JETTY } from './coast.js'
+import { LAKE_JETTY } from '../config.js'
+import { cull } from './Chunks.js'
 import { shadeWater, rippleNormals } from './water.js'
 import { albedo } from './materials.js'
 import { batch } from './batch.js'
@@ -28,8 +30,8 @@ export class Sea
         offsets.push(50, 58, 70, 90, 130, 200, 420, 900)
         const columns = []
         for(let x = -900; x < -150; x += 25) columns.push(x)
-        for(let x = -150; x < 150; x += 1.5) columns.push(x)
-        for(let x = 150; x <= 900; x += 25) columns.push(x)
+        for(let x = -150; x < 550; x += 1.75) columns.push(x)
+        for(let x = 550; x <= 1250; x += 25) columns.push(x)
         const position = [], shore = [], index = []
         for(const x of columns)
             for(const d of offsets) { position.push(x, 0.035 + Math.min(0.03, Math.max(0, d) * 0.003), coastZ(x) + d); shore.push(d) }
@@ -134,6 +136,11 @@ export class Sea
         }
         beached('boat_blue', -11, 4.6, 0.6, 0.17)
         beached('boat_red', -33, 6, -0.9, -0.15)
+        // el embarcadero del lago y sus barcas, que cabecean
+        const jx = LAKE_JETTY.x, jz = LAKE_JETTY.z
+        const pier = [place('jetty', jx, 0, jz, Math.PI / 2)]
+        this.moored = [['boat_red', jx + 9, jz + 2.4, 1.5], ['boat_blue', jx + 15.5, jz - 2.5, 1.66], ['boat_green', jx + 40, jz - 34, 0.7]].map(([name, x, z, yaw], i) => { const b = place(name, x, -0.62, z, yaw); pier.push(b); colliders.circles.push({ x, z, r: 1 }); return { b, i } })
+        cull([{ x: jx, z: jz }, { x: jx + 20, z: jz - 15 }], pier, 210)
         this.floating = place('boat_green', JETTY.x + 3.0, -0.16, coastZ(JETTY.x) + 9, 0.08)
         colliders.circles.push({ x: JETTY.x + 3.0, z: coastZ(JETTY.x) + 9, r: 1.0 })
     }
@@ -147,21 +154,21 @@ export class Sea
 
         const stones = new THREE.Group(); scene.add(stones)
         // rocas en los extremos de la playa, y conchas y piedrecitas por la arena
-        for(let i = 0; i < 90; i++)
+        for(let i = 0; i < 130; i++)
         {
-            const x = (i % 2 ? 1 : -1) * R(72, 125), z = coastZ(x) + R(-9, 5), s = R(0.3, 1.9)
+            const x = i % 3 === 2 ? R(478, 545) : (i % 2 ? 1 : -1) * R(72, 125), z = coastZ(x) + R(-9, 5), s = R(0.3, 1.9)
             const source = assets.rocks[i % assets.rocks.length]
             const rock = add(source.geometry, source.material, x, -s * 0.05, z, stones)
             rock.scale.set(s * 1.25, s * R(0.9, 1.7), s * R(0.9, 1.5)); rock.rotation.y = R(0, 6)
             if(s > 0.7) colliders.circles.push({ x, z, r: s * 0.95 })
         }
         batch(stones, { cell: 45, distance: 200 })
-        const shells = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), paint('#ffffff'), 1600)
+        const shells = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), paint('#ffffff'), 3000)
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color()
         const tones = ['#efe2cc', '#c9a98a', '#9b8c7a', '#e9c3b0', '#f7f1e4']
-        for(let i = 0; i < 1600; i++)
+        for(let i = 0; i < 3000; i++)
         {
-            const x = R(-80, 80), z = coastZ(x) - Math.pow(rand(), 1.6) * (SAND - 3), s = R(0.02, 0.06)
+            const x = i < 1500 ? R(-80, 80) : R(130, 470), z = coastZ(x) - Math.pow(rand(), 1.6) * (SAND - 3), s = R(0.02, 0.06)
             m.compose(new THREE.Vector3(x, s * 0.2, z), q.setFromEuler(e.set(0, R(0, 6), 0)), new THREE.Vector3(s, s * 0.35, s * R(0.6, 1.4)))
             shells.setMatrixAt(i, m); shells.setColorAt(i, col.set(tones[i % 5]))
         }
@@ -193,6 +200,7 @@ export class Sea
     update(elapsed)
     {
         this.beam.rotation.y = elapsed * 0.5
+        for(const { b, i } of this.moored) { b.position.y = -0.6 + Math.sin(elapsed * 1.1 + i * 2) * 0.03; b.rotation.z = Math.sin(elapsed * 0.9 + i * 3) * 0.03 }
         this.floating.position.y = -0.14 + Math.sin(elapsed * 1.4) * 0.07
         this.floating.rotation.z = Math.sin(elapsed * 1.1) * 0.05
     }

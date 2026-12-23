@@ -8,39 +8,57 @@ const POINTS = [
     [-47, -50, 4.0], [-55, -30, 3.8], [-63, -10, 3.7], [-65, 10, 3.9], [-62, 30, 4.1], [-59, 48, 4.0], [-56, 68, 4.4], [-52, 88, 4.6],
     [-49, 106, 4.8], [-47, 122, 5.6], [-48, 138, 7.2], [-50, 156, 10], [-51, 176, 14],
 ]
+// Lago Espejo y su arroyo: una cubeta ancha que se estrecha y baja hasta la playa. [x, z, media anchura, fondo]
+const LAKE_POINTS = [
+    [330, -134, 7, 1.0], [331, -124, 14, 1.6], [332, -108, 23, 2.2], [334, -86, 36, 2.8], [336, -58, 45, 3.1], [340, -28, 44, 3.0], [344, -2, 32, 2.4], [348, 17, 14, 1.4],
+    [350, 32, 5.6, 0.95], [352, 54, 4.2, 0.85], [351, 78, 4.2, 0.85], [346, 102, 4.6, 0.8], [342, 124, 5.6, 0.7], [341, 140, 7.2, 0.6], [340, 158, 10, 0.55], [339, 178, 14, 0.55],
+]
 export const BANK = 2.1
 const LEVEL = -0.5
 const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
 
-let length = 0
-export const RIVER = spline(POINTS, 1.6).map(([x, z, w]) => ({ x, z, w }))
-RIVER.forEach((p, i) =>
+function trace(points, start, line)
 {
-    const a = RIVER[Math.max(0, i - 1)], b = RIVER[Math.min(RIVER.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z)
-    p.tx = (b.x - a.x) / l; p.tz = (b.z - a.z) / l
-    if(i) length += Math.hypot(p.x - a.x, p.z - a.z)
-    p.s = length
-    // en la desembocadura el agua sube hasta la del mar y el cauce pierde fondo
-    p.level = LEVEL * (1 - smooth(118, 146, p.z)) + 0.02 * smooth(118, 146, p.z)
-    p.depth = i < 6 ? 1.15 : 0.95 - 0.35 * smooth(120, 150, p.z) + Math.sin(p.s * 0.09) * 0.12
-})
+    let length = start
+    const out = spline(points, 1.6).map(([x, z, w, depth]) => ({ x, z, w, depth, line }))
+    out.forEach((p, i) =>
+    {
+        const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z)
+        p.tx = (b.x - a.x) / l; p.tz = (b.z - a.z) / l
+        if(i) length += Math.hypot(p.x - a.x, p.z - a.z)
+        p.s = length
+        // en la desembocadura el agua sube hasta la del mar y el cauce pierde fondo
+        p.level = LEVEL * (1 - smooth(118, 146, p.z)) + 0.02 * smooth(118, 146, p.z)
+        p.depth ??= i < 6 ? 1.15 : 0.95 - 0.35 * smooth(120, 150, p.z) + Math.sin(p.s * 0.09) * 0.12
+        p.still = smooth(8, 17, p.w) // 1 en el lago: agua quieta
+    })
+    return out
+}
+export const RIVER = trace(POINTS, 0, 0)
+export const LAKE = trace(LAKE_POINTS, 2000, 1) // la distancia recorrida no se solapa con la del río
+export const RIVERS = [RIVER, LAKE]
 
 // Punto del cauce más cercano: distancia al eje y datos interpolados
 export function riverAt(x, z, reach = 24)
 {
-    let best = null, bd = reach * reach
-    for(let i = 0; i < RIVER.length - 1; i++)
+    let best = null, bd = Infinity
+    for(const list of RIVERS)
     {
-        const a = RIVER[i], b = RIVER[i + 1]
-        if(Math.abs(a.z - z) > reach + 3 || Math.abs(a.x - x) > reach + 3) continue
-        const dx = b.x - a.x, dz = b.z - a.z
-        const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)))
-        const ex = x - a.x - dx * t, ez = z - a.z - dz * t, d2 = ex * ex + ez * ez
-        if(d2 < bd) { bd = d2; best = { i, t, side: Math.sign(ex * -dz + ez * dx) } }
+        const wide = list === LAKE ? 46 : 0
+        if(x < (wide ? 270 : -100) || x > (wide ? 410 : 0)) continue
+        for(let i = 0; i < list.length - 1; i++)
+        {
+            const a = list[i], b = list[i + 1], span = reach + (wide ? a.w : 0)
+            if(Math.abs(a.z - z) > span + 3 || Math.abs(a.x - x) > span + 3) continue
+            const dx = b.x - a.x, dz = b.z - a.z
+            const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)))
+            const ex = x - a.x - dx * t, ez = z - a.z - dz * t, d2 = ex * ex + ez * ez
+            if(d2 < bd && d2 < span * span) { bd = d2; best = { a, b, t, side: Math.sign(ex * -dz + ez * dx) } }
+        }
     }
     if(!best) return null
-    const a = RIVER[best.i], b = RIVER[best.i + 1], mix = (k) => a[k] + (b[k] - a[k]) * best.t
-    return { d: Math.sqrt(bd), side: best.side, w: mix('w'), level: mix('level'), depth: mix('depth'), tx: a.tx, tz: a.tz, s: mix('s') }
+    const { a, b } = best, mix = (k) => a[k] + (b[k] - a[k]) * best.t
+    return { d: Math.sqrt(bd), side: best.side, w: mix('w'), level: mix('level'), depth: mix('depth'), still: mix('still'), tx: a.tx, tz: a.tz, s: mix('s'), line: a.line }
 }
 
 // Perfil del cauce a distancia d del eje
@@ -63,16 +81,16 @@ export function riverMargin(x, z)
 }
 
 // Contorno de la zanja, para recortar el suelo llano
-export function riverOutline()
+export function riverOutline(list = RIVER)
 {
     const left = [], right = []
-    for(let i = 0; i < RIVER.length; i++)
+    for(let i = 0; i < list.length; i++)
     {
-        const p = RIVER[i], o = p.w + BANK
+        const p = list[i], o = p.w + BANK
         left.push([p.x - p.tz * o, p.z + p.tx * o]); right.push([p.x + p.tz * o, p.z - p.tx * o])
     }
     // extremo redondeado del nacimiento
-    const p = RIVER[0], o = p.w + BANK, cap = []
+    const p = list[0], o = p.w + BANK, cap = []
     for(let k = 1; k < 18; k++)
     {
         const a = k / 18 * Math.PI, nx = p.tz * Math.cos(a) - p.tx * Math.sin(a), nz = -p.tx * Math.cos(a) - p.tz * Math.sin(a)

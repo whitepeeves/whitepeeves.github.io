@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
-import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, TRACK_POINTS, HALTS, PENS } from '../config.js'
+import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, TRACK_POINTS, HALTS, PENS, CASTLE, LAKE_JETTY } from '../config.js'
 import { spline } from './path.js'
-import { RIVER } from './river.js'
+import { RIVERS } from './river.js'
 import { AVENUE, AVENUE_HOUSES, avenueWorld } from './avenue.js'
 
 // Punto a `d` metros por delante de una casa
@@ -19,7 +19,7 @@ function winding(a, b, bend)
 export function trackSamples(step = 1)
 {
     const curve = new THREE.CatmullRomCurve3(TRACK_POINTS.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal')
-    curve.arcLengthDivisions = 2000
+    curve.arcLengthDivisions = 4000
     return curve.getSpacedPoints(Math.round(curve.getLength() / step))
 }
 
@@ -80,6 +80,15 @@ export function buildPaths()
         { points: spline([[STATION.x + 5, STATION.z - 4], [11.5, 43], [13.5, 50], [16, 62], [27, AVENUE.z]]), r: 1.4 },
         { points: spline([[85, AVENUE.z], [98, 74], [111, 70], east]), r: 1.3 },
     )
+    // Valle del Lago: la carretera sigue desde la aldea del este, pasa entre los campos y rodea el lago por el sur
+    const [villa, bodega, mills] = HAMLETS.slice(4).map(h => [h.x, h.z])
+    paths.push(
+        { points: spline([east, [146, 78], [176, 80], [208, 74], [238, 68], [251, 60], [254, 42], [257, 22], villa]), r: 1.4 },
+        { points: spline([[238, 68], [262, 74], [296, 74], [330, 71], [352, 70], [378, 69], [404, 66], [421, 58], [426, 42], [427, 24], bodega]), r: 1.4 },
+        { points: spline([villa, [259, -14], [251, -32], [CASTLE.x, CASTLE.z + CASTLE.d / 2 + 3], [CASTLE.x, CASTLE.z + 4]]), r: 1.2 },
+        { points: spline([bodega, [422, -26], [412, -52], [414, -74], mills]), r: 1.2 },
+        { points: spline([villa, [284, 3], [LAKE_JETTY.x - 6, LAKE_JETTY.z], [LAKE_JETTY.x + 1, LAKE_JETTY.z]]), r: 1.1 },
+    )
     for(const h of halts().slice(1)) paths.push({ points: [[h.hub.x, h.hub.z], [h.x + h.nx * 4.5, h.z + h.nz * 4.5]], r: 1.1 })
     return paths
 }
@@ -109,34 +118,46 @@ export function buildShapes()
             shapes.push({ type: 'path', ax, az, bx, bz, r: path.r, soft: 0.8, strength: 0.96 })
         }
 
-    // cauce del río y sus orillas
-    for(let i = 0; i < RIVER.length - 2; i += 2)
+    shapes.push({ type: 'path', ax: CASTLE.x - 5, az: CASTLE.z, bx: CASTLE.x + 5, bz: CASTLE.z, r: 11, soft: 3, strength: 0.7 })
+    // cauce del río y sus orillas, y el lago
+    for(const RIVER of RIVERS) for(let i = 0; i < RIVER.length - 2; i += 2)
         shapes.push({ type: 'path', ax: RIVER[i].x, az: RIVER[i].z, bx: RIVER[i + 2].x, bz: RIVER[i + 2].z, r: RIVER[i].w + 0.75, soft: 0.9, river: true })
     const track = trackSamples(4)
     for(let i = 0; i < track.length - 1; i++)
         shapes.push({ type: 'path', ax: track[i].x, az: track[i].z, bx: track[i + 1].x, bz: track[i + 1].z, r: 1.7, soft: 0.8 })
     // sembrados (sin césped)
-    for(const f of FIELDS)
+    for(const f of FIELDS) if(f.crop !== 'orchard')
         shapes.push({ type: 'path', ax: f.x - f.w / 2 + f.d / 2, az: f.z, bx: f.x + f.w / 2 - f.d / 2, bz: f.z, r: f.d / 2, soft: 1.2 })
     return shapes
 }
 
-// Distancia con signo (negativa dentro) a la forma más cercana. Sirve para no plantar nada encima.
-export function distanceToShapes(shapes, x, z)
+// Distancia con signo (negativa dentro) a la forma más cercana; de FAR metros en adelante devuelve FAR.
+// Sirve para no plantar nada encima. Las formas se reparten en una rejilla: solo se miran las de alrededor.
+const FAR = 9, CELL = 16, grids = new WeakMap()
+function gridOf(shapes)
 {
-    let min = Infinity
+    if(grids.has(shapes)) return grids.get(shapes)
+    const grid = new Map()
     for(const s of shapes)
     {
+        const m = s.r + FAR, x0 = Math.min(s.x ?? s.ax, s.x ?? s.bx) - m, x1 = Math.max(s.x ?? s.ax, s.x ?? s.bx) + m, z0 = Math.min(s.z ?? s.az, s.z ?? s.bz) - m, z1 = Math.max(s.z ?? s.az, s.z ?? s.bz) + m
+        for(let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for(let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const k = i * 4096 + j; if(!grid.has(k)) grid.set(k, []); grid.get(k).push(s) }
+    }
+    grids.set(shapes, grid)
+    return grid
+}
+export function distanceToShapes(shapes, x, z)
+{
+    let min = FAR
+    for(const s of gridOf(shapes).get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) ?? [])
+    {
         let d
-        if(s.type === 'circle')
-        {
-            d = Math.hypot(x - s.x, z - s.z) - s.r
-        }
+        if(s.type === 'circle') d = Math.hypot(x - s.x, z - s.z) - s.r
         else
         {
             const bax = s.bx - s.ax, baz = s.bz - s.az
             const pax = x - s.ax, paz = z - s.az
-            const h = Math.min(1, Math.max(0, (pax * bax + paz * baz) / (bax * bax + baz * baz)))
+            const h = Math.min(1, Math.max(0, (pax * bax + paz * baz) / (bax * bax + baz * baz || 1)))
             d = Math.hypot(pax - bax * h, paz - baz * h) - s.r
         }
         if(d < min) min = d

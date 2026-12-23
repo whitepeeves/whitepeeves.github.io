@@ -141,7 +141,7 @@ export class Sound
             set(this.wind.gain, (0.05 + gust * gust * 0.32) * (1 + high * 0.9)); set(this.wind.filters[0].frequency, 220 + gust * 420)
             set(this.howl.gain, high * (0.05 + gust * 0.16) * (0.5 + peak.snowing)); set(this.howl.filters[0].frequency, 380 + gust * 420)
             set(this.leaves.gain, gust * gust * 0.05 * (1 - high))
-            const r = riverAt(p.x, p.z, 30), d = r ? Math.max(0, r.d - r.w) : 99, flow = r ? near(d, 0, 28) : 0, side = r ? panTo(p.x - r.side * -r.tz * r.d, p.z - r.side * r.tx * r.d) : 0
+            const r = riverAt(p.x, p.z, 30), d = r ? Math.max(0, r.d - r.w) : 99, flow = r ? near(d, 0, 28) * (1 - r.still * 0.85) : 0, side = r ? panTo(p.x - r.side * -r.tz * r.d, p.z - r.side * r.tx * r.d) : 0
             set(this.river.gain, flow * 0.2); set(this.babble.gain, flow * flow * (0.1 + Math.random() * 0.06), 0.12); set(this.river.pan, side); set(this.babble.pan, side)
             const f = Math.hypot(p.x - FALLS.x, p.z - FALLS.z); set(this.fall.gain, near(f, 5, 75) * 0.42); set(this.fall.pan, panTo(FALLS.x, FALLS.z))
             // las olas vienen y se van

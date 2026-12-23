@@ -134,3 +134,40 @@ export function tomato(seed = 6)
     }
     return q.build()
 }
+
+// mata redonda de lavanda en plena flor
+export function lavender(seed = 7)
+{
+    const rand = mulberry32(seed), R = (a, b) => a + rand() * (b - a), q = new Plant()
+    for(let k = 0; k < 16; k++) q.leaf([0, 0.02, 0], k * 2.4, R(0.16, 0.26), 0.009, R(0.18, 0.26), 0.02, C('#5f7350'), C('#8d9f78'), 0.25, 3)
+    for(let k = 0; k < 26; k++)
+    {
+        const a = k * 2.4, d = Math.sqrt(k / 26) * 0.3, h = R(0.46, 0.62) - d * 0.35, x = Math.cos(a) * d, z = Math.sin(a) * d, green = C('#6f8558')
+        q.tube([[x * 0.25, 0.05, z * 0.25], [x, h, z]], [0.0035, 0.0028], [green, green], 3, [0, 0.8])
+        const violet = C(['#7a5bb5', '#8d6cc7', '#6a4aa3'][k % 3]), pale = violet.clone().lerp(C('#c9b4ec'), 0.45)
+        q.tube([[x, h - 0.01, z], [x * 1.03, h + 0.035, z * 1.03], [x * 1.06, h + 0.08, z * 1.06], [x * 1.08, h + 0.115, z * 1.08]], [0.007, 0.0145, 0.012, 0.003], [violet, violet, pale, violet], 4, [0.8, 0.9, 1, 1])
+    }
+    return q.build()
+}
+
+// cepa en espaldera: tronco retorcido, poste, pámpanos y racimos
+export function vine(seed = 8)
+{
+    const rand = mulberry32(seed), R = (a, b) => a + rand() * (b - a), q = new Plant(), bark = C('#5b4634'), post = C('#8a7355'), wire = C('#6f7072')
+    q.tube([[0, 0, 0], [0.04, 0.25, 0.02], [-0.02, 0.5, -0.02], [0.01, 0.78, 0]], [0.04, 0.032, 0.03, 0.026], [bark, bark, bark, bark], 7, [0, 0, 0, 0])
+    q.tube([[0.62, 0, 0], [0.62, 1.62, 0]], [0.032, 0.028], [post, post], 6, [0, 0])
+    for(const y of [0.8, 1.15, 1.5]) q.tube([[-0.62, y, 0], [0.62, y, 0]].map(p => [p[0], p[1], p[2]]), [0.004, 0.004], [wire, wire], 3, [0, 0])
+    for(const s of [-1, 1]) q.tube([[0.01, 0.78, 0], [s * 0.3, 0.84, 0.01], [s * 0.6, 0.82, 0]], [0.02, 0.014, 0.009], [bark, bark, bark], 5, [0, 0.05, 0.05])
+    for(let k = 0; k < 54; k++) { const x = R(-0.64, 0.64), y = R(0.72, 1.58), a = R(0, 6.28); q.leaf([x, y, R(-0.07, 0.07)], a, R(0.12, 0.2), R(0.055, 0.085), 0.05, R(0.05, 0.13), C(k % 9 ? '#4f7a2a' : '#a88a2c'), C(k % 9 ? '#86a83e' : '#c4a640'), 0.12 + (y - 0.7) * 0.25, 3, 0.3) }
+    for(let g = 0; g < 6; g++)
+    {
+        const cx = R(-0.5, 0.5), cy = R(0.76, 0.95), cz = R(0.04, 0.09) * (g % 2 ? 1 : -1), tone = C(['#4b2350', '#5b2c5c', '#3b1d45'][g % 3])
+        for(let b = 0; b < 11; b++)
+        {
+            const t = b / 11, r = 0.017, d = 0.032 * (1 - t), a = b * 2.4, base = q.p.length / 3, px = cx + Math.cos(a) * d, py = cy - t * 0.13, pz = cz + Math.sin(a) * d
+            for(const [x, y, z] of [[0, r, 0], [r, 0, 0], [0, 0, r], [-r, 0, 0], [0, 0, -r], [0, -r, 0]]) q.vertex(px + x, py + y, pz + z, y > 0 ? tone.clone().lerp(C('#8d6a96'), 0.5) : tone, 0.08)
+            q.i.push(...[0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 1, 4, 5, 1, 2, 5, 2, 3, 5, 3, 4, 5, 4, 1].map(i => base + i))
+        }
+    }
+    return q.build()
+}

@@ -5,7 +5,8 @@ import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
 import { coastZ } from './coast.js'
 import { PEAK, peakDistance } from './terrain.js'
-import { WORLD_RADIUS } from '../config.js'
+import { WORLD_RADIUS, EAST } from '../config.js'
+import { border, land, BOX } from './bounds.js'
 import { FALLS } from './river.js'
 import { albedo } from './materials.js'
 
@@ -14,13 +15,12 @@ import { albedo } from './materials.js'
 const haze = (node) => mix(node, day.haze, smoothstep(150, 750, positionView.length()).mul(0.8))
 
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
-// 0 en el sector del mar, 1 donde hay montaña
-export const land = (x, z) => step(0.82, 1.12, Math.abs(Math.atan2(x, z)))
 
+const CX = 150, CZ = -10 // centro de los dos valles
 const ridge = valueNoise(31), shape = valueNoise(47)
 export function mountainHeight(x, z)
 {
-    const r = Math.hypot(x, z)
+    const r = WORLD_RADIUS + border(x, z)
     if(r < WORLD_RADIUS - 6 && !(Math.abs(x - FALLS.x) < 44 && z < FALLS.z - 3)) return 0
     const sharp = 1 - Math.abs(fbm(ridge, x * 0.0085, z * 0.0085, 4) * 2 - 1)       // crestas redondeadas
     const mass = fbm(shape, x * 0.0055, z * 0.0055, 3)
@@ -78,14 +78,20 @@ export class Horizon
     // malla polar: fina donde empieza la ladera, más basta a lo lejos
     terrain(scene, noises)
     {
-        const around = 480, out = 90, inner = WORLD_RADIUS - 14, outer = 560
+        // en cada dirección empieza donde acaba el valle
+        const around = 720, out = 90, inner = Array.from({ length: around + 1 }, (_, i) =>
+        {
+            const a = i / around * Math.PI * 2, c = Math.cos(a), s = Math.sin(a)
+            let lo = 0, hi = 520; for(let k = 0; k < 24; k++) { const m = (lo + hi) / 2; if(border(CX + c * m, CZ + s * m) < -14) lo = m; else hi = m }
+            return lo
+        })
         const position = [], index = []
         for(let j = 0; j <= out; j++)
         {
-            const r = inner + (outer - inner) * Math.pow(j / out, 1.35)
             for(let i = 0; i <= around; i++)
             {
-                const a = i / around * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r
+                const r = inner[i] + 374 * Math.pow(j / out, 1.35)
+                const a = i / around * Math.PI * 2, x = CX + Math.cos(a) * r, z = CZ + Math.sin(a) * r
                 const h = mountainHeight(x, z)
                 position.push(x, h > 0.05 ? h - 0.05 : -0.6, z)
             }
@@ -135,18 +141,19 @@ export class Horizon
         const rand = mulberry32(77)
         const R = (a, b) => a + rand() * (b - a)
         const clumps = valueNoise(5)
-        const sectors = Array.from({ length: 10 }, () => [])
+        const sectors = Array.from({ length: 16 }, () => [])
         let total = 0
-        for(let guard = 0; total < 9000 && guard < 60000; guard++)
+        for(let guard = 0; total < 15000 && guard < 400000; guard++)
         {
-            const a = R(0, Math.PI * 2), r = WORLD_RADIUS - 8 + Math.pow(rand(), 1.5) * 150
-            const x = Math.cos(a) * r, z = Math.sin(a) * r
+            const x = R(BOX.x0 - 150, BOX.x1 + 150), z = R(BOX.z0 - 150, BOX.z1 + 60), edge = border(x, z)
+            if(edge < -8 || edge > 142 || rand() > 1.15 - Math.pow((edge + 8) / 150, 0.6)) continue
+            const a = Math.atan2(z - CZ, x - CX) + Math.PI
             if(land(x, z) < 0.6 || z > coastZ(x) - 8 || peakDistance(x, z) < PEAK.radius + 6) continue
             if(Math.abs(x - FALLS.x) < 15 && z > FALLS.z - 11) continue
             const h = mountainHeight(x, z)
             if(h > 36 + rand() * 12 || fbm(clumps, x * 0.028, z * 0.028, 3) < 0.47) continue
             const pine = rand() < 0.75
-            sectors[Math.floor(a / (Math.PI * 2) * 10) % 10].push({ x, z, y: h - 0.7, size: pine ? R(5, 10) : R(4, 7), tile: pine ? 3 : Math.floor(rand() * 2) })
+            sectors[Math.floor(a / (Math.PI * 2) * 16) % 16].push({ x, z, y: h - 0.7, size: pine ? R(5, 10) : R(4, 7), tile: pine ? 3 : Math.floor(rand() * 2) })
             total++
         }
         for(const items of sectors) if(items.length) scene.add(billboards(map, items, false, true))
@@ -155,13 +162,13 @@ export class Horizon
     // dos sierras lejanas, cada una más clara y azulada (perspectiva aérea)
     ridges(scene)
     {
-        for(const [radius, height, seed, near, far] of [[640, 105, 2, '#7a8496', '#d5c0b0'], [800, 145, 3, '#9a9cb6', '#e3c6ae']])
+        for(const [radius, height, seed, near, far] of [[860, 135, 2, '#7a8496', '#d5c0b0'], [1040, 185, 3, '#9a9cb6', '#e3c6ae']])
         {
             const segs = 360, positions = [], index = []
             const noise = valueNoise(seed)
             for(let i = 0; i <= segs; i++)
             {
-                const a = i / segs * Math.PI * 2, x = Math.cos(a) * radius, z = Math.sin(a) * radius
+                const a = i / segs * Math.PI * 2, x = CX + 20 + Math.cos(a) * radius, z = CZ + Math.sin(a) * radius
                 // lomas suaves, sin picos en punta
                 const h = height * (0.28 + 0.62 * step(0.28, 0.72, fbm(noise, Math.cos(a) * 3.2 + 9, Math.sin(a) * 3.2 + 9, 3))) * land(x, z)
                 positions.push(x, -2, z, x, h - 1, z)

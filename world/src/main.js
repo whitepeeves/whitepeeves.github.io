@@ -21,6 +21,9 @@ import { Flora } from './world/Flora.js'
 import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
 import { Peak } from './world/Peak.js'
+import { orchard } from './world/Fields.js'
+import { Castle } from './world/Castle.js'
+import { MiniMap } from './game/MiniMap.js'
 import { Vapour } from './world/Vapour.js'
 import { Sound } from './game/Sound.js'
 import { Daylight, day } from './world/daylight.js'
@@ -76,7 +79,7 @@ async function main()
     renderer.setSize(innerWidth, innerHeight)
 
     const scene = new THREE.Scene()
-    const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 1400)
+    const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 1700)
     const horizon = new THREE.Color('#e8c9a6')
     scene.fog = new THREE.Fog(horizon, 90, 520)
 
@@ -141,7 +144,7 @@ async function main()
     const interiors = new Interiors({ scene, colliders, assets, sun, noises })
     const vapour = new Vapour({ scene, noises, count: quality.vapour })
     const street = new Street({ scene, colliders, assets, interiors, vapour })
-    const vegetation = new Vegetation({ scene, wind, shapes, colliders, quality, assets, planted: street.trees })
+    const vegetation = new Vegetation({ scene, wind, shapes, colliders, quality, assets, planted: [...street.trees, ...orchard()] })
 
     setProgress(0.65, 'Construyendo la cabaña…')
     const zone = CABIN
@@ -167,6 +170,7 @@ async function main()
     const village = new Village({ scene, colliders, assets, interiors, vapour })
     new Railway({ scene, colliders, assets })
     new Fields({ scene, colliders, wind, assets })
+    const castle = new Castle({ scene, colliders, assets, noises })
 
     // ── Personaje, cámara, controles
     setProgress(0.78, 'Despertando al personaje…')
@@ -184,10 +188,12 @@ async function main()
     train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle(); train.whistle() }
     train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
     // farolas del pueblo, de la Calle Mayor y de la estación
-    const lampSpots = [...lampPosts.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-6.35, 2.35], [6.35, 2.35], [0, 2.3]].map(([x, z]) => ({ x: STATION.x + x, y: 3.1, z: STATION.z + z }))]
+    const lampSpots = [...lampPosts.lamps, ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-6.35, 2.35], [6.35, 2.35], [0, 2.3]].map(([x, z]) => ({ x: STATION.x + x, y: 3.1, z: STATION.z + z }))]
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
     daylight.glow(lampPosts.glow, 0.7, 3.2)
+    daylight.glow(castle.glow, 0.15, 1.6); daylight.glow(castle.flame, 1.2, 4)
     peak.daylight = daylight
+    const map = new MiniMap({ shapes })
     const sound = new Sound({ shapes })
     ui.setSound(sound.on)
     ui.onSound = () => ui.setSound(sound.toggle())
@@ -211,6 +217,7 @@ async function main()
         onReset: () => resetToStart(),
         onTime: () => { daylight.skip(3); ui.toast('Pasan las horas…') },
         onSound: () => ui.onSound(),
+        onMap: () => map.toggle(),
         onEscape: () => { if(state.mode === 'play') ui.escape() },
     })
 
@@ -412,6 +419,7 @@ async function main()
         sun.target.position.copy(shadowFocus)
         sound.update(dt, { player, camera, wind, peak, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play' })
         camera.updateMatrixWorld(); vapour.update(dt, camera, wind)
+        map.update({ player, train, fireflies, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
         updateChunks(camera.position)
 
@@ -419,7 +427,7 @@ async function main()
         else renderer.render(scene, camera)
     })
 
-    window.__mundo = { vapour, river, sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
+    window.__mundo = { map, vapour, river, sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
 }
 
 main().catch((err) =>

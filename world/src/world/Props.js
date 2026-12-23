@@ -20,7 +20,7 @@ export function buildSignpost({ scene, colliders })
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.28, 4), wood)
     cap.position.y = 3.22; cap.rotation.y = Math.PI / 4; group.add(cap)
 
-    const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS, { name: 'Estación', ...STATION }, { name: 'Playa', x: -18, z: 140 }, { name: 'Cumbre nevada', x: -129, z: -129 }, { name: 'Calle Mayor', x: 27, z: 73 }]
+    const places = [{ name: 'Refugio', ...CABIN }, ...HAMLETS.slice(0, 4), { name: 'Valle del Lago', x: 200, z: 70 }, { name: 'Estación', ...STATION }, { name: 'Playa', x: -18, z: 140 }, { name: 'Cumbre nevada', x: -129, z: -129 }, { name: 'Calle Mayor', x: 27, z: 73 }]
     places.forEach((zone, i) =>
     {
         const dx = zone.x - px, dz = zone.z - pz
@@ -66,6 +66,8 @@ export function buildLamps({ scene, colliders, quality })
             if(spots.every(s => Math.hypot(s.x - x, s.z - z) > 6)) spots.push({ x, z, toward: Math.atan2(bz - z, bx - x) })
         }
     }
+    // y tres en la plaza de cada aldea
+    for(const h of HAMLETS) for(let k = 0; k < 3; k++) { const a = k * 2.094 + 0.6, x = h.x + Math.cos(a) * 7.4, z = h.z + Math.sin(a) * 7.4; spots.push({ x, z, toward: a + Math.PI }) }
     spots.forEach(s =>
     {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 2.4, 8), iron)

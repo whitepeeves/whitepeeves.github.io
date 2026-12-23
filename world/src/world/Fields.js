@@ -4,13 +4,16 @@ import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
 import { cells, cull } from './Chunks.js'
 import { FIELDS, PENS } from '../config.js'
-import { wheat, corn, sunflower, cabbage, pumpkin, tomato } from './crops.js'
+import { wheat, corn, sunflower, cabbage, pumpkin, tomato, lavender, vine } from './crops.js'
 import { fromLibrary } from './materials.js'
 import { boxGeometry } from './Interiors.js'
 import { batch } from './batch.js'
 
 // Siembra de cada campo: [planta, separación entre surcos, separación en el surco]
-const CROPS = { wheat: [wheat, 0.5, 0.46], corn: [corn, 0.95, 0.42], sunflower: [sunflower, 1.0, 0.62] }
+const CROPS = { wheat: [wheat, 0.5, 0.46], corn: [corn, 0.95, 0.42], sunflower: [sunflower, 1.0, 0.62], lavender: [lavender, 1.15, 0.5], vine: [vine, 2.1, 1.26] }
+
+// frutales del huerto: cerezos en marco de 6 metros
+export const orchard = () => FIELDS.filter(f => f.crop === 'orchard').flatMap(f => { const out = []; for(let x = -f.w / 2 + 4; x < f.w / 2 - 2; x += 6) for(let z = -f.d / 2 + 4; z < f.d / 2 - 2; z += 6) out.push({ x: f.x + x, z: f.z + z, kind: 'cherry', rand: (Math.sin(x * 12.9 + z * 78.2) * 43758.5 % 1 + 1) % 1 * 0.5 }); return out })
 
 export class Fields
 {
@@ -36,7 +39,7 @@ export class Fields
                 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color()
                 list.forEach((p, i) =>
                 {
-                    const s = R(...scale); m.compose(new THREE.Vector3(p.x, p.y ?? 0.05, p.z), q.setFromAxisAngle(up, make === sunflower ? R(-0.25, 0.25) : R(0, 6.28)), new THREE.Vector3(s, s, s)); mesh.setMatrixAt(i, m)
+                    const s = R(...scale); m.compose(new THREE.Vector3(p.x, p.y ?? 0.05, p.z), q.setFromAxisAngle(up, make === sunflower ? R(-0.25, 0.25) : make === vine ? 0 : R(0, 6.28)), new THREE.Vector3(s, s, s)); mesh.setMatrixAt(i, m)
                     mesh.setColorAt(i, tint.setRGB(R(0.88, 1.1), R(0.92, 1.08), R(0.85, 1.05))); offsets[i * 2] = p.x; offsets[i * 2 + 1] = p.z
                 })
                 g.setAttribute('instOffset', new THREE.InstancedBufferAttribute(offsets, 2)); mesh.computeBoundingSphere()
@@ -46,7 +49,7 @@ export class Fields
 
         for(const field of [...FIELDS, ...PENS.map(p => ({ ...p, pen: true }))])
         {
-            if(!field.pen)
+            if(!field.pen && field.crop !== 'orchard')
             {
             // tierra labrada: surcos y caballones con relieve de verdad
             const [make, gapZ, gapX] = CROPS[field.crop] ?? [null, 1.25, 0.6], W = field.w - 1, D = field.d - 1
@@ -67,8 +70,8 @@ export class Fields
                 const plot = make ? null : [cabbage, tomato, pumpkin, cabbage][Math.floor(k / 3) % 4], step = plot === pumpkin ? 1.25 : plot === tomato ? 0.75 : gapX
                 for(let x = -W / 2 + 0.8; x < W / 2 - 0.7; x += step) if(rand() > 0.03) spots.push({ x: field.x + x + R(-0.06, 0.06), z: z + R(-0.05, 0.05), y: 0.07, plot })
             }
-            if(make) sow(make, spots, make === wheat ? 55 : 70); else for(const p of [cabbage, tomato, pumpkin]) sow(p, spots.filter(s => s.plot === p), 55)
-            if(field.crop !== 'wheat') this.scarecrow(scene, field, R)
+            if(make) sow(make, spots, make === wheat ? 55 : make === lavender ? 85 : 80, make === vine ? [0.96, 1.05] : [0.88, 1.14]); else for(const p of [cabbage, tomato, pumpkin]) sow(p, spots.filter(s => s.plot === p), 55)
+            if(field.crop === 'corn' || field.crop === 'sunflower' || field.crop === 'garden') this.scarecrow(scene, field, R)
             }
 
             // valla de postes y dos travesaños, con un hueco para entrar
@@ -89,7 +92,7 @@ export class Fields
             const fence = new THREE.Mesh(boxGeometry(list, (x, y) => 0.75 + Math.min(1, y) * 0.25), wood); fence.position.set(field.x, 0, field.z); fence.castShadow = fence.receiveShadow = true; scene.add(fence)
             cull([{ x: field.x - field.w / 2, z: field.z }, { x: field.x + field.w / 2, z: field.z }], [fence], 100)
 
-            for(let i = 0; i < (field.pen ? 0 : 6); i++)
+            for(let i = 0; i < (field.crop === 'wheat' || field.crop === 'corn' || field.crop === 'sunflower' ? 6 : 0); i++)
             {
                 const x = field.x + field.w / 2 + R(1.6, 4), z = field.z + R(-field.d / 2, field.d / 2)
                 const bale = new THREE.Group()

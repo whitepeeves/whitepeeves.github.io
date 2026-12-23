@@ -16,7 +16,7 @@
         <div class="card">
             <p class="eyebrow">Un juego de Santi Cabrera</p>
             <h1>El bosque de las luciérnagas</h1>
-            <p class="tag">Encuentra las 15 luciérnagas y llévalas al farol de la cabaña lo antes que puedas. Algunas vuelan alto: salta.</p>
+            <p class="tag">Encuentra las 20 luciérnagas y llévalas al farol de la cabaña lo antes que puedas. Algunas vuelan alto: salta.</p>
 
             <div class="controls-help">
                 <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Moverte (también flechas)</span></div>
@@ -26,6 +26,7 @@
                 <div><kbd>E</kbd><span>Soltarlas en la cabaña · subir al tren</span></div>
                 <div><kbd>V</kbd><span>Primera / tercera persona</span></div>
                 <div><kbd>T</kbd><span>Pasar las horas (amanece, anochece…)</span></div>
+                <div><kbd>G</kbd><span>Mapa</span></div>
                 <div><kbd>N</kbd><span>Sonido sí / no</span></div>
                 <div><kbd>M</kbd><kbd>Esc</kbd><span>Pausa</span></div>
             </div>
@@ -48,11 +49,14 @@
             <button id="btn-menu" title="Pausa (M)"><span>❚❚</span> Pausa</button>
             <button id="btn-home" title="Volver a la entrada (R)"><span>⌂</span> Inicio</button>
         </div>
-        <div id="score"><div><b class="dot"></b><span id="score-count">0 / 15</span></div><div id="score-time">0:00</div></div>
+        <div id="score"><div><b class="dot"></b><span id="score-count">0 / 20</span></div><div id="score-time">0:00</div></div>
         <div id="compass"><i>▲</i><span></span></div>
+        <button id="minimap" title="Mapa (G)" aria-label="Abrir el mapa"><canvas></canvas><i>N</i></button>
         <div id="toast" hidden></div>
         <div id="prompt" hidden><kbd>E</kbd><span class="label"></span></div>
     </div>
+
+    <aside id="map" hidden><div><canvas></canvas><p>Toca o pulsa G para cerrar · <b class="k1"></b> luciérnagas · <b class="k2"></b> tren</p></div></aside>
 
     <aside id="menu" class="overlay" hidden>
         <div class="sheet">

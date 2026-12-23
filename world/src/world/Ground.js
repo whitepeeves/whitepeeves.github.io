@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Fn, vec2, vec3, float, mix, smoothstep, texture, positionWorld, positionView, normalWorldGeometry, color, transformNormalToView, normalize, sin, attribute } from 'three/tsl'
 import { albedo, normalOf } from './materials.js'
 import { SAND } from './coast.js'
-import { RIVER, BANK, bedProfile, riverOutline } from './river.js'
+import { RIVERS, BANK, bedProfile, riverOutline } from './river.js'
 
 // El suelo: pradera, caminos, playa y el cauce del río, con texturas escaneadas a dos escalas para que no se repitan.
 export class Ground
@@ -60,17 +60,19 @@ export class Ground
         this.material = material
 
         // llano con la zanja del río recortada
-        const S = 900, shape = new THREE.Shape([new THREE.Vector2(-S, -S), new THREE.Vector2(S, -S), new THREE.Vector2(S, S), new THREE.Vector2(-S, S)])
-        shape.holes.push(new THREE.Path(riverOutline().map(([x, z]) => new THREE.Vector2(x, -z))))
+        const S = 900, E = 1250, shape = new THREE.Shape([new THREE.Vector2(-S, -S), new THREE.Vector2(E, -S), new THREE.Vector2(E, S), new THREE.Vector2(-S, S)])
+        for(const list of RIVERS) shape.holes.push(new THREE.Path(riverOutline(list).map(([x, z]) => new THREE.Vector2(x, -z))))
         const plain = new THREE.ShapeGeometry(shape)
         plain.rotateX(-Math.PI / 2)
         const ground = new THREE.Mesh(plain, material)
         ground.receiveShadow = true
         scene.add(ground)
 
-        // el cauce: una malla a lo largo del río con su perfil
+        // el cauce (y la cubeta del lago): una malla a lo largo del agua con su perfil
+        for(const RIVER of RIVERS)
+        {
         const across = []
-        for(let k = -14; k <= 14; k++) across.push(k / 14)
+        const half = RIVER[0].line ? 26 : 14; for(let k = -half; k <= half; k++) across.push(k / half)
         const position = [], index = []
         const row = (x, z, tx, tz, r, sides = across) => { for(const u of sides) { const a = Math.sign(u) * Math.pow(Math.abs(u), 0.85), d = Math.abs(a) * (r.w + BANK); position.push(x - tz * a * (r.w + BANK), bedProfile(d, r), z + tx * a * (r.w + BANK)) } }
         // abanico del nacimiento
@@ -90,5 +92,6 @@ export class Ground
         const channel = new THREE.Mesh(bed, material)
         channel.receiveShadow = true
         scene.add(channel)
+        }
     }
 }

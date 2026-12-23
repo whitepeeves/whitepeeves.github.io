@@ -8,17 +8,18 @@ npm install
 npm run dev
 ```
 
-Controles: WASD o flechas, Shift (correr), Espacio (saltar), ratón (cámara), V (primera / tercera persona), E (soltar las luciérnagas, subir al tren), T (pasar las horas), N (sonido), M o Esc (pausa), R (volver a la entrada). En el móvil salen un joystick y botones.
+Controles: WASD o flechas, Shift (correr), Espacio (saltar), ratón (cámara), V (primera / tercera persona), E (soltar las luciérnagas, subir al tren), T (pasar las horas), G (mapa), N (sonido), M o Esc (pausa), R (volver a la entrada). En el móvil salen un joystick y botones.
 
 Se publica solo: cada push a `mundo-juego` se despliega en Railway (carpeta `world`).
 
 ## Cómo está hecho
 
 - `src/engine/`: césped, viento y ruido del portfolio antiguo.
+- `src/config.js`: dónde está cada cosa (casas, aldeas, vía, campos). `src/world/bounds.js`: contorno de los dos valles; `river.js`: río y lago.
 - `src/world/`: terreno, río, mar, cumbre, casas e interiores, tren, animales, cultivos. `Chunks.js` y `lod.js` bajan el detalle de lo lejano; `daylight.js` lleva la hora del día.
 - `src/game/`: jugador, cámara, controles, luciérnagas, sonido (`Sound.js`, sintetizado, sin archivos) y calidades (`Quality.js`).
 - `public/models/*.glz`: modelos glTF comprimidos. `public/tex/m/`: texturas compartidas.
-- `blender/`: scripts con los que se generaron los modelos.
+- `blender/`: scripts con los que se generaron los modelos. El tren (Mikado RENFE 141F-2111) y la estación, en `blender/README-estacion-tren.md`.
 - La versión portfolio está en la rama `mundo-3d`.
 
 ## Créditos

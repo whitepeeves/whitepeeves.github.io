@@ -256,7 +256,7 @@ export class Flora
         const species = [daisy(), poppy(), buttercup(), lavender(), bluebell()]
         const beds = species.map(() => [])
         let patches = 0
-        for(let guard = 0; patches < 70 && guard < 4000; guard++)
+        for(let guard = 0; patches < 120 && guard < 7000; guard++)
         {
             const [cx, cz] = this.point(4, 44)
             if(distanceToShapes(shapes, cx, cz) < 1.2) continue
@@ -284,16 +284,16 @@ export class Flora
             return out
         }
         const sized = (list, a, b) => list.map(it => ({ ...it, s: R(a, b) }))
-        this.instanced(clover(), sized(where(1300, -0.2, 6, 2, 40), 0.7, 1.4), { sway: 0.15, roughness: 0.8, glow: 0.08 })
-        this.instanced(tuft(), sized(where(1700, -0.55, 0.7, 2, 40), 0.6, 1.25), { sway: 0.5, roughness: 0.85, glow: 0.08 })
-        this.instanced(fallenLeaf(), sized(where(1800, -3, 1.5, 1, 36), 0.7, 1.5), { roughness: 0.8, lift: 0.004,
+        this.instanced(clover(), sized(where(2100, -0.2, 6, 2, 40), 0.7, 1.4), { sway: 0.15, roughness: 0.8, glow: 0.08 })
+        this.instanced(tuft(), sized(where(2700, -0.55, 0.7, 2, 40), 0.6, 1.25), { sway: 0.5, roughness: 0.85, glow: 0.08 })
+        this.instanced(fallenLeaf(), sized(where(2800, -3, 1.5, 1, 36), 0.7, 1.5), { roughness: 0.8, lift: 0.004,
             tints: ['#8a4d17', '#b9781f', '#6f3f18', '#9a8426', '#a8501c'] })
-        this.instanced(pebble(), where(2600, -4, 0.25, 1, 36).map(it => ({ ...it, s: rand() < 0.95 ? R(0.018, 0.05) : R(0.08, 0.14) })),
+        this.instanced(pebble(), where(4000, -4, 0.25, 1, 36).map(it => ({ ...it, s: rand() < 0.95 ? R(0.018, 0.05) : R(0.08, 0.14) })),
             { roughness: 0.93, lift: 0.004, tints: ['#8d8478', '#a2957f', '#6f675c', '#94806a'] })
 
-        this.instanced(fern(), sized(where(420, 0.6, 30, 6, 44), 0.65, 1.4), { sway: 0.2, roughness: 0.75, glow: 0.1 })
-        this.instanced(mushrooms(true), sized(where(100, 0.5, 30, 6, 42), 0.8, 1.5), { roughness: 0.45, glow: 0.05 })
-        this.instanced(mushrooms(false), sized(where(150, 0.3, 30, 5, 42), 0.7, 1.6), { roughness: 0.65, glow: 0.04 })
+        this.instanced(fern(), sized(where(680, 0.6, 99, 6, 44), 0.65, 1.4), { sway: 0.2, roughness: 0.75, glow: 0.1 })
+        this.instanced(mushrooms(true), sized(where(160, 0.5, 99, 6, 42), 0.8, 1.5), { roughness: 0.45, glow: 0.05 })
+        this.instanced(mushrooms(false), sized(where(240, 0.3, 99, 5, 42), 0.7, 1.6), { roughness: 0.65, glow: 0.04 })
         this.buildDeadWood(colliders, bark, where)
 
         this.applyQuality(quality)
@@ -334,7 +334,7 @@ export class Flora
             g.computeVertexNormals()
             return g
         }
-        for(const it of where(9, 2.2, 30, 9, 40))
+        for(const it of where(14, 2.2, 99, 9, 40))
         {
             const len = R(2.4, 4), r = R(0.22, 0.34), yaw = R(0, 3.14)
             add(trunk(r * 0.85, r, len), it.x, r * 0.8, it.z, yaw, Math.PI / 2)
@@ -348,7 +348,7 @@ export class Flora
             }
             for(let t = -len / 2 + r; t <= len / 2 - r + 0.01; t += r * 1.2) colliders.circles.push({ x: it.x + dx * t, z: it.z + dz * t, r })
         }
-        for(const it of where(16, 1.4, 30, 8, 42))
+        for(const it of where(24, 1.4, 99, 8, 42))
         {
             const r = R(0.22, 0.4), h = R(0.3, 0.6)
             add(trunk(r, r * 1.35, h), it.x, h / 2, it.z, R(0, 6.28))
@@ -359,9 +359,9 @@ export class Flora
     point(inner, outer)
     {
         // la mitad en el pueblo y el resto repartido por las aldeas
-        const k = Math.floor(rand() * 6)
-        const center = k < 3 ? { x: 0, z: 0 } : HAMLETS[k - 3]
-        const reach = k < 3 ? outer : outer * 0.75
+        const k = Math.floor(rand() * 9)
+        const center = k < 2 ? { x: 0, z: 0 } : HAMLETS[k - 2]
+        const reach = k < 2 ? outer : outer * 0.8
         const a = R(0, 6.28), r = Math.sqrt(R(inner * inner, reach * reach))
         return [center.x + Math.cos(a) * r, center.z + Math.sin(a) * r]
     }

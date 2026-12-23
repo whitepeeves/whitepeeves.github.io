@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { materialColor, vec3 } from 'three/tsl'
 import { signTexture } from './textures.js'
 import { mulberry32 } from './shapes.js'
 import { cull } from './Chunks.js'
@@ -9,6 +11,15 @@ import { icicles, along, growth } from './hielo.js'
 // cuando nieva, carámbanos en los aleros. Ejes: x a lo largo de la vía, z alejándose de ella; andén a 0,54 m.
 export const DECK = 0.54
 const HANDS = [[0, DECK + 2.3, 4.5]]
+// orden de los nombres en carteles_a.webp (blender/tex_carteles.py): dos columnas, y en cada celda el rótulo de tres tablas y debajo la tabla larga
+const NAMES = ['Rancho Bravo', 'Dry Gulch', 'Broken Wheel', 'Silver Lake', 'Whiskey Creek', 'Tumbleweed']
+// una tabla con su trozo de pintura por la cara de delante; los cantos toman el color del borde
+function plank(cell, top, strip, c, w, h)
+{
+    const g = new THREE.BoxGeometry(w, h, 0.02), uv = g.attributes.uv, u0 = cell === null ? 0 : cell % 2 * 0.5, us = cell === null ? 1 : 0.5, v0 = cell === null ? c * strip : Math.floor(cell / 2) / 3 + top + c * strip
+    for(let i = 0; i < uv.count; i++) { const face = i >= 16 && i < 20, u = face ? uv.getX(i) : 0.002 + uv.getX(i) * 0.004, v = v0 + (1 - uv.getY(i)) * strip; uv.setXY(i, u0 + (0.001 + u * 0.998) * us, cell === null ? 1 - v : v) }
+    return g
+}
 export class Apeaderos
 {
     constructor({ scene, luz, colliders }) { Object.assign(this, { scene, luz, colliders }); this.list = []; this.clocks = [] }
@@ -45,16 +56,28 @@ export class Apeaderos
     {
         const root = this.luz.dress(model, light, false); root.traverse(o => { if(o.isMesh && o.castShadow) { o.userData.shelter = true; farGeometry(o.geometry, 0.45) } }) // techo para la nieve, y versión lejana sin perder las estacas
         const ink = new THREE.MeshStandardNodeMaterial({ color: '#17120d', roughness: 0.5 }), blade = (w, l) => { const g = new THREE.BoxGeometry(w, l * 1.18, 0.006); g.translate(0, l * 0.41, 0); return g }
-        const hour = blade(0.015, 0.1), minute = blade(0.01, 0.16), long = new THREE.PlaneGeometry(3.04, 0.37), board = new THREE.PlaneGeometry(1.98, 0.52)
+        const hour = blade(0.015, 0.1), minute = blade(0.01, 0.16)
+        const tex = (kind, srgb) => { const t = this.luz.map('carteles', kind, srgb); t.flipY = false; return t }, painted = new THREE.MeshStandardNodeMaterial({ map: tex('a', true), normalMap: tex('n'), roughness: 0.78 })
+        painted.emissiveNode = materialColor.rgb.mul(this.luz.daylight.mul(vec3(0.15, 0.165, 0.185)).add(this.luz.lampsOut.mul(vec3(0.30, 0.21, 0.12)))) // claridad del cielo de día y del farol de noche
+        const plain = name => new THREE.MeshStandardNodeMaterial({ map: signTexture(name, { width: 1024, height: 268, sub: null, font: '128px Rye, Georgia, serif' }), roughness: 0.8 }) // parada sin cartel propio
         this.list.forEach((h, i) =>
         {
             const g = new THREE.Group(); g.position.set(h.x, 0, h.z); g.rotation.y = h.yaw; g.add(i ? root.clone(true) : root)
-            const paint = (w, hh, font) => { const m = new THREE.MeshStandardNodeMaterial({ map: signTexture(h.name, { width: w, height: hh, sub: null, font }), roughness: 0.8 }); m.map.anisotropy = 8; return m }, sign = paint(1024, 268, '128px Rye, Georgia, serif'), wide = paint(1024, 126, '88px Rye, Georgia, serif')
-            const put = (geometry, m, x, y, z, turn) => { const o = new THREE.Mesh(geometry, m); o.position.set(x, y, z); o.rotation.y = turn; o.receiveShadow = true; g.add(o) }
-            for(const e of [-1, 1]) for(const f of [0, Math.PI]) put(board, sign, e * 5.25, DECK + 1.74, 3 + (f ? -0.028 : 0.028), f)
-            put(long, wide, 0, DECK + 2.68, 2.807, Math.PI)
+            // el nombre va pintado en tablas sueltas, cada una clavada a su manera
+            const k = NAMES.indexOf(h.name), rand = mulberry32(900 + i), n = Math.max(k, 0), planks = []
+            const nail = (count, W, H, top, x, y, z, turn) =>
+            {
+                for(let c = 0; c < count; c++)
+                {
+                    const hh = H / count, b = plank(k < 0 ? null : n, top, k < 0 ? 1 / count : count === 3 ? 90 / 1200 : 63 / 1200, c, W, hh - 0.004)
+                    b.rotateX((rand() - 0.5) * 0.02).rotateZ((rand() - 0.5) * 0.007).translate((rand() - 0.5) * 0.012, H / 2 - (c + 0.5) * hh, rand() * 0.007).rotateY(turn).translate(x, y, z); planks.push(b)
+                }
+            }
+            for(const e of [-1, 1]) for(const f of [0, Math.PI]) nail(3, 1.98, 0.52, 0, e * 5.25, DECK + 1.74, 3 + (f ? -0.031 : 0.031), f)
+            nail(2, 3.04, 0.365, 272 / 1200, 0, DECK + 2.68, 2.804, Math.PI)
+            const names = new THREE.Mesh(mergeGeometries(planks), k < 0 ? plain(h.name) : painted); names.receiveShadow = true; g.add(names)
             for(const [x, y, z] of HANDS) { const q = new THREE.Group(); q.position.set(x, y, z); q.rotation.y = Math.PI; const a = new THREE.Mesh(hour, ink), b = new THREE.Mesh(minute, ink); b.position.z = 0.008; q.add(a, b); g.add(q); this.clocks.push({ a, b }) }
-            const rand = mulberry32(900 + i), ice = icicles([...along(-3.5, 3.5, 3.135, 1.69, rand, 0.42), ...along(-3.5, 3.5, 3.02, 5.05, rand, 0.3)], rand); g.add(ice); (this.ice ??= []).push(ice)
+            const ice = icicles([...along(-3.5, 3.5, 3.135, 1.69, rand, 0.42), ...along(-3.5, 3.5, 3.02, 5.05, rand, 0.3)], rand); g.add(ice); (this.ice ??= []).push(ice)
             this.scene.add(g); cull([{ x: h.x, z: h.z }], [g], 150)
         })
     }

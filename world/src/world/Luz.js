@@ -77,6 +77,7 @@ export class Luz
         const [tex, metal = 0, rough = 1, bump = 1, relief] = TEX[name] ?? [null]
         m.vertexColors = true; m.metalness = metal; m.roughness = rough
         if(tex) { m.map = this.map(tex, 'a', true); if(bump) { m.normalMap = this.map(relief ?? tex, 'n'); m.roughnessMap = this.map(relief ?? tex, 'r') } }
+        if(name === 'print') m.normalMap = this.map('st_atlas', 'n') // veta, desconchones y clavos de los rótulos de madera (tex_carteles.py)
         if(name === 'mirrorm') m.color.set('#b9c2c2')
         if(name === 'plant') m.side = THREE.DoubleSide
         this.lit(m, light ? texture(light, uv(1)).rgb.mul(attribute('_light', 'vec4').rgb) : attribute('_light', 'vec4').rgb, inside, true)

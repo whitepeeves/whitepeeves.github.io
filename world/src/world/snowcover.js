@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { If, uv, texture, uniform, vec2, vec3, float, mix, smoothstep, positionWorld, normalWorldGeometry, faceDirection, sin, diffuseContribution, roughness, metalness } from 'three/tsl'
+import { If, uv, texture, uniform, vec2, vec3, float, mix, smoothstep, positionWorld, normalWorldGeometry, faceDirection, sin, step, diffuseContribution, roughness, metalness } from 'three/tsl'
 import { SAND } from './coast.js'
 
 // Lo que comparten el manto de nieve, los copos y todos los materiales del mundo:
@@ -19,6 +19,7 @@ export const snow = {
     // r: suelo, g: lo más alto, b: cielo abierto 0..1, a: abrigo de paredes 0..1 (alturas respecto a ref)
     map: texture(blank(0, 0, 1, 0)),
     noise: null,
+    coaches: [0, 1, 2].map(() => uniform(new THREE.Vector4(0, -999, 1, 0))), // x, z y rumbo (cos, sen) de cada coche del tren
 }
 
 export const mapUV = (p) => p.sub(snow.center).div(MAP).add(0.5)
@@ -60,6 +61,12 @@ function cover(mode, double)
     }
     // el suelo ya usa las 16 texturas que admite WebGPU, así que no consulta el mapa: de cerca lo tapa el manto, que sí lo hace
     if(mode === 'ground') return c.mul(smoothstep(17, 21, flat.sub(snow.eye.xz).length())).clamp(0, 1)
+    // los coches se mueven y no salen en el mapa cenital: su techo se tiene en cuenta aquí
+    if(mode === 'coach') for(const q of snow.coaches)
+    {
+        const d = flat.sub(q.xy), lx = d.x.mul(q.z).sub(d.y.mul(q.w)).abs(), lz = d.x.mul(q.w).add(d.y.mul(q.z)).abs()
+        c = c.mul(step(3.12, lx).max(step(1.03, lz)).max(step(3.22, p.y)))
+    }
     const at = flat.add(vec2(n, fine).sub(0.5).mul(0.5)), m = snow.map.sample(mapUV(at)).level(0)
     c = c.mul(mix(float(1), smoothstep(0.75, 0.35, m.g.add(snow.ref).sub(p.y)), insideMap(flat)))
     // en las copas se queda a puñados, con huecos verdes

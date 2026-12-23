@@ -421,7 +421,7 @@ export class Player
             if(o && o.top < Infinity && o.top - p.y > 0.5 && o.top - p.y < 1.7 && o.depth > 0.2 && this.pull(dirX, dirZ, o, Math.atan2(dirX, dirZ))) { this.action.hang = 0.14; return }
         }
         // corriendo hacia una valla se salta sola
-        if(this.grounded && now > 3.9 && straight > 0.8 && (input.run || now > 4.4) && !inside && this.parkour(wish.x, wish.z, { running: true, auto: true })) return
+        if(this.grounded && now > (input.run ? 2.6 : 4.4) && straight > 0.8 && !inside && this.parkour(wish.x, wish.z, { running: true, auto: true })) return
 
         if(!this.grounded)
         {

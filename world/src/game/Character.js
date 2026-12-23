@@ -35,6 +35,13 @@ export class Character
             o.frustumCulled = false
             const m = o.material
             m.userData.snow = 'body'
+            // la mochila no trae coordenadas de textura y la nieve las usa para su dibujo
+            if(!o.geometry.attributes.uv)
+            {
+                const p = o.geometry.attributes.position, flat = new Float32Array(p.count * 2)
+                for(let i = 0; i < p.count; i++) { flat[i * 2] = p.getX(i) + p.getZ(i); flat[i * 2 + 1] = p.getY(i) }
+                o.geometry.setAttribute('uv', new THREE.BufferAttribute(flat, 2))
+            }
             for(const map of [m.map, m.normalMap]) if(map) map.anisotropy = 8
             if(m.name.includes('opacity')) // pelo y pestañas: recorte por transparencia
             {

@@ -7,6 +7,7 @@ import { loadModel } from './glb.js'
 import { farGeometry } from './lod.js'
 import { reach, cull } from './Chunks.js'
 import { day } from './daylight.js'
+import { snow } from './snowcover.js'
 import { pushOut } from '../game/Colliders.js'
 
 // La estación de Las Luciérnagas y su tren: la Mikado RENFE 141F-2111 «Galicia», ténder de fuel y tres coches
@@ -105,6 +106,7 @@ export class Train
         const byName = Object.fromEntries(['locomotive', 'tender', 'wagon'].map((n, i) => [n, models[i].scene]))
         Object.values(byName).forEach(dress)
         // luz de los tres plafones de cada coche, calculada en el material: solo alcanza a lo que mira hacia ellos
+        byName.wagon.traverse(o => { if(o.material) o.material.userData.snow = 'coach' })
         this.lamps = COACHES.flatMap(c => [-1.13, 0, 1.13].map(x => ({ c, x, at: uniform(new THREE.Vector3(0, -99, 0)) })))
         const cosy = day.night.mul(0.85).add(0.2)
         byName.wagon.traverse(o =>
@@ -373,6 +375,7 @@ export class Train
             put('coupling', m.px, m.py, 0); put('connecting', m.px, m.py, m.phi); put('piston', m.hx, WR, 0); put('eccentric', m.ex, m.ey, m.er)
             put('link', LX, LY, m.lk); put('radius', 2.95 + m.v, 1.47, 0); put('lever', 2.95 + m.v, 1.47, m.lv)
         }
+        COACHES.forEach((c, i) => { const b = this.boxes[c]; snow.coaches[i].value.set(b.x, b.z, Math.cos(b.rot), Math.sin(b.rot)) })
         for(const l of this.lamps) { const w = this.world(l.c, l.x, 0); l.at.value.set(w.x, 2.95, w.z) }
         this.beam.visible = day.night.value > 0.03
 

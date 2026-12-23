@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu'
+import { wildGround } from './wild.js'
+import { riverGround } from './river.js'
 import { Fn, positionWorld, positionView, texture, vec2, vec3, float, color, mix, smoothstep, sin, cos, time, cameraPosition, normalize, dot, max, pow, reflect, uniform, attribute, positionLocal } from 'three/tsl'
 import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
@@ -154,6 +156,8 @@ export class Sea
         const paint = (c, o = {}) => new THREE.MeshStandardNodeMaterial({ color: c, roughness: 0.8, ...o })
         const add = (geometry, material, x, y, z, parent = scene) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m }
 
+        // la arena, o el fondo donde desemboca el río y donde la playa se mete en el agua
+        const bottom = (x, z) => wildGround(x, z) ?? riverGround(x, z)
         const stones = new THREE.Group(); scene.add(stones)
         // rocas en los extremos de la playa, y conchas y piedrecitas por la arena
         for(let i = 0; i < 130; i++)
@@ -161,7 +165,7 @@ export class Sea
             const x = i % 3 === 2 ? R(478, 545) : (i % 2 ? 1 : -1) * R(72, 125), z = coastZ(x) + R(-9, 5), s = R(0.3, 1.9)
             const off = Math.hypot(x - LIGHTHOUSE.x, z - LIGHTHOUSE.z); if(off < 7.2 + s * 1.6 || (off < 15 && Math.abs(Math.atan2(x - LIGHTHOUSE.x, z - LIGHTHOUSE.z) - LIGHTHOUSE.rot) < 0.75)) continue // el faro y su entrada, despejados
             const source = assets.rocks[i % assets.rocks.length]
-            const rock = add(source.geometry, source.material, x, -s * 0.05, z, stones)
+            const rock = add(source.geometry, source.material, x, bottom(x, z) - s * 0.05, z, stones)
             rock.scale.set(s * 1.25, s * R(0.9, 1.7), s * R(0.9, 1.5)); rock.rotation.y = R(0, 6)
             if(s > 0.7) colliders.circles.push({ x, z, r: s * 0.95, ghost: true })
             rock.updateMatrixWorld(true); if(s > 0.4) colliders.addRock(source.geometry, rock.matrixWorld)
@@ -173,7 +177,7 @@ export class Sea
         for(let i = 0; i < 3000; i++)
         {
             const x = i < 1500 ? R(-80, 80) : R(130, 470), z = coastZ(x) - Math.pow(rand(), 1.6) * (SAND - 3), s = R(0.02, 0.06)
-            m.compose(new THREE.Vector3(x, s * 0.2, z), q.setFromEuler(e.set(0, R(0, 6), 0)), new THREE.Vector3(s, s * 0.35, s * R(0.6, 1.4)))
+            m.compose(new THREE.Vector3(x, bottom(x, z) + s * 0.2, z), q.setFromEuler(e.set(0, R(0, 6), 0)), new THREE.Vector3(s, s * 0.35, s * R(0.6, 1.4)))
             shells.setMatrixAt(i, m); shells.setColorAt(i, col.set(tones[i % 5]))
         }
         shells.computeBoundingSphere(); shells.receiveShadow = true

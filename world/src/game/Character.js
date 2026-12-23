@@ -55,6 +55,14 @@ export class Character
         this.saved = new Map()
     }
 
+    // en primera persona el cuerpo no se dibuja, pero sigue dando sombra
+    ghost(on)
+    {
+        if(this.ghosted === on) return
+        this.ghosted = on
+        this.model.traverse(o => { if(o.isMesh) { o.material.colorWrite = !on; o.material.depthWrite = !on; o.material.needsUpdate = true } })
+    }
+
     // state: { speed, grounded, vy, turnRate }
     update(dt, state)
     {

@@ -1,6 +1,10 @@
 import * as THREE from 'three/webgpu'
 import { Character } from './Character.js'
 import { WORLD_RADIUS } from '../config.js'
+import { coastZ, JETTY } from '../world/coast.js'
+import { PEAK, peakHeight, peakDistance, walkable, nearestPath, PATH_HALF } from '../world/terrain.js'
+import { avenueHeight } from '../world/avenue.js'
+import { riverGround } from '../world/river.js'
 
 const WALK_SPEED = 3.1
 const RUN_SPEED = 5.2
@@ -31,16 +35,30 @@ export class Player
 
     teleport(x, z, heading = Math.PI)
     {
-        this.position.set(x, 0, z)
+        this.position.set(x, this.groundAt(x, z), z)
         this.velocity.set(0, 0, 0)
         this.heading = heading
         this.character.group.rotation.y = heading
         this.speed = 0
     }
 
+    // en primera persona el cuerpo mira a donde mira la cámara
+    face(yaw) { this.heading = yaw; this.character.group.rotation.y = yaw }
+
     // input: { x: derecha(+), y: adelante(+), run, jump } ; camYaw: ángulo orbital de la cámara
+    // altura del suelo: calle, monte, puentes y cauce del río
+    groundAt(x, z)
+    {
+        const home = this.interiors?.floorAt(x, z) ?? this.train?.floorAt(x, z)
+        if(home != null) return home
+        const high = Math.max(avenueHeight(x, z), peakHeight(x, z))
+        if(high > 0) return high
+        return this.river?.deck(x, z) ?? riverGround(x, z)
+    }
+
     update(dt, input, camYaw)
     {
+        if(this.riding) { this.grounded = true; this.character.update(dt, { speed: 0, grounded: true, vy: 0, turnRate: 0 }); return }
         const forward = new THREE.Vector2(-Math.sin(camYaw), -Math.cos(camYaw))
         const right = new THREE.Vector2(Math.cos(camYaw), -Math.sin(camYaw))
         const wish = forward.multiplyScalar(input.y).add(right.multiplyScalar(input.x))
@@ -70,26 +88,49 @@ export class Player
         }
         if(!this.grounded) this.velocity.y -= GRAVITY * dt
 
+        const from = { x: this.position.x, z: this.position.z }
         this.position.x += this.velocity.x * dt
         this.position.z += this.velocity.z * dt
         this.position.y += this.velocity.y * dt
 
-        if(this.position.y <= 0)
-        {
-            this.position.y = 0
-            if(this.velocity.y < 0) this.velocity.y = 0
-            this.grounded = true
-        }
-
         this.colliders.resolve(this.position, RADIUS)
 
         const dist = Math.hypot(this.position.x, this.position.z)
-        const limit = WORLD_RADIUS - 2
-        if(dist > limit)
+        const limit = WORLD_RADIUS - 12
+        if(dist > limit && peakDistance(this.position.x, this.position.z) >= PEAK.radius)
         {
             this.position.x *= limit / dist
             this.position.z *= limit / dist
         }
+
+        // no se entra en el mar, salvo por el muelle
+        const jetty = Math.abs(this.position.x - JETTY.x) < JETTY.hw - 0.2 && this.position.z > coastZ(JETTY.x) - 4
+        const edge = jetty ? coastZ(JETTY.x) - 4 + JETTY.length : coastZ(this.position.x) - 0.6
+        if(this.position.z > edge) this.position.z = edge
+        // en el monte solo se anda por la senda y la cumbre: fuera de ellas se resbala de vuelta
+        if(!walkable(this.position.x, this.position.z))
+        {
+            const near = nearestPath(this.position.x, this.position.z), d = peakDistance(this.position.x, this.position.z)
+            const to = near && near.off < 5 ? THREE.MathUtils.clamp(d, near.r - PATH_HALF, near.r + PATH_HALF) : PEAK.radius - 2
+            this.position.x = PEAK.x + (this.position.x - PEAK.x) * to / d
+            this.position.z = PEAK.z + (this.position.z - PEAK.z) * to / d
+        }
+
+        // suelo: el llano, las tablas del muelle o la ladera (cuesta abajo, los pies no se despegan)
+        let floor = jetty ? 0.34 : this.groundAt(this.position.x, this.position.z)
+        // un escalón más alto que la rodilla no se sube andando: hay que saltar
+        if(!jetty && floor - this.position.y > 0.48 && this.groundAt(from.x, from.z) <= this.position.y + 0.1)
+        {
+            this.position.x = from.x; this.position.z = from.z; floor = this.groundAt(from.x, from.z)
+        }
+        const above = this.position.y - floor
+        if(above <= 0 || (this.grounded && this.velocity.y <= 0 && above < 0.8))
+        {
+            this.position.y = floor
+            this.velocity.y = Math.max(0, this.velocity.y)
+            this.grounded = true
+        }
+        else if(above > 0.05) this.grounded = false
 
         // orientación suave hacia la dirección de movimiento
         this.speed = Math.hypot(this.velocity.x, this.velocity.z)

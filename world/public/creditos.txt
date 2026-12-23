@@ -1,0 +1,22 @@
+# Créditos
+
+- Personaje: Microsoft Rocketbox (MIT), ver `public/models/avatar-LICENSE.md`.
+- Texturas escaneadas, cielo HDRI, muebles y rocas: [Poly Haven](https://polyhaven.com) (CC0).
+- Animales: modelos de Sketchfab con licencia CC BY 4.0 (reducidos, reescalados y animados para este juego):
+  - «Cow», de Josué Boisvert — https://sketchfab.com/3d-models/99d333e3b4e4470a8d7d38436489c001
+  - «cow», de rocket95 — https://sketchfab.com/3d-models/dfa314a5b6bb4ec6b3fdbdc2ab59cbad
+  - «Bull+motions», de Kapi777 — https://sketchfab.com/3d-models/50982988cd354bfcb79f9820ba60a27b
+  - «Sheep», de hendrikReyneke — https://sketchfab.com/3d-models/67abff7459f34afca11e3effab62c761
+  - «Horse textured (low poly)», de Léonard_Doye Alias Leoskateman — https://sketchfab.com/3d-models/34d4e9d8837549199658133c36643bf0
+  - «Goat», de hendrikReyneke — https://sketchfab.com/3d-models/2624ac2ce2364930ba2d5f70eb7aa1ea
+  - «Deer», de aeonfitzgerald — https://sketchfab.com/3d-models/01f33919650c421e91666908db8c421e
+  - «Deer. or "Horse" if you are Hong Kong police», de MaximilianY. — https://sketchfab.com/3d-models/43431f19525f4d6984522b285977c48f
+  - «Chicken», de pooiloui2 — https://sketchfab.com/3d-models/98830a78e8c54354a7fbe5ca8346fbf9
+  - «Stylized Rooster», de Batuhan13 — https://sketchfab.com/3d-models/c936331a082d4a17899522e6b050bebe
+  - «狗狗走路», de HonDaMcd — https://sketchfab.com/3d-models/7d6d8c6b5a4a4377823ef1b837848177
+  - «my cat», de -Sunny-Lo — https://sketchfab.com/3d-models/4a6230ecf8c64cb2b503123a254124bb
+  - «Seagull», de Bwinji Shamutete — https://sketchfab.com/3d-models/dd79fddb754f47caa3145e7d184e3e58
+  - «Animated Coot for Game Enviornment (Water Bird)», de saltoc in training — https://sketchfab.com/3d-models/379ec153fe2a427881ddf8be093253b5
+  - «Rabbit», de Tiko — https://sketchfab.com/3d-models/caba07ca532947858ab66b65879cc105
+  - «animated EAGLE», de Asim3d — https://sketchfab.com/3d-models/8fb150270adb45aa9653e857f3fa351b
+  - «White Eagle Animation Fast Fly», de GremorySaiyan — https://sketchfab.com/3d-models/30203bf39e5145f19c79e83c550139d3

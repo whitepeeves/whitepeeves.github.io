@@ -1,5 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { attribute, positionLocal, smoothstep, vec3, normalViewGeometry, normalWorld, texture, uv, color, mix, sin } from 'three/tsl'
+import { day } from './daylight.js'
+import { cells, cull } from './Chunks.js'
+import { HAMLETS } from '../config.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
 
 // Flores y detalles del suelo (guijarros, hojas caídas, tréboles, matas). Geometría con color por vértice,
@@ -188,7 +191,7 @@ function fallenLeaf()
 }
 function pebble()
 {
-    const source = new THREE.IcosahedronGeometry(1, 2)
+    const source = new THREE.IcosahedronGeometry(1, 1)
     const p = source.attributes.position, colors = []
     for(let i = 0; i < p.count; i++)
     {
@@ -253,7 +256,7 @@ export class Flora
         const species = [daisy(), poppy(), buttercup(), lavender(), bluebell()]
         const beds = species.map(() => [])
         let patches = 0
-        for(let guard = 0; patches < 30 && guard < 2000; guard++)
+        for(let guard = 0; patches < 70 && guard < 4000; guard++)
         {
             const [cx, cz] = this.point(4, 44)
             if(distanceToShapes(shapes, cx, cz) < 1.2) continue
@@ -281,16 +284,16 @@ export class Flora
             return out
         }
         const sized = (list, a, b) => list.map(it => ({ ...it, s: R(a, b) }))
-        this.instanced(clover(), sized(where(520, -0.2, 6, 2, 40), 0.7, 1.4), { sway: 0.15, roughness: 0.8, glow: 0.08 })
-        this.instanced(tuft(), sized(where(700, -0.55, 0.7, 2, 40), 0.6, 1.25), { sway: 0.5, roughness: 0.85, glow: 0.08 })
-        this.instanced(fallenLeaf(), sized(where(900, -3, 1.5, 1, 36), 0.7, 1.5), { roughness: 0.8, lift: 0.004,
+        this.instanced(clover(), sized(where(1300, -0.2, 6, 2, 40), 0.7, 1.4), { sway: 0.15, roughness: 0.8, glow: 0.08 })
+        this.instanced(tuft(), sized(where(1700, -0.55, 0.7, 2, 40), 0.6, 1.25), { sway: 0.5, roughness: 0.85, glow: 0.08 })
+        this.instanced(fallenLeaf(), sized(where(1800, -3, 1.5, 1, 36), 0.7, 1.5), { roughness: 0.8, lift: 0.004,
             tints: ['#8a4d17', '#b9781f', '#6f3f18', '#9a8426', '#a8501c'] })
-        this.instanced(pebble(), where(1400, -4, 0.25, 1, 36).map(it => ({ ...it, s: rand() < 0.95 ? R(0.018, 0.05) : R(0.08, 0.14) })),
+        this.instanced(pebble(), where(2600, -4, 0.25, 1, 36).map(it => ({ ...it, s: rand() < 0.95 ? R(0.018, 0.05) : R(0.08, 0.14) })),
             { roughness: 0.93, lift: 0.004, tints: ['#8d8478', '#a2957f', '#6f675c', '#94806a'] })
 
-        this.instanced(fern(), sized(where(190, 0.6, 30, 6, 44), 0.65, 1.4), { sway: 0.2, roughness: 0.75, glow: 0.1 })
-        this.instanced(mushrooms(true), sized(where(45, 0.5, 30, 6, 42), 0.8, 1.5), { roughness: 0.45, glow: 0.05 })
-        this.instanced(mushrooms(false), sized(where(70, 0.3, 30, 5, 42), 0.7, 1.6), { roughness: 0.65, glow: 0.04 })
+        this.instanced(fern(), sized(where(420, 0.6, 30, 6, 44), 0.65, 1.4), { sway: 0.2, roughness: 0.75, glow: 0.1 })
+        this.instanced(mushrooms(true), sized(where(100, 0.5, 30, 6, 42), 0.8, 1.5), { roughness: 0.45, glow: 0.05 })
+        this.instanced(mushrooms(false), sized(where(150, 0.3, 30, 5, 42), 0.7, 1.6), { roughness: 0.65, glow: 0.04 })
         this.buildDeadWood(colliders, bark, where)
 
         this.applyQuality(quality)
@@ -355,11 +358,20 @@ export class Flora
 
     point(inner, outer)
     {
-        const a = R(0, 6.28), r = Math.sqrt(R(inner * inner, outer * outer))
-        return [Math.cos(a) * r, Math.sin(a) * r]
+        // la mitad en el pueblo y el resto repartido por las aldeas
+        const k = Math.floor(rand() * 6)
+        const center = k < 3 ? { x: 0, z: 0 } : HAMLETS[k - 3]
+        const reach = k < 3 ? outer : outer * 0.75
+        const a = R(0, 6.28), r = Math.sqrt(R(inner * inner, reach * reach))
+        return [center.x + Math.cos(a) * r, center.z + Math.sin(a) * r]
     }
 
-    instanced(geometry, items, { sway = 0, roughness, glow = 0, lift = 0, tints = null })
+    instanced(geometry, items, options)
+    {
+        for(const list of cells(items, 28)) cull(list, [this.sector(geometry.clone(), list, options)], 50)
+    }
+
+    sector(geometry, items, { sway = 0, roughness, glow = 0, lift = 0, tints = null })
     {
         const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness, metalness: 0, side: THREE.DoubleSide })
         // la misma normal por las dos caras: los pétalos y hojas no se oscurecen por detrás
@@ -382,12 +394,13 @@ export class Flora
             const f = smoothstep(0, 0.55, positionLocal.y).mul(sway)
             material.positionNode = positionLocal.add(vec3(w.x, 0, w.y).mul(f))
         }
-        if(glow) material.emissiveNode = attribute('color', 'vec3').mul(glow)
+        if(glow) material.emissiveNode = attribute('color', 'vec3').mul(glow).mul(day.ambient)
         mesh.receiveShadow = true
-        mesh.frustumCulled = false
+        mesh.computeBoundingSphere()
         mesh.userData.total = items.length
         this.group.add(mesh)
         this.meshes.push(mesh)
+        return mesh
     }
 
     // en calidad baja se dibuja una parte de cada tipo

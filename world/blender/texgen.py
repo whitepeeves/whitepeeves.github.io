@@ -5,7 +5,7 @@ from scipy.spatial import cKDTree
 from scipy import ndimage
 import sys, os
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tex')
+OUT = '/home/claude/assets/tex'
 N = 1024
 
 def hexrgb(h):
@@ -335,6 +335,41 @@ def leaf_atlas(name, seed, colors, shape='oval', blossom=None, count=520, size=1
     Image.fromarray((out * 255).astype(np.uint8), 'RGBA').save(f'{OUT}/{name}.png', optimize=False)
     print('ok', name, flush=True)
 
+# ───────────────────────── Pueblo: ladrillo, revoco, teja árabe y pizarra ─────────────────────────
+def brick():
+    rows, cols = 14, 6
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    rh, cw = N / rows, N / cols
+    row = (yy // rh).astype(int); cx = (xx + (row % 2) * cw / 2) % N
+    col = (cx // cw).astype(int); lx = (cx % cw) / cw; ly = (yy % rh) / rh
+    rnd = np.abs((np.sin((row * 37 + col * 11) * 12.9898) * 43758.5453) % 1)
+    n1 = fbm(N, 2.4, 51); n2 = fbm(N, 1.3, 52)
+    m = smoothstep(0.02, 0.06, np.minimum(lx, 1 - lx) + (n2 - 0.5) * 0.03) * smoothstep(0.05, 0.14, np.minimum(ly, 1 - ly) + (n2 - 0.5) * 0.06)
+    alb = ramp(0.15 + 0.6 * rnd + 0.5 * (n1 - 0.5), [(0, '#5e2a1f'), (0.45, '#94452f'), (0.75, '#b2603f'), (1, '#c98a62')])
+    alb *= (0.8 + 0.4 * n2)[..., None]
+    alb = alb * m[..., None] + hexrgb('#b9ae9a') * (0.8 + 0.3 * n2)[..., None] * (1 - m)[..., None]
+    h = m * (0.8 + 0.2 * rnd) + 0.15 * n2
+    save('brick', alb, h, np.clip(0.85 + 0.1 * n2, 0, 1), nstrength=5)
+
+def plaster():
+    n1 = fbm(N, 3.0, 61); n2 = fbm(N, 1.6, 62); n3 = fbm(N, 2.4, 63)
+    alb = ramp(n1, [(0, '#cdbb98'), (0.5, '#e6d9bb'), (1, '#f1e7cc')]) * (0.93 + 0.12 * n2)[..., None]
+    stain = smoothstep(0.62, 0.85, n3)[..., None]
+    alb = alb * (1 - 0.22 * stain)
+    save('plaster', alb, 0.5 * n3 + 0.35 * n2, np.clip(0.9 + 0.08 * n2, 0, 1), nstrength=2.5)
+
+def clay_tile(name, stops, seed):
+    n1 = fbm(N, 2.6, seed); n2 = fbm(N, 1.5, seed + 1); n3 = fbm(N, 3.0, seed + 2)
+    alb = ramp(n1 * 1.4 - 0.2, stops) * (0.82 + 0.36 * n2)[..., None]
+    moss = smoothstep(0.66, 0.82, n3)[..., None] * 0.6
+    alb = alb * (1 - moss) + np.array([0.24, 0.3, 0.12], np.float32) * moss
+    save(name, alb, n1 * 0.4 + n2 * 0.4, np.clip(0.75 + 0.2 * n2, 0, 1), nstrength=4)
+
+if __name__ == '__main__' and 'village' in sys.argv:
+    brick(); plaster()
+    clay_tile('rooftile', [(0, '#6e2f1c'), (0.5, '#b35a34'), (1, '#d68a58')], 71)
+    clay_tile('slate', [(0, '#2b3038'), (0.5, '#4d5663'), (1, '#7b8593')], 81)
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     which = sys.argv[1:] or ['all']
@@ -378,5 +413,5 @@ def dirt():
         h[iy[inside], ix[inside]] = 0.3 + 0.45 * dome[inside]
     save('dirt', alb, h, np.clip(0.92 - 0.1 * n2, 0, 1), nstrength=4)
 
-if __name__ == '__main__' and (len(sys.argv) == 1 or 'dirt' in sys.argv):
+if __name__ == '__main__' and 'dirt' in sys.argv:
     dirt()

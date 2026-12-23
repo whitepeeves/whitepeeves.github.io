@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { step, sin, smoothstep, mix, float, mod, texture, transformNormalToView, varying, vertexIndex, rotateUV, cameraPosition, vec3, vec2, modelWorldMatrix, Fn, attribute, uniform, uniformArray, atan, length, color } from 'three/tsl'
+import { step, sin, cos, smoothstep, mix, float, mod, texture, transformNormalToView, varying, rotateUV, cameraPosition, positionWorld, vec3, vec2, modelWorldMatrix, Fn, attribute, uniform, atan, length, color, normalize, dot, max, pow } from 'three/tsl'
+import { day } from '../world/daylight.js'
 
 // Césped del portfolio antiguo (World/Grass.js).
 // Se conserva sin cambios: campo de briznas que se reciclan alrededor del jugador (mod sobre el tamaño),
@@ -9,8 +10,10 @@ import { step, sin, smoothstep, mix, float, mod, texture, transformNormalToView,
 //  - material estándar de three en lugar de MeshDefaultMaterial (que dependía del sistema de luz del mapa de Bruno)
 //  - la hierba se encoge en el borde del campo para que no se vea el corte
 // Cambios para el juego (el viento es el mismo): tres briznas finas por punto en vez de una ancha,
-// cada una con su caída y su tono.
+// cada una con su caída y su tono. Cada brizna es curva (5 vértices), con nervio, contraluz y alguna espiga.
 const BLADES = 3
+// [lado, altura] de cada vértice: base, medio y punta
+const SHAPE = [[-1, 0], [1, 0], [-0.72, 0.55], [0.72, 0.55], [0, 1]]
 
 export class Grass
 {
@@ -37,9 +40,11 @@ export class Grass
 
     setGeometry()
     {
-        const count = this.count
-        const position = new Float32Array(count * 3 * 2)
-        const heightRandomness = new Float32Array(count * 3)
+        const count = this.count, V = SHAPE.length
+        const position = new Float32Array(count * V * 2)
+        const heightRandomness = new Float32Array(count * V)
+        const corner = new Float32Array(count * V * 2)
+        const index = new Uint32Array(count * 9)
 
         for(let iX = 0; iX < this.subdivisions; iX++)
         {
@@ -51,25 +56,20 @@ export class Grass
 
                 for(let k = 0; k < BLADES; k++)
                 {
-                const i = (iX * this.subdivisions + iZ) * BLADES + k
-                const i3 = i * 3
-                const i6 = i * 6
-
-                const positionX = fragmentX + (Math.random() - 0.5) * this.fragmentSize * 1.3
-                const positionZ = fragmentZ + (Math.random() - 0.5) * this.fragmentSize * 1.3
-
-                position[i6    ] = positionX
-                position[i6 + 1] = positionZ
-                position[i6 + 2] = positionX
-                position[i6 + 3] = positionZ
-                position[i6 + 4] = positionX
-                position[i6 + 5] = positionZ
-
-                heightRandomness[i3    ] = Math.random()
-                heightRandomness[i3 + 1] = Math.random()
-                heightRandomness[i3 + 2] = Math.random()
-                // el mismo azar en los tres vértices: la brizna entera comparte altura, caída y tono
-                heightRandomness[i3 + 1] = heightRandomness[i3 + 2] = heightRandomness[i3]
+                    const i = (iX * this.subdivisions + iZ) * BLADES + k
+                    const positionX = fragmentX + (Math.random() - 0.5) * this.fragmentSize * 1.3
+                    const positionZ = fragmentZ + (Math.random() - 0.5) * this.fragmentSize * 1.3
+                    // el mismo azar en todos los vértices: la brizna entera comparte altura, caída y tono
+                    const seed = Math.random()
+                    for(let v = 0; v < V; v++)
+                    {
+                        const n = i * V + v
+                        position[n * 2] = positionX; position[n * 2 + 1] = positionZ
+                        heightRandomness[n] = seed
+                        corner[n * 2] = SHAPE[v][0]; corner[n * 2 + 1] = SHAPE[v][1]
+                    }
+                    const o = i * V
+                    index.set([o, o + 1, o + 2, o + 1, o + 3, o + 2, o + 2, o + 3, o + 4], i * 9)
                 }
             }
         }
@@ -78,50 +78,55 @@ export class Grass
         geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1)
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 2))
         geometry.setAttribute('heightRandomness', new THREE.Float32BufferAttribute(heightRandomness, 1))
+        geometry.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 2))
+        geometry.setIndex(new THREE.BufferAttribute(index, 1))
         this.geometry = geometry
     }
 
     setMaterial()
     {
         this.center = uniform(new THREE.Vector2())
+        this.sunDirection = day.sun
 
-        const vertexLoopIndex = varying(vertexIndex.toFloat().mod(3))
-        const tipness = varying(step(vertexLoopIndex, 0.5))
-        const wind = varying(vec2())
+        const corner = attribute('corner', 'vec2')
+        // acotados: en briznas de canto, el suavizado de bordes los extrapola y salían píxeles cegadores
+        const tipness = varying(corner.y).clamp(0, 1)
+        const across = varying(corner.x).clamp(-1, 1)
+        const bladeFacing = varying(vec3())
         const bladePosition = varying(vec2())
 
-        this.bladeWidth = uniform(0.036 * (1 + this.surfaceOverflow * 0.5))
+        this.bladeWidth = uniform(0.0205 * (1 + this.surfaceOverflow * 0.5))
         this.bladeHeight = uniform(0.6 * (1 + this.surfaceOverflow * 0.5))
         this.bladeHeightRandomness = uniform(0.6)
         this.sizeUniform = uniform(this.size)
         this.radiusUniform = uniform(this.radius)
 
-        const bladeShape = uniformArray([
-            // Tip
-            0, 1,
-            // Left side
-            1, 0,
-            // Right side
-            - 1, 0,
-        ])
-
         const hiddenThreshold = 0.1
         const terrainDataGrass = this.mask(bladePosition)
         const hidden = step(terrainDataGrass.sub(0.4), hiddenThreshold)
 
-        // Color: variación suave por zonas, base oscura y punta clara (equivale al shadowNode del original)
-        this.colorA = uniform(color('#4f7d2a'))
-        this.colorB = uniform(color('#92ae3a'))
+        // Color: manchas grandes y matas pequeñas, base oscura, centro vivo y punta amarillenta
+        this.colorA = uniform(color('#3f6b22'))
+        this.colorB = uniform(color('#85a634'))
         const patch = texture(this.noises.perlin, bladePosition.mul(0.021)).r
-        const baseColor = mix(this.colorA, this.colorB, patch.mul(1.2).sub(0.1).clamp(0, 1))
-        const tipLight = mix(float(0.52), float(1.12), tipness.mul(terrainDataGrass.mul(0.5).add(0.5)))
-
-        this.material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 1, metalness: 0 })
+        const tuft = texture(this.noises.perlin, bladePosition.mul(0.19)).r
+        const baseColor = mix(this.colorA, this.colorB, patch.mul(1.2).add(tuft.sub(0.5).mul(0.9)).sub(0.1).clamp(0, 1))
         const seed = varying(attribute('heightRandomness'))
-        // tono propio de cada brizna, con alguna seca
-        const dry = smoothstep(0.86, 1.0, seed)
-        this.material.colorNode = mix(baseColor.mul(seed.mul(0.45).add(0.78)), color('#b3a256'), dry.mul(0.7)).mul(tipLight)
-        this.material.normalNode = transformNormalToView(vec3(0, 1, 0))
+        const spike = step(0.972, seed)          // alguna espiga seca, más alta
+        const dry = smoothstep(0.84, 1.0, seed).max(spike)
+        const blade = mix(baseColor.mul(seed.mul(0.45).add(0.78)), color('#b9a65c'), dry.mul(0.75))
+        const tip = mix(blade, color('#c4c862'), smoothstep(0.6, 1.0, tipness).mul(0.45))
+        // nervio central y sombra entre las bases
+        const rib = float(1).add(smoothstep(0.35, 0.0, across.abs()).mul(0.16)).sub(across.abs().mul(0.08))
+        const occlusion = mix(float(0.34), float(1.12), smoothstep(0.0, 0.8, tipness).mul(terrainDataGrass.mul(0.5).add(0.5)))
+
+        this.material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.78, metalness: 0 })
+        this.material.colorNode = tip.mul(occlusion).mul(rib)
+        this.material.normalNode = transformNormalToView(normalize(vec3(0, 1, 0).add(bladeFacing.mul(across).mul(0.45))))
+        // luz que atraviesa la hoja al mirar hacia el sol
+        const view = normalize(positionWorld.sub(cameraPosition))
+        const back = pow(max(dot(view, this.sunDirection), 0), 3)
+        this.material.emissiveNode = tip.mul(back.mul(tipness.mul(tipness)).mul(0.55)).mul(day.shine)
 
         this.material.positionNode = Fn(() =>
         {
@@ -138,33 +143,32 @@ export class Grass
             bladePosition.assign(worldPosition.xz)
 
             // Height
+            const random = attribute('heightRandomness')
             const heightVariation = texture(this.noises.perlin, bladePosition.mul(0.0321)).r.add(0.5)
+            const clump = texture(this.noises.perlin, bladePosition.mul(0.19)).r.mul(0.9).add(0.55)
             const edgeFade = smoothstep(this.radiusUniform, this.radiusUniform.mul(0.72), length(loopPosition))
             const height = this.bladeHeight
-                .mul(this.bladeHeightRandomness.mul(attribute('heightRandomness')).add(this.bladeHeightRandomness.oneMinus()))
+                .mul(this.bladeHeightRandomness.mul(random).add(this.bladeHeightRandomness.oneMinus()))
                 .mul(heightVariation)
+                .mul(clump)
+                .mul(step(0.972, random).mul(0.45).add(1))
                 .mul(terrainDataGrass)
                 .mul(edgeFade)
 
             // Shape
-            const shape = vec3(
-                bladeShape.element(vertexLoopIndex.mod(3).mul(2)).mul(this.bladeWidth).mul(terrainDataGrass),
-                bladeShape.element(vertexLoopIndex.mod(3).mul(2).add(1)).mul(height),
-                0
-            )
-
-            // Vertex positioning
-            const vertexPosition = position3.add(shape)
-            // caída natural de la punta, distinta en cada brizna
-            const lean = attribute('heightRandomness').mul(37)
-            vertexPosition.addAssign(vec3(sin(lean), 0, sin(lean.mul(1.7).add(2))).mul(tipness).mul(height).mul(0.42))
+            const up = corner.y
+            const vertexPosition = position3.add(vec3(corner.x.mul(this.bladeWidth).mul(terrainDataGrass), up.mul(height).mul(up.mul(up).mul(-0.1).add(1)), 0))
+            // caída natural, distinta en cada brizna: se curva más cuanto más arriba
+            const lean = random.mul(37)
+            vertexPosition.addAssign(vec3(sin(lean), 0, sin(lean.mul(1.7).add(2))).mul(up.mul(up)).mul(height).mul(0.5))
 
             // Vertex rotation
             const angleToCamera = atan(worldPosition.z.sub(cameraPosition.z), worldPosition.x.sub(cameraPosition.x)).add(- Math.PI * 0.5)
             vertexPosition.xz.assign(rotateUV(vertexPosition.xz, angleToCamera, worldPosition.xz))
+            bladeFacing.assign(vec3(cos(angleToCamera), 0, sin(angleToCamera)))
 
-            // Wind
-            wind.assign(this.wind.offsetNode(worldPosition.xz).mul(tipness).mul(height).mul(2))
+            // Wind (el del portfolio antiguo, aplicado a lo largo de la curva de la brizna)
+            const wind = this.wind.offsetNode(worldPosition.xz).mul(up.mul(up)).mul(height).mul(2)
             vertexPosition.addAssign(vec3(wind.x, 0, wind.y))
 
             // Hide (far above)

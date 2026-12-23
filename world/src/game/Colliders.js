@@ -28,6 +28,7 @@ export class Colliders
 
         for(const b of this.boxes)
         {
+            if(b.off) continue
             const cos = Math.cos(b.rot), sin = Math.sin(b.rot)
             const dx = pos.x - b.x, dz = pos.z - b.z
             // al espacio local de la caja

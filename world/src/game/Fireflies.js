@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { HAMLETS } from '../config.js'
 
 // Las luciérnagas del juego: flotan por el bosque, se recogen al tocarlas y luego siguen al jugador.
 export const TOTAL = 15
@@ -43,8 +44,10 @@ export class Fireflies
             const probe = new THREE.Vector3()
             for(let guard = 0; guard < 500; guard++)
             {
-                const a = Math.random() * Math.PI * 2, r = 9 + Math.sqrt(Math.random()) * 33
-                probe.set(Math.cos(a) * r, 0, Math.sin(a) * r)
+                // siete por el pueblo y dos en cada aldea de fuera
+                const hamlet = i >= 7 ? HAMLETS[(i - 7) % HAMLETS.length] : null
+                const a = Math.random() * Math.PI * 2, r = hamlet ? 6 + Math.random() * 18 : 9 + Math.sqrt(Math.random()) * 36
+                probe.set((hamlet?.x ?? 0) + Math.cos(a) * r, 0, (hamlet?.z ?? 0) + Math.sin(a) * r)
                 if(this.colliders.resolve(probe.clone(), 1.2)) continue
                 if(placed.every(p => p.distanceTo(probe) > (guard < 300 ? 11 : 6))) break
             }

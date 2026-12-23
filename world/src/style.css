@@ -119,3 +119,14 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 6; padding: 10px 20px; border-radius: 999px; background: rgba(30, 24, 16, .78); color: #fff6e0; font: 600 1rem var(--serif); pointer-events: none; white-space: nowrap; }
 #toast[hidden] { display: none; }
 @media (max-width: 560px) { #score { top: 62px; } #compass { top: 112px; } }
+.credits { display: block; margin-top: 12px; text-align: center; font: 500 .8rem var(--sans); color: var(--ink); opacity: .7; }
+
+@media (max-height: 480px) {
+    #welcome { padding: 10px; }
+    #welcome .card { width: min(720px, 100%); padding: 14px 22px; }
+    #welcome h1 { font-size: 1.5rem; margin: 2px 0; }
+    #welcome .tag, #welcome .touch-help { font-size: .82rem; margin: 4px 0; }
+    #welcome .row, #progress { margin-top: 8px; }
+    #enter { margin-top: 10px; padding: 9px; }
+    .sheet { max-height: 94vh; overflow: auto; }
+}

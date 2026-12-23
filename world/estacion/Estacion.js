@@ -1,35 +1,37 @@
 import * as THREE from 'three/webgpu'
-import { texture, uv, attribute, uniform, vec3, float, mix, color, materialColor, vertexColor } from 'three/tsl'
+import { Luz } from './Luz.js'
+import { uniform, vec3 } from 'three/tsl'
+import { Ambiente } from './Ambiente.js'
 
-// La estación grande (blender/build_estacion.py): edificio con cuatro salas, puertas que se abren al pasar, luz horneada y colisiones.
+// La estación (blender/build_estacion.py): seis salas, nave de hierro sobre las vías, puertas que se abren al pasar, luz horneada y colisiones.
 //   const estacion = new Estacion({ scene, colliders, x, z, loadModel, loadTexture, loadJson })
-//   await estacion.load()                  // fachada, andén y puertas; el interior se carga solo al acercarse
-//   estacion.update(dt, player, { night }) // night: 0 día … 1 noche
+//   await estacion.load()                  // fachada, nave y puertas; el interior se carga solo al acercarse
+//   estacion.update(dt, player, { night, hour, sun, sunColor }) // night: 0 día … 1 noche; sun: dirección hacia el sol
 //   estacion.floorAt(x, z)                 // altura del suelo, o null fuera
 //   estacion.room                          // sala en la que está el jugador (para confinar la cámara), o null
-// La luz va en un mapa por edificio: R = oclusión, G = lámparas, B = claridad de las ventanas (G y B en raíz cuadrada).
-const TEX = { // material: [textura, metal, rugosidad, relieve]
-    plaster: ['plaster_white', 0, 1, 1, 'plaster'], wall: ['wall_plaster'], stone: ['flag', 0, 1, 1, 'stone'], brick: ['brick'], teja: ['rooftile', 0, 1, 1, 'plaster'], beam: ['planks_dark', 0, 1, 1, 'log_side'], wood: ['st_varnish'], pwood: ['paint_white', 0, 1, 1, 'barnwood'], paint: ['st_paint', 0.15],
-    iron: ['iron', 0.55], brassm: ['st_brass', 0.85], pavers: ['st_pavers'], hydro: ['st_hydro'], parquet: ['st_parquet'], checker: ['st_checker'], plank: ['floor_wood'], tile: ['st_tile'], marble: ['st_marble'], leather: ['st_leather'], cloth: ['canvas'], print: ['st_atlas', 0, 0.75, 0], plant: [null, 0, 0.85, 0], mirrorm: [null, 1, 0.07, 0],
-}
 const NEAR = 1.75, AWAY = 2.5, SWING = 1.5
 
 export class Estacion
 {
-    constructor({ scene, colliders, x = 0, z = 44, loadModel, loadTexture, loadJson, simplify = null })
+    constructor({ scene, colliders, x = 0, z = 39.1, loadModel, loadTexture, loadJson, simplify = null, luz = null, detail = 1 })
     {
-        Object.assign(this, { scene, colliders, x, z, loadModel, loadTexture, loadJson, simplify })
+        Object.assign(this, { scene, colliders, x, z, loadModel, loadTexture, loadJson, simplify, detail })
+        this.luz = luz ?? new Luz(loadTexture)
         this.group = new THREE.Group(); this.group.position.set(x, 0, z); scene.add(this.group)
-        this.doors = []; this.fans = []; this.materials = new Map(); this.room = null; this.data = null; this.inside = null
-        this.lampsIn = uniform(0.6); this.lampsOut = uniform(0); this.daylight = uniform(1); this.near = uniform(0); this.dark = uniform(0)
-        this.interiorAt = 46; this.furnitureAt = 32; this.simpleAt = 75
+        this.doors = []; this.fans = []; this.clocks = []; this.room = null; this.data = null; this.inside = null; this.hour = 10.15
+        this.near = this.luz.near
+        this.interiorAt = 46; this.furnitureAt = 30; this.simpleAt = 60
     }
 
     async load()
     {
-        const [data, model, light] = await Promise.all([this.loadJson('estacion'), this.loadModel('estacion'), this.loadTexture('estacion_ext', false)])
-        this.data = data; light.flipY = false; light.wrapS = light.wrapT = THREE.ClampToEdgeWrapping; this.lightOut = light
-        this.shell = this.dress(model.scene, light, false); this.group.add(this.shell)
+        const [data, model, ext, nave] = await Promise.all([this.loadJson('estacion'), this.loadModel('estacion'), this.luz.bake('estacion_ext'), this.luz.bake('estacion_nave')])
+        this.data = data; this.luz.top = data.top
+        this.shell = model.scene
+        const parts = [...this.shell.children]
+        for(const p of parts) this.luz.dress(p, /nave|Nave/.test(p.name) ? nave : ext, false)
+        this.shell.traverse(o => { if(o.isMesh && this.simplify && !/glass|glow|decal/.test(o.material.name)) { const low = this.simplify(o.geometry); if(low) (this.detailed ??= []).push({ o, high: o.geometry, low }) } })
+        this.group.add(this.shell)
         const { x, z } = this
         for(const [bx, bz, hw, hd, rot, h] of data.boxes) this.colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot, h })
         for(const [cx, cz, r] of data.circles) this.colliders.circles.push({ x: x + cx, z: z + cz, r })
@@ -38,81 +40,50 @@ export class Estacion
             const box = { x: x + d.x, z: z + d.z, hw: d.w / 2, hd: 0.06, rot: d.rot, h: 0, off: false }
             this.colliders.boxes.push(box); this.doors.push({ ...d, box, open: 0, side: 1, want: false, nodes: [] })
         }
-        this.adopt(this.shell)
+        this.adopt(this.shell); this.hands(); this.air = new Ambiente(this)
     }
 
     async loadInterior()
     {
-        const [model, light] = await Promise.all([this.loadModel('estacion_interior'), this.loadTexture('estacion_int', false)])
-        light.flipY = false; light.wrapS = light.wrapT = THREE.ClampToEdgeWrapping
-        this.inside = this.dress(model.scene, light, true); this.group.add(this.inside); this.adopt(this.inside)
+        const [model, light] = await Promise.all([this.loadModel('estacion_interior'), this.luz.bake('estacion_int')])
+        this.inside = this.luz.dress(model.scene, light, true); this.group.add(this.inside); this.adopt(this.inside)
         this.inside.traverse(o => { if(/^fan_/.test(o.name) && !o.isMesh) this.fans.push(o) })
         const furniture = await this.loadModel('furniture'); this.furnish(furniture.scene)
     }
 
+    // segunda vía: sale de la general por un desvío al este, entra en la nave y muere en una topera; con vagones apartados
+    async yard(via)
+    {
+        const [z1, z2] = this.data.tracks, { x, z } = this, a = 6, b = 37, west = -33, L = this.luz, bend = u => { const t = THREE.MathUtils.clamp((u - a) / (b - a), 0, 1), s = t * t * t * (t * (6 * t - 15) + 10); return z2 + (z1 - z2) * s }
+        const samples = []; for(let u = west, s = 0; u < b - 1; u += 0.25) { const p = { u, z: bend(u), s }; if(samples.length) { const q = samples.at(-1); s += Math.hypot(p.u - q.u, p.z - q.z); p.s = s } samples.push(p) }
+        const total = samples.at(-1).s, frame = s => { const k = THREE.MathUtils.clamp(s / total * (samples.length - 1), 0, samples.length - 1.001), i = Math.floor(k), p = samples[i], q = samples[i + 1], t = k - i, l = Math.hypot(q.u - p.u, q.z - p.z); return { x: x + p.u + (q.u - p.u) * t, z: z + p.z + (q.z - p.z) * t, tx: (q.u - p.u) / l, tz: (q.z - p.z) / l } }
+        via.lay(frame, total, { skip: s => Math.abs(frame(s).z - z - z1) < 2.35, weeds: 2.4 })
+        via.single('topera', x + west + 0.4, z + z2, Math.PI); via.single('cambio', x + 31.5, z + z1 + 2.5, Math.PI)
+        // suelo de la playa de vías, entre los dos andenes: balasto viejo y apelmazado
+        const old = new THREE.MeshStandardNodeMaterial({ color: '#d3c8ba', roughness: 1 }), ground = new THREE.PlaneGeometry(74, 8.6), gu = ground.attributes.uv
+        for(let i = 0; i < gu.count; i++) gu.setXY(i, gu.getX(i) * 74 * 0.41, gu.getY(i) * 8.6 * 0.41)
+        old.map = L.map('st_ballast', 'a', true); old.normalMap = L.map('st_ballast', 'n'); ground.rotateX(-Math.PI / 2); const floor = new THREE.Mesh(ground, old); floor.position.set(3, 0.05, (z1 + z2) / 2); floor.receiveShadow = true; this.group.add(floor)
+        const [model, light] = await Promise.all([this.loadModel('mercancias'), L.bake('estacion_mercancias')]); L.dress(model.scene, light, false)
+        const pick = names => { const g = new THREE.Group(); for(const n of names) { const o = model.scene.getObjectByName(n); if(o) g.add(o.clone(true)) } return g }
+        for(const [names, u, turn] of [[['cerrado', 'ejeA_1', 'ejeA_2'], -26.4, 0], [['abierto', 'ejeB_1', 'ejeB_2'], -17.7, 0], [['cerrado', 'ejeA_1', 'ejeA_2'], -9, Math.PI]])
+        {
+            const g = pick(names); g.position.set(u, 0.3, z2); g.rotation.y = turn; this.group.add(g); this.colliders.boxes.push({ x: x + u, z: z + z2, hw: 4.3, hd: 1.4, rot: 0, h: 3.6 })
+        }
+    }
+
+    // agujas de todos los relojes: marcan la hora del juego
+    hands()
+    {
+        const ink = new THREE.MeshStandardNodeMaterial({ color: '#17120d', roughness: 0.5 }), blade = (w, l) => { const g = new THREE.BoxGeometry(w, l * 1.18, 0.008); g.translate(0, l * 0.41, 0); return g }
+        for(const [x, y, z, ry, r, inside] of this.data.clocks)
+        {
+            const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry
+            const h = new THREE.Mesh(blade(r * 0.075, r * 0.5), ink), m = new THREE.Mesh(blade(r * 0.05, r * 0.8), ink); h.position.z = 0.004; m.position.z = 0.012; g.add(h, m); this.group.add(g); this.clocks.push({ g, h, m, inside })
+        }
+    }
+
     // hojas de puerta: nodos con el origen en la bisagra
     adopt(root) { for(const d of this.doors) for(const l of d.leaves) { const node = root.getObjectByName(l.node); if(node) d.nodes.push({ node, dir: l.dir }) } }
-
-    dress(root, light, inside)
-    {
-        root.updateMatrixWorld(true)
-        root.traverse(o =>
-        {
-            if(!o.isMesh) return
-            const name = o.material.name.replace(/\.\d+$/, ''), flat = /glass|glow|decal/.test(name)
-            o.material = this.material(name, light, inside)
-            o.castShadow = !flat && (!inside || /door_/.test(o.parent?.name ?? '')); o.receiveShadow = !/glow/.test(name)
-            if(name === 'glass') o.renderOrder = 5
-            if(name === 'decal') o.renderOrder = 2
-            if(!flat && this.simplify && !inside) { const low = this.simplify(o.geometry); if(low) (this.detail ??= []).push({ o, high: o.geometry, low }) }
-        })
-        return root
-    }
-
-    material(name, light, inside)
-    {
-        const key = name + (inside ? '/in' : '')
-        if(this.materials.has(key)) return this.materials.get(key)
-        const m = new THREE.MeshStandardNodeMaterial(); this.materials.set(key, m); m.name = name
-        if(name === 'glow')
-        {
-            m.color.set('#fff1d0'); m.roughness = 0.4; m.emissiveNode = color('#ffc676').mul(inside ? this.lampsIn.mul(2.6) : this.lampsOut.mul(3.2).add(0.12)); return m
-        }
-        if(name === 'glass')
-        {
-            // de cerca, cristal; de lejos, reflejo oscuro de día y ventana encendida de noche
-            m.transparent = true; m.depthWrite = false; m.roughness = 0.08; m.side = THREE.DoubleSide
-            m.colorNode = mix(color('#2b3438'), color('#cfdcdc'), this.near); m.opacityNode = mix(float(0.93), float(0.16), this.near)
-            m.emissiveNode = color('#ffb45e').mul(this.dark).mul(mix(float(0.75), float(0.03), this.near)); return m
-        }
-        if(name === 'decal')
-        {
-            m.map = this.map('st_dirt', 'a', true); m.transparent = true; m.depthWrite = false; m.roughness = 0.95; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.opacity = 0.8
-            if(inside) m.aoNode = float(0.3); return m
-        }
-        const [tex, metal = 0, rough = 1, bump = 1, relief] = TEX[name] ?? [null]
-        m.vertexColors = true; m.metalness = metal; m.roughness = rough
-        if(tex) { m.map = this.map(tex, 'a', true); if(bump) { m.normalMap = this.map(relief ?? tex, 'n'); m.roughnessMap = this.map(relief ?? tex, 'r') } }
-        if(name === 'mirrorm') m.color.set('#b9c2c2')
-        if(name === 'plant') m.side = THREE.DoubleSide
-        this.lit(m, texture(light, uv(1)).rgb.mul(attribute('_light', 'vec4').rgb), inside, true)
-        return m
-    }
-
-    // suma la luz horneada al material. bake = (oclusión, lámparas, ventanas)
-    lit(m, bake, inside, tinted)
-    {
-        const albedo = tinted ? materialColor.rgb.mul(vertexColor().rgb) : materialColor.rgb, top = this.data.top
-        const lamps = bake.y.mul(bake.y).mul(top.lamp).mul(inside ? this.lampsIn : this.lampsOut), sky = bake.z.mul(bake.z).mul(top.day).mul(this.daylight)
-        const glow = m.metalness > 0.6 ? 0.75 : 1
-        m.emissiveNode = inside ? albedo.mul(color('#ffc98a').mul(lamps.mul(1.3)).add(vec3(0.86, 0.95, 1.08).mul(sky.mul(2.3)))).mul(glow) : albedo.mul(color('#ffb866')).mul(lamps.mul(1.3))
-        m.aoNode = inside ? bake.x.mul(m.metalness > 0.6 ? 0.5 : 0.22) : bake.x
-    }
-
-    map(name, kind, srgb = false)
-    {
-        const t = this.loadTexture(`${name}_${kind}`, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.flipY = /^st_atlas/.test(name) || /^st_dirt/.test(name) ? false : t.flipY; if(srgb) t.colorSpace = THREE.SRGBColorSpace; return t
-    }
 
     // muebles escaneados (los mismos de las casas), cada uno con la luz que le toca en su sitio
     furnish(library)
@@ -134,7 +105,7 @@ export class Estacion
                 const s = part.material, m = new THREE.MeshStandardNodeMaterial()
                 for(const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'roughness', 'metalness', 'side']) if(s[k] !== undefined && s[k] !== null) m[k] = s[k]
                 m.color.copy(s.color); if(s.transparent || s.alphaTest) m.alphaTest = 0.4
-                this.lit(m, uniform(new THREE.Vector3(...(p.l ?? [0.8, 0.5, 0.4]).map(v => Math.min(1, v * 1.3)))), true, false)
+                this.luz.lit(m, uniform(new THREE.Vector3(...(p.l ?? [0.8, 0.5, 0.4]).map(v => Math.min(1, v * 1.3)))), true, false)
                 const mesh = new THREE.Mesh(part.geometry, m); mesh.matrixAutoUpdate = false; mesh.matrix.multiplyMatrices(it.shift, part.matrix); mesh.receiveShadow = true; g.add(mesh)
             }
         }
@@ -148,24 +119,27 @@ export class Estacion
         return null
     }
 
-    update(dt, player, { night = 0 } = {})
+    update(dt, player, { night = 0, hour = null, sun = null, sunColor = null } = {})
     {
         if(!this.data) return
-        const p = player.position, lx = p.x - this.x, lz = p.z - this.z, far = Math.hypot(Math.max(0, Math.abs(lx) - 13), Math.max(0, Math.abs(lz + 3) - 6))
-        this.dark.value = night; this.lampsOut.value = night; this.lampsIn.value = 0.55 + night * 0.45; this.daylight.value = 1 - night * 0.93
-        const close = far < this.interiorAt
+        const p = player.position, lx = p.x - this.x, lz = p.z - this.z, far = Math.hypot(Math.max(0, Math.abs(lx) - 21), Math.max(0, Math.abs(lz + 3) - 6))
+        const close = far < this.interiorAt, show = close && !!this.inside
+        this.luz.night(night, this.near.value + ((show ? THREE.MathUtils.smoothstep(this.interiorAt - far, 0, 12) : 0) - this.near.value) * Math.min(1, dt * 4))
+        if(sun) this.luz.sun.value.copy(sun); if(sunColor) this.luz.sunColor.value.copy(sunColor)
         if(close && !this.asked) { this.asked = true; this.loadInterior().catch(e => { this.asked = false; console.warn('interior de la estación', e) }) }
-        const show = close && !!this.inside; if(this.inside) this.inside.visible = show; if(this.furniture) this.furniture.visible = far < this.furnitureAt
-        this.near.value += ((show ? THREE.MathUtils.smoothstep(this.interiorAt - far, 0, 12) : 0) - this.near.value) * Math.min(1, dt * 4)
+        if(this.inside) this.inside.visible = show; if(this.furniture) this.furniture.visible = far < this.furnitureAt
         const simple = far > this.simpleAt
-        if(this.detail && simple !== this.simple) { this.simple = simple; for(const e of this.detail) e.o.geometry = simple ? e.low : e.high }
+        if(this.detailed && simple !== this.simple) { this.simple = simple; for(const e of this.detailed) e.o.geometry = simple ? e.low : e.high }
+        this.hour = hour ?? (this.hour + dt / 3600) % 24
+        const minute = this.hour % 1, tick = Math.floor(minute * 60) / 60; for(const c of this.clocks) { c.g.visible = c.inside ? show : far < 90; c.m.rotation.z = -tick * Math.PI * 2; c.h.rotation.z = -(this.hour % 12) / 12 * Math.PI * 2 }
+        this.air?.update(dt, p, far, night)
 
         for(const d of this.doors)
         {
             if(!d.nodes.length) continue
             // en los ejes de la puerta: u a lo largo de la hoja, v hacia un lado u otro
             const dx = lx - d.x, dz = lz - d.z, c = Math.cos(d.rot), s = Math.sin(d.rot), u = dx * c - dz * s, v = dx * s + dz * c
-            const reach = Math.hypot(Math.max(0, Math.abs(u) - d.w / 2), v), level = p.y > 0.1 && p.y < 2.2, want = level && reach < (d.want ? AWAY : NEAR)
+            const reach = Math.hypot(Math.max(0, Math.abs(u) - d.w / 2), v), level = p.y > 0.3 && p.y < 2.6, want = level && reach < (d.want ? AWAY : NEAR)
             if(want !== d.want) { if(want && d.open < 0.05) d.side = Math.sign(v) || 1; d.want = want; this.onDoor?.(d, want) }
             if(!want && d.open < 0.001) { d.box.off = false; continue }
             // muelle suave: arranca despacio, acompaña y se asienta

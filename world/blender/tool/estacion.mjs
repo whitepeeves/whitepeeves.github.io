@@ -23,7 +23,7 @@ for(const mesh of root.listMeshes()) for(const p of mesh.listPrimitives())
         if(s === 'TEXCOORD_0') { const q = a.getArray(); for(let i = 0; i < q.length; i++) q[i] = Math.round(q[i] * 1024) / 1024 }
     }
 }
-for(const node of root.listNodes()) if(/^(door_|fan_)/.test(node.getName()))
+for(const node of root.listNodes()) if(/^(door_|fan_|bogie_|eje)/.test(node.getName()))
 {
     // piezas móviles: su luz va toda por vértice, así que apuntan a la franja blanca del mapa
     const m = node.getMesh(); for(const p of m.listPrimitives()) { const a = p.getAttribute('TEXCOORD_1'); if(a) for(let i = 0; i < a.getCount(); i++) a.setElement(i, [0.5, 0.992]) }

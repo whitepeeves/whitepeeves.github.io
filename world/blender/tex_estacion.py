@@ -182,6 +182,12 @@ def signs():
     for i, (n, t) in enumerate((('peligro', 'PROHIBIDO CRUZAR LAS VÍAS'), ('fumar', 'NO ESCUPIR EN EL SUELO'))): put(n, plate(t, 508, 80, W_, B, seed=40 + i), i * 512, y, 508, 80)
     for i, (t, bg, fg) in enumerate((('VINO TINTO', '#e9dcb8', '#6e1d1a'), ('ANÍS', '#d7e4dc', '#1c3b66'), ('ORUJO', '#efe3c4', '#24493c'), ('SIDRA', '#e7cf6d', '#3a2a1a'), ('COÑAC', '#2b1a12', '#e6c36a'), ('VERMÚ', '#8c2018', '#f6e2ae'))): put(f'etiqueta{i}', plate(t, 160, 80, bg, fg, AB, seed=50 + i), 1024 + i * 164, y, 160, 80)
     y += 84
+    put('correos', plate('CORREOS Y TELÉGRAFOS', 508, 96, '#e8ac20', '#7e1f1a', OS, seed=80), 822, 1003, 508, 96); im = Image.new('RGB', (840, 288), '#2a1a10'); d = ImageDraw.Draw(im); r = random.Random(5)
+    for i in range(12):
+        for j in range(4):
+            x0, y0_ = 6 + i * 70, 6 + j * 71; d.rectangle([x0, y0_, x0 + 62, y0_ + 63], fill='#150d08')
+            for k in range(r.randint(0, 7)): c = r.choice(('#efe6cf', '#e2d3ae', '#cfd8dc', '#d9b48a', '#f4eede')); x = x0 + 3 + k * 8 + r.randint(0, 2); d.rectangle([x, y0_ + r.randint(6, 24), x + 6, y0_ + 62], fill=c)
+    put('cartas', age(im, .3, 81), 1334, 1003, 280, 96)
     # cuadros al óleo sencillos, lomos de libros, bandera, billetes
     for i in range(3):
         im = grad(640, 440, [((0, '#d8b98a'), (1, '#8f8a6a')), ((0, '#7d9bb0'), (1, '#c9b48e')), ((0, '#3b3a52'), (1, '#b56a4a'))][i]); d = ImageDraw.Draw(im); [hills(d, 640, 220 + k * 55, 45 - k * 9, [('#6f7f68', '#4e5f45', '#39452f'), ('#66808a', '#5b6b45', '#6d5a34'), ('#4a3a4c', '#33293a', '#1f1a22')][i][k], 60 + i * 5 + k, 440) for k in range(3)]

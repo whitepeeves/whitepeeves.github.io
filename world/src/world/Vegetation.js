@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { tread } from '../engine/Tread.js'
-import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry, cameraPosition } from 'three/tsl'
+import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, uniform, texture, normalViewGeometry, cameraPosition, positionWorld, mix, vec4, length, normalize, dot, max, pow } from 'three/tsl'
 import { day } from './daylight.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
 import { WORLD_RADIUS, FIELDS, PENS, CASTLE } from '../config.js'
@@ -22,8 +22,10 @@ function barkLike(src)
     return m
 }
 
-function leafMaterial(src, glow)
+function leafMaterial(src, glow, geometry)
 {
+    if(!geometry.boundingBox) geometry.computeBoundingBox()
+    const bb = geometry.boundingBox, low = bb.min.y, high = bb.max.y, wide = Math.max(0.1, (bb.max.x - bb.min.x) / 2)
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide })
     m.map = src.map
     m.map.anisotropy = 4
@@ -31,8 +33,13 @@ function leafMaterial(src, glow)
     m.vertexColors = true
     // normales del volumen de la copa también en la cara trasera (sin invertirse)
     m.normalNode = normalViewGeometry.normalize()
-    // un poco de luz atravesando las hojas
-    m.emissiveNode = texture(src.map).rgb.mul(attribute('color').rgb).mul(glow).mul(day.ambient)
+    // dentro y abajo de la copa llega menos luz; arriba, las hojas nuevas son más claras
+    const leaf = texture(src.map), rise = smoothstep(low, high, positionLocal.y), inner = smoothstep(0.1, 0.75, length(positionLocal.xz).div(wide))
+    const shade = mix(float(0.62), float(1.12), rise.mul(0.65).add(inner.mul(0.35)))
+    m.colorNode = vec4(leaf.rgb.mul(shade.toVarying()), leaf.a)
+    // un poco de luz atravesando las hojas, y mucha más al mirar hacia el sol
+    const back = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), day.sun), 0), 3)
+    m.emissiveNode = leaf.rgb.mul(attribute('color').rgb).mul(day.ambient.mul(glow).add(vec3(1.05, 1.15, 0.45).mul(back.mul(0.55)).mul(day.shine).mul(rise.mul(0.6).add(0.4))))
     return m
 }
 
@@ -145,7 +152,7 @@ export class Vegetation
             const src = this.assets.trees[kind]
             const trunkMat = kind === 'birch' ? barkLike(src.trunk.material) : fromLibrary('bark_' + kind)
             trunkMat.positionNode = this.swayNode(2.0, 6.0, 0.1)
-            const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : kind === 'pine' ? 0.12 : 0.2)
+            const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : kind === 'pine' ? 0.12 : 0.2, src.canopy.geometry)
             canopyMat.positionNode = this.swayNode(2.2, kind === 'pine' ? 9.0 : 7.0, kind === 'pine' ? 0.28 : 0.5)
             src.canopy.geometry.computeBoundingBox()
             const box = src.canopy.geometry.boundingBox
@@ -208,7 +215,7 @@ export class Vegetation
         geometry.scale(0.27, 0.25, 0.27)
         geometry.translate(0, -0.12, 0)
         geometry.userData = { far: thinCanopy(geometry) }
-        const material = leafMaterial(src.material, 0.14)
+        const material = leafMaterial(src.material, 0.14, src.geometry)
         material.positionNode = this.swayNode(0.1, 1.2, 0.22).add(tread.pushNode(attribute('instOffset', 'vec2')).mul(vec3(0.2, -0.16, 0.2)).mul(smoothstep(0, 0.9, positionLocal.y)))
         for(const list of cells(items, 48))
         {

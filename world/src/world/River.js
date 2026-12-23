@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { tread } from '../engine/Tread.js'
 import { attribute, texture, vec2, vec3, float, time, normalize, smoothstep, mix, sin, uniform, positionWorld, positionLocal, uv, color, abs, instanceIndex, hash, fract, positionView, pow } from 'three/tsl'
 import { day } from './daylight.js'
@@ -166,6 +167,13 @@ export class River
             const at = riverAt(x, z); if(!at) continue
             spots.push({ x, z, y: bedProfile(at.d, at) - 0.12 * s, s: inside && this.rand() < 0.3 ? s * 1.6 : s, wet: at.d < at.w, kind: Math.floor(this.rand() * assets.boulders.length), rot: this.R(0, 6.28), rand: this.rand() })
         }
+        // y guijarros menudos en la orilla, donde el agua los va dejando
+        for(let k = 0; k < 900; k++)
+        {
+            const list = k < 560 ? RIVERS[0] : RIVERS[1], r = list[Math.floor(this.rand() * (list.length - 22))], off = (r.w + this.R(-0.45, 0.8)) * (this.rand() < 0.5 ? -1 : 1), s = this.R(0.07, 0.2)
+            const x = r.x - r.tz * off + this.R(-1, 1), z = r.z + r.tx * off + this.R(-1, 1), at = riverAt(x, z); if(!at) continue
+            spots.push({ x, z, y: bedProfile(at.d, at) - 0.3 * s, s, wet: at.d < at.w, kind: Math.floor(this.rand() * assets.boulders.length), rot: this.R(0, 6.28), rand: this.rand() })
+        }
         const blocked = [...trackSamples(3).map(p => ({ x: p.x, z: p.z, r: 3 })), ...buildPaths().flatMap(p => p.points.map(([x, z]) => ({ x, z, r: 2.6 })))]
         const list = spots.filter(p => blocked.every(b => Math.hypot(b.x - p.x, b.z - p.z) > b.r + p.s))
         assets.placeBoulders(this.scene, list, 46, this.colliders)
@@ -223,7 +231,13 @@ export class River
         const boxes = new Map()
         const box = (name, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0) =>
         {
-            const geo = new THREE.BoxGeometry(sx, sy, sz)
+            // cantos gastados y caras un poco irregulares
+            const geo = new RoundedBoxGeometry(sx, sy, sz, 1, Math.min(0.045, Math.min(sx, sy, sz) * 0.32)), at = geo.attributes.position, seed = this.rand() * 40, rough = Math.min(0.022, Math.min(sx, sy, sz) * 0.12)
+            for(let i = 0; i < at.count; i++)
+            {
+                const a = at.getX(i), b = at.getY(i), c = at.getZ(i)
+                at.setXYZ(i, a + Math.sin(b * 23 + c * 17 + seed) * rough, b + Math.sin(c * 19 + a * 13 + seed * 2) * rough, c + Math.sin(a * 29 + b * 11 + seed * 3) * rough)
+            }
             // la textura va en metros y cada pieza cae en un trozo distinto
             const u = geo.attributes.uv, n = geo.attributes.normal, o = [this.rand(), this.rand()]
             for(let i = 0; i < u.count; i++) { const ax = Math.abs(n.getX(i)) > 0.5, ay = Math.abs(n.getY(i)) > 0.5; u.setXY(i, u.getX(i) * (ax ? sz : sx) * 0.7 + o[0], u.getY(i) * (ay ? sz : sy) * 0.7 + o[1]) }
@@ -342,7 +356,7 @@ export class River
             {
                 const base = position.length / 3
                 position.push(...geo.attributes.position.array); normal.push(...geo.attributes.normal.array); uvs.push(...geo.attributes.uv.array)
-                for(const i of geo.index.array) index.push(base + i)
+                if(geo.index) { for(const i of geo.index.array) index.push(base + i) } else for(let i = 0; i < geo.attributes.position.count; i++) index.push(base + i)
             }
             const g = new THREE.BufferGeometry()
             g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(index); if(name === 'iron' || name === 'rust') g.userData.far = g // las celosías finas no se simplifican

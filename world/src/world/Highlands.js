@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Mason, stuff } from './mason.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
-import { TRAILS, PADS, PONDS, pad, near, trail, sample, slope, shore, clear, aridity, coldness, autumn, golden, ashes } from './wild.js'
+import { GRID, TRAILS, PADS, PONDS, pad, near, trail, sample, slope, shore, clear, aridity, coldness, autumn, golden, ashes } from './wild.js'
 import { leafFall } from './Horizon.js'
 import { TUNNELS } from '../config.js'
 import { border, beyond, rim } from './bounds.js'
@@ -80,6 +80,20 @@ export class Highlands
         }
         for(const it of list) if(it.s > 0.42) this.colliders.circles.push({ x: it.x, z: it.z, r: it.s * 0.75, ghost: true })
         this.assets.placeBoulders(this.scene, list, 120, this.colliders)
+        // canchales: bloques caídos al pie de los cortados de toda la isla, que rompen la ladera lisa
+        const scree = [], { x0, z0, cell, w, h } = GRID
+        for(let guard = 0, n = 0; n < 650 && guard < 60000; guard++)
+        {
+            const x = x0 + R(20, (w - 20) * cell), z = z0 + R(20, (h - 20) * cell), s = slope(x, z, 3), y = sample(x, z)
+            if(y < 4 || s < 0.42 || s > 1.0 || aridity(x, z) > 0.5 || !clear(x, z, 3)) continue
+            // solo donde por encima hay pared
+            const gx = sample(x + 3, z) - sample(x - 3, z), gz = sample(x, z + 3) - sample(x, z - 3), l = Math.hypot(gx, gz) || 1
+            if((sample(x + gx / l * 14, z + gz / l * 14) - y) / 14 < 0.75) continue
+            n++; const black = ashes(x, z) > 0.5, kind = () => black ? [1, 3, 6][Math.floor(rand() * 3)] : Math.floor(rand() * kinds)
+            for(let k = 0; k < 7; k++) { const a = R(0, 6.28), d = k ? R(1, 6) : 0, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d, q = k ? R(0.25, 1) : R(1.4, 3); if(clear(X, Z, q)) scree.push({ x: X, z: Z, y: sample(X, Z) - q * 0.4, s: q, kind: kind(), rot: R(0, 6.28), rand: rand() }) }
+        }
+        for(const it of scree) if(it.s > 0.42) this.colliders.circles.push({ x: it.x, z: it.z, r: it.s * 0.75, ghost: true })
+        this.assets.placeBoulders(this.scene, scree, 240, this.colliders)
     }
 
     // ── Al borde de la senda: escalones, pasamanos e hitos

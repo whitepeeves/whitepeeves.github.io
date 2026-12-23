@@ -47,7 +47,11 @@ export function mountainMaterial(noises)
         // estratos inclinados en la caliza y franjas de colores en la arenisca
         const blur = dist.div(90).add(2.6).clamp(2.6, 6)
         const dip = p.y.add(p.x.mul(0.16)).add(mid.mul(2.4)), band = texture(noise, vec2(dip.mul(0.05), flat.x.add(flat.y).mul(0.0021))).level(blur).r
-        const grey = crag.mul(2.0).mul(mix(color('#6d7176'), color('#a9a69d'), band.mul(0.65).add(mid.mul(0.35)))).mul(fine.mul(0.55).add(0.72))
+        const grey = crag.mul(2.0).mul(mix(color('#6d7176'), color('#a9a69d'), band.mul(0.65).add(mid.mul(0.35)))).mul(fine.mul(0.55).add(0.72)).toVar()
+        // canales que bajan por la pared y repisas con el canto claro y la sombra debajo: la roca deja de ser lisa
+        const run = flat.x.add(flat.y.mul(0.83)), flute = texture(noise, vec2(run.mul(0.047).add(fine.mul(0.06)), p.y.mul(0.0045))).level(blur.sub(1.6)).r, ledge = texture(noise, vec2(run.mul(0.004), p.y.add(mid.mul(7)).mul(0.052))).level(blur.sub(1.6)).r
+        const relief = mix(float(1), float(0.6), smoothstep(0.47, 0.3, flute)).mul(mix(float(1), float(1.22), smoothstep(0.55, 0.72, flute))).mul(mix(float(1), float(0.68), smoothstep(0.46, 0.34, ledge))).mul(mix(float(1), float(1.18), smoothstep(0.58, 0.7, ledge)))
+        grey.mulAssign(mix(float(1), relief, wall.mul(0.85).add(0.15)))
         const lichen = mix(grey, grey.mul(color('#b9b27c')).mul(1.35), smoothstep(0.55, 0.75, grain.mul(0.5).add(mid.mul(0.5))).mul(0.5))
         const layer = p.y.add(mid.mul(2.6)).add(fine.mul(0.35)), s1 = texture(noise, vec2(layer.mul(0.046), 0.31)).level(blur).r, s2 = sin(layer.mul(2.3).add(sin(layer.mul(0.71)).mul(2))).mul(0.5).add(0.5).mul(smoothstep(260, 60, dist))
         const ochre = mix(mix(color('#74463a'), color('#ab7557'), smoothstep(0.3, 0.6, s1)), color('#ccab8a'), smoothstep(0.6, 0.85, s1.add(s2.mul(0.07))))

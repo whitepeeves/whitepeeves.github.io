@@ -7,8 +7,10 @@ import { cull } from './Chunks.js'
 // Coloca la Calle Mayor. Devuelve sus árboles para plantarlos con los del juego (copas buenas, mismo viento).
 export class Street
 {
-    constructor({ scene, colliders, assets, interiors })
+    constructor({ scene, colliders, assets, interiors, vapour })
     {
+        // chimeneas de la calle: boca de cada una, en metros del mundo
+        for(const [x, y, z] of [[38.3, 7, 87], [47.6, 8, 88.1], [61.2, 9.8, 86], [34.6, 7.7, 59.6], [48.4, 7.75, 60.2], [68.1, 8.05, 60.3], [79.6, 7.55, 59]]) vapour.chimney(scene, x, y, z)
         const model = assets.avenue
         const group = new THREE.Group()
         group.position.set(AVENUE.x, 0, AVENUE.z)

@@ -1,6 +1,4 @@
 import * as THREE from 'three/webgpu'
-import { uv, smoothstep, color, attribute, float, texture, vec2, time } from 'three/tsl'
-import { day } from './daylight.js'
 import { STATION } from '../config.js'
 import { trackSamples, halts } from './shapes.js'
 import { loadModel } from './glb.js'
@@ -17,9 +15,9 @@ const CIRCLES = [[-4.3, 2.72, 0.17], [-1.45, 2.72, 0.17], [1.45, 2.72, 0.17], [4
 
 export class Train
 {
-    constructor({ scene, colliders, noises })
+    constructor({ scene, colliders, vapour })
     {
-        this.scene = scene; this.colliders = colliders; this.perlin = noises.perlin
+        this.scene = scene; this.colliders = colliders; this.vapour = vapour
         const { x, z } = STATION
         for(const [bx, bz, hw, hd, rot] of BOXES) colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot, h: hw > 4 ? 5.5 : 0 })
         for(const [cx, cz, r] of CIRCLES) colliders.circles.push({ x: x + cx, z: z + cz, r })
@@ -63,27 +61,7 @@ export class Train
             return { group, model, wheels, detail, simple: false }
         })
         this.rods = Object.fromEntries(['coupling', 'connecting', 'piston'].flatMap(n => ['R', 'L'].map(s => [n + s, this.cars[0].model.getObjectByName(`rod_${n}_${s}`)])))
-        this.vapour()
         this.place(0)
-    }
-
-    // humo de la chimenea y vapor de los cilindros
-    vapour()
-    {
-        const N = this.count = 46, g = new THREE.PlaneGeometry(1, 1)
-        this.fade = new THREE.InstancedBufferAttribute(new Float32Array(N * 2), 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('fade', this.fade)
-        const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), f = attribute('fade', 'vec2'), c = uv().sub(0.5)
-        const lump = texture(this.perlin, uv().mul(0.33).add(vec2(f.y.mul(7), time.mul(0.03)))).r
-        m.colorNode = color('#d9d6d2').mul(float(0.72).add(uv().y.mul(0.3)).add(lump.sub(0.5).mul(0.35))).mul(day.ambient)
-        m.opacityNode = smoothstep(0.5, 0.08, c.length().add(lump.sub(0.5).mul(0.42))).mul(f.x)
-        this.smoke = new THREE.InstancedMesh(g, m, N); this.smoke.frustumCulled = false; this.smoke.renderOrder = 7
-        this.puffs = Array.from({ length: N }, () => ({ p: new THREE.Vector3(0, -50, 0), v: new THREE.Vector3(), age: 99, life: 1, size: 1, dark: 0 }))
-        this.scene.add(this.smoke); this.cursor = 0; this.beat = 0
-    }
-    puff(x, y, z, vx, vy, vz, life, size, strength)
-    {
-        const q = this.puffs[this.cursor++ % this.count]
-        q.p.set(x, y, z); q.v.set(vx, vy, vz); q.age = 0; q.life = life; q.size = size; q.dark = strength
     }
 
     at(s)
@@ -139,6 +117,39 @@ export class Train
         return false
     }
 
+    whistle() { this.blow = [[0, 0.45], [0.75, 2.05]]; this.blowing = 0 }
+
+    // Cada vapor sale de su sitio: humo a golpes de émbolo por la chimenea, purga de los cilindros al
+    // arrancar, válvula de seguridad en las paradas, silbato y fugas entre las ruedas.
+    steam(dt, player)
+    {
+        const loco = this.cars[0].group, V = this.vapour, v = this.speed, t = this.clock = (this.clock ?? 0) + dt
+        if(!V || Math.hypot(loco.position.x - player.position.x, loco.position.z - player.position.z) > 170) return
+        const c = Math.cos(loco.rotation.y), n = Math.sin(loco.rotation.y), R = (a, b) => a + Math.random() * (b - a)
+        // punto y velocidad en los ejes de la locomotora (x adelante, z a la derecha)
+        const jet = (x, y, z, vx, vy, vz, o) => V.emit(loco.position.x + x * c + z * n, y, loco.position.z - x * n + z * c, (vx + v * 0.6) * c + vz * n, vy, -(vx + v * 0.6) * n + vz * c, o)
+        const every = (name, gap) => { const k = this.timers ??= {}; k[name] = (k[name] ?? 0) - dt; if(k[name] > 0) return false; k[name] = gap; return true }
+
+        const working = this.wait <= 0 && v > 0.05, climb = working && v < CRUISE * 0.92 // cuando tira, humo más denso
+        this.beat = (this.beat ?? 0) + dt * (1.1 + v * 0.56)
+        if(working && this.beat > 1)
+        {
+            this.beat %= 1
+            const slow = v < 3, many = slow ? 7 : 4
+            for(let k = 0; k < many; k++) jet(1.85, 3.45 + k * 0.3, R(-0.05, 0.05), R(-0.3, 0.3), (slow ? 6.4 : 4.8) - k * (slow ? 0.65 : 0.9) + v * 0.12, R(-0.4, 0.4), { life: slow ? 6 : 4.4, size: slow ? 0.75 : 0.7, grow: slow ? 4.2 : 3.6, alpha: climb ? 0.92 : 0.85, tone: climb ? 0.66 + k * 0.05 : 0.8, fade: 0.9, ember: 1.6, drag: 1.15, rise: 1.0 })
+        }
+        if(!working && every('idle', 0.2)) jet(1.85, 3.45, 0, 0, 1.9, 0, { life: 4.6, size: 0.5, grow: 3.8, alpha: 0.52, tone: 0.86, drag: 0.8, rise: 0.8 })
+        if(working && v < 3.4 && every('cocks', 0.09)) for(const s of [-1, 1]) jet(2.35, 0.5, s * 1.0, 0.7, 0.25, s * R(2.6, 4), { life: 1.7, size: 0.34, grow: 4.4, alpha: 0.6 * (1 - v / 4), tone: 1.06, drag: 2.2, rise: 0.5 })
+        if(!working && Math.sin(t * 0.55) > 0.45 && every('valve', 0.06)) jet(-0.75, 3.0, 0, R(-0.3, 0.3), 6.5, R(-0.3, 0.3), { life: 1.7, size: 0.2, grow: 7, alpha: 0.5, tone: 1.08, drag: 1.9, rise: 1.1, fade: 1.6 })
+        if(every('leak', 0.32)) jet(R(-1.5, 1.6), 0.45, R(-0.6, 0.6), 0, 0.2, R(-0.8, 0.8), { life: 1.6, size: 0.4, grow: 2.4, alpha: 0.24, tone: 1, drag: 1.4, rise: 0.35 })
+        if(this.blow)
+        {
+            this.blowing += dt
+            if(this.blow.some(([a, b]) => this.blowing > a && this.blowing < b) && every('blow', 0.05)) jet(-1.15, 3.1, 0.25, 0, 9, 0.8, { life: 1.5, size: 0.22, grow: 7, alpha: 0.75, tone: 1.1, drag: 2.4, rise: 0.9, fade: 1.7 })
+            if(this.blowing > 2.2) this.blow = null
+        }
+    }
+
     update(dt, elapsed, player, wind)
     {
         if(!this.cars) return
@@ -178,30 +189,7 @@ export class Train
             if(simple !== car.simple) { car.simple = simple; for(const e of car.detail) { e.o.geometry = simple ? e.low : e.high } }
         }
 
-        // bocanadas al ritmo de los émbolos
-        const loco = this.cars[0].group, c = Math.cos(loco.rotation.y), n = Math.sin(loco.rotation.y), world = (x, y, z) => [loco.position.x + x * c + z * n, y, loco.position.z - x * n + z * c]
-        this.beat += dt * (0.7 + this.speed * 0.62)
-        if(this.beat > 1)
-        {
-            this.beat = 0; const [x, y, z] = world(1.85, 3.45, 0), v = this.speed
-            this.puff(x, y, z, c * v * 0.55, 2.2 + v * 0.28, -n * v * 0.55, 4.2, 0.55 + v * 0.05, 0.34 + v * 0.035)
-            if(v < 3.2) for(const side of [-1, 1]) { const [sx, sy, sz] = world(1.9, 0.55, side * 1.05); this.puff(sx, sy, sz, n * side * 1.5, 0.35, c * side * 1.5, 1.3, 0.35, v < 0.1 ? 0.12 : 0.32) }
-        }
-        const cam = player.camera?.position ?? player.position, m = this.m ??= new THREE.Matrix4(), q = this.q ??= new THREE.Quaternion(), e = this.e ??= new THREE.Euler(0, 0, 0, 'YXZ'), s3 = this.s3 ??= new THREE.Vector3(), air = wind.at(loco.position.x, loco.position.z)
-        this.puffs.forEach((p, i) =>
-        {
-            p.age += dt; const t = p.age / p.life
-            if(t < 1)
-            {
-                p.v.x += (air.x * 0.65 - p.v.x) * dt * 0.9; p.v.z += (air.z * 0.65 - p.v.z) * dt * 0.9; p.v.y += (0.55 - p.v.y) * dt * 0.8
-                p.p.addScaledVector(p.v, dt)
-            }
-            const size = t < 1 ? p.size * (1 + t * 4.4) : 0
-            e.set(-Math.atan2(cam.y - p.p.y, Math.hypot(cam.x - p.p.x, cam.z - p.p.z)), Math.atan2(cam.x - p.p.x, cam.z - p.p.z), 0)
-            this.smoke.setMatrixAt(i, m.compose(p.p, q.setFromEuler(e), s3.setScalar(size)))
-            this.fade.setXY(i, t < 1 ? p.dark * Math.sin(Math.min(1, t * 5) * Math.PI / 2) * (1 - t) ** 1.3 : 0, (i * 0.37) % 1)
-        })
-        this.smoke.instanceMatrix.needsUpdate = true; this.fade.needsUpdate = true
+        this.steam(dt, player)
 
         // viajero en la plataforma trasera del vagón
         if(this.rider)

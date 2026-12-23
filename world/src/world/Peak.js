@@ -32,7 +32,7 @@ function flakeTexture()
 // El monte nevado: ladera con senda, casa de la cumbre, carámbanos, pinos nevados, huellas y nevadas.
 export class Peak
 {
-    constructor({ scene, noises, colliders, assets, interiors })
+    constructor({ scene, noises, colliders, assets, interiors, vapour })
     {
         this.interiors = interiors
         this.scene = scene
@@ -40,7 +40,7 @@ export class Peak
         this.colliders = colliders
         this.noises = noises
         this.rand = mulberry32(909)
-        this.smoke = []
+        this.vapour = vapour
         this.mountain()
         this.rails()
         this.summit(assets)
@@ -261,13 +261,7 @@ export class Peak
         }
 
         // humo de la chimenea
-        const puffGeometry = new THREE.IcosahedronGeometry(0.22, 2)
-        for(let i = 0; i < 8; i++)
-        {
-            const puff = new THREE.Mesh(puffGeometry, new THREE.MeshBasicNodeMaterial({ color: '#e4e6ea', transparent: true, depthWrite: false }))
-            puff.userData.t = i / 8
-            group.add(puff); this.smoke.push(puff)
-        }
+        this.vapour.chimney(group, -3.0, 7.0, -0.2)
 
         const snow = new THREE.MeshStandardNodeMaterial({ color: SNOW, roughness: 0.82 })
         const coal = new THREE.MeshStandardNodeMaterial({ color: '#1c1a19', roughness: 0.9 })
@@ -454,14 +448,6 @@ export class Peak
     update(dt, elapsed, camera, player, wind)
     {
         this.step(player)
-        for(const puff of this.smoke)
-        {
-            const t = puff.userData.t = (puff.userData.t + dt * 0.09) % 1
-            const r = puff.parent.rotation.y, wx = Math.sin(wind.angle), wz = Math.cos(wind.angle), k = (0.5 + wind.gust * 5) * t * (0.4 + t)
-            puff.position.set(-3.0 + (wx * Math.cos(r) - wz * Math.sin(r)) * k + Math.sin(t * 8 + puff.id) * 0.15, 7.0 + t * (4.4 - wind.gust * 2), -0.2 + (wx * Math.sin(r) + wz * Math.cos(r)) * k)
-            puff.scale.setScalar(0.7 + t * 2.6)
-            puff.material.opacity = Math.sin(Math.min(t * 1.4, 1) * Math.PI) * 0.3 * (1 - t * 0.5)
-        }
         // nieva a ratos: 45 s nevando de cada 100
         const cycle = elapsed % 100
         const wanted = this.force ?? (cycle < 45 ? Math.min(1, cycle / 6, (45 - cycle) / 6) : 0)

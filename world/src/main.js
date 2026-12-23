@@ -21,6 +21,7 @@ import { Flora } from './world/Flora.js'
 import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
 import { Peak } from './world/Peak.js'
+import { Vapour } from './world/Vapour.js'
 import { Sound } from './game/Sound.js'
 import { Daylight, day } from './world/daylight.js'
 import { AVENUE_CIRCLES, avenueWorld } from './world/avenue.js'
@@ -138,17 +139,18 @@ async function main()
     setProgress(0.6, 'Creando árboles y flores…')
     const colliders = new Colliders()
     const interiors = new Interiors({ scene, colliders, assets, sun, noises })
-    const street = new Street({ scene, colliders, assets, interiors })
+    const vapour = new Vapour({ scene, noises, count: quality.vapour })
+    const street = new Street({ scene, colliders, assets, interiors, vapour })
     const vegetation = new Vegetation({ scene, wind, shapes, colliders, quality, assets, planted: street.trees })
 
     setProgress(0.65, 'Construyendo la cabaña…')
     const zone = CABIN
-    const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets, interiors })
+    const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets, interiors, vapour })
     const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: assets.trees.oak.trunk.material })
     new Horizon({ scene, map: assets.treeline, noises })
     const sea = new Sea({ scene, noises, colliders, sunDirection, assets })
-    const river = new River({ scene, colliders, assets, noises, sunDirection, wind, mask })
-    const peak = new Peak({ scene, noises, colliders, assets, interiors })
+    const river = new River({ scene, colliders, assets, noises, sunDirection, wind, mask, detail: quality.vapour })
+    const peak = new Peak({ scene, noises, colliders, assets, interiors, vapour })
     new Farm({ scene, colliders, assets })
     const ambient = new Ambient({ scene })
 
@@ -162,7 +164,7 @@ async function main()
     post.outputNode = mix(vec3(grey), lit.rgb, float(1.12)).mul(float(1).sub(vignette))
     const lampPosts = buildLamps({ scene, colliders, quality })
     buildSignpost({ scene, colliders })
-    const village = new Village({ scene, colliders, assets, interiors })
+    const village = new Village({ scene, colliders, assets, interiors, vapour })
     new Railway({ scene, colliders, assets })
     new Fields({ scene, colliders, wind, assets })
 
@@ -176,11 +178,11 @@ async function main()
     cameraRig.obstacles = colliders.boxes
 
     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
-    const train = new Train({ scene, colliders, noises })
+    const train = new Train({ scene, colliders, vapour })
     player.train = train; player.camera = camera
     const fireflies = new Fireflies({ scene, colliders })
-    train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle() }
-    train.onDepart = (name) => { sound.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
+    train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle(); train.whistle() }
+    train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
     // farolas del pueblo, de la Calle Mayor y de la estación
     const lampSpots = [...lampPosts.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-6.35, 2.35], [6.35, 2.35], [0, 2.3]].map(([x, z]) => ({ x: STATION.x + x, y: 3.1, z: STATION.z + z }))]
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
@@ -387,6 +389,7 @@ async function main()
         cloths.update(dt, wind, player.position)
         street.update(elapsed)
         river.update(dt, player)
+        river.fallsRig.update(dt, camera, vapour, elapsed)
         interiors.update(dt, elapsed, player)
         cameraRig.room = interiors.current?.room ?? null
         peak.update(dt, elapsed, camera, player, wind)
@@ -408,6 +411,7 @@ async function main()
         sun.position.copy(shadowFocus).add(sunOffset)
         sun.target.position.copy(shadowFocus)
         sound.update(dt, { player, camera, wind, peak, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play' })
+        camera.updateMatrixWorld(); vapour.update(dt, camera, wind)
         sky.update(camera.position)
         updateChunks(camera.position)
 
@@ -415,7 +419,7 @@ async function main()
         else renderer.render(scene, camera)
     })
 
-    window.__mundo = { sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
+    window.__mundo = { vapour, river, sound, daylight, train, animals, cloths, peak, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders, fireflies }
 }
 
 main().catch((err) =>

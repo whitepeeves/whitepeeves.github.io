@@ -52,6 +52,38 @@ export function rippleNormals(size = 512)
     return ripples = map
 }
 
+// Encaje de espuma: burbujas grandes que dejan hilos entre ellas (r), otra malla más fina (g) y manchas (b)
+let lace = null
+export function foamLace(size = 256)
+{
+    if(lace) return lace
+    const rand = mulberry32(91), data = new Uint8Array(size * size * 4)
+    const cells = (n) =>
+    {
+        const p = Array.from({ length: n * n }, () => [rand(), rand(), 0.75 + rand() * 0.5])
+        return (u, v) =>
+        {
+            const x = u * n, y = v * n, ix = Math.floor(x), iy = Math.floor(y); let a = 9, b = 9
+            for(let j = -2; j <= 2; j++) for(let i = -2; i <= 2; i++)
+            {
+                const q = p[((iy + j + n) % n) * n + (ix + i + n) % n], d = Math.hypot(ix + i + q[0] - x, iy + j + q[1] - y) * q[2]
+                if(d < a) { b = a; a = d } else if(d < b) b = d
+            }
+            return [b - a, a]
+        }
+    }
+    const big = cells(9), small = cells(26)
+    for(let j = 0; j < size; j++) for(let i = 0; i < size; i++)
+    {
+        const u = i / size, v = j / size, w = Math.sin(u * 12.566 + Math.sin(v * 6.283) * 1.4) * 0.012, h = Math.sin(v * 12.566 + Math.sin(u * 6.283 + 1) * 1.4) * 0.012
+        const A = big((u + h + 1) % 1, (v + w + 1) % 1), B = small((u - w + 1) % 1, (v + h + 1) % 1), o = (j * size + i) * 4
+        data[o] = 255 * Math.pow(Math.max(0, 1 - A[0] * 1.75), 1.6); data[o + 1] = 255 * Math.pow(Math.max(0, 1 - B[0] * 1.5), 1.4); data[o + 2] = 255 * Math.max(0, 1 - A[1] * 1.1); data[o + 3] = 255
+    }
+    const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true
+    return lace = t
+}
+
 // normal: vector unitario de la superficie · depth: metros de agua bajo el punto · bed(p): color del fondo
 // absorb: cuánto se pierde de rojo, verde y azul por metro · scatter: color del agua honda
 // banks: 0..1, cuánto tapan el cielo los árboles y la orilla en el reflejo rasante

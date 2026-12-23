@@ -1,5 +1,4 @@
 import * as THREE from 'three/webgpu'
-import { color } from 'three/tsl'
 import { day } from './daylight.js'
 import { HOUSES } from '../config.js'
 import { cull } from './Chunks.js'
@@ -17,15 +16,10 @@ const SOLIDS = {
 
 export class Village
 {
-    constructor({ scene, colliders, assets, interiors })
+    constructor({ scene, colliders, assets, interiors, vapour })
     {
-        this.smoke = []
         this.blades = []
         this.glass = new Set()
-        const smokeMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
-        smokeMat.colorNode = color('#d9d9d9').mul(day.ambient)
-        const puffGeometry = new THREE.IcosahedronGeometry(0.2, 2)
-
         for(const house of HOUSES)
         {
             const model = assets.village.getObjectByName(house.id).clone(true)
@@ -59,13 +53,7 @@ export class Village
                 this.blades.push(pivot)
             }
 
-            if(house.smoke) for(let i = 0; i < 6; i++)
-            {
-                const puff = new THREE.Mesh(puffGeometry, smokeMat.clone())
-                puff.userData = { t: i / 6, from: new THREE.Vector3(...house.smoke) }
-                group.add(puff)
-                this.smoke.push(puff)
-            }
+            if(house.smoke) vapour.chimney(group, ...house.smoke)
         }
     }
 
@@ -73,17 +61,6 @@ export class Village
     {
         this.turn = (this.turn ?? 0) + dt * (0.15 + wind.gust * 1.15)
         this.blades.forEach((b, i) => b.rotation.z = -this.turn - i)
-        for(const puff of this.smoke)
-        {
-            const data = puff.userData
-            data.t = (data.t + dt * 0.1) % 1
-            const t = data.t
-            // el penacho sube y se dobla con el viento (en los ejes de la casa)
-            const r = puff.parent.rotation.y, c = Math.cos(r), n = Math.sin(r), wx = Math.sin(wind.angle), wz = Math.cos(wind.angle), k = (0.4 + wind.gust * 4.4) * t * (0.4 + t)
-            puff.position.set(data.from.x + (wx * c - wz * n) * k + Math.sin(t * 7 + puff.id) * 0.12, data.from.y + t * (4.2 - wind.gust * 1.6), data.from.z + (wx * n + wz * c) * k)
-            puff.scale.setScalar(0.7 + t * 2.2)
-            puff.material.opacity = Math.sin(Math.min(t * 1.4, 1) * Math.PI) * 0.24 * (1 - t * 0.5)
-        }
         for(const m of this.glass) m.emissiveIntensity = 0.55 + day.night.value * 0.85 + Math.sin(elapsed * 7.3) * 0.02
     }
 }

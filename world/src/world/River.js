@@ -1,17 +1,18 @@
 import * as THREE from 'three/webgpu'
-import { attribute, texture, vec2, vec3, float, time, normalize, smoothstep, mix, sin, uniform, positionWorld, positionLocal, uv, color, abs, instanceIndex, hash, fract, positionView } from 'three/tsl'
+import { attribute, texture, vec2, vec3, float, time, normalize, smoothstep, mix, sin, uniform, positionWorld, positionLocal, uv, color, abs, instanceIndex, hash, fract, positionView, pow } from 'three/tsl'
 import { day } from './daylight.js'
 import { RIVER, BANK, FALLS, bedProfile, riverAt } from './river.js'
-import { shadeWater, rippleNormals } from './water.js'
+import { shadeWater, rippleNormals, foamLace } from './water.js'
 import { albedo, fromLibrary } from './materials.js'
 import { mulberry32, buildPaths, trackSamples } from './shapes.js'
+import { Falls } from './Falls.js'
 import { cull } from './Chunks.js'
 import { coastZ } from './coast.js'
 
 // El río: superficie que corre aguas abajo, cascada, rocas, puentes, juncos y salpicaduras del jugador.
 export class River
 {
-    constructor({ scene, colliders, assets, noises, sunDirection, wind, mask })
+    constructor({ scene, colliders, assets, noises, sunDirection, wind, mask, detail = 200 })
     {
         this.scene = scene
         this.colliders = colliders
@@ -20,13 +21,15 @@ export class River
         this.environment = assets.environment
         this.rand = mulberry32(777)
         this.stones = []
+        this.detail = detail
         this.bridges = []
         this.rocks(assets)
-        this.surface()
         this.waterfall(assets)
+        this.surface()
         this.crossings()
         this.reeds(wind)
         this.splashes()
+        this.flotsam()
     }
 
     R(a, b) { return a + this.rand() * (b - a) }
@@ -34,14 +37,21 @@ export class River
     surface()
     {
         // malla a lo largo del río: across -1..1, depth en metros, s avance; rocks = cercanía a piedras (espuma)
-        const across = Array.from({ length: 25 }, (_, k) => k / 12 - 1)
+        const across = Array.from({ length: 33 }, (_, k) => k / 16 - 1)
         const position = [], data = [], flow = [], index = []
         const push = (x, z, u, r) =>
         {
             const d = Math.hypot(u) * (r.w + 0.55)
             position.push(x, r.level + 0.0, z)
             let near = 0
-            for(const st of this.stones) { const q = Math.hypot(st.x - x, st.z - z) - st.r; if(q < 1.1) near = Math.max(near, 1 - Math.max(0, q) / 1.1) }
+            for(const st of this.stones)
+            {
+                const ex = x - st.x, ez = z - st.z; if(Math.abs(ex) > 7 || Math.abs(ez) > 7) continue
+                const q = Math.hypot(ex, ez) - st.r; if(q < 0.8) near = Math.max(near, 1 - Math.max(0, q) / 0.8)
+                // estela: dos bigotes que se abren aguas abajo
+                const down = ex * r.tx + ez * r.tz, off = Math.abs(ez * r.tx - ex * r.tz), arm = st.r * 0.85 + down * 0.2
+                if(down > 0 && down < 5.5) near = Math.max(near, (1 - down / 5.5) * 0.8 * Math.max(0, 1 - Math.abs(off - arm) / (0.28 + down * 0.07)))
+            }
             data.push(Math.max(0, r.level - bedProfile(Math.min(d, r.w + 0.5), r)), near)
             flow.push(u * r.w, r.s, r.tx, r.tz)
         }
@@ -55,10 +65,15 @@ export class River
                 push(x, z, Math.min(1, Math.hypot(lx, back) / (first.w + 0.55)), first); flow[flow.length - 4] = lx; flow[flow.length - 3] = -back
             }
         }
-        for(const r of RIVER)
+        for(let i = 0; i < RIVER.length - 1; i++)
         {
-            if(r.z > coastZ(r.x) + 6) break
-            for(const u of across) push(r.x - r.tz * u * (r.w + 0.55), r.z + r.tx * u * (r.w + 0.55), u, r)
+            const a = RIVER[i], b = RIVER[i + 1]
+            if(a.z > coastZ(a.x) + 6) break
+            for(let k = 0; k < 4; k++)
+            {
+                const t = k / 4, r = {}; for(const n in a) r[n] = a[n] + (b[n] - a[n]) * t
+                for(const u of across) push(r.x - r.tz * u * (r.w + 0.55), r.z + r.tx * u * (r.w + 0.55), u, r)
+            }
         }
         const n = across.length, count = position.length / 3 / n
         for(let j = 0; j < count - 1; j++) for(let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + n; index.push(a, b, a + 1, a + 1, b, b + 1) }
@@ -73,14 +88,19 @@ export class River
         const water = attribute('water', 'vec2'), f = attribute('flow', 'vec4')
         const depth = water.x, rock = water.y
         const along = vec2(f.x, f.y), dir = f.zw
-        // rizos estirados con la corriente: dos capas a distinta velocidad y una de remolinos lentos
-        const speed = float(1.15).sub(smoothstep(0.2, 0.0, depth).mul(0.5))
-        const lay = (k, stretch, v, off) => texture(map, vec2(along.x.mul(k), along.y.mul(k * stretch).sub(time.mul(v * k * stretch))).add(off)).xy.sub(0.5)
-        const swirl = texture(perlin, vec2(along.x.mul(0.16), along.y.mul(0.05).sub(time.mul(0.05)))).r.sub(0.5)
-        const n2 = lay(0.16, 0.5, 1.5, 0).mul(0.5).add(lay(0.43, 0.62, 1.05, 0.4).mul(0.45)).add(lay(1.1, 0.7, 0.9, 0.13).mul(0.22)).add(swirl.mul(0.25))
-        const strength = mix(float(0.24), float(0.75), rock).mul(speed)
-        // del sistema del río (a través, a lo largo) al mundo
-        const tilt = vec2(n2.x.mul(dir.y.negate()).add(n2.y.mul(dir.x)), n2.x.mul(dir.x).add(n2.y.mul(dir.y))).mul(strength)
+        // rizos que bajan con la corriente: tres tamaños, más rápidos por el centro del cauce
+        const middle = smoothstep(0.15, 0.8, depth), away = positionWorld.xz.sub(vec2(FALLS.x, this.fallsRig.z + this.fallsRig.poolZ + 0.15))
+        const reach = vec2(away.x.abs().sub(this.fallsRig.half * 0.8).max(0).mul(away.x.sign()), away.y), far = reach.length().max(0.001), radial = reach.div(far)
+        const poolish = smoothstep(11, 5, far), calm = float(1).sub(poolish.mul(0.75))
+        const lay = (k, stretch, v, off) => texture(map, vec2(along.x.mul(k), along.y.sub(time.mul(v)).mul(k * stretch)).add(off)).xy.sub(0.5)
+        const swirl = texture(perlin, vec2(along.x.mul(0.16), along.y.mul(0.05).sub(time.mul(0.07)))).r.sub(0.5)
+        const n2 = lay(0.15, 0.42, 2.05, 0).mul(0.75).add(lay(0.42, 0.5, 1.7, 0.4).mul(0.55)).add(lay(1.1, 0.7, 1.35, 0.13).mul(0.24)).add(swirl.mul(0.3)).mul(calm)
+        const riffle = smoothstep(0.35, 0.95, sin(along.y.mul(0.13)).mul(sin(along.y.mul(0.047).add(1.7)))).mul(middle) // tramos de rabión
+        const strength = mix(float(0.5), float(0.95), rock.max(riffle.mul(0.7)))
+        // del sistema del río (a través, a lo largo) al mundo, más las ondas que salen de la cascada
+        const shiver = texture(perlin, positionWorld.xz.mul(0.09).add(vec2(time.mul(0.03), 0))).r.sub(0.5)
+        const waves = sin(far.mul(3.4).add(shiver.mul(9)).sub(time.mul(5.2))).mul(0.2).add(sin(far.mul(6.7).add(shiver.mul(15)).sub(time.mul(8.4))).mul(0.12)).mul(smoothstep(12, 1, far))
+        const tilt = vec2(n2.x.mul(dir.y.negate()).add(n2.y.mul(dir.x)), n2.x.mul(dir.x).add(n2.y.mul(dir.y))).mul(strength).add(radial.mul(waves))
         const normal = normalize(vec3(tilt.x.negate(), 1, tilt.y.negate()))
 
         const pebbles = albedo('pebbles'), sand = albedo('ground_path')
@@ -89,16 +109,23 @@ export class River
             const stones = texture(pebbles, p.mul(0.42)).rgb.mul(texture(pebbles, p.mul(0.13)).g.add(0.55))
             return mix(stones.mul(0.85), texture(sand, p.mul(0.5)).rgb.mul(0.5), smoothstep(0.35, 0.05, depth).mul(0.6))
         }
-        // espuma: en las orillas, tras las piedras y en vetas que arrastra la corriente
-        const streak = texture(perlin, vec2(along.x.mul(0.9), along.y.mul(0.16).sub(time.mul(0.2)))).r
-        const fall = smoothstep(8.5, 2.5, positionWorld.xz.sub(vec2(FALLS.x, FALLS.z)).length())
-        const drift = swirl.mul(1.6)
-        const cells = (k, v) => // hilos de espuma: donde se cruzan dos ruidos que corren a distinto paso
-            smoothstep(0.17, 0.0, texture(perlin, vec2(along.x.mul(k), along.y.mul(k * 0.7).sub(time.mul(v))).add(drift)).r.sub(texture(perlin, vec2(along.x.mul(k * 1.13).add(0.37), along.y.mul(k * 0.8).sub(time.mul(v * 0.8))).sub(drift)).r).abs())
-        const web = cells(0.55, 0.42).mul(0.6).add(cells(1.45, 1.1).mul(0.55))
-        const amount = rock.mul(rock).mul(0.72).add(fall.mul(0.8)).add(smoothstep(0.14, 0.0, depth).mul(0.24)).add(smoothstep(0.58, 0.8, streak).mul(0.2)).clamp(0, 1)
-        const foam = smoothstep(float(1.02).sub(amount), float(1.5).sub(amount.mul(0.85)), web.add(streak.mul(0.35))).mul(smoothstep(0.1, 0.42, amount))
-        const froth = foam
+        // espuma de encaje: nace en la cascada, en las estelas y los rabiones, y la corriente la estira y la deshace
+        const net = foamLace(), wob = swirl.mul(0.35)
+        const flowing = (k, v) => texture(net, vec2(along.x.mul(k).add(wob), along.y.sub(time.mul(v)).mul(k * 0.55)))
+        const lace = flowing(0.21, 1.85), small = flowing(0.52, 1.6)
+        const streak = texture(perlin, vec2(along.x.mul(0.34).add(wob), along.y.sub(time.mul(1.5)).mul(0.035))).r
+        const strip = smoothstep(0.56, 0.8, streak).mul(middle).mul(calm)
+        const quick = rock.mul(0.95).max(riffle.mul(0.62)).max(strip.mul(0.42)).max(smoothstep(0.13, 0.0, depth).mul(0.32))
+        const running = smoothstep(float(1.0).sub(quick), float(1.75).sub(quick.mul(0.8)), lace.r.mul(0.45).add(small.r.mul(0.35)).add(small.b.mul(0.3)).add(lace.b.mul(0.15)))
+        // en la poza se abre en círculos desde donde golpea el agua
+        const phase = (o) => { const p = fract(time.mul(0.75).add(o)); return { p, w: float(1).sub(p.mul(2).sub(1).abs()), at: positionWorld.xz.sub(radial.mul(p.mul(1.7))).add(vec2(o * 7.3, o * 3.1)) } }
+        const A = phase(0), B = phase(0.5)
+        const boil = texture(net, A.at.mul(0.3)).r.mul(A.w).add(texture(net, B.at.mul(0.3)).r.mul(B.w)).mul(0.75).add(texture(net, A.at.mul(0.72)).r.mul(A.w).add(texture(net, B.at.mul(0.72)).r.mul(B.w)).mul(0.4))
+        const force = pow(smoothstep(9.5, 0.4, far), 1.5).mul(shiver.mul(1.1).add(0.95)), pool = smoothstep(float(1.05).sub(force.mul(1.05)), float(1.45).sub(force.mul(0.95)), boil).max(smoothstep(1.5, 0.1, far.add(shiver.mul(2.4))).mul(boil.mul(0.5).add(0.55)))
+        const foam = running.mul(calm).max(pool.mul(poolish))
+        // hebras largas y claras que delatan la corriente
+        const threads = texture(perlin, vec2(along.x.mul(0.62).add(wob), along.y.sub(time.mul(2.0)).mul(0.055))).r.mul(0.6).add(texture(perlin, vec2(along.x.mul(1.5).sub(wob), along.y.sub(time.mul(1.75)).mul(0.13))).r.mul(0.4))
+        const froth = foam.max(smoothstep(0.52, 0.78, threads).mul(small.r.mul(0.55).add(0.2)).mul(middle.mul(0.75).add(0.25)).mul(smoothstep(9, 20, far)).mul(0.36))
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
         material.colorNode = shadeWater({
             normal, depth, bed, absorb: [0.72, 0.31, 0.4], scatter: color('#33503f'), foam: froth.mul(0.9),
@@ -137,79 +164,8 @@ export class River
 
     waterfall(assets)
     {
-        const { x, z } = FALLS, H = 11
-        const g = new THREE.Group(); g.position.set(x, 0, z - 2.2); this.scene.add(g)
-        // paredón de roca: caras escaneadas a los lados y detrás
-        assets.placeCliff(g, H)
-        // el agua baja en dos saltos: rompe en una repisa y se abre en hebras
-        const perlin = this.noises.perlin
-        const sheet = ({ width, top, bottom, z0, out, off = 0, spread = 0.2, seed, veil = 0 }) =>
-        {
-            const rows = 24, cols = 22, pos = [], uvs = [], ix = [], drop = top - bottom
-            for(let j = 0; j <= rows; j++) for(let i = 0; i <= cols; i++)
-            {
-                const t = j / rows, u = i / cols - 0.5, lip = Math.min(1, t * 5)
-                // el borde de arriba no es recto: el agua sale por los huecos entre las piedras
-                const edge = Math.sin(u * 13 + seed * 3) * 0.16 + Math.sin(u * 29 + seed) * 0.07
-                pos.push(u * width * (1 + t * spread) + off + Math.sin(t * 3 + seed) * 0.12, top + edge * (1 - t) - Math.pow(Math.max(0, t - 0.05) / 0.95, 1.3) * drop,
-                    z0 - 1.1 + lip * 0.8 + Math.sqrt(t) * out + Math.cos(u * 17 + seed) * 0.16 * lip + Math.cos(u * 41 + seed * 5) * 0.06)
-                uvs.push(i / cols, t)
-            }
-            for(let j = 0; j < rows; j++) for(let i = 0; i < cols; i++) { const a = j * (cols + 1) + i, b = a + cols + 1; ix.push(a, b, a + 1, a + 1, b, b + 1) }
-            const geo = new THREE.BufferGeometry()
-            geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); geo.setIndex(ix); geo.computeVertexNormals()
-            const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.3 })
-            const c = uv(), metres = c.y.mul(drop), across = c.x.mul(width)
-            // al caer, el agua acelera: el dibujo se estira y corre más abajo
-            const fallen = metres.mul(float(1).sub(c.y.mul(0.35)))
-            const wobble = texture(perlin, vec2(across.mul(0.09).add(seed), fallen.mul(0.05).sub(time.mul(0.35)))).r.sub(0.5).mul(0.22)
-            const ropes = texture(perlin, vec2(across.mul(0.2).add(wobble).add(seed), fallen.mul(0.045).sub(time.mul(0.42)))).r
-            const strands = texture(perlin, vec2(across.mul(0.72).add(wobble).add(seed * 1.7), fallen.mul(0.075).sub(time.mul(0.7)))).r
-            const spray = texture(perlin, vec2(across.mul(1.7).add(seed * 2.3), fallen.mul(0.5).sub(time.mul(2.1)))).r
-            const body = ropes.mul(0.75).add(strands.mul(0.6)), white = smoothstep(0.52, 0.86, body.add(spray.mul(0.28)).add(c.y.mul(0.1)).sub(0.12))
-            const glassy = mix(color('#4d7473'), color('#a9c6c6'), strands)
-            m.colorNode = mix(glassy, color('#eef5f6').mul(spray.mul(0.35).add(0.75)), white)
-            m.emissiveNode = color('#dfeef2').mul(white).mul(0.1).mul(day.ambient)
-            // los lados se deshilachan en vez de cortarse en línea recta
-            const side = c.x.mul(float(1).sub(c.x)).mul(4), ragged = smoothstep(0.02, 0.6, side.add(ropes.sub(0.55).mul(1.5)))
-            const gaps = smoothstep(0.42, 0.68, body.add(float(1).sub(c.y).mul(0.2)).add(spray.mul(0.12)).sub(veil))
-            m.opacityNode = gaps.mul(0.78).add(0.12).mul(ragged).mul(smoothstep(0.0, 0.05, c.y)).mul(mix(float(0.72), float(0.96), white))
-            const mesh = new THREE.Mesh(geo, m); mesh.renderOrder = 3; mesh.receiveShadow = true
-            g.add(mesh)
-        }
-        const lip = H - 1.75
-        sheet({ width: 4.6, top: lip, bottom: 3.7, z0: -0.7, out: 0.9, seed: 0.3 })
-        sheet({ width: 3.0, top: lip + 0.08, bottom: 3.6, z0: -0.5, out: 1.35, off: -0.5, seed: 4.1, veil: 0.08 })
-        sheet({ width: 5.6, top: 3.95, bottom: -0.55, z0: 0.75, out: 1.0, spread: 0.12, seed: 2.6 })
-        sheet({ width: 3.6, top: 4.0, bottom: -0.55, z0: 1.0, out: 1.45, off: 0.5, spread: 0.2, seed: 6.4, veil: 0.07 })
-        sheet({ width: 0.9, top: lip - 0.3, bottom: -0.5, z0: -0.4, out: 1.5, off: 4.0, spread: 0.7, seed: 7.7, veil: 0.05 })
-        // el arroyo que llega por arriba, entre piedras
-        const brook = new THREE.PlaneGeometry(4.4, 13, 10, 20); brook.rotateX(-Math.PI / 2)
-        const bp = brook.attributes.position
-        for(let i = 0; i < bp.count; i++) { const t = (6.5 - bp.getZ(i)) / 13; bp.setX(i, bp.getX(i) * (1 - t * 0.35) + Math.sin(t * 3.4) * 1.7); bp.setY(i, t * 0.55) }
-        brook.computeVertexNormals()
-        const bm = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.18 })
-        const ru = texture(perlin, vec2(uv().x.mul(1.4), uv().y.mul(0.9).add(time.mul(0.11)))).r.mul(0.6).add(texture(perlin, vec2(uv().x.mul(3.4), uv().y.mul(3).add(time.mul(0.3)))).r.mul(0.5))
-        bm.colorNode = mix(color('#2f4c4c'), color('#e8f1f2'), smoothstep(0.62, 0.86, ru.add(smoothstep(0.25, 0.0, uv().y).mul(0.14))))
-        bm.opacityNode = smoothstep(0.0, 0.14, uv().x).mul(smoothstep(1.0, 0.86, uv().x)).mul(smoothstep(1.0, 0.8, uv().y)).mul(0.92)
-        const stream = new THREE.Mesh(brook, bm); stream.position.set(0, lip + 0.02, -8.0); stream.renderOrder = 2; stream.receiveShadow = true; g.add(stream)
-        // neblina al pie
-        const mist = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
-        const id = float(instanceIndex), life = fract(time.mul(0.16).add(hash(id)))
-        const spread = hash(id.add(31)).sub(0.5)
-        const centre = vec3(spread.mul(8.5), life.mul(3.2).add(smoothstep(0.7, 0.71, hash(id.add(13))).mul(3.6)).add(0.1), hash(id.add(77)).mul(3.2).add(1.4).add(life.mul(2.4)))
-        const quad = new THREE.PlaneGeometry(1, 1)
-        const sprite = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false })
-        sprite.positionNode = centre
-        sprite.scaleNode = life.mul(3.2).add(1.4)
-        const puff = smoothstep(0.5, 0.05, uv().sub(0.5).length())
-        sprite.colorNode = color('#eef5f6').mul(day.ambient)
-        sprite.opacityNode = puff.mul(sin(life.mul(3.14159))).mul(0.2)
-        const cloud = new THREE.InstancedMesh(quad, sprite, 34); cloud.frustumCulled = false; cloud.renderOrder = 4
-        g.add(cloud)
-        cull([{ x, z }], [cloud], 90)
-        for(const dx of [-11, -5.5, 0, 5.5, 11]) this.colliders.circles.push({ x: x + dx, z: z - 5.5, r: 4 })
-        this.falls = new THREE.Vector3(x, 2, z)
+        this.fallsRig = new Falls({ scene: this.scene, assets, noises: this.noises, colliders: this.colliders, count: this.detail })
+        this.falls = new THREE.Vector3(FALLS.x, 2, FALLS.z)
     }
 
     // puentes: de piedra en la carretera del oeste, de madera en la del norte y vigas de hierro bajo la vía
@@ -437,6 +393,41 @@ export class River
         this.stepped = 0
     }
 
+    // hojas y copos de espuma que bajan flotando cerca del jugador
+    flotsam()
+    {
+        const N = this.detail > 150 ? 150 : 84, g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2)
+        const kinds = new Float32Array(N * 2); for(let i = 0; i < N; i++) { kinds[i * 2] = i % 3 ? 0 : 1; kinds[i * 2 + 1] = this.rand() }
+        g.setAttribute('kind', new THREE.InstancedBufferAttribute(kinds, 2))
+        const k = attribute('kind', 'vec2'), c = uv().sub(0.5), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
+        const net = texture(foamLace(), uv().mul(0.24).add(k.y.mul(7)))
+        const leaf = smoothstep(0.0, 0.05, float(0.2).mul(float(1).sub(c.y.mul(2.1).pow(2))).sub(c.x.abs())), rib = smoothstep(0.0, 0.025, c.x.abs())
+        const tint = mix(mix(color('#8a5a20'), color('#b98a2c'), k.y), color('#6d7a2a'), smoothstep(0.7, 0.75, k.y))
+        m.colorNode = mix(vec3(0.9, 0.93, 0.93), tint.mul(rib.mul(0.4).add(0.6)), k.x).mul(day.ambient.mul(0.7).add(day.shine.mul(0.3)))
+        m.opacityNode = mix(smoothstep(0.5, 0.2, c.length().add(net.b.mul(0.12))).mul(net.r.mul(0.9).add(net.g.mul(0.5))).mul(0.85), leaf, k.x)
+        this.rafts = new THREE.InstancedMesh(g, m, N); this.rafts.frustumCulled = false; this.rafts.renderOrder = 3; this.rafts.visible = false; this.scene.add(this.rafts)
+        this.floating = Array.from({ length: N }, (_, i) => ({ s: -1e6, u: 0, a: this.rand() * 6, w: this.rand() - 0.5, size: i % 3 ? 0.16 + this.rand() ** 2 * 0.5 : 0.1 + this.rand() * 0.08 }))
+    }
+    drift(dt, player)
+    {
+        const r = riverAt(player.position.x, player.position.z, 45); this.rafts.visible = !!r
+        if(!r) return
+        const m = this.dm ??= new THREE.Matrix4(), e = this.de ??= new THREE.Euler(), q = this.dq ??= new THREE.Quaternion(), p = this.dp ??= new THREE.Vector3(), s3 = this.ds ??= new THREE.Vector3(), span = 42
+        this.floating.forEach((f, i) =>
+        {
+            if(f.s < r.s - span || f.s > r.s + span) { const fresh = Math.abs(f.s - r.s) > span * 2; f.s = fresh ? r.s + (Math.random() * 2 - 1) * span : f.s > r.s ? r.s - span + 0.5 : r.s + span - 0.5; f.u = Math.random() * 1.5 - 0.75 }
+            f.s += dt * 1.8 * (1 - 0.55 * f.u * f.u); f.a += f.w * dt * 1.6
+            let k = this.hint ?? 0; while(k > 0 && RIVER[k].s > f.s) k--; while(k < RIVER.length - 2 && RIVER[k + 1].s < f.s) k++
+            const a = RIVER[k], b = RIVER[k + 1], t = Math.min(1, Math.max(0, (f.s - a.s) / (b.s - a.s))), w = a.w + (b.w - a.w) * t
+            let u = f.u * w + Math.sin(f.s * 0.35 + i) * 0.35
+            p.set(a.x + (b.x - a.x) * t - a.tz * u, a.level + (b.level - a.level) * t + 0.02, a.z + (b.z - a.z) * t + a.tx * u)
+            for(const st of this.stones) { const dx = p.x - st.x, dz = p.z - st.z, d = Math.hypot(dx, dz), near = st.r + f.size * 0.4; if(d < near && d > 0.01) { p.x += dx / d * (near - d); p.z += dz / d * (near - d) } } // rodea las piedras
+            const edge = Math.min(1, (span - Math.abs(f.s - r.s)) / 5), hidden = f.s < 4 || f.s > RIVER.at(-1).s - 30 ? 0 : edge
+            this.rafts.setMatrixAt(i, m.compose(p, q.setFromEuler(e.set(0, f.a, 0)), s3.setScalar(Math.max(0.001, f.size * hidden))))
+        })
+        this.rafts.instanceMatrix.needsUpdate = true
+    }
+
     // devuelve la profundidad de agua en la que está el jugador
     wading(position)
     {
@@ -447,6 +438,7 @@ export class River
 
     update(dt, player)
     {
+        this.drift(dt, player)
         const deep = this.wading(player.position), p = player.position
         if(deep > 0.04 && player.speed > 0.4)
         {

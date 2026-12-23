@@ -160,7 +160,7 @@ export class Sound
         // resoplidos y traqueteo del tren
         if(this.trainAt > 0.003 && train.speed > 0.15)
         {
-            const last = this.beat; this.beat += dt * (0.7 + train.speed * 0.62)
+            const last = this.beat; this.beat += dt * (1.1 + train.speed * 0.56)
             if(Math.floor(this.beat) !== Math.floor(last)) this.puff({ f: 420 + Math.random() * 120, sweep: 240, q: 0.7, gain: this.trainAt * (Math.floor(this.beat) % 2 ? 0.34 : 0.42), attack: 0.02, decay: 0.2 + 0.3 / (1 + train.speed), pan: this.trainPan })
             this.rail = (this.rail ?? 0) + dt * train.speed
             if(this.rail > 6) { this.rail = 0; for(const w of [0, 0.11]) this.puff({ f: 950, q: 3, gain: this.trainAt * 0.14, decay: 0.03, delay: w, pan: this.trainPan }) }

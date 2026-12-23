@@ -87,19 +87,15 @@ export async function loadAssets(onProgress)
         }
     }
     // paredón de la cascada
-    assets.placeCliff = (group, height) =>
+    assets.placeCliff = (group) =>
     {
         const put = (name, x, y, z, scale, ry) => { const mesh = assets.scan(name); mesh.position.set(x, y, z); mesh.scale.setScalar(scale); mesh.rotation.y = ry; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh) }
-        put('mountainside', 0, -1.9, -3.6, height / 10.2, 0)
-        put('mountainside', -7.2, -1.3, -3.0, height / 10.4, 0.3); put('mountainside', 7.4, -1.6, -3.1, height / 10.0, -0.34)
-        put('mountainside', -14.5, -2.4, -2.6, height / 11.2, 2.9); put('mountainside', 15, -2.2, -2.8, height / 11.8, 3.4)
-        put('namaqualand_cliff_02', -26, -2.2, -2.2, 0.95, 0.35); put('namaqualand_cliff_02', 27, -2.2, -2.6, 0.95, -0.3)
-        // repisa donde rompe el agua y bloques caídos
-        put('coast_rocks_05', 0.2, 2.7, -0.9, 1.35, 0.4); put('coast_rocks_05', -2.6, 0.2, 0.6, 0.8, 2.2); put('rock_face_02', 2.7, -0.7, 1.0, 0.85, -0.3)
-        put('rock_moss_set_01_3', -3.1, 7.3, -2.7, 1.1, 0.5); put('rock_moss_set_01_3', 3.0, 8.0, -2.5, 1.2, 1.7); put('rock_moss_set_01_3', 0.9, 8.55, -1.9, 0.45, 0.2)
-        put('namaqualand_cliff_02', -17, -1.5, 0.5, 0.85, 0.7); put('namaqualand_cliff_02', 17, -1.5, 0.2, 0.9, -0.65)
-        put('rock_face_02', -4.6, -0.9, 1.0, 1.25, 0.5); put('rock_face_02', 5.6, -0.9, 0.8, 1.35, -0.7)
-        put('coast_rocks_05', -6.5, -0.9, 5.0, 1.0, 1.1); put('coast_rocks_05', 7.2, -0.9, 4.6, 0.95, -2.1)
+        put('mountainside', -9.3, -1.3, -2.7, 1.06, 0.3); put('mountainside', 9.5, -1.6, -2.8, 1.1, -0.34)
+        put('mountainside', -16.2, -2.4, -2.6, 0.98, 2.9); put('mountainside', 16.8, -2.2, -2.8, 0.93, 3.4)
+        put('namaqualand_cliff_02', -28, -2.2, -2.2, 0.95, 0.35); put('namaqualand_cliff_02', 29, -2.2, -2.6, 0.95, -0.3)
+        put('namaqualand_cliff_02', -19, -1.5, 0.5, 0.85, 0.7); put('namaqualand_cliff_02', 19, -1.5, 0.2, 0.9, -0.65)
+        put('rock_face_02', -5.4, -0.9, 1.5, 1.25, 0.5); put('rock_face_02', 6.0, -0.9, 1.3, 1.35, -0.7)
+        put('coast_rocks_05', -7.0, -0.9, 5.0, 1.0, 1.1); put('coast_rocks_05', 7.4, -0.9, 4.6, 0.95, -2.1)
     }
 
     models[6].scene.traverse(o =>

@@ -1,5 +1,4 @@
 import * as THREE from 'three/webgpu'
-import { color } from 'three/tsl'
 import { day } from './daylight.js'
 import { signTexture } from './textures.js'
 import { PLANS } from './houses.js'
@@ -9,12 +8,11 @@ import { PLANS } from './houses.js'
 // Mira hacia +Z. Origen en el centro de la planta.
 export class Cabin
 {
-    constructor({ scene, x, z, colliders, assets, interiors })
+    constructor({ scene, x, z, colliders, assets, interiors, vapour })
     {
         this.group = new THREE.Group()
         this.group.position.set(x, 0, z)
         scene.add(this.group)
-        this.smoke = []
 
         this.group.add(assets.cabin)
         const glass = assets.cabin.getObjectByName('windowGlass')
@@ -52,15 +50,7 @@ export class Cabin
 
         // humo de la chimenea
         this.chimneyTop = new THREE.Vector3(2.3, 7.05, -1.1)
-        const smokeMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
-        smokeMat.colorNode = color('#d9d9d9').mul(day.ambient)
-        for(let i = 0; i < 7; i++)
-        {
-            const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 2), smokeMat.clone())
-            puff.userData.t = i / 7
-            this.group.add(puff)
-            this.smoke.push(puff)
-        }
+        vapour.chimney(this.group, 2.3, 7.05, -1.1)
 
         // colisiones (coordenadas de mundo)
         const boxAt = (bx, bz, hw, hd) => colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot: 0 })
@@ -78,18 +68,6 @@ export class Cabin
 
     update(dt, elapsed, wind)
     {
-        for(const puff of this.smoke)
-        {
-            puff.userData.t = (puff.userData.t + dt * 0.11) % 1
-            const t = puff.userData.t
-            puff.position.set(
-                this.chimneyTop.x + Math.sin(wind.angle) * (0.4 + wind.gust * 4.4) * t * (0.4 + t) + Math.sin(t * 7 + puff.id) * 0.12,
-                this.chimneyTop.y + t * (4.3 - wind.gust * 1.6),
-                this.chimneyTop.z + Math.cos(wind.angle) * (0.4 + wind.gust * 4.4) * t * (0.4 + t) + Math.cos(t * 5 + puff.id) * 0.1
-            )
-            puff.scale.setScalar(0.7 + t * 2.4)
-            puff.material.opacity = Math.sin(Math.min(t * 1.4, 1) * Math.PI) * 0.26 * (1 - t * 0.5)
-        }
         const flicker = 1 + Math.sin(elapsed * 9.1) * 0.025 + Math.sin(elapsed * 23.3) * 0.015
         this.lanternLight.intensity = 12 * flicker
         this.lanternMat.emissiveIntensity = 2.2 * flicker

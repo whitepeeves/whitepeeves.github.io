@@ -145,7 +145,10 @@ for x in (-29.6, 29.6): lamppost(x, 4.6, F, w=2.0); lamppost(x, 18.9, F, w=1.8)
 def wallclock2(x, y, z):       # reloj de andén de dos caras, colgado
     E.tube([(x, YC + math.sqrt((RR - .6) ** 2 - (z - ZC) ** 2) if z > ZA else y + 1.4, z), (x, y + .42, z)], .02, 'ig', 6); E.lathe([(.0, -.1), (.42, -.1), (.46, -.05), (.46, .05), (.42, .1), (0, .1)], 'ig', 26, 'X', (x, y, z)); E.ring(x, y, z, .43, .024, 'brass', 'X', 26, 5)
     for s in (-1, 1):
-        with E.at(x + s * .102, y, z, ry=s * pi / 2): pic(E, 'reloj', 0, 0, .74, .74, .002); dial(E, 0, 0, .012, .35, False)
+        with E.at(x + s * .102, y, z, ry=s * pi / 2): E.lathe([(.365, 0), (.44, 0), (.445, .02), (.425, .045), (.395, .05), (.37, .03)], 'brass', 36, 'Z', crease=30); pic(E, 'reloj', 0, 0, .75, .75, .004); dial(E, 0, 0, .014, .35, False)
+    # herrajes: collarín, volutas y remate
+    E.lathe([(.03, .4), (.075, .42), (.075, .46), (.035, .5), (.05, .54), (.02, .57)], 'ig', 12, 'Y', (x, y, z)); E.lathe([(0, -.58), (.03, -.55), (.015, -.52), (.05, -.48), (.06, -.44)], 'brass', 12, 'Y', (x, y, z))
+    for q in (-1, 1): E.tube([(x, y + .5, z + q * .05), (x, y + .62, z + q * .2), (x, y + .5, z + q * .36), (x, y + .4, z + q * .28), (x, y + .44, z + q * .2)], .013, 'ig', 6, smooth=3)
 wallclock2(-3.0 - 6, F + 3.45, 5.4); wallclock2(9.0, F + 3.45, 5.4); wallclock2(3, F + 3.45, 17.0)
 
 # ───────────── Rótulos y mobiliario ─────────────
@@ -214,4 +217,4 @@ flat = lambda c, x, z, w, a=0, y=F, lift=.004: DN.patch(c, (x, y, z), (w / 2 * m
 for i in range(70): w = R(.6, 1.7); flat(random.choice((3, 4, 4, 2, 7, 7)), R(-29.5, 29.5), R(.6, PZ - .5 - w * .5), w, R(0, 6))
 for i in range(34): w = R(.6, 1.6); flat(random.choice((3, 4, 7, 2)), R(-29.5, 29.5), R(P2 + .5 + w * .5, P3 - .8), w, R(0, 6))
 for i in range(60): u = R(-30, 30); DN.patch(random.choice((0, 1, 4, 5)), (u, F - .5, PZ - .06), (R(.2, .5), 0, 0), (0, .3, 0), .012, i % 2)
-E.refine(1.3, .12, .2); E = EDIF
+E = EDIF

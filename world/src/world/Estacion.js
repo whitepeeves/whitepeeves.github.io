@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Luz } from './Luz.js'
-import { uniform, vec3 } from 'three/tsl'
+import { uniform, vec3, texture, color } from 'three/tsl'
 import { Ambiente } from './Ambiente.js'
 import { Interiors } from './Interiors.js'
 import { BOX_TOPS, CIRCLE_TOPS, BENCHES } from './estacionMedidas.js'
@@ -11,7 +11,9 @@ import { BOX_TOPS, CIRCLE_TOPS, BENCHES } from './estacionMedidas.js'
 //   estacion.update(dt, player, { night, hour, sun, sunColor }) // night: 0 día … 1 noche; sun: dirección hacia el sol
 //   estacion.floorAt(x, z)                 // altura del suelo, o null fuera
 //   estacion.room                          // sala en la que está el jugador (para confinar la cámara), o null
-const NEAR = 1.75, AWAY = 2.5, SWING = 1.5
+const NEAR = 1.9, AWAY = 2.6, SWING = 1.5
+// giro con inercia: arranca y frena solo, sin rebotar ni quedarse pegado al tope
+export const swing = (o, target, w, dt) => { const d = o.open - target, v = o.speed ?? 0, k = (v + w * d) * dt, e = Math.exp(-w * dt); o.speed = (v - w * k) * e; o.open = Math.min(1, Math.max(0, target + (d + k) * e)); return o.open }
 
 export class Estacion
 {
@@ -78,11 +80,14 @@ export class Estacion
     // agujas de todos los relojes: marcan la hora del juego
     hands()
     {
+        // esferas de opalina con luz detrás: se leen a contraluz y de noche
+        const [u0, v0, u1, v1] = [0.80127, 0.70752, 0.956543, 0.862793], print = this.luz.map('st_atlas', 'a', true), opal = new THREE.MeshStandardNodeMaterial({ map: print, roughness: 0.35 }), face = texture(print).rgb; opal.emissiveNode = face.mul(color('#fff0d2')).mul(this.luz.lampsOut.mul(0.75).add(0.2)); opal.userData.snow = false
+        const disc = new THREE.CircleGeometry(1, 48), du = disc.attributes.uv; for(let i = 0; i < du.count; i++) du.setXY(i, u0 + (u1 - u0) * (0.5 + (du.getX(i) - 0.5) * 0.984), 1 - (v0 + (v1 - v0) * (0.5 + (du.getY(i) - 0.5) * 0.984)))
         const ink = new THREE.MeshStandardNodeMaterial({ color: '#17120d', roughness: 0.5 }), blade = (w, l) => { const g = new THREE.BoxGeometry(w, l * 1.18, 0.008); g.translate(0, l * 0.41, 0); return g }
         for(const [x, y, z, ry, r, inside] of this.data.clocks)
         {
             const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry
-            const h = new THREE.Mesh(blade(r * 0.075, r * 0.5), ink), m = new THREE.Mesh(blade(r * 0.05, r * 0.8), ink); h.position.z = 0.004; m.position.z = 0.012; g.add(h, m); this.group.add(g); this.clocks.push({ g, h, m, inside })
+            const h = new THREE.Mesh(blade(r * 0.075, r * 0.5), ink), m = new THREE.Mesh(blade(r * 0.05, r * 0.8), ink); h.position.z = 0.004; m.position.z = 0.012; const f = new THREE.Mesh(disc, opal); f.scale.setScalar(r * 1.04); f.position.z = -0.004; g.add(f, h, m); this.group.add(g); this.clocks.push({ g, h, m, inside })
         }
     }
 
@@ -152,9 +157,13 @@ export class Estacion
             const reach = Math.hypot(Math.max(0, Math.abs(u) - d.w / 2), v), level = p.y > 0.3 && p.y < 2.6, want = level && reach < (d.want ? AWAY : NEAR)
             if(want !== d.want) { if(want && d.open < 0.05) d.side = Math.sign(v) || 1; d.want = want; this.onDoor?.(d, want) }
             if(!want && d.open < 0.001) { d.box.off = false; continue }
-            // muelle suave: arranca despacio, acompaña y se asienta
-            d.speed = (d.speed ?? 0) + (((want ? 1 : 0) - d.open) * 34 - (d.speed ?? 0) * 9.5) * Math.min(dt, 0.04); d.open = THREE.MathUtils.clamp(d.open + d.speed * Math.min(dt, 0.04), 0, 1.04)
-            for(const l of d.nodes) l.node.rotation.y = d.side * l.dir * SWING * d.open
+            // se abre con decisión y se cierra despacio, como con un cierrapuertas; una hoja va un pelo detrás de la otra
+            d.nodes.forEach((l, i) =>
+            {
+                l.open ??= 0; l.wait = l.want === want ? Math.max(0, (l.wait ?? 0) - dt) : i * (want ? 0.09 : 0.16); l.want = want
+                if(l.wait <= 0) swing(l, want ? 1 : 0, want ? 5.6 : l.open < 0.12 ? 4.2 : 2.7, dt); l.node.rotation.y = d.side * l.dir * SWING * l.open
+            })
+            d.open = Math.max(...d.nodes.map(l => l.open)); if(!want && d.open < 0.004) { d.open = 0; for(const l of d.nodes) { l.open = l.speed = 0; l.node.rotation.y = 0 } }
             d.box.off = d.open > 0.35 || (d.open > 0.02 && reach < 0.45)
         }
         for(const f of this.fans) f.rotation.y += dt * 2.4

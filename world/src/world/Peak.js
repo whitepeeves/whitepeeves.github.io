@@ -1,5 +1,6 @@
 import { floorLayer } from './Snow.js'
 import * as THREE from 'three/webgpu'
+import { icicles, along } from './hielo.js'
 import { attribute, positionWorld, positionLocal, positionView, normalWorldGeometry, transformNormalToView, normalize, texture, color, mix, smoothstep, float, vec2, vec3, time, sin, uniform, uv, materialColor, cameraPosition, floor, hash, length, fract, step, cos, varying } from 'three/tsl'
 import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
@@ -249,16 +250,8 @@ export class Peak
             const eave = Math.min(...roof.map(r => r.y))
             const low = roof.filter(r => r.y < eave + 0.35)
             const xs = low.map(r => r.x), zs = low.map(r => r.z)
-            const ices = new THREE.Group(); group.add(ices); (this.lateBatches ??= []).push(ices)
-            const ice = new THREE.MeshStandardNodeMaterial({ color: '#d8ecff', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.8, emissive: new THREE.Color('#5a7ea8'), emissiveIntensity: 0.25 })
-            const cone = new THREE.ConeGeometry(0.035, 1, 6); cone.rotateX(Math.PI); cone.translate(0, -0.5, 0)
-            for(const edge of [Math.min(...zs), Math.max(...zs)])
-                for(let px = Math.min(...xs) + 0.1; px < Math.max(...xs) - 0.1; px += 0.09 + this.rand() * 0.16)
-                {
-                    const icicle = this.add(cone, ice, px, eave - 0.02, edge * 0.995, ices)
-                    const len = 0.08 + Math.pow(this.rand(), 2.5) * 0.55
-                    icicle.scale.set(0.5 + len, len, 0.5 + len); icicle.castShadow = false
-                }
+            const spots = [Math.min(...zs), Math.max(...zs)].flatMap(edge => along(Math.min(...xs) + 0.1, Math.max(...xs) - 0.1, eave - 0.02, edge * 0.995, this.rand, 0.6))
+            group.add(icicles(spots, this.rand, true))
         }
 
         // humo de la chimenea

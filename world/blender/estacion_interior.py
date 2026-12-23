@@ -79,7 +79,7 @@ def prop(n, x, z, ry=0, y=F, s=1, block=None, d2=None):
 def plinth_text(x, z, ry, cell, u, y, w, h, v=.0):
     with I.at(x, 0, z, ry=ry): I.box(u, y, v + .015, w + .05, h + .05, .03, 'dwood', bevel=.006); pic(I, cell, u, y, w, h, v + .032)
 L_, B_, R_x = -HX_, HALL[2], HX_
-plinth_text(L_, 0, pi / 2, 'espera', 2.45, F + 3.12, 1.5, .28); plinth_text(R_x, 0, -pi / 2, 'cantina', -4.1, F + 3.3, 1.3, .47); plinth_text(0, HALL[3], pi, 'andenes', 0, F + 4.0, 2.2, .415); plinth_text(0, HALL[2], 0, 'salida', 0, F + 4.1, 1.7, .32)
+plinth_text(L_, 0, pi / 2, 'espera', 2.45, F + 3.12, 1.5, .28); plinth_text(R_x, 0, -pi / 2, 'cantina', -4.1, F + 3.3, 1.3, .47); plinth_text(0, HALL[3], pi, 'andenes', 0, F + 4.0, 2.2, .415, .07); plinth_text(0, HALL[2], 0, 'salida', 0, F + 4.1, 1.7, .32)
 def clock(K, x, y, z, ry, r=.42):
     with K.at(x, y, z, ry=ry):
         K.lathe([(r * .94, 0), (r * 1.18, 0), (r * 1.18, .05), (r * 1.08, .1), (r * .98, .1), (r * .95, .05)], 'dwood', 28, 'Z'); pic(K, 'reloj', 0, 0, r * 2, r * 2, .035); K.ring(0, 0, .055, r * .95, .012, 'brass', 'Z', 28, 5)

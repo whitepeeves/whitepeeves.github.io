@@ -6,13 +6,14 @@ import { day } from './daylight.js'
 import { TUNNEL, STATION } from '../config.js'
 import { batch } from './batch.js'
 import { mulberry32, trackSamples, buildPaths, halts } from './shapes.js'
-import { cull, reach } from './Chunks.js'
+import { reach } from './Chunks.js'
 import { loadModel } from './glb.js'
 import { Luz } from './Luz.js'
+import { Apeaderos } from './Apeaderos.js'
 import { Via, GAUGE } from './Via.js'
 import { billboards } from './Horizon.js'
 import { valueNoise, fbm } from './noise.js'
-import { plankTexture, signTexture } from './textures.js'
+import { plankTexture } from './textures.js'
 import { riverMargin } from './river.js'
 import { albedo, tex } from './materials.js'
 
@@ -33,17 +34,8 @@ function frames(step)
 
 export class Railway
 {
-    // piso de los apeaderos: el andén y los peldaños de las puntas
-    floorAt(x, z)
-    {
-        for(const h of this.halts ?? [])
-        {
-            const dx = x - h.x, dz = z - h.z; if(Math.abs(dx) > 9 || Math.abs(dz) > 9) continue
-            const lx = Math.abs(dx * h.c - dz * h.sn), lz = dx * h.sn + dz * h.c
-            if(lz > 1.35 && lz < 3.24 && lx < 7.85) return lx < 7.05 ? 0.54 : 0.24
-        }
-        return null
-    }
+    // piso de los apeaderos
+    floorAt(x, z) { return this.stops.floorAt(x, z) }
 
     constructor({ scene, colliders, assets })
     {
@@ -203,69 +195,11 @@ export class Railway
             assets.placeBoulders(scene, crags, 130, colliders)
         }
 
-        // apeaderos: andén de piedra con tablones, marquesina, banco, farola, rótulo y señal
-        const paint = (c, o = {}) => new THREE.MeshStandardNodeMaterial({ color: c, roughness: 0.75, ...o })
-        const trim = paint('#e9e4d6'), green = paint('#35604a'), tile = paint('#8f3f2a'), redPaint = paint('#a3261c'), black = paint('#1c1c1e', { metalness: 0.6, roughness: 0.45 })
-        const glow = paint('#ffe2a8', { emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.8 })
-        const face = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
-        face.colorNode = ashlar.colorNode.mul(0.8)
-        for(const stop of halts().slice(1)) // el del pueblo es la estación (Train.js)
-        {
-            const h = { ...stop, x: stop.x + stop.nx * 0.75, z: stop.z + stop.nz * 0.75 } // gálibo de los coches de 17 m
-            const g = new THREE.Group()
-            g.position.set(h.x, 0, h.z); g.rotation.y = h.yaw          // +Z local: desde la vía hacia la aldea
-            group.add(g)
-            const part = (geometry, material, x, y, z, rx = 0, rz = 0) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.set(rx, 0, rz); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh); return mesh }
-            const box = (w, hh, d, material, x, y, z, rx, rz) => part(new RoundedBoxGeometry(w, hh, d, 1, Math.min(0.02, hh * 0.3, d * 0.3, w * 0.3)), material, x, y, z, rx, rz)
-            box(14, 0.47, 1.8, face, 0, 0.235, 2.3)
-            box(14.1, 0.08, 0.3, trim, 0, 0.51, 1.45)
-            for(let x = -6.85; x < 6.9; x += 0.31) box(0.29, 0.07, 1.55, wood, x, 0.505, 2.38)
-            for(const x of [-7.35, 7.35]) box(0.9, 0.24, 1.7, face, x, 0.12, 2.3)
-            // marquesina
-            for(const x of [-2.6, 0, 2.6]) { box(0.14, 2.5, 0.14, green, x, 1.75, 3.0); box(0.08, 0.7, 0.08, green, x, 2.75, 2.72, -0.75) }
-            for(let x = -2.95; x < 3; x += 0.2) box(0.185, 1.55, 0.06, green, x, 1.55, 3.12)
-            box(6.3, 0.12, 0.14, green, 0, 3.02, 3.0)
-            for(let k = 0; k < 6; k++)
-                for(let x = -3.2 + (k % 2) * 0.13; x < 3.2; x += 0.27)
-                    box(0.25, 0.045, 0.36, tile, x, 3.13 + k * 0.075, 1.82 + k * 0.29, -0.25)
-            for(let x = -3.15; x < 3.2; x += 0.18) part(new THREE.ConeGeometry(0.07, 0.22, 3), trim, x, 2.97, 1.74, Math.PI, 0)
-            for(const x of [-1.4, 1.4])
-            {
-                for(const z of [2.72, 2.86, 3.0]) box(1.5, 0.05, 0.11, wood, x, 0.98, z)
-                box(1.5, 0.3, 0.05, wood, x, 1.3, 3.07)
-                for(const s of [-0.65, 0.65]) box(0.07, 0.45, 0.4, black, x + s, 0.76, 2.86)
-            }
-            // farolas y rótulos
-            for(const x of [-5.6, 5.6])
-            {
-                part(new THREE.CylinderGeometry(0.05, 0.08, 2.7, 10), black, x, 1.9, 2.9)
-                box(0.26, 0.3, 0.26, glow, x, 3.38, 2.9)
-                part(new THREE.ConeGeometry(0.27, 0.18, 4), black, x, 3.62, 2.9).rotation.y = Math.PI / 4
-            }
-            const sign = new THREE.MeshStandardNodeMaterial({ map: signTexture(h.name, { width: 768, height: 192, sub: null, font: '84px Rye, Georgia, serif' }), roughness: 0.8 })
-            for(const x of [-4.2, 4.2])
-            {
-                const board = part(new THREE.BoxGeometry(2.1, 0.52, 0.07), [wood, wood, wood, wood, sign, sign], x, 2.0, 3.05)
-                board.castShadow = true
-                for(const s of [-0.85, 0.85]) box(0.08, 1.4, 0.08, black, x + s, 1.2, 3.05)
-            }
-            // equipajes
-            box(0.6, 0.4, 0.35, paint('#6b3f22'), 3.6, 0.76, 2.5); box(0.45, 0.3, 0.3, paint('#2f4a5c'), 3.62, 1.11, 2.5)
-            // semáforo de brazo al final del andén
-            part(new THREE.CylinderGeometry(0.07, 0.11, 5.2, 10), trim, 9.2, 2.6, 1.9)
-            box(1.3, 0.24, 0.06, redPaint, 9.85, 4.8, 1.9, 0, 0.12); box(0.16, 0.25, 0.07, trim, 10.2, 4.84, 1.9, 0, 0.12)
-            part(new THREE.SphereGeometry(0.1, 12, 10), glow, 9.2, 5.32, 1.9)
-            const c = Math.cos(h.yaw), sn = Math.sin(h.yaw)
-            const at = (x, z) => ({ x: h.x + x * c + z * sn, z: h.z - x * sn + z * c })
-            ;(this.halts ??= []).push({ x: h.x, z: h.z, c, sn })
-            const solid = (x, z, hw, hd, extra) => colliders.boxes.push({ ...at(x, z), hw, hd, rot: h.yaw, ...extra })
-            solid(0, 3.11, 3.05, 0.07, { h: 3.1 }); for(const x of [-1.4, 1.4]) { solid(x, 2.88, 0.76, 0.2, { top: 1.0 }); for(const u of [-0.38, 0.38]) colliders.seats.push({ ...at(x + u, 2.82), y: 1.005, rot: h.yaw + Math.PI, ahead: 0.55 }) }
-            for(const x of [-4.2, 4.2]) solid(x, 3.05, 1.05, 0.06, { base: 1.95 }); solid(3.6, 2.5, 0.3, 0.18, { top: 1.26 })
-            for(const x of [-5.6, 5.6]) colliders.circles.push({ ...at(x, 2.9), r: 0.09 })
-            colliders.circles.push({ ...at(9.2, 1.9), r: 0.14 })
-            batch(g)
-            cull([{ x: h.x, z: h.z }], [g], 140)
-        }
+        // apeaderos (Apeaderos.js); el del pueblo es la estación (Train.js)
+        this.stops = new Apeaderos({ scene, luz: this.luz, colliders })
+        for(const h of halts().slice(1)) this.stops.place({ name: h.name, x: h.x + h.nx * 0.75, z: h.z + h.nz * 0.75 }, h.yaw) // gálibo de los coches de 17 m
+        this.halts = this.stops.list
+        this.ready = Promise.all([this.ready, Promise.all([loadModel('apeadero'), this.luz.bake('estacion_apeadero')]).then(([m, light]) => this.stops.build(m.scene, light))])
 
         // telégrafo: postes con cruceta y aisladores, y cables que cuelgan entre ellos
         const stops = halts()

@@ -79,7 +79,7 @@ export class Luz
         if(tex) { m.map = this.map(tex, 'a', true); if(bump) { m.normalMap = this.map(relief ?? tex, 'n'); m.roughnessMap = this.map(relief ?? tex, 'r') } }
         if(name === 'mirrorm') m.color.set('#b9c2c2')
         if(name === 'plant') m.side = THREE.DoubleSide
-        this.lit(m, texture(light, uv(1)).rgb.mul(attribute('_light', 'vec4').rgb), inside, true)
+        this.lit(m, light ? texture(light, uv(1)).rgb.mul(attribute('_light', 'vec4').rgb) : attribute('_light', 'vec4').rgb, inside, true)
         // polvo posado: las caras que miran al cielo se cubren, más en los rincones que nadie pisa
         if(!/glass|print|plant|hydro|parquet|checker|pavers|marble|tile/.test(name) && tex)
         {

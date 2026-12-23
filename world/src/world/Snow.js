@@ -291,8 +291,10 @@ export class Snow
         this.veil = (this.veil ?? 0) + (thick - (this.veil ?? 0)) * Math.min(1, dt * 1.5)
         const v = this.veil, white = Math.max(high, w.storm * (0.55 + w.surge * 0.45))
         // visibilidad: unos 150 m nevando, 40 en la cumbre y de 14 a 30 en lo peor de la ventisca
-        const far = L(L(clear.far, 170, Math.min(1, v * 1.6)), L(30, 12, w.surge) + (1 - w.storm) * 34, Math.min(1, white))
-        fog.near = L(L(clear.near, 12, Math.min(1, v * 1.6)), 0.5, Math.min(1, white)); fog.far = far
+        // desde lo alto se ve más lejos: los valles no se quedan en blanco vistos desde las cumbres
+        const lift = Math.max(0, camera.position.y - 10), seeNear = clear.near + lift * 4, seeFar = clear.far + lift * 14
+        const far = L(L(seeFar, 170, Math.min(1, v * 1.6)), L(30, 12, w.surge) + (1 - w.storm) * 34, Math.min(1, white))
+        fog.near = L(L(seeNear, 12, Math.min(1, v * 1.6)), 0.5, Math.min(1, white)); fog.far = far
         fog.color.copy(daylight.fogClear)
         this.pale ??= new THREE.Color(); this.pale.set('#d3dbe8').multiply(day.ambient.value); fog.color.lerp(this.pale, Math.min(1, v * 1.3))
         sky.overcast.value = w.cloud; sky.fog.value.copy(fog.color); sky.veil.value = snow.murk.value = Math.min(1, Math.max(0, white * 1.15 + v * 0.45)); snow.air.value.copy(fog.color)
@@ -353,7 +355,11 @@ export class Snow
         // el mapa se rehace al alejarse de donde se tomó
         const on = depth > 0.0005 || w.fall > 0
         const c = this.captured
-        if(on && (!c || Math.hypot(c.x - p.x, c.z - p.z) > 13 || Math.abs(c.y - ground) > 6 || (this.age = (this.age ?? 0) + dt) > 25)) { this.age = 0; this.capture(p, ground) }
+        // tras un salto (al cargar o teletransportarse) el terreno de alrededor aún no está puesto: se vuelve a mirar enseguida
+        const jumped_ = !c || Math.hypot(c.x - p.x, c.z - p.z) > 30
+        if(on && jumped_) this.again = 12
+        const settle = this.again > 0 && --this.again % 5 === 0
+        if(on && (!c || settle || Math.hypot(c.x - p.x, c.z - p.z) > 13 || Math.abs(c.y - ground) > 6 || (this.age = (this.age ?? 0) + dt) > 25)) { this.age = 0; this.capture(p, ground) }
 
         this.stamps.length = 0
         if(depth > 0.004)

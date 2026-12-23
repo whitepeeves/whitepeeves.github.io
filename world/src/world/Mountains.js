@@ -133,16 +133,40 @@ export class Mountains
             land[q] = trail[b * w + a]; land[q + 3] = this.cover[b * w + a]; land[q + 1] = Math.max(-1, Math.min(1, ((ring(a, b, 2) - y) / 2 * 0.55 + (ring(a, b, 6) - y) / 6 * 0.45) * -0.9)); land[q + 2] = y > 3.4 ? 0 : Math.min(1, Math.max(0, (26 - shore(x, z)) / 12)) * Math.min(1, Math.max(0, (3.4 - y) / 1.6)); v++
         }
         for(let j = 0; j <= n; j++) for(let i = 0; i <= n; i++) put(t.i + i * k, t.j + j * k, 0)
-        const cut = (x, z) => k === 1 && t.mouth && TUNNELS.some(q => Math.abs(x - q.x) < 7 && ((z < q.z0 + 2.5 && z > q.z0 - 0.5) || (z > q.z1 - 2.5 && z < q.z1 + 0.5)))
+        const cut = (x, z) => k === 1 && t.mouth && TUNNELS.find(q => Math.abs(x - q.x) < 7 && ((z < q.z0 + 2.5 && z > q.z0 - 0.5) || (z > q.z1 - 2.5 && z < q.z1 + 0.5)))
         const at = (i, j) => [x0 + (t.i + i * k) * cell, z0 + (t.j + j * k) * cell]
-        for(let j = 0; j < n; j++) for(let i = 0; i < n; i++) { const [x, z] = at(i + 0.5, j + 0.5); if(home(x, z) || cut(x, z)) continue; const a = j * row + i, b = a + 1, c = a + row; index.push(a, c, b, b, c, c + 1) }
+        // sobre las bocas no se quita la ladera (dejaba ver el cielo): sus celdas se levantan hasta la cornisa de la portada
+        // y se meten detrás de la fachada
+        const lifted = (q, mouth) =>
+        {
+            const x = pos[q * 3], y = pos[q * 3 + 1], z = pos[q * 3 + 2], front = mouth.z0 + 2.5 > z && z > mouth.z0 - 3
+            const top = Math.abs(x - mouth.x) > 5.2 ? 6.9 : 8.5
+            raised.push(x, Math.max(y, top), front ? Math.min(z, mouth.z0 + 0.9) : Math.max(z, mouth.z1 - 0.9))
+            raisedNor.push(nor[q * 3], nor[q * 3 + 1], nor[q * 3 + 2]); raisedLand.push(land[q * 4], land[q * 4 + 1], land[q * 4 + 2], 0)
+            return count + raised.length / 3 - 1
+        }
+        const raised = [], raisedNor = [], raisedLand = []
+        for(let j = 0; j < n; j++) for(let i = 0; i < n; i++)
+        {
+            const [x, z] = at(i + 0.5, j + 0.5); if(home(x, z)) continue
+            let a = j * row + i, b = a + 1, c = a + row, d = c + 1
+            const mouth = cut(x, z)
+            if(mouth)
+            {
+                const old = [a, b, c, d]; [a, b, c, d] = old.map(q => lifted(q, mouth))
+                // cierra las rendijas con las celdas vecinas, que se quedan a su altura
+                for(const [p, q, up, uq, side] of [[old[0], old[2], a, c, -1], [old[1], old[3], b, d, 1]]) if(!cut(x + side * cell, z)) index.push(p, q, up, q, uq, up, p, up, q, q, up, uq)
+            }
+            index.push(a, c, b, b, c, d)
+        }
         if(!index.length) return null
         for(const [side, flip] of [[q => [q, 0], 1], [q => [q, n], 0], [q => [0, q], 0], [q => [n, q], 1]])
         {
             const base = v; for(let q = 0; q <= n; q++) { const [i, j] = side(q); put(t.i + i * k, t.j + j * k, [0, 1.6, 3, 0, 6][k]) }
             for(let q = 0; q < n; q++) { const [i, j] = side(q), [i2, j2] = side(q + 1), [x, z] = at(i, j); if(home(x, z)) continue; const a = j * row + i, b = j2 * row + i2, c = base + q; flip ? index.push(a, b, c, b, c + 1, c) : index.push(a, c, b, b, c, c + 1) }
         }
-        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('land', new THREE.BufferAttribute(land, 4)); geo.setIndex(index); geo.computeBoundingSphere()
+        const join = (a, b) => { if(!b.length) return a; const out = new Float32Array(a.length + b.length); out.set(a); out.set(b, a.length); return out }
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(join(pos, raised), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(join(nor, raisedNor), 3)); geo.setAttribute('land', new THREE.BufferAttribute(join(land, raisedLand), 4)); geo.setIndex(index); geo.computeBoundingSphere()
         const mesh = new THREE.Mesh(geo, this.material); mesh.receiveShadow = true; mesh.userData.managed = true; mesh.matrixAutoUpdate = false; mesh.visible = false; if(k === 1) floorLayer(mesh); this.scene.add(mesh); return mesh
     }
 

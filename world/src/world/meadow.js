@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { float, int, ivec2, mix, select, smoothstep, textureLoad, vec2, max, min, length, abs, fract, floor, clamp } from 'three/tsl'
-import { GRID, height, trail, rail, shore, valley, aridity, golden, autumn, ashes, coldness, PONDS } from './wild.js'
+import { GRID, height, trail, rail, shore, valley, aridity, golden, autumn, ashes, coldness, eternal, PONDS } from './wild.js'
 import { FIELDS, HOUSES, PENS, WORLD_RADIUS, EAST } from '../config.js'
 
 // Lo que la hierba necesita saber fuera de los dos valles (dentro manda GrassMask): a qué altura está el suelo,
@@ -19,7 +19,7 @@ export function meadowData()
         if(y <= 0.02 || i === 0 || j === 0 || i === w - 1 || j === h - 1) continue
         const arid = aridity(x, z), s = Math.hypot(height[k + 1] - height[k - 1], height[k + w] - height[k - w]) / (2 * cell)
         let g = unit(1 - trail[k] * 1.6) * unit((rail[k] - 2.2) / 1.2) * unit((0.95 - s) / 0.3) * unit((74 - y) / 20) * unit((shore(x, z) - 14) / 8)
-        g *= (1 - ashes(x, z) * 0.93) * (1 - coldness(x, z) * 0.55) * (1 - arid * 0.97)
+        g *= (1 - ashes(x, z) * 0.93) * (1 - coldness(x, z) * 0.82) * (1 - arid * 0.97) * (1 - eternal(x, z, y + 4) * 0.95)
         for(const f of rows) if(Math.abs(x - f.x) < f.w / 2 + 0.5 && Math.abs(z - f.z) < f.d / 2 + 0.5) g *= PENS.includes(f) ? 0.4 : 0
         for(const q of homes) g *= unit((Math.hypot(x - q.x, z - q.z) - 4.5) / 2)
         for(const q of PONDS) if(Math.abs(x - q.x) < q.r * 1.8 && Math.abs(z - q.z) < q.r * 1.8 && y < q.level + 0.14) g = 0

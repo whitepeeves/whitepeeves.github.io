@@ -23,7 +23,7 @@ export class Interiors
         this.houses = []; this.kits = new Map(); this.shells = new Map()
         this.current = null
         // luz de lámparas y lumbres: se suma en el propio material, así no la paga el resto del mundo
-        this.lights = Array.from({ length: 4 }, (_, k) => ({ position: uniform(new THREE.Vector3(0, -60, 0)), color: uniform(new THREE.Color(k < 2 ? '#ffd3a0' : '#ff8238')), power: uniform(0) }))
+        this.lights = Array.from({ length: 4 }, (_, k) => ({ position: uniform(new THREE.Vector3(0, -60, 0)), color: uniform(new THREE.Color(k < 2 ? '#ffd3a0' : '#ff8238')), power: uniform(0), wide: uniform(70) }))
         this.glassNear = new THREE.MeshStandardNodeMaterial({ color: '#cfdcdc', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.2, depthWrite: false })
         this.glassNear.emissive = new THREE.Color('#ffb45e'); this.glassNear.emissiveIntensity = 0.06
         this.library = new Map()
@@ -55,7 +55,7 @@ export class Interiors
         for(const l of this.lights)
         {
             const to = l.position.sub(positionWorld), d2 = dot(to, to), facing = dot(normalize(to), normalWorld).mul(0.8).add(0.2).max(0)
-            sum = sum.add(l.color.mul(l.power).mul(facing.div(d2.add(0.6)).add(0.028)).mul(smoothstep(70, 16, d2))) // y algo de rebote
+            sum = sum.add(l.color.mul(l.power).mul(facing.div(d2.add(0.6)).add(0.028)).mul(smoothstep(l.wide, l.wide.mul(0.23), d2))) // y algo de rebote
         }
         const own = material.emissiveMap ? texture(material.emissiveMap).rgb.mul(material.emissive.getHex() ? 1.5 : 0) : vec3(0)
         material.emissiveNode = albedo.mul(sum).add(own)
@@ -469,7 +469,7 @@ export class Interiors
     // ── mobiliario ──
     async load()
     {
-        const packs = await Promise.all(['furniture', 'muebles', 'ajuar'].map(n => loadModel(n)))
+        const packs = await Promise.all(['furniture', 'muebles', 'ajuar', 'oficios'].map(n => loadModel(n)))
         this.items = new Map()
         const made = new Map()
         for(const gltf of packs)
@@ -523,7 +523,7 @@ export class Interiors
         const l = h.levels[n], group = new THREE.Group(); if(!h.interior) h.home.add(h.interior = new THREE.Group()); h.interior.add(group)
         const room = new Estancia(this, h, l, group), look = room.look
         for(const [part, geometry] of this.shell(l)) { const solid = part.endsWith('|'), role = solid ? part.slice(0, -1) : part, [name, repeat, tint] = look[role] ?? look.madera, m = new THREE.Mesh(tiled(geometry, repeat ?? 1), this.inside(name, 1, tint)); m.receiveShadow = true; m.castShadow = false; group.add(m) }
-        room.fill(); room.finish()
+        room.fill(); room.finish(); if(h.walls?.[n]) h.places[n].room.walls = h.walls[n]
         this.clearPockets(h, l)
     }
 
@@ -655,7 +655,7 @@ export class Interiors
             const h = lit[k]?.h, lamp = this.lights[k], fire = this.lights[k + 2], other = k === 1 && inside?.levels[1] && lit[0].h === inside
             const from = other ? inside : h, storey = other ? 1 - inside.storey : h?.storey ?? 0
             lamp.power.value = from ? (from.lampOn?.[storey] ?? 7) * (this.dim ?? 1) * (0.2 + day.night.value * 0.12) : 0
-            if(from) { const at = from.places[storey].lamp; if(lamp.position.value.distanceTo(at) > 7) lamp.position.value.copy(at); else lamp.position.value.lerp(at, Math.min(1, dt * 4)) }
+            if(from) { const q = from.levels[storey]; lamp.wide.value = q.round ? 70 : Math.max(70, (Math.max(q.hx, q.hz) + 3) ** 2); const at = from.places[storey].lamp; if(lamp.position.value.distanceTo(at) > 7) lamp.position.value.copy(at); else lamp.position.value.lerp(at, Math.min(1, dt * 4)) }
             const flicker = 0.85 + Math.sin(elapsed * 11 + k) * 0.08 + Math.sin(elapsed * 23.7) * 0.07 + Math.sin(elapsed * 5.1) * 0.06
             fire.power.value = h?.fire ? 2.1 * flicker : 0; if(h?.fire) fire.position.value.copy(h.fire)
         }

@@ -1,3 +1,5 @@
+import { boxGeometry } from './Interiors.js'
+import { OFICIOS, TELAS, LLENOS } from './oficios.js'
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { PLANS, onFace } from './houses.js'
@@ -38,7 +40,7 @@ const VECINOS = {
     house_mill: [['molino', 'molinero']], cabin: [['refugio', 'altillo']],
     casa_troncos: [['cocina', 'buhardilla']], casa_piedra: [['hogar', 'buhardilla']], posada: [['posada', 'habitaciones']], granero: [['taller', 'altillo']], casa_ocre: [['musica', 'buhardilla_ninos']], panaderia: [['panaderia', 'buhardilla']], casa_blanca: [['costura', 'buhardilla']], correos: [['correos', 'despacho']],
 }
-const RUDOS = /establo|granero|bodega|herreria|pajar|taller|molin|refugio|altillo|caseta|lenador|monte|torre|ermita|adobe/, RURAL = /cocina|telar|queseria|pescador|escuela|colmado|panaderia|posada|habitaciones|buhardilla/
+const RUDOS = /establo|granero|bodega|herreria|pajar|taller|molin|refugio|altillo|caseta|lenador|monte|torre|ermita|adobe|almacen|ferreteria|hilatura|telares|dinamos|imprenta|pescaderia/, RURAL = /cocina|telar|queseria|pescador|escuela|colmado|panaderia|posada|habitaciones|buhardilla/
 
 export class Estancia
 {
@@ -52,6 +54,7 @@ export class Estancia
         const wall = h.plan.wall, gusto = rough ? { pared: [wall === 'plaster' ? 'plaster' : wall], bajo: [wall === 'plaster' ? 'plaster' : wall], ...RUDO } : any(RURAL.test(this.oficio) ? CAMPO : GUSTOS)
         this.look = { ...BASE, ...gusto }
         if(/adobe/.test(this.oficio)) Object.assign(this.look, { pared: ['plaster', 1, '#f0dcc0'], bajo: ['plaster', 1, any(['#7d9aa8', '#c98a5c', '#e6cfa6'])], suelo: ['hidraulico', 1.4], viga: ['log_side'], techo: ['planks', 1, '#d8b88c'] })
+        for(const [who, look] of TELAS) if(who.test(this.oficio)) Object.assign(this.look, look)
         if(/ermita/.test(this.oficio)) Object.assign(this.look, { pared: ['plaster_white'], bajo: ['stone'], suelo: ['floor_stone'], techo: ['planks', 1, '#c9a67c'] })
         if(/torre/.test(this.oficio)) Object.assign(this.look, { suelo: l.level ? ['floor_oak', 1, '#b9a288'] : ['floor_stone'], techo: ['planks', 1, '#c4a27a'], cortina: 'cortina_roja' })
         if(/caseta/.test(this.oficio)) Object.assign(this.look, { pared: ['planks', 1, '#e8dcc4'], bajo: ['planks', 1, '#a9c0c4'] })
@@ -91,7 +94,7 @@ export class Estancia
         const it = this.I.items.get(name); if(!it) { console.warn('falta mueble', name); return null }
         const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), Array.isArray(s) ? new THREE.Vector3(...s) : new THREE.Vector3(s, s, s))
         for(const p of it.parts) { const k = m.clone().multiply(p.matrix), key = p.shared ? p.material : p; const map = p.shared ? this.shared : this.parts; if(!map.has(key)) map.set(key, []); map.get(key).push(p.shared ? [p.geometry, k] : k) }
-        if(/chair|stool|taburete|bench$|day_bed|sofa|ottoman/i.test(name))
+        if(/chair|stool|taburete|silla|bench$|day_bed|sofa|ottoman/i.test(name))
         {
             const s0 = this.I.sitting(it), at = this.h.world(x, z), k = Array.isArray(s) ? s[1] : s, n = /bench|day_bed|sofa/i.test(name) ? 2 : 1
             for(let q = 0; q < n; q++) { const u = n > 1 ? (q - 0.5) * 0.7 : 0, a = this.h.e.rot + ry + s0.face; this.I.colliders.seats.push({ x: at.x + Math.cos(a) * u + Math.sin(a) * 0.04, y: this.base + y + s0.top * k, z: at.z - Math.sin(a) * u + Math.cos(a) * 0.04, rot: a, ahead: 0.55 }) }
@@ -244,20 +247,36 @@ export class Estancia
         if(this.hasLamp || !ceiling) return; const l = this.l, name = l.ceil - l.floor > 2.45 && !l.under ? 'lantern_chandelier_01' : 'wooden_lantern_01', s = name === 'wooden_lantern_01' ? 1 : 0.62, sz = this.size(name); this.put(name, l.level && l.st ? 0 : -0.3, l.ceil - sz.y * s - 0.12, 0.1, 0, s)
     }
 
+    // tabique de dentro: 'x' (plano x = c, a lo largo de z) o 'z' (plano z = c, a lo largo de x), de a a b, con sus huecos de puerta
+    tabique(axis, c, a, b, doors = [])
+    {
+        const { F, l } = this, H = l.ceil, T = 0.12, half = 0.52, top = F + 2.12, X = axis === 'z', out = new Map(), role = (n, u0, u1, y0, y1, t = T) => { if(u1 - u0 < 0.02) return; if(!out.has(n)) out.set(n, []); out.get(n).push({ x: X ? (u0 + u1) / 2 : c, z: X ? c : (u0 + u1) / 2, y: (y0 + y1) / 2, sx: X ? u1 - u0 : t, sy: y1 - y0, sz: X ? t : u1 - u0, ry: 0 }) }
+        const cuts = [a, ...[...doors].sort((p, q) => p - q).flatMap(d => [d - half, d + half]), b]; this.h.walls ??= []; const seg = (this.h.walls[l.level] ??= [])
+        for(let k = 0; k < cuts.length; k += 2)
+        {
+            const [u0, u1] = [cuts[k], cuts[k + 1]]; if(u1 - u0 < 0.05) continue; role('bajo', u0, u1, F, F + 0.95); role('pared', u0, u1, F + 0.95, H); role('cenefa', u0, u1, F + 0.93, F + 1.0, T + 0.03); role('rodapie', u0, u1, F, F + 0.13, T + 0.04)
+            const m = (u0 + u1) / 2; this.solid(X ? m : c, X ? c : m, X ? u1 - u0 : T, X ? T : u1 - u0, 0); this.taken.push({ x: X ? m : c, z: X ? c : m, w: X ? u1 - u0 : 0.24, d: X ? 0.24 : u1 - u0, hard: true }); seg.push([axis, c, u0, u1])
+        }
+        for(const d of doors) { role('pared', d - half, d + half, top, H); for(const e of [-1, 1]) role('marco', d + e * half - 0.05, d + e * half + 0.05, F, top + 0.05, T + 0.08); role('marco', d - half - 0.09, d + half + 0.09, top, top + 0.1, T + 0.09); this.taken.push(X ? { x: d, z: c, w: 1.1, d: 1.7 } : { x: c, z: d, w: 1.7, d: 1.1 }) }
+        for(const [n, list] of out) { const [name, repeat, tint] = this.look[n] ?? this.look.madera, g = boxGeometry(list, () => 0.96), u = g.attributes.uv; if(repeat && repeat !== 1) for(let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * repeat, u.getY(i) * repeat); const m = new THREE.Mesh(g, this.I.inside(name, 1, tint)); m.receiveShadow = true; this.group.add(m) }
+    }
+
     fill()
     {
-        (RECETAS[this.oficio] ?? RECETAS.alcoba).call(this); for(const f of this.waiting) f(); this.waiting.length = 0
-        if(!this.l.round && !/ermita|caseta|monte/.test(this.oficio)) this.crowd()
+        // los pisos de la ciudad: sala a la calle, alcoba atrás y el paso de la escalera
+        if(this.l.level === 1 && /^piso_/.test(this.h.plan.id)) { const s = Math.sign(this.l.st.x); this.tabique('z', 0.95, -this.hx, this.hx, [s * 2.3]); this.tabique('x', s * 0.7, -this.hz, 0.95, [-0.2]) }
+        (RECETAS[this.oficio] ?? OFICIOS[this.oficio] ?? RECETAS.alcoba).call(this); for(const f of this.waiting) f(); this.waiting.length = 0
+        if(!this.l.round && !/ermita|caseta|monte/.test(this.oficio) && !LLENOS.test(this.oficio)) this.crowd()
     }
     // lo que se va juntando en una casa vivida: muebles menores y trastos por las paredes que quedan libres
     crowd()
     {
-        const rough = RUDOS.test(this.oficio) && !/refugio|altillo|torre|adobe|lenador/.test(this.oficio), up = this.l.level === 1, area = this.hx * this.hz
+        const rough = RUDOS.test(this.oficio) && !/refugio|altillo|torre|adobe|lenador|imprenta|pescaderia/.test(this.oficio), up = this.l.level === 1, area = this.hx * this.hz
         const casa = [
             ['drawer_cabinet', null, true], ['GothicCommode_01', ['ceramic_vase_01', 'standing_picture_frame_01']], ['ClassicConsole_01', ['brass_vase_03', 'book_encyclopedia_set_01']], ['painted_wooden_cabinet', ['jug_01', 'wicker_basket_01']], ['vintage_wooden_drawer_01', ['mantel_clock_01', 'wooden_candlestick']], ['wooden_display_shelves_01', null, true],
             ['side_table_tall_01', ['potted_plant_04']], ['side_table_01', ['quinque']], ['potted_plant_02', null], ['potted_plant_01', null], ['planter_box_01', null], ['painted_wooden_bench', ['throw_pillows_01']], ['spinning_wheel_01', null], ['treasure_chest', null], ['wicker_basket_01', null], ['vintage_suitcase', null], ['sombrerero', null], ['wooden_broom', null], ['painted_wooden_stool', null], ['folding_wooden_stool', null],
         ], campo = [['wine_barrel_01', ['vintage_oil_lamp']], ['wooden_crate_01', ['wicker_basket_02']], ['wooden_crate_02', ['wooden_bowl_01']], ['sacos', null], ['wine_barrel_01', null], ['wooden_bucket_01', null], ['wooden_bucket_02', null], ['wooden_ladder', null], ['hand_truck', null], ['cesta_lena', null], ['wicker_basket_02', null], ['wooden_crate_01', ['metal_toolbox']], ['wooden_broom', null], ['wooden_stool_01', null], ['wine_barrel_01', ['wooden_bucket_02']], ['sacos', null], ['vintage_wooden_drawer_01', ['metal_toolbox']], ['wooden_crate_02', null]]
-        const pool = (rough ? campo : casa).map(v => [this.rand(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]); let left = Math.round(area * (up ? 0.55 : 0.62)), used = new Set()
+        const pool = (rough ? campo : casa).map(v => [this.rand(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]); let left = Math.min(16, Math.round(area * (up ? 0.55 : 0.62))), used = new Set()
         for(const [name, tops, tall] of [...pool, ...pool.slice(0, rough ? 9 : 0)])
         {
             if(left <= 0) break; if(!rough && [...this.parts.keys()].some(p => this.I.items.get(name).parts.includes(p)) && !/basket|stool|plant/.test(name)) continue

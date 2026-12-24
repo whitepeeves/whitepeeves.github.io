@@ -96,6 +96,8 @@ export class CameraRig
         }
         // el forjado entre pisos solo se cruza por el hueco de la escalera
         if(r.slab && (a[1] - r.slab.y) * (b[1] - r.slab.y) < 0) { const k = (r.slab.y - a[1]) / (b[1] - a[1]), x = a[0] + (b[0] - a[0]) * k, z = a[2] + (b[2] - a[2]) * k; if(x < r.slab.x0 || x > r.slab.x1 || z < r.slab.z0 || z > r.slab.z1) t = Math.min(t, k - 0.04) }
+        // tabiques de dentro
+        if(r.walls) for(const [axis, w, u0, u1] of r.walls) { const i = axis === 'x' ? 0 : 2, j = 2 - i; if((a[i] - w) * (b[i] - w) < 0) { const k = (w - a[i]) / (b[i] - a[i]), u = a[j] + (b[j] - a[j]) * k; if(u > u0 - 0.05 && u < u1 + 0.05) t = Math.min(t, k - 0.09 / Math.max(0.2, Math.abs(b[i] - a[i]))) } }
         // bajo cubierta manda la pendiente del tejado
         if(r.under) for(let i = 1; i <= 24; i++) { const k = t * i / 24, w = r.axis === 'x' ? a[2] + (b[2] - a[2]) * k : a[0] + (b[0] - a[0]) * k; if(a[1] + (b[1] - a[1]) * k > r.under(w)) { t *= (i - 1) / 24; break } }
         to.lerpVectors(from, to.clone(), Math.max(0.05, t))

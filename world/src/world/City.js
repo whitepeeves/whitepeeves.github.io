@@ -50,7 +50,7 @@ const LOTS = [
     ['piso_alto', 766, 66.4, 0, 'imprenta', 'estudio', 'EL ECO DE IRON BAY'], ['piso_ladrillo', 776, 66.4, 0, 'sombrereria', 'taller_costura', 'SOMBRERERÍA'], ['piso_mirador', 786, 66.4, 0, 'panaderia', 'alcoba_ninos', 'HORNO DE PAN'], ['piso_piedra', 796, 66.4, 0, 'musica_tienda', 'salon_piso', 'PIANOS Y MÚSICA'], ['piso_escalon', 806, 66.4, 0, 'colmado', 'alcoba', 'COLONIALES'], ['piso_crema', 816, 66.4, 0, 'telas', 'alcoba_noble', 'TEJIDOS'], ['piso_ladrillo', 826, 66.4, 0, 'taberna', 'habitaciones', 'LA SIRENA'],
     // poniente
     ['piso_alto', 715.6, 52, -PI / 2, 'medico', 'alcoba', 'CONSULTA'],
-    ['hotel', 716.1, 36.4, PI / 2, 'vestibulo', 'habitaciones', 'GRAN HOTEL'], ['banco', 777.4, 41, -PI / 2, 'banca', 'despacho', 'BANCO DE LA ISLA'],
+    ['hotel', 716.1, 36.4, PI / 2, 'vestibulo', 'suites', 'GRAN HOTEL'], ['banco', 777.4, 41, -PI / 2, 'banca', 'despacho', 'BANCO DE LA ISLA'],
     // el muelle
     ['almacen', 722, 92, PI, 'almacen_puerto', 'almacen_alto', 'TINGLADO Nº 1'], ['almacen', 744, 92, PI, 'almacen_puerto', 'almacen_alto', 'TINGLADO Nº 2'], ['almacen', 766, 92, PI, 'almacen_puerto', 'almacen_alto', 'TINGLADO Nº 3'], ['almacen', 806, 92, PI, 'almacen_puerto', 'almacen_alto', 'ADUANA'],
     // las fábricas
@@ -206,7 +206,7 @@ export class City
         const { colliders, place } = this, x = S.x, T = S.tracks, F = S.floor
         const g = place('estacion', x, S.z, 0, { distance: 700 })
         const entry = (id, u) => ({ plan: PLANS[id], toHouse: new THREE.Matrix4().makeTranslation(-u, 0, 0).multiply(g.children[0].matrix), x: x + u, y: 0, z: S.z, rot: 0, vida: [id] })
-        this.interiors.adopt('ciudad:estacion', g, g.children[0], [entry('cantina', -22), entry('espera', 22)])
+        this.interiors.adopt('ciudad:estacion', g, g.children[0], [entry('cantina', -24.5), entry('espera', 22)])
         // pilares del vestíbulo, taquillas y tablón
         for(const s of [-1, 1]) { for(const u of [-8.7, -2.8, 2.8, 8.7]) this.solid(g, u, s * 5.8, Math.abs(u) > 5 ? 1.3 : 1.0, 0.72, { h: 12 }); this.solid(g, s * 9.8, 0, 0.3, 5.8) }
         for(const v of [-3.1, 0, 3.1]) this.solid(g, -8.98, v, 0.62, 1.42, { h: 0, top: 1.74 })

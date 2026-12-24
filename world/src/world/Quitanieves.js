@@ -69,23 +69,27 @@ export class Quitanieves
 {
     constructor({ scene, renderer, track, snowScene })
     {
-        this.renderer = renderer; this.track = track; const n = this.n = track.length
+        // todas las líneas seguidas en una sola lista; de cada metro, cuál va antes y cuál después
+        const tracks = track; track = tracks.flat(); this.renderer = renderer; this.track = track; const n = this.n = track.length
+        this.from = []; this.after = new Int32Array(n); this.before = new Int32Array(n); let at = 0
+        for(const t of tracks) { this.from.push(at); for(let i = 0; i < t.length; i++) { const next = at + (i + 1) % t.length; this.after[at + i] = next; this.before[next] = at + i } at += t.length }
         this.mark = new Float32Array(n); this.berm = new Float32Array(n); this.depth = 0; this.tick = 0; this.dirty = true
         this.bare = Float32Array.from(track, p => tunnelOf(p.x, p.z) ? 0 : (1 - aridity(p.x, p.z)) * (1 - ashes(p.x, p.z))) // ni en los túneles ni en el desierto cuaja
         // casillero para saber qué metro de vía hay junto a un punto
         this.grid = new Map(); track.forEach((p, i) => { const k = Math.floor(p.x / 6) * 4096 + Math.floor(p.z / 6); if(!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(i) })
-        this.normal = track.map((p, i) => { const a = track[(i + n - 1) % n], b = track[(i + 1) % n], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l] })
+        this.normal = track.map((p, i) => { const a = track[this.before[i]], b = track[this.after[i]], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l] })
         this.setupMap(); this.setupClods(scene)
     }
 
     // ── 3. cinta a lo largo de la vía vista desde arriba
     setupMap()
     {
-        const n = this.n, W = 6, position = new Float32Array((n + 1) * 6), index = []; this.data = new THREE.BufferAttribute(new Float32Array((n + 1) * 6), 3).setUsage(THREE.DynamicDrawUsage)
-        for(let i = 0; i <= n; i++) { const p = this.track[i % n], [nx, nz] = this.normal[i % n]; for(const [j, s] of [[0, -1], [1, 1]]) { position.set([p.x + nx * W * s, 0, p.z + nz * W * s], (i * 2 + j) * 3); this.data.setXYZ(i * 2 + j, W * s, 0, 0) } if(i < n) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) }
+        const n = this.n, W = 6, position = new Float32Array(n * 6), index = []; this.data = new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage)
+        for(let i = 0; i < n; i++) { const p = this.track[i], [nx, nz] = this.normal[i], e = this.after[i]; for(const [j, s] of [[0, -1], [1, 1]]) { position.set([p.x + nx * W * s, 0, p.z + nz * W * s], (i * 2 + j) * 3); this.data.setXYZ(i * 2 + j, W * s, 0, 0) } index.push(i * 2, i * 2 + 1, e * 2, i * 2 + 1, e * 2 + 1, e * 2) }
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(position, 3)); g.setAttribute('via', this.data); g.setIndex(index)
         this.locos = uniformArray(Array.from({ length: SLOTS }, () => new THREE.Vector4(0, 1e5, 1, 0))); this.loads = uniformArray(Array.from({ length: SLOTS }, () => new THREE.Vector4()))
-        const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false, blending: THREE.NoBlending })
+        const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false, blending: THREE.NoBlending })
+        m.depthNode = varying(attribute('via', 'vec3')).x.abs().div(8) // donde dos vías van juntas, manda la más cercana
         m.fragmentNode = Fn(() =>
         {
             const v = varying(attribute('via', 'vec3')), lat = v.x.abs(), fresh = v.y.toVar(), berm = v.z.toVar(), bow = float(0).toVar()
@@ -104,14 +108,14 @@ export class Quitanieves
             return vec4(lat.add(1), fresh, berm, bow)
         })()
         this.scene = new THREE.Scene(); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; this.scene.add(mesh)
-        this.target = new THREE.RenderTarget(1024, 1024, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: false })
+        this.target = new THREE.RenderTarget(1024, 1024, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: true, generateMipmaps: false })
         this.camera = new THREE.OrthographicCamera(-MAP / 2, MAP / 2, MAP / 2, -MAP / 2, 1, 190); this.camera.up.set(0, 0, -1)
     }
 
     upload()
     {
         const a = this.data.array, n = this.n
-        for(let i = 0; i <= n; i++) { const k = i % n, f = Math.max(0, this.depth - this.mark[k]), b = this.berm[k]; a[i * 6 + 1] = a[i * 6 + 4] = f; a[i * 6 + 2] = a[i * 6 + 5] = b }
+        for(let i = 0; i < n; i++) { const f = Math.max(0, this.depth - this.mark[i]), b = this.berm[i]; a[i * 6 + 1] = a[i * 6 + 4] = f; a[i * 6 + 2] = a[i * 6 + 5] = b }
         this.data.needsUpdate = true
     }
 
@@ -139,23 +143,26 @@ export class Quitanieves
     {
         const was = this.depth, n = this.n; this.depth = depth; const melt = Math.min(0, depth - was)
         for(let i = 0; i < n; i++) { if(this.mark[i] > depth) this.mark[i] = depth; if(melt && this.berm[i] > 0) this.berm[i] = Math.max(0, this.berm[i] + melt * 0.8 * (depth > 0.01 ? 1 : 1.6)) }
-        if(depth < 0.002 && this.berm.every(b => b < 0.01)) { snow.railOn.value = 0; if(this.mesh.visible) this.fly(dt); for(const t of trains) this.mount(t, false, focus); return }
+        if(depth < 0.002 && this.berm.every(b => b < 0.01)) { snow.railOn.value = 0; if(this.mesh.visible) this.fly(dt); for(const t of trains) if(t.convoy) this.mount(t.convoy, false, focus); return }
         snow.railOn.value = 1
         let moving = false
-        trains.forEach((t, k) =>
+        for(let k = 0; k < SLOTS; k++) { this.locos.array[k].set(0, 1e5, 1, 0); this.loads.array[k].set(0, 0, 0, 0) }
+        let slot = 0
+        trains.forEach(t =>
         {
-            this.mount(t, true, focus)
-            const s = t.s + NOSE - 1.2, box = t.boxes[0], cos = Math.cos(box.rot), sin = Math.sin(box.rot)
+            // también limpian los que van lejos, sin modelo
+            const s = t.s + NOSE - 1.2, n = t.line.length, base = this.from[t.line.index]
             // la nieve que hay por delante carga la hoja; si es poca, apenas forma ola
-            let front = 0; for(let i = 1; i < 5; i++) { const q = (Math.floor(s) + i) % n; front += Math.max(0, depth - this.mark[q]) * this.bare[q] / 4 }
+            let front = 0; for(let i = 1; i < 5; i++) { const q = base + (Math.floor(s) + i) % n; front += Math.max(0, depth - this.mark[q]) * this.bare[q] / 4 }
             const brisk = clamp(t.speed / 4, 0, 1), want = Math.min(0.95, front * 1.9), o = t.snowLoad ??= { load: 0, push: 0, from: Math.floor(s) }
             o.load += (want * (0.45 + brisk * 0.55) - o.load) * Math.min(1, dt * (t.speed > 0.1 ? 1.6 : 0.02)); o.push += (Math.min(0.8, front * 1.5) * brisk - o.push) * Math.min(1, dt * 1.8)
             // al pasar: la vía queda limpia y lo apartado se apelmaza en el cordón
             let steps = Math.floor(s) - o.from; if(steps < 0) steps += n; if(steps > 40) { steps = 0 }
-            for(let i = 0; i < steps; i++) { const q = (o.from + i + n) % n, f = Math.max(0, depth - this.mark[q]) * this.bare[q]; if(f > 0.004) { this.berm[q] = Math.min(1.25, this.berm[q] + f * 1.05 * (1 - this.berm[q] / 1.45)); this.mark[q] = depth } }
+            for(let i = 0; i < steps; i++) { const q = base + (o.from + i + n) % n, f = Math.max(0, depth - this.mark[q]) * this.bare[q]; if(f > 0.004) { this.berm[q] = Math.min(1.25, this.berm[q] + f * 1.05 * (1 - this.berm[q] / 1.45)); this.mark[q] = depth } }
             o.from = Math.floor(s)
+            const c = t.convoy; if(!c) return; this.mount(c, true, focus); const box = c.boxes[0], cos = Math.cos(box.rot), sin = Math.sin(box.rot)
             const d = Math.hypot(box.x - focus.x, box.z - focus.z); if(d < MAP * 0.75 && t.speed > 0.02) moving = true
-            const slot = k < SLOTS ? k : -1; if(slot >= 0) { this.locos.array[slot].set(box.x, box.z, cos, sin); this.loads.array[slot].set(o.load, o.push, 1, 0) }
+            if(slot < SLOTS) { this.locos.array[slot].set(box.x, box.z, cos, sin); this.loads.array[slot++].set(o.load, o.push, 1, 0) }
             if(d < 80 && front > 0.03 && t.speed > 1.2) this.spray(dt, t, box, cos, sin, front, vapour, wind)
         })
         if((this.tick += dt) > (moving ? 0.1 : 0.5)) { this.tick = 0; this.upload(); this.dirty = true }

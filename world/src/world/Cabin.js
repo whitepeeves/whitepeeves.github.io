@@ -69,8 +69,9 @@ export class Cabin
     update(dt, elapsed, wind)
     {
         const flicker = 1 + Math.sin(elapsed * 9.1) * 0.025 + Math.sin(elapsed * 23.3) * 0.015
-        this.lanternLight.intensity = 12 * flicker
-        this.lanternMat.emissiveIntensity = 2.2 * flicker
+        const lit = Math.min(1, day.night.value * 2.5) // de día está apagado
+        this.lanternLight.intensity = 12 * flicker * lit
+        this.lanternMat.emissiveIntensity = 0.08 + 2.2 * flicker * lit
         if(this.glassMaterial) this.glassMaterial.emissiveIntensity = (0.6 + day.night.value * 0.8) * flicker
         this.sign.rotation.x = Math.sin(elapsed * 1.9) * 0.05 * wind.gust + wind.gust * 0.06
     }

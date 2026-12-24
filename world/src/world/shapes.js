@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, TRACK_POINTS, HALTS, PENS, CASTLE, LAKE_JETTY, SOLARES } from '../config.js'
+import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, LINES, PENS, CASTLE, LAKE_JETTY, SOLARES } from '../config.js'
 import { spline } from './path.js'
 import { RIVERS } from './river.js'
 import { AVENUE, AVENUE_HOUSES, avenueWorld } from './avenue.js'
@@ -15,28 +15,39 @@ function winding(a, b, bend)
     return spline([a, side(0.3, 1), side(0.7, -0.45), b])
 }
 
-// El trazado de la vía, muestreado cada metro
-export function trackSamples(step = 1)
+// El trazado de cada línea, muestreado cada `step` metros (circuito cerrado: el último punto repite el primero)
+const sampled = new Map()
+export function lineSamples(k, step = 1)
 {
-    const curve = new THREE.CatmullRomCurve3(TRACK_POINTS.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal')
-    curve.arcLengthDivisions = 4000
-    return curve.getSpacedPoints(Math.round(curve.getLength() / step))
+    const key = k + ':' + step
+    if(!sampled.has(key))
+    {
+        const curve = new THREE.CatmullRomCurve3(LINES[k].points.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal')
+        curve.arcLengthDivisions = 8000; sampled.set(key, curve.getSpacedPoints(Math.round(curve.getLength() / step)))
+    }
+    return sampled.get(key)
 }
+// todas las líneas seguidas, para quien solo necesita saber por dónde hay vía
+export const trackSamples = (step = 1) => LINES.flatMap((_, k) => lineSamples(k, step))
 
-// Sitio de cada apeadero: el punto de la vía más cercano, mirando hacia su aldea
+// Sitio de cada parada: el punto de su línea más cercano, mirando hacia su aldea
+let stopping = null
 export function halts()
 {
-    const track = trackSamples(1)
-    return HALTS.map(h =>
+    return stopping ??= LINES.flatMap((line, k) =>
     {
-        let i = 0, best = Infinity
-        track.forEach((p, k) => { const d = Math.hypot(p.x - h.x, p.z - h.z); if(d < best) { best = d; i = k } })
-        const p = track[i], t = track[(i + 1) % (track.length - 1)].clone().sub(track[(i + track.length - 2) % (track.length - 1)]).normalize()
-        let nx = -t.z, nz = t.x
-        if(nx * (h.x - p.x) + nz * (h.z - p.z) < 0) { nx = -nx; nz = -nz }
-        // el pueblo tiene su andén en el centro de la recta
-        const x = h.main ? STATION.x : p.x, z = p.z
-        return { name: h.name, main: !!h.main, hub: h, x, z, nx, nz, yaw: Math.atan2(nx, nz) }
+        const track = lineSamples(k, 1), n = track.length - 1
+        return line.halts.map(h =>
+        {
+            let i = 0, best = Infinity
+            track.forEach((p, q) => { const d = Math.hypot(p.x - h.x, p.z - h.z); if(d < best) { best = d; i = q } })
+            const p = track[i], t = track[(i + 1) % n].clone().sub(track[(i + n - 1) % n]).normalize()
+            let nx = -t.z, nz = t.x
+            if(nx * (h.x - p.x) + nz * (h.z - p.z) < 0) { nx = -nx; nz = -nz }
+            // el pueblo tiene su andén en el centro de la recta
+            const x = h.main ? STATION.x : p.x, z = p.z
+            return { name: h.name, line: k, main: !!h.main, city: !!h.city, own: h.main || h.city, path: h.path !== false, hub: h, x, z, nx, nz, yaw: Math.atan2(nx, nz) }
+        })
     })
 }
 
@@ -67,6 +78,7 @@ export function buildPaths()
         { points: spline([[CABIN.x + 6, CABIN.z], [14, -52], [2, -84], north]), r: 1.3 },
         { points: spline([[25.5, 56], [16, 66], [0, 70.5], [-13, 77], south]), r: 1.3 },
         { points: spline([south, [-26, 112], [-16, 124], [-20, 134]]), r: 1.2 },
+        { points: [[-18.5, 123], [6, 121]], r: 1.1 }, // al apeadero de la playa
     )
     for(const h of HOUSES.slice(4))
     {
@@ -90,7 +102,7 @@ export function buildPaths()
         { points: spline([bodega, [422, -26], [412, -52], [414, -74], mills]), r: 1.2 },
         { points: spline([villa, [284, 3], [LAKE_JETTY.x - 6, LAKE_JETTY.z], [LAKE_JETTY.x + 1, LAKE_JETTY.z]]), r: 1.1 },
     )
-    for(const h of halts().slice(1)) paths.push({ points: [[h.hub.x, h.hub.z], [h.x + h.nx * 4.5, h.z + h.nz * 4.5]], r: 1.1 })
+    for(const h of halts()) if(!h.own && h.path) paths.push({ points: [[h.hub.x, h.hub.z], [h.x + h.nx * 4.5, h.z + h.nz * 4.5]], r: 1.1 })
     return paths
 }
 
@@ -100,7 +112,7 @@ export function buildShapes()
     const shapes = []
     shapes.push({ type: 'circle', x: SPAWN.x, z: SPAWN.z, r: 3.6, soft: 1.0 })
     shapes.push({ type: 'circle', x: CABIN.x, z: CABIN.z + 1.5, r: 6.8, soft: 1.1 })
-    for(const h of halts()) shapes.push({ type: 'circle', x: h.x + h.nx * 4, z: h.z + h.nz * 4, r: 4.5, soft: 1.2, strength: 0.95 })
+    for(const h of halts()) if(!h.city) shapes.push({ type: 'circle', x: h.x + h.nx * 4, z: h.z + h.nz * 4, r: 4.5, soft: 1.2, strength: 0.95 })
     for(const p of PENS) shapes.push({ type: 'path', ax: p.x - p.w / 2 + p.d / 2, az: p.z, bx: p.x + p.w / 2 - p.d / 2, bz: p.z, r: p.d / 2 - 0.5, soft: 2, strength: 0.75 })
     for(const s of SOLARES) shapes.push({ type: 'circle', x: s.x, z: s.z, r: 6.4, soft: 1.6, strength: 0.94 }) // solares pelados
     for(const h of HAMLETS) shapes.push({ type: 'circle', x: h.x, z: h.z, r: 8, soft: 2, strength: 0.92 })
@@ -126,9 +138,7 @@ export function buildShapes()
     // cauce del río y sus orillas, y el lago
     for(const RIVER of RIVERS) for(let i = 0; i < RIVER.length - 2; i += 2)
         shapes.push({ type: 'path', ax: RIVER[i].x, az: RIVER[i].z, bx: RIVER[i + 2].x, bz: RIVER[i + 2].z, r: RIVER[i].w + 0.75, soft: 0.9, river: true })
-    const track = trackSamples(4)
-    for(let i = 0; i < track.length - 1; i++)
-        shapes.push({ type: 'path', ax: track[i].x, az: track[i].z, bx: track[i + 1].x, bz: track[i + 1].z, r: 2.3, soft: 0.6 })
+    for(let k = 0; k < LINES.length; k++) { const track = lineSamples(k, 4); for(let i = 0; i < track.length - 1; i++) shapes.push({ type: 'path', ax: track[i].x, az: track[i].z, bx: track[i + 1].x, bz: track[i + 1].z, r: 2.3, soft: 0.6 }) }
     // sembrados (sin césped)
     for(const f of FIELDS) if(f.crop !== 'orchard')
         shapes.push({ type: 'path', ax: f.x - f.w / 2 + f.d / 2, az: f.z, bx: f.x + f.w / 2 - f.d / 2, bz: f.z, r: f.d / 2, soft: 1.2 })

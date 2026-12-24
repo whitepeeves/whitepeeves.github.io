@@ -26,3 +26,4 @@
   - «White Eagle Animation Fast Fly», de GremorySaiyan — https://sketchfab.com/3d-models/30203bf39e5145f19c79e83c550139d3
 
 Ramitas de hojas de los árboles (`blender/hojas/`): [ez-tree](https://github.com/dgreenheck/ez-tree), de Daniel Greenheck, licencia MIT (copia en `blender/hojas/LICENSE-ez-tree`). La corteza del abedul viene del mismo paquete (original de [TextureCan](https://www.texturecan.com/details/221/), CC0). Los árboles los genera `blender/arboles.py`.
+- Ciudad de Iron Bay, estación, tranvía, barcos, coches de caballos, máquinas, muebles del ajuar e interiores del tren: modelos propios hechos con los scripts de `blender/`. Los anuncios y carteles son inventados.

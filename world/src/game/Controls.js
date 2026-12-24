@@ -1,7 +1,7 @@
 // Entrada: teclado (WASD y flechas), ratón (arrastrar o bloqueo de puntero) y táctil (joystick + arrastre).
 export class Controls
 {
-    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap, onWeather, onCloset })
+    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap, onWeather, onCloset, onSleep })
     {
         this.canvas = canvas
         this.cameraRig = cameraRig
@@ -28,6 +28,7 @@ export class Controls
             else if(e.code === 'KeyV' || e.code === 'KeyC') cameraRig.toggle()
             else if(e.code === 'KeyG') onMap?.()
             else if(e.code === 'KeyB') onCloset?.()
+            else if(e.code === 'KeyF') onSleep?.()
             else if(e.code === 'KeyN') onSound?.()
             else if(e.code === 'KeyT') onTime?.()
             else if(e.code === 'KeyH') onWeather?.()
@@ -63,7 +64,7 @@ export class Controls
             cameraRig.zoom(Math.sign(e.deltaY) * 0.7)
         }, { passive: false })
 
-        this.setupTouch(onInteract)
+        this.setupTouch(onInteract, onSleep)
     }
 
     releasePointer()
@@ -72,7 +73,7 @@ export class Controls
         if(document.pointerLockElement) document.exitPointerLock?.()
     }
 
-    setupTouch(onInteract)
+    setupTouch(onInteract, onSleep)
     {
         const root = document.getElementById('touch-ui')
         if(!root) return
@@ -139,6 +140,7 @@ export class Controls
         })
         root.querySelector('[data-action="view"]')?.addEventListener('pointerdown', () => this.cameraRig.toggle())
         root.querySelector('[data-action="interact"]')?.addEventListener('pointerdown', () => onInteract?.())
+        root.querySelector('[data-action="sleep"]')?.addEventListener('pointerdown', () => onSleep?.())
     }
 
     // Devuelve el vector de movimiento y las acciones de este fotograma

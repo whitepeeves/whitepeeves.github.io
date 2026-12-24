@@ -3,10 +3,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { texture, triplanarTexture, positionWorld, color, normalWorld, float, positionView, smoothstep } from 'three/tsl'
 import { day } from './daylight.js'
-import { TUNNELS, STATION } from '../config.js'
+import { TUNNELS, STATION, LINES, CITY } from '../config.js'
 import { batch } from './batch.js'
 import { TRAILS, TRESTLE } from './wild.js'
-import { mulberry32, trackSamples, buildPaths, halts } from './shapes.js'
+import { mulberry32, lineSamples, buildPaths, halts } from './shapes.js'
 import { reach } from './Chunks.js'
 import { loadModel } from './glb.js'
 import { Luz } from './Luz.js'
@@ -23,9 +23,9 @@ import { tex, fromLibrary } from './materials.js'
 // Carril, traviesas y balasto: Via.js, a tamaño real (ancho ibérico, 1,668 m; cabeza del carril a 0,30 m).
 
 // puntos del trazado (circuito cerrado) con su tangente y su normal lateral
-function frames(step)
+function frames(step, k)
 {
-    const points = trackSamples(step)
+    const points = lineSamples(k, step)
     const n = points.length - 1          // el último repite el primero
     return points.map((p, i) =>
     {
@@ -50,16 +50,16 @@ export class Railway
         scene.add(group)
         const add = (mesh, cast = true) => { mesh.castShadow = cast; mesh.receiveShadow = true; group.add(mesh); return mesh }
 
-        const line = frames(1)
+        const lines = LINES.map((_, k) => frames(1, k))
 
         // la vía: el mismo trazado, tendido con las piezas de blender/build_via.py
-        const n = line.length - 1, frame = s => { const k = ((s % n) + n) % n, i = Math.floor(k), t = k - i, a = line[i], b = line[i + 1], tx = a.t.x + (b.t.x - a.t.x) * t, tz = a.t.z + (b.t.z - a.t.z) * t, l = Math.hypot(tx, tz); return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, tx: tx / l, tz: tz / l } }
+        const framer = line => { const n = line.length - 1; return s => { const k = ((s % n) + n) % n, i = Math.floor(k), t = k - i, a = line[i], b = line[i + 1], tx = a.t.x + (b.t.x - a.t.x) * t, tz = a.t.z + (b.t.z - a.t.z) * t, l = Math.hypot(tx, tz); return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, tx: tx / l, tz: tz / l } } }
         const loader = new THREE.TextureLoader(), base = import.meta.env.BASE_URL
         this.loadTexture = (name, shared) => shared ? tex(`m/${name}.webp`) : loader.loadAsync(`${base}tex/${name}.webp`)
-        this.luz = new Luz(this.loadTexture); this.length = n
-        this.ready = loadModel('via').then(({ scene: pieces }) => { this.via = new Via({ scene, luz: this.luz, pieces, detail: reach.near }); this.via.lay(frame, n) })
+        this.luz = new Luz(this.loadTexture)
+        this.ready = loadModel('via').then(({ scene: pieces }) => { this.via = new Via({ scene, luz: this.luz, pieces, detail: reach.near }); for(const line of lines) this.via.lay(framer(line), line.length - 1) })
         // casillero de la vía, para saber a qué altura se pisa
-        this.near = new Map(); for(let i = 0; i < n; i++) { const k = Math.round(line[i].x / 4) * 4096 + Math.round(line[i].z / 4); if(!this.near.has(k)) this.near.set(k, []); this.near.get(k).push(line[i]) }
+        this.near = new Map(); for(const line of lines) for(let i = 0; i < line.length - 1; i++) { const k = Math.round(line[i].x / 4) * 4096 + Math.round(line[i].z / 4); if(!this.near.has(k)) this.near.set(k, []); this.near.get(k).push(line[i]) }
         const wood = woodMaterial(), iron = ironMaterial(), paint = paintMaterial(), signs = signMaterial(), stone = fromLibrary('stone')
 
         // pasos a nivel: donde un camino cruza la vía, tablones enrasados con los raíles y aspas de aviso
@@ -92,10 +92,11 @@ export class Railway
         const roads = [...buildPaths(), ...TRAILS.map(t => ({ points: t.points.map(p => [p[0], p[1]]), r: Math.max(1.1, t.r) }))]
         const crossings = []
         for(const road of roads)
-            for(let i = 1; i < road.points.length; i++)
+            for(let i = 1; i < road.points.length; i++) for(const line of lines)
                 for(let j = 1; j < line.length; j++)
                 {
                     const [ax, az] = road.points[i - 1], [bx, bz] = road.points[i], c = line[j - 1].p, d = line[j].p
+                    if((d.x - ax > 2 && d.x - bx > 2) || (ax - d.x > 2 && bx - d.x > 2) || (d.z - az > 2 && d.z - bz > 2) || (az - d.z > 2 && bz - d.z > 2)) continue
                     const den = (bx - ax) * (d.z - c.z) - (bz - az) * (d.x - c.x)
                     if(Math.abs(den) < 1e-6) continue
                     const u = ((c.x - ax) * (d.z - c.z) - (c.z - az) * (d.x - c.x)) / den, v = ((c.x - ax) * (bz - az) - (c.z - az) * (bx - ax)) / den
@@ -109,20 +110,22 @@ export class Railway
         const ashlar = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
         ashlar.colorNode = tri(assets.dirtColor, 0.7).mul(color('#e4e0d6')).add(color('#26251f'))
 
-        // apeaderos (Apeaderos.js); el del pueblo es la estación (Train.js)
+        // apeaderos (Apeaderos.js); el del pueblo es la estación (Train.js) y el de la ciudad, la suya (City.js)
         this.stops = new Apeaderos({ scene, luz: this.luz, colliders })
-        for(const h of halts().slice(1)) this.stops.place({ name: h.name, x: h.x + h.nx * 0.75, z: h.z + h.nz * 0.75 }, h.yaw) // gálibo de los coches de 17 m
+        for(const h of halts().filter(h => !h.own)) this.stops.place({ name: h.name, x: h.x + h.nx * 0.75, z: h.z + h.nz * 0.75 }, h.yaw) // gálibo de los coches de 17 m
         this.halts = this.stops.list
         this.ready = Promise.all([this.ready, Promise.all([loadModel('apeadero'), this.luz.bake('estacion_apeadero')]).then(([m, light]) => this.stops.build(m.scene, light))])
 
 
         // telégrafo: postes con cruceta y aisladores, y cables que cuelgan entre ellos
         const stops = halts()
-        const spots = frames(9).slice(0, -1).filter(f => crossings.every(c => c.distanceTo(f.p) > 4.5)
+        // ni bajo la nave de Iron Bay, ni donde el poste caería sobre otra vía
+        const every = LINES.flatMap((_, k) => lineSamples(k, 1.5)), clear = f => { const x = f.p.x + f.n.x * 2.8, z = f.p.z + f.n.z * 2.8; return !(Math.abs(x - CITY.x) < 64 && z > -44 && z < 0) && every.every(q => Math.hypot(q.x - x, q.z - z) > 2.5) }
+        const spots = LINES.flatMap((_, k) => frames(9, k).slice(0, -1).map((f, i) => Object.assign(f, { line: k }))).filter(f => clear(f) && crossings.every(c => c.distanceTo(f.p) > 4.5)
             && stops.every(h => Math.hypot(h.x - f.x, h.z - f.z) > 12) && !(f.z > 30 && f.x > STATION.x - 38 && f.x < STATION.x + 40) && TUNNELS.every(t => Math.abs(f.x - t.x) > 30 || f.z > t.z0 + 24 || f.z < t.z1 - 24) && TRESTLE.points.every(p => Math.hypot(p.x - f.x, p.z - f.z) > 4) && riverMargin(f.x + f.n.x * 2.8, f.z + f.n.z * 2.8) > 0.4)
         const porcelain = new THREE.MeshStandardNodeMaterial({ roughness: 0.38 }); porcelain.colorNode = worn(color('#c9d2c6'), 'stone')
         const cup = new THREE.LatheGeometry([[0.018, -0.06], [0.05, -0.055], [0.052, -0.035], [0.034, -0.015], [0.042, 0], [0.042, 0.012], [0.026, 0.028], [0.03, 0.045], [0.02, 0.06], [0, 0.063]].map(([r, y]) => new THREE.Vector2(r, y)), 9), pin = new THREE.CylinderGeometry(0.009, 0.009, 0.1, 5), strap = new THREE.CylinderGeometry(0.089, 0.091, 0.035, 11, 1, true)
-        const heads = spots.map(f => ({ base: f.p.clone().addScaledVector(f.n, 2.8), n: f.n, yaw: f.yaw }))
+        const heads = spots.map(f => ({ base: f.p.clone().addScaledVector(f.n, 2.8), n: f.n, yaw: f.yaw, line: f.line }))
         for(const h of heads)
         {
             const pole = new THREE.Group()
@@ -140,7 +143,7 @@ export class Railway
         const wire = []
         for(let i = 0; i < heads.length; i++)
         {
-            const a = heads[i], b = heads[(i + 1) % heads.length]
+            const a = heads[i], b = heads[i + 1]?.line === a.line ? heads[i + 1] : heads.find(h => h.line === a.line)
             if(a.base.distanceTo(b.base) > 72) continue // sobre el lago, un vano largo; en la estación el tendido va soterrado
             for(const x of [-0.46, -0.24, 0.24, 0.46]) for(const y of [4.45, 4.1])
             {

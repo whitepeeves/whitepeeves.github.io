@@ -18,7 +18,7 @@ export function tex(file, srgb = false)
         t.wrapS = t.wrapT = THREE.RepeatWrapping
         t.anisotropy = 8
         if(srgb) t.colorSpace = THREE.SRGBColorSpace
-        cache.set(file, t)
+        t.userData.ready = job.promise; cache.set(file, t)
         waiting.push(job.promise)
     }
     return cache.get(file)
@@ -50,7 +50,8 @@ export function dress(material)
 export function fromLibrary(name, { repeat = 1, ...options } = {})
 {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: METAL[name] ?? 0, ...options })
-    const pick = t => { if(repeat === 1) return t; const c = t.clone(); c.repeat.set(repeat, repeat); c.source = t.source; return c }
+    const pick = t => { if(repeat === 1) return t; const ready = t.userData.ready; t.userData.ready = null; const c = t.clone(); t.userData.ready = ready; c.repeat.set(repeat, repeat); c.source = t.source; if(!t.image) { c.version = 0; ready.then(() => { c.needsUpdate = true }) } return c }
+    m.name ||= name
     m.map = pick(albedo(name)); m.normalMap = pick(normalOf(name)); m.roughnessMap = pick(roughOf(name))
     return m
 }

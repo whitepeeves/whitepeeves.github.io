@@ -105,7 +105,21 @@ def desgaste(S=1024):
     big, fine = f(4, 4, 6), f(26, 22, 4); chips = eq(big * .75 + fine * .6); grime = eq(f(24, 2, 4) * .8 + f(5, 4, 5) * .7); tone = eq(f(3, 3, 5) * .7 + f(90, 5, 3) * .5 + f(60, 60, 2) * .2)
     put8(f'{OUT}/desgaste.webp', np.dstack([tone, grime, chips]), 90)
 
+def isla():
+    """apeaderos_{a,n}.webp: los once apeaderos de la línea de la isla, con el mismo reparto que carteles (seis filas)."""
+    H = [('Seagull Beach', '#e6dfcb', '#1f4a5e', '#9aa7ab', .6, 2, 'doble', '#6f8fa3'), ('Golden Wheat', '#c78f2f', '#3b1d10', '#8a5a1c', .5, 1, 'simple', '#6e1f1a'), ('Old Harbor', '#1f3d5c', '#eee5cb', '#0f2031', .62, 0, 'simple', '#a9b5b4'),
+         ('Sundown', '#a8481f', '#f3e0b0', '#35140a', .46, 0, 'doble', '#d8c9a0'), ('Red Maple', '#6e1f1a', '#f1dfb4', '#2a0f0c', .4, 1, 'doble', '#b9a37c'), ('Crimson Lake', '#4a1a22', '#ecd3a4', '#1d090d', .48, 2, 'simple', '#8d7a55'),
+         ('White Hollow', '#d9dedb', '#24364a', '#93a0a6', .55, None, 'simple', '#6f8fa3'), ('Standing Stones', '#3b4238', '#e8ddb8', '#161a14', .5, 0, 'simple', '#a7b2a0'), ('Cinder Point', '#201a17', '#e0803c', '#5a1d10', .42, 1, 'simple', '#6d2a1c'),
+         ('Olive Ridge', '#4d5a2c', '#f0e2b4', '#1c2210', .5, 2, 'doble', '#c9b892'), ('Blue Cove', '#24566e', '#f1ead2', '#0e2a38', .52, 0, 'doble', '#d8c9a0')]
+    A = np.zeros((2400, 2048, 3), np.float32); N = np.ones_like(A) * np.float32([1, .5, .5])
+    for i, (t, bg, fg, sh, wr, o, st, un) in enumerate(H):
+        X, Y = i % 2 * 1024, i // 2 * 400
+        for (w, h, dy, n, fl) in ((1024, 270, 0, 3, .6), (1024, 126, 272, 2, .74)): c, r = board(t, w, h, bg, fg, planks=n, wear=wr * (1 if n > 2 else .72), seed=340 + i * 7 + n, shade=sh, fill=fl, orn=o, style=st, under=un); A[Y + dy:Y + dy + h, X:X + w] = c; N[Y + dy:Y + dy + h, X:X + w] = normal(r)
+    sm = lambda a: cv2.resize(a, (1536, 1800), interpolation=cv2.INTER_AREA)
+    put8(f'{OUT}/apeaderos_a.webp', sm(A), 88); put8(f'{OUT}/apeaderos_n.webp', sm(N), 82)
+
 if __name__ == '__main__':
+    isla()
     # nombre: fondo, letra, sombra, desgaste, adorno, filete, mano anterior
     HALTS = [('Rancho Bravo', '#6e1f1a', '#f1dfb4', '#2a0f0c', .42, 1, 'simple', '#b9a37c'), ('Dry Gulch', '#c9b892', '#3a2116', None, .92, None, 'ninguno', None), ('Broken Wheel', '#24463a', '#f0d890', '#0f1f1a', .55, 0, 'doble', '#a7b2a0'),
              ('Silver Lake', '#e6dfcb', '#1f3f5e', '#9aa7ab', .5, 2, 'doble', '#6f8fa3'), ('Whiskey Creek', '#201a17', '#e0a63c', '#7a2a16', .38, 0, 'simple', '#6d2a1c'), ('Tumbleweed', '#c78f2f', '#3b1d10', '#8a5a1c', .62, 1, 'simple', '#4f6a5c'),

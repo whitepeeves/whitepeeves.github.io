@@ -69,7 +69,7 @@ export class Animals
     }
     R(a, b) { return a + this.rand() * (b - a) }
 
-    async load() { this.models = await cargar(); this.populate() }
+    async load() { this.models = await cargar(); this.populate(); if(this.waiting) this.tether(this.waiting) }
 
     herd(name, list, { scale = [0.92, 1.08], shadow = true, distance = 75 } = {})
     {
@@ -88,13 +88,14 @@ export class Animals
         this.herds.push({ name, kind, items, distance, mesh: new Rebano(this.scene, model, model.rig, items.length, { shadow }), wing: wing ? new Rebano(this.scene, wing, wing.rig, items.length, { shadow }) : null })
     }
 
+    tether(list) { if(this.models?.horse) this.herd('horse', list, { distance: 110 }); else this.waiting = list }
     populate()
     {
         const pen = (p, n) => Array.from({ length: n }, () => ({ x: p.x + this.R(-p.w / 2 + 1.6, p.w / 2 - 1.6), z: p.z + this.R(-p.d / 2 + 1.6, p.d / 2 - 1.6), area: { x: p.x, z: p.z, hx: p.w / 2 - 1.2, hz: p.d / 2 - 1.2 } }))
         const field = (x, z, r, n) => Array.from({ length: n }, () => { const a = this.R(0, 6.28), d = Math.sqrt(this.rand()) * r; return { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, area: { x, z, r } } })
         this.herd('cow', [...pen(PENS[6], 5), ...field(-450, -20, 12, 3), ...pen(PENS[10], 4), ...pen(PENS[5], 4), ...field(130, -580, 14, 4), ...pen(PENS[0], 4), ...field(-92, 8, 14, 3), ...pen(PENS[3], 4)]); this.herd('cow_black', [...pen(PENS[0], 3), ...field(-92, 8, 14, 3), ...pen(PENS[3], 2)]); this.herd('bull', field(-108, 14, 8, 1))
         this.herd('sheep', [...pen(PENS[7], 9), ...field(-440, -196, 18, 10), ...pen(PENS[8], 7), ...pen(PENS[11], 7), ...field(260, -930, 18, 7), ...pen(PENS[5], 4), ...field(-120, -640, 14, 9), ...pen(PENS[1], 8), ...field(36, -62, 11, 6), ...pen(PENS[4], 7), ...field(262, -48, 6, 3)], { scale: [0.85, 1.08] }); this.herd('goat', [...pen(PENS[9], 7), ...field(690, -520, 10, 4), ...pen(PENS[2], 6), ...field(-150, 40, 9, 3), ...field(30, -308, 9, 4), ...field(206, -300, 8, 4), ...field(-88, -676, 10, 4), ...field(352, -492, 5, 2)], { scale: [0.8, 1.08] })
-        this.herd('horse', [...field(-470, 0, 12, 3), ...field(-560, -230, 18, 5), ...field(820, -40, 16, 4), ...field(92, 88, 13, 3), ...field(70, -30, 12, 2), ...field(190, -40, 14, 3), ...field(396, -40, 8, 2), ...field(-70, -640, 18, 5), ...field(110, -500, 16, 4), ...field(312, -500, 5, 1)])
+        this.herd('horse', [...field(-470, 0, 12, 3), ...field(-560, -230, 18, 5), ...field(870, -60, 12, 4), ...field(92, 88, 13, 3), ...field(70, -30, 12, 2), ...field(190, -40, 14, 3), ...field(396, -40, 8, 2), ...field(-70, -640, 18, 5), ...field(110, -500, 16, 4), ...field(312, -500, 5, 1)])
         this.herd('stag', [...field(-420, -790, 16, 2), ...field(-560, -680, 16, 1), ...field(60, -1040, 16, 1), ...field(20, -420, 14, 1), ...field(-150, -600, 14, 1), ...field(300, -150, 16, 1), ...field(470, -150, 14, 1), ...field(-25, -165, 14, 1), ...field(110, -140, 16, 1), ...field(-105, -40, 14, 1)]); this.herd('doe', [...field(-420, -790, 16, 4), ...field(60, -1040, 16, 3), ...field(20, -420, 14, 3), ...field(-150, -600, 14, 3), ...field(300, -150, 16, 3), ...field(470, -150, 14, 3), ...field(-25, -165, 14, 3), ...field(110, -140, 16, 3), ...field(-105, -40, 14, 2)], { scale: [0.82, 1] })
         this.herd('dog', [{ x: 3.4, z: -16.5, area: { x: 2, z: -14, r: 7 }, pet: true }, { x: -118, z: 66, area: { x: -114, z: 66, r: 10 } }, { x: 60, z: 73, area: { x: 58, z: 73, r: 5, hx: 24, hz: 2.4 } }])
         this.herd('cat', [{ x: -1.55, z: -20.2, y: 0.52, yaw: 0.4, still: true }, { x: 52.8, z: 77.4, y: 0.15, yaw: 2.6, still: true }, { x: 24.2, z: 20.5, y: 0.4, yaw: -2.2, still: true }, { x: -31.5, z: -9.6, y: 0, yaw: 0.8, still: true }], { distance: 45 })
@@ -138,7 +139,7 @@ export class Animals
                 if(cam && d > 26 && dx * fx + dz * fz < -d * 0.25) continue
                 nearest = Math.min(nearest, d)
                 // los pequeños andan por encima de la nieve; a los grandes les llega a las patas
-                const lift = this.snow && k.gait !== 'fly' && k.gait !== 'swim' && !a.still && !a.fly ? Math.max(this.snow.weather.depth * 0.16, this.snow.weather.depth - k.r * 0.7) : 0
+                const lift = this.snow && k.gait !== 'fly' && k.gait !== 'swim' && !a.still && !a.tied && !a.fly ? Math.max(this.snow.weather.depth * 0.16, this.snow.weather.depth - k.r * 0.7) : 0
                 ;(a.fly ? h.wing : h.mesh).add(body.pose, a, a.y + a.g + lift, d)
             }
             const simple = nearest > reach.lod * 0.7; h.mesh.end(simple); h.wing?.end(simple)
@@ -148,13 +149,13 @@ export class Animals
     // altura y cuesta del terreno bajo el animal: fuera de los dos valles llanos, la isla tiene relieve
     ground(a, k)
     {
-        if(k.gait === 'fly' || k.gait === 'swim' || a.still || a.fly || valley(a.x, a.z)) { a.g = a.gx = a.gz = 0; return }
+        if(k.gait === 'fly' || k.gait === 'swim' || a.still || a.tied || a.fly || valley(a.x, a.z)) { a.g = a.gx = a.gz = 0; return }
         const e = Math.max(0.3, k.r); a.g = Math.max(sample(a.x, a.z), -0.3)
         a.gx = clamp((sample(a.x + e, a.z) - sample(a.x - e, a.z)) / (2 * e), -0.6, 0.6); a.gz = clamp((sample(a.x, a.z + e) - sample(a.x, a.z - e)) / (2 * e), -0.6, 0.6)
     }
 
     // al acercarte ya está en mitad de algo, no arranca desde cero
-    wake(a, k) { if(k.gait === 'fly') return; a.fly = null; a.rig.reset(); this.choose(a); if('lie' in a.rig && a.w.lie) { a.rig.lie = 1 } a.until *= Math.random() }
+    wake(a, k) { if(k.gait === 'fly') return; a.fly = null; a.rig.reset(); if(a.tied) return; this.choose(a); if('lie' in a.rig && a.w.lie) { a.rig.lie = 1 } a.until *= Math.random() }
 
     choose(a, act = null)
     {
@@ -184,6 +185,8 @@ export class Animals
 
     live(a, k, dt, t, eye, d, player)
     {
+        // enganchado a un coche o atado: cabecea, cambia el peso de pata y mira alrededor
+        if(a.tied) { const q = Math.sin(t * 0.13 + a.seed * 40), l = Math.sin(t * 0.21 + a.seed * 17); a.w = { graze: a.drink ? 0.75 + Math.sin(t * 0.5) * 0.15 : 0, neck: Math.max(0, q) * 0.3, rest: l > 0.2 ? 1 : 0, lookYaw: d < 7 ? clamp(wrap(Math.atan2(eye.x - a.x, eye.z - a.z) - a.yaw), -0.9, 0.9) : l * 0.35 }; a.speed = 0; return }
         a.until -= dt; const w = a.w, toYou = wrap(Math.atan2(eye.x - a.x, eye.z - a.z) - a.yaw), height = Math.atan2((eye.y ?? 0) + 1.5 - a.y - (a.g ?? 0) - (k.r > 0.5 ? 1.2 : 0.4) * a.size, Math.max(d, 0.8))
         const see = (far) => { w.lookYaw = Math.abs(toYou) < 2.3 ? clamp(toYou, -1.45, 1.45) : undefined; w.lookPitch = clamp(-height * 0.8, -0.6, 0.6) }
         if(a.still) { if(a.until <= 0) this.choose(a); if(d < 5 && a.act === 'look') see(); else w.lookYaw = w.lookPitch = undefined; return }

@@ -40,7 +40,7 @@ import { installSnowCover, snow as snowfield, mapUV, lying } from './world/snowc
 import { Sound } from './game/Sound.js'
 import { Daylight, day } from './world/daylight.js'
 import { AVENUE_CIRCLES, avenueWorld } from './world/avenue.js'
-import { Convoy } from './world/Train.js'
+import { Train } from './world/Train.js'
 import { Animals } from './world/Animals.js'
 import { Toys } from './world/Toys.js'
 import { Gente } from './world/gente/Gente.js'
@@ -73,6 +73,7 @@ import { Armario } from './game/Armario.js'
 import { Baules } from './world/Baules.js'
 import { detectQuality, saveQuality, PRESETS } from './game/Quality.js'
 import { SPAWN, CABIN, STATION } from './config.js'
+import { City, CITY_TREES } from './world/City.js'
 
 const params = new URLSearchParams(location.search)
 const canvas = document.getElementById('scene')
@@ -177,7 +178,7 @@ async function main()
     const interiors = new Interiors({ scene, colliders, assets, sun, noises })
     const vapour = new Vapour({ scene, noises, count: quality.vapour })
     const street = new Street({ scene, colliders, assets, interiors, vapour })
-    const vegetation = new Vegetation({ scene, wind, shapes, colliders, quality, assets, planted: [...street.trees, ...orchard()] })
+    const vegetation = new Vegetation({ scene, wind, shapes, colliders, quality, assets, planted: [...street.trees, ...CITY_TREES, ...orchard()] })
 
     setProgress(0.65, 'Construyendo la cabaña…')
     const zone = CABIN
@@ -196,11 +197,11 @@ async function main()
     buildSignpost({ scene, colliders })
     const village = new Village({ scene, colliders, assets, interiors, vapour })
     const railway = new Railway({ scene, colliders, assets })
-    const tunnels = new Tunnels({ scene, colliders, assets, noises }), highlands = new Highlands({ scene, colliders, assets, vegetation, vapour })
-    const prairie = new Prairie({ scene, wind, quality, sunDirection, environment: assets.environment }), desert = new Desert({ scene, colliders, assets, wind, vapour, skin: horizonte.material })
+    const tunnels = new Tunnels({ scene, colliders, assets, noises }), highlands = new Highlands({ scene, colliders, assets, vegetation, vapour, interiors })
+    const prairie = new Prairie({ scene, wind, quality, sunDirection, environment: assets.environment }), desert = new Desert({ scene, colliders, assets, wind, vapour, interiors, skin: horizonte.material })
     new Fields({ scene, colliders, wind, assets })
-    const lands = new Lands({ scene, colliders, assets, vapour, vegetation, noises })
-    const castle = new Castle({ scene, colliders, assets, noises })
+    const lands = new Lands({ scene, colliders, assets, vapour, vegetation, noises, interiors })
+    const castle = new Castle({ scene, colliders, assets, noises, interiors })
 
     // ── Personaje, cámara, controles
     setProgress(0.78, 'Despertando al personaje…')
@@ -212,9 +213,9 @@ async function main()
     cameraRig.obstacles = colliders.boxes; cameraRig.blocks = [p => lighthouse.blocks(p), p => tunnels.blocks(p, player.position)]
 
     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
-    const train = new Convoy({ scene, colliders, vapour, railway })
-    const snow = new Snow({ scene, renderer, noises, quality, weather, vapour, track: train.track })
-    player.snow = snow; animals.snow = snow; Object.assign(snow, { interiors, river, train, lighthouse, railway })
+    const train = new Train({ scene, colliders, vapour, railway })
+    const snow = new Snow({ scene, renderer, noises, quality, weather, vapour, track: train.lines.map(l => l.track) })
+    player.snow = snow; animals.snow = snow; train.interiors = interiors; interiors.train = train; Object.assign(snow, { interiors, river, train, lighthouse, railway })
     player.lands = lands; player.onDeep = () => { if(elapsed - (state.deep ?? -99) > 25) { state.deep = elapsed; ui.toast('El agua cubre: mejor dar la vuelta') } }
     player.train = train; player.camera = camera
     const toys = new Toys({ scene, colliders, assets, player })
@@ -222,9 +223,12 @@ async function main()
     train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle(); train.whistle() }
     train.station.onDoor = () => sound.door()
     train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
+    // Iron Bay, la ciudad
+    const city = new City({ scene, colliders, assets, interiors, vapour, railway }); city.animals = animals
     // farolas del pueblo, de la Calle Mayor y de la estación
-    const lampSpots = [...tunnels.lamps, ...highlands.lamps, ...desert.lamps, ...lands.lamps, ...lampPosts, ...railway.stops.lamps(), ...castle.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-24, 3], [-12, 3], [0, 3], [12, 3], [24, 3], [-18, 18.6], [0, 18.6], [18, 18.6], [-5.4, -11.6], [5.4, -11.6]].map(([x, z]) => ({ x: STATION.x + x, y: 4.2, z: STATION.z + z }))]
+    const lampSpots = [...tunnels.lamps, ...highlands.lamps, ...desert.lamps, ...lands.lamps, ...lampPosts, ...railway.stops.lamps(), ...castle.lamps, ...city.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-24, 3], [-12, 3], [0, 3], [12, 3], [24, 3], [-18, 18.6], [0, 18.6], [18, 18.6], [-5.4, -11.6], [5.4, -11.6]].map(([x, z]) => ({ x: STATION.x + x, y: 4.2, z: STATION.z + z }))]
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
+    Object.assign(city, { daylight, rig: cameraRig, onStop: name => ui.toast(`Tranvía: ${name}`), onBell: d => sound.tram(d) }); player.city = city; train.central = city
     daylight.glow(lampMaterials().flame, 0.8, 3); daylight.glow(lampMaterials().glass, 0.02, 0.4)
     daylight.glow(castle.glow, 0.15, 1.6); daylight.glow(castle.flame, 1.2, 4)
     // ropa: lo que lleva puesto, el armario para cambiarse y los baúles donde aparece
@@ -263,7 +267,8 @@ async function main()
         onTime: () => { daylight.skip(3); ui.toast('Pasan las horas…') },
         onSound: () => ui.onSound(),
         onMap: () => map.toggle(),
-        onCloset: () => { if(state.mode === 'play') armario.toggle() },
+        onCloset: () => { if(state.mode === 'play' && !player.lying) armario.toggle() },
+        onSleep: () => sleep(),
         onWeather: () => { ui.toast(weather.next()); ui.setWeather(weather.kind) },
         onEscape: () => { if(state.mode === 'play') ui.escape() },
     })
@@ -273,6 +278,27 @@ async function main()
     {
         controls.enabled = !open && state.mode === 'play'
         if(open) { controls.releasePointer(); ui.showPrompt(null); account.save() }
+    }
+
+    // ── Dormir: se tumba, se cierran los ojos y pasan las horas; de noche, hasta las siete y media; de día, una siesta
+    const night = () => daylight.hour > 18.5 || daylight.hour < 6
+    let undressed = null
+    player.onRise = () => { if(undressed) { ropa.wear(undressed); undressed = null } document.getElementById('sueno').classList.remove('on'); if(!armario.isOpen) cameraRig.focus = null }
+    async function sleep()
+    {
+        if(ui.isOpen || state.mode !== 'play' || !player.seat?.bed || player.lying) return
+        const late = night(), veil = document.getElementById('sueno'), rest = ms => new Promise(r => setTimeout(r, ms)), was = ropa.puesto
+        player.lie(); undressed = was; ropa.wear({ ...was, cabeza: null, cuello: null, abrigo: null, mochila: null, zahones: null })
+        const bed = player.lying
+        {
+            // la cámara mira a la cama desde los pies, sin salirse del cuarto
+            const { x, y, z, rot } = bed.bed, side = Math.sign(Math.sin(bed.yaw - rot)) || 1, c = Math.cos(rot), n = Math.sin(rot), look = new THREE.Vector3(x - n * 0.25, y + 0.15, z - c * 0.25), from = look.clone().setY(y + 0.9), at = new THREE.Vector3(x + n * 1.7 + c * side * 1.5, y + 1.25, z + c * 1.7 - n * side * 1.5)
+            if(cameraRig.room) cameraRig.confine(from, at); cameraRig.focus = { position: at, lookAt: look, fov: 56, pace: 2.4 }
+        }
+        await rest(2400); if(player.lying !== bed) return
+        veil.classList.add('on'); await rest(1900); if(player.lying !== bed) return
+        daylight.target = null; daylight.hour = late ? 7.5 : (daylight.hour + 2.5) % 24; daylight.apply(); player.steady = 0
+        await rest(900); veil.classList.remove('on'); ui.toast(late ? 'Buenos días' : 'Una siesta de las buenas'); account.save()
     }
 
     function resetToStart()
@@ -289,7 +315,7 @@ async function main()
         const seat = player.seat && (train.follow(player.seat) ?? player.seat), k = seat ? seat.ahead ?? 0.5 : 0
         const p = seat ? { ...(seat.exit ?? { x: seat.x + Math.sin(seat.rot) * k, z: seat.z + Math.cos(seat.rot) * k }), y: player.position.y } : player.position, c = train.aboard(player.position)
         const place = { x: p.x, y: p.y, z: p.z, giro: player.heading % (Math.PI * 2), camara: cameraRig.yaw % (Math.PI * 2) }
-        if(c) { const [x, z] = train.local(c, p.x, p.z); place.tren = { s: train.s, coche: c, x, z, giro: (player.heading - train.boxes[c].rot) % (Math.PI * 2) } }
+        if(c) { const [x, z] = train.local(c, p.x, p.z); place.tren = { linea: train.line.id, s: train.s, coche: c, x, z, giro: (player.heading - train.boxes[c].rot) % (Math.PI * 2) } }
         place.ropa = armario.data(); return place
     }
     function goTo({ x, y, z, giro, camara, tren, ropa: worn })
@@ -298,7 +324,7 @@ async function main()
         if(tren)
         {
             // el tren vuelve a donde iba y el jugador, a su coche
-            train.resume(tren.s)
+            train.resume(tren.s, tren.linea)
             const w = train.world(tren.coche, THREE.MathUtils.clamp(tren.x, -8, 8), THREE.MathUtils.clamp(tren.z, -1.1, 1.1)), turn = train.boxes[tren.coche].rot + tren.giro
             camara += turn - giro; giro = turn; x = w.x; z = w.z; y = 1.5
         }
@@ -378,12 +404,12 @@ async function main()
     setProgress(1, 'Listo')
     ui.setReady()
     // los muebles llegan después: no retrasan la entrada
-    world = interiors.load().catch(e => { interiors.failed = true; console.warn('interiores', e) }).then(() => train.load()).catch(e => console.warn('tren', e))
+    world = interiors.load().catch(e => { interiors.failed = true; console.warn('interiores', e) }).then(() => train.load()).catch(e => console.warn('tren', e)).then(() => city.load()).catch(e => console.warn('ciudad', e))
     world.then(() => animals.load()).then(() => toys.load()).then(() => gente.load()).then(() => { charla.resume(); charla.onSave = (d) => account.people(d) }).catch(e => console.warn('carga diferida', e))
 
     // ── Bucle principal
     let last = performance.now()
-    let elapsed = 0, hintClock = 0, tick = 0
+    let elapsed = 0, hintClock = 0, boardClock = 0, tick = 0
     const sunOffset = new THREE.Vector3(), fromLight = new THREE.Quaternion(), toLight = new THREE.Quaternion(), aim = new THREE.Matrix4(), origin = new THREE.Vector3(), upward = new THREE.Vector3(0, 1, 0)
     let aimed = -1
     const aimSun = () =>
@@ -429,7 +455,7 @@ async function main()
                 if(train.aboard(player.position)) hint('tren', 'Estás a bordo: pasea por los coches o siéntate')
             }
             tread.update(dt, player.position, player.terrain(player.position.x, player.position.z), player.speed)
-            cameraRig.room = train.room(player.position) ?? lighthouse.room(player.position) ?? interiors.current?.room ?? train.station.room
+            cameraRig.room = train.room(player.position) ?? city.tram?.room(player.position) ?? lighthouse.room(player.position) ?? interiors.current?.room ?? train.station.room
             { const w = player.character.warmth; w.value += ((cameraRig.room ? 0.12 + day.night.value * 0.5 : armario.isOpen ? day.night.value * 0.45 : 0) - w.value) * Math.min(1, dt * 4) }
             baules.update(dt, elapsed); armario.update(dt, camera)
             cameraRig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1), player.grounded ? player.speed : 0, player.character.eye)
@@ -441,10 +467,16 @@ async function main()
             vegetation.motes.visible = quality.motes && player.position.y < 5
 
 
+            // en el andén, lo que falta para el próximo tren
+            if((boardClock += dt) > 0.5)
+            {
+                boardClock = 0; const p = player.position, list = !ui.isOpen && !train.aboard(p) && train.ready && train.platform(p.x, p.z) != null ? train.arrivals(p) : []
+                ui.board(list.length ? list : null)
+            }
             account.update(dt)
             charla.update(dt)
-            const rest = player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : gente.near && !player.busy ? 'Hablar' : baules.near() ? 'Abrir el baúl' : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
-            ui.showPrompt(ui.isOpen ? null : rest)
+            const nap = player.seat?.bed && !player.lying && !player.action ? night() ? 'Dormir hasta mañana' : 'Echar la siesta' : null, rest = player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : gente.near && !player.busy ? 'Hablar' : baules.near() ? 'Abrir el baúl' : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
+            ui.showPrompt(ui.isOpen ? null : rest, ui.isOpen ? null : nap)
         }
 
         // en la cumbre el viento arrecia, y más si nieva
@@ -456,7 +488,8 @@ async function main()
         village.update(dt, elapsed, wind)
         sea.update(elapsed)
         animals.update(dt, elapsed, player); gente.update(dt, player)
-        gente.hour = train.hour = animals.hour = daylight.hour
+        gente.hour = train.hour = city.hour = animals.hour = daylight.hour
+        city.update(dt, elapsed, player)
         if(state.mode === 'welcome') train.update(dt, elapsed, player, wind)
         lighthouse.update(dt, elapsed, player)
         cloths.update(dt, wind, player.position)
@@ -504,7 +537,7 @@ async function main()
     const place = placeVisible(scene); keepStill(renderer, scene)
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { THREE, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
+    window.__mundo = { THREE, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
 }
 
 main().catch((err) =>

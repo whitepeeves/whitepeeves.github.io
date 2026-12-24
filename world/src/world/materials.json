@@ -20,5 +20,10 @@
 "slate": "stone",
 "rooftile": "plaster",
 "lh_red": "lh_white",
-"drift": "log_side"
+"drift": "log_side",
+"papel_damasco": "plaster",
+"papel_ramitas": "plaster",
+"papel_rayas": "plaster",
+"papel_celosia": "plaster",
+"mantel": "tela"
 }

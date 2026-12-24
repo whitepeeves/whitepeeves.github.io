@@ -49,7 +49,7 @@ export class Player
 
     teleport(x, z, heading = Math.PI, y = 0)
     {
-        this.action = this.seat = this.wall = null
+        if(this.lying) this.onRise?.(); this.action = this.seat = this.wall = this.lying = null
         this.position.set(x, this.groundAt(x, z, y + 0.6), z)
         this.velocity.set(0, 0, 0)
         this.heading = heading
@@ -71,7 +71,7 @@ export class Player
     // suelo sin contar los obstáculos: casas, tren, faro, calle, monte, puentes y cauce del río
     terrain(x, z, y = this.position.y)
     {
-        const home = this.interiors?.floorAt(x, z, y) ?? this.train?.floorAt(x, z, y) ?? this.lighthouse?.floorAt(x, z, y) ?? this.railway?.floorAt(x, z, y)
+        const home = this.city?.tram?.floorAt(x, z, y) ?? this.city?.port?.floorAt(x, z, y) ?? this.interiors?.floorAt(x, z, y) ?? this.train?.floorAt(x, z, y) ?? this.lighthouse?.floorAt(x, z, y) ?? this.railway?.floorAt(x, z, y)
         if(home != null) return home
         if(this.onJetty(x, z)) return 0.34
         const deck = this.lands?.deck(x, z); if(deck != null && y > -0.35) return deck
@@ -96,14 +96,14 @@ export class Player
         const { x, y, z } = this.position, C = this.colliders, S = 0.07
         for(let d = 0.12; d < reach; d += S)
         {
-            const px = x + dx * d, pz = z + dz * d, top = Math.max(C.column(px, pz), this.terrain(px, pz, y + 2.2))
+            const px = x + dx * d, pz = z + dz * d, top = Math.max(C.column(px, pz, 0.02, y), this.terrain(px, pz, y + 2.2))
             if(top < y + 0.44) continue
             if(top === Infinity) return { dist: d, top }
             // la cresta y el fondo
             let crest = top, depth = 0, at = d
             for(let k = d; k < d + 2.6; k += S)
             {
-                const h = Math.max(C.column(x + dx * k, z + dz * k), this.terrain(x + dx * k, z + dz * k, y + 2.2))
+                const h = Math.max(C.column(x + dx * k, z + dz * k, 0.02, y), this.terrain(x + dx * k, z + dz * k, y + 2.2))
                 if(h === Infinity) { depth = k - d; return { dist: d, top: crest, depth, at, blocked: true } }
                 if(h > crest + 0.04 && k < d + 1.1) { crest = h; at = k }
                 if(h < crest - 0.32 && k > at) { depth = k - d; return { dist: d, top: crest, depth, at, beyond: h, exit: k } }
@@ -118,7 +118,7 @@ export class Player
     {
         const p = { x, z }
         this.colliders.resolve(p, 0.2, y, 0.2)
-        return Math.hypot(p.x - x, p.z - z) < 0.12 && !deep(x, z)
+        return Math.hypot(p.x - x, p.z - z) < 0.12 && (!deep(x, z) || !!this.city?.port?.dry(x, z))
     }
 
     // sitio donde quedarse encima de algo, apartándose un poco si al lado hay algo más alto
@@ -126,7 +126,7 @@ export class Player
     {
         const p = { x, z }
         for(let k = 0; k < 3; k++) this.colliders.resolve(p, 0.2, y, 0.3)
-        if(Math.hypot(p.x - x, p.z - z) > 0.6 || deep(p.x, p.z)) return null
+        if(Math.hypot(p.x - x, p.z - z) > 0.6 || (deep(p.x, p.z) && !this.city?.port?.dry(p.x, p.z))) return null
         const top = Math.max(this.colliders.support(p.x, p.z, y + 0.3), this.terrain(p.x, p.z, y + 0.3))
         return top > y - 0.4 ? { ...p, y: top } : null
     }
@@ -134,7 +134,7 @@ export class Player
     // ── decide si lo de delante se salta, se sube o se escala; devuelve true si empieza algo
     parkour(dx, dz, { running = false, auto = false } = {})
     {
-        if(this.aboard) return false
+        if(this.aboard || this.interiors?.climbing(this.position)) return false
         const reach = 1.25 + this.speed * 0.2, o = this.probe(dx, dz, reach)
         if(!o || o.top === Infinity) return false
         const { x, y, z } = this.position, high = o.top - y, yaw = Math.atan2(dx, dz)
@@ -409,7 +409,7 @@ export class Player
     seatNear()
     {
         if(this.busy || !this.grounded) return null
-        const p = this.position, list = [...(this.train?.seats?.(p) ?? []), ...this.colliders.seats]
+        const p = this.position, list = [...(this.train?.seats?.(p) ?? []), ...(this.city?.tram?.seats(p) ?? []), ...this.colliders.seats]
         let best = null, bd = 1.25
         for(const s of list)
         {
@@ -420,19 +420,27 @@ export class Player
     }
     interact()
     {
+        if(this.lying && this.lying.t < 1.2) return true
         if(this.seat) { this.stand(); return true }
         const seat = this.seatNear(); if(!seat) return false
         this.velocity.set(0, 0, 0)
         this.action = { kind: 'sit', t: 0, time: 0.6, from: { ...this.position }, to: { x: seat.x, y: seat.y - SEAT, z: seat.z }, yaw: seat.rot, seat }
         this.sound?.('sit'); return true
     }
+    // sentado en la cama: tumbarse boca arriba, sin sombrero ni abrigo (eso lo pone main.js)
+    lie()
+    {
+        const bed = this.seat?.bed; if(!bed || this.lying) return false
+        this.lying = { bed, t: 0, from: { ...this.position }, yaw: this.heading }; this.sound?.('sit'); return true
+    }
     stand()
     {
+        if(this.lying) { this.lying = null; this.seated = 0; this.onRise?.() }
         const s = this.seat, p = this.position, yaw = s.rot, ahead = s.ahead ?? 0.5
         // de pie delante del asiento, o al pasillo
         const to = s.exit ? { ...s.exit } : { x: s.x + Math.sin(yaw) * ahead, z: s.z + Math.cos(yaw) * ahead }
         this.seat = null
-        const y = this.terrain(to.x, to.z, s.y); if(!s.exit) { const q = { ...to }; this.colliders.resolve(q, 0.2, y); if(Math.hypot(q.x - to.x, q.z - to.z) < 0.7) { to.x = q.x; to.z = q.z } }
+        const y = Math.max(this.terrain(to.x, to.z, s.y), this.colliders.support(to.x, to.z, s.y + 0.1)); if(!s.exit) { const q = { ...to }; this.colliders.resolve(q, 0.2, y); if(Math.hypot(q.x - to.x, q.z - to.z) < 0.7) { to.x = q.x; to.z = q.z } }
         this.action = { kind: 'rise', t: 0, time: 0.42, from: { x: p.x, y: p.y, z: p.z }, to: { ...to, y }, yaw: this.heading }
     }
 
@@ -443,7 +451,7 @@ export class Player
         const wx = -Math.sin(camYaw) * input.y + Math.cos(camYaw) * input.x, wz = -Math.cos(camYaw) * input.y - Math.sin(camYaw) * input.x
         const mag = Math.min(1, Math.hypot(wx, wz)), wish = mag > 0.001 ? { x: wx / Math.hypot(wx, wz), z: wz / Math.hypot(wx, wz), mag } : { x: 0, z: 0, mag: 0 }
         const state = { speed: 0, grounded: true, turnRate: 0, pose: null, hands: null, sitting: false, floor: null, slope: 0, accel: 0 }
-        this.aboard = this.train?.aboard(this.position) ?? false
+        this.aboard = this.train?.aboard(this.position) || (this.city?.tram?.aboard(this.position) ? 99 : 0)
         const before = this.speed
 
         if(this.seat)
@@ -454,7 +462,15 @@ export class Player
             const look = this.character.clips.sit_look, turn = this.seated % 22
             state.pose = look && turn > 13 ? { name: 'sit_look', time: Math.min(look.duration - 0.02, turn - 13), fade: 3 } : { name: 'sit', time: this.seated % (this.character.clips.sit?.duration ?? 8), fade: 5 }
             state.sitting = true
-            if((mag > 0.3 && this.seated > 0.5) || input.jump) this.stand()
+            const bed = this.lying
+            if(bed)
+            {
+                // de sentado en el borde a tendido, con la cabeza en la almohada
+                bed.t += dt; const { x, y, z, rot } = bed.bed, k = smooth(0.1, 1.15, bed.t), turn = angleDelta(bed.yaw, rot)
+                this.position.set(lerp(bed.from.x, x + Math.sin(rot) * 0.84, k), lerp(bed.from.y, y + 0.1, k), lerp(bed.from.z, z + Math.cos(rot) * 0.84, k)); this.heading = bed.yaw + turn * k
+                state.lie = k; state.pose = null; state.sitting = bed.t < 0.25
+            }
+            if((mag > 0.3 && this.seated > 0.5 && !(bed?.t < 1.3)) || (input.jump && !bed)) this.stand()
         }
         else if(this.action) this.act(dt, state)
         else if(this.wall) this.climb(dt, input, wish, state)
@@ -465,13 +481,13 @@ export class Player
         const hang = this.wall ? 1 : this.action?.kind === 'mantle' ? 1 - smooth(this.action.hang + 0.25, this.action.hang + 0.55, this.action.t) : 0; state.cling = hang * smooth(0.04, 0.26, (this.wall ?? this.action)?.t ?? 0)
         if(hang > 0) { const p = this.position, w = this.wall ?? this.action, c = Math.cos(w.yaw), n = Math.sin(w.yaw), C = this.colliders; state.wall = (side, y) => { const x = p.x + c * side, z = p.z - n * side; for(let d = 0; d < 0.95; d += 0.04) if(C.column(x + n * d, z + c * d) > y) return d; return null } }
         state.accel = this.grounded && !this.action ? (this.rate = damp(this.rate ?? 0, clamp((this.speed - before) / Math.max(dt, 1e-3), -14, 12), 9, dt)) : 0
-        if(state.sitting || state.stepping || (this.grounded && !this.action))
+        if(!this.lying && (state.sitting || state.stepping || (this.grounded && !this.action)))
         {
             const y = this.position.y, base = state.sitting ? (this.seat?.y ?? this.position.y + SEAT) - 0.05 : y
             state.floor = (x, z) => Math.max(this.terrain(x, z, base), this.colliders.support(x, z, state.sitting ? base - 0.2 : y + 0.55, state.sitting ? 0.02 : -0.035))
         }
         // la cabeza acompaña a la cámara
-        state.lookYaw = angleDelta(this.heading, camYaw + Math.PI); state.lookPitch = camPitch - 0.22; state.lookFree = this.action || this.wall ? 0 : 1
+        state.lookYaw = angleDelta(this.heading, camYaw + Math.PI); state.lookPitch = camPitch - 0.22; state.lookFree = this.action || this.wall || this.lying ? 0 : 1
         this.character.update(dt, state)
     }
 
@@ -590,13 +606,13 @@ export class Player
         const feet = p.y, step = this.grounded ? STEP - 0.04 : 0.14
         if(!this.aboard) for(let k = 0; k < 2; k++) this.colliders.resolve(p, radius, feet, step)
         if(!this.aboard) this.bore(p, from, radius)
-        this.train?.confine(p, radius, this.aboard, feet); this.lighthouse?.confine(p, radius)
+        this.train?.confine(p, radius, this.aboard, feet); this.city?.tram?.confine(p, feet); this.lighthouse?.confine(p, radius)
 
         const free = this.aboard || this.lighthouse?.floorAt(p.x, p.z, p.y) != null
         if(!free)
         {
             // el único límite es el agua: se entra hasta el pecho, y más adentro no (mar, charcas y lago)
-            const sunk = (x, z) => this.river?.deck(x, z) == null && !this.onJetty(x, z) && this.lands?.deck(x, z) == null && (deep(x, z) || (valley(x, z) && riverGround(x, z) < -1.75))
+            const sunk = (x, z) => !this.city?.port?.dry(x, z) && this.river?.deck(x, z) == null && !this.onJetty(x, z) && this.lands?.deck(x, z) == null && (deep(x, z) || (valley(x, z) && riverGround(x, z) < -1.75))
             if(sunk(p.x, p.z) && !sunk(from.x, from.z))
             {
                 if(!sunk(from.x, p.z)) p.x = from.x; else if(!sunk(p.x, from.z)) p.z = from.z; else { p.x = from.x; p.z = from.z }

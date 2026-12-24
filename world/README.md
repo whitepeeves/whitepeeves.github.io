@@ -41,6 +41,25 @@ El mundo es una isla de unos 1,9 × 1,4 km. No hay barreras: se anda por donde l
 - `mason.js`: taller de sillares, maderos y piedras; todo lo de un mismo material acaba en una sola malla.
 - En el desierto y el volcán no cuaja la nieve; en la costa del norte no se va nunca.
 
+## Interiores, trenes e Iron Bay
+
+- **Interiores**: todas las casas, granjas, talleres, molinos, adobes y casetas se visitan (191 plantas). `houses.js` dice cómo es cada planta, `Interiors.js` recorta la puerta, levanta paredes y escaleras y reparte la luz, y `amueblar.js` y `oficios.js` colocan los muebles con una receta por oficio. Una planta se amuebla la primera vez que alguien se acerca; `clearPockets` quita de en medio lo que deje un rincón encerrado.
+- **Dormir**: sentarse en una cama (E) y F para dormir hasta las 7:30 o echar la siesta.
+- **Líneas de tren** (`LINES` en `config.js`): la del Valle y la de la Isla, con ocho trenes cada una y un horario calculado al arrancar (`Linea.book`). Solo los cuatro trenes más cercanos tienen modelo (`Convoy`); los demás avanzan como números. En cualquier parada pasa uno antes de dos minutos, y el cartel del andén dice cuánto falta. Cada tren lleva coche de segunda, restaurante y salón de primera (`SALONS` en `Train.js`, modelos en `blender/build_vagones.py`).
+- **Iron Bay**: `City.js` (calles, solares, estación, plaza, fábricas), `Puerto.js` (barcos a los que se sube, coches de caballos, mercancía, carteles) y `Tranvia.js` (dos tranvías con pantógrafo sobre `LOOP`). Modelos en `blender/build_ciudad.py`, `ciudad_estacion.py`, `build_puerto.py` y `build_oficios.py`, todos con las piezas de `pieza.py`. Para rehacer uno: `python3 blender/build_puerto.py salida.glb` y empaquetar con `blender/empaqueta.mjs`.
+- Al tocar `LINES`, `CITY` o los senderos hay que rehacer el relieve: `npm run isla`.
+
+## Luz, aire y acabados
+
+- `Revelado.js`: el acabado de la imagen en calidad media y alta (sombra de contacto, rayos de sol, resplandor, color y un diafragma que se abre y se cierra según la luz). En baja no se usa.
+- `Aire.js`: bruma con la altura y neblina al amanecer y al anochecer. `Sky.shade()`: sombras de nubes que cruzan el terreno.
+- `reflejos.js`: el agua refleja los montes y los árboles de verdad (media y alta).
+- `ventanas.js`: de día el cristal es oscuro y refleja; al anochecer se encienden casa por casa. En la ciudad, ventana por ventana (`vanos`).
+- `madera.js` y `desgaste.js`: maderas, pintura y hierro usados, para que nada salga pulido. Los rótulos pintados salen de `blender/tex_carteles.py`; si añades una parada, dale ahí su tabla y su nombre en `Apeaderos.js`.
+- Árboles: `blender/arboles.py`. Hiedra: `hiedra.js`.
+- `Quitanieves.js` lleva la nieve de las dos líneas, metro a metro; también limpian los trenes lejanos que no se dibujan.
+- `Texturas.js`: en calidad baja encoge las texturas a la mitad para gastar menos memoria.
+
 ## Ropa
 
 - `src/game/ropero.js`: el catálogo. Prendas, textos, telas y colores, con qué se empieza (`DE_SERIE`) y dónde está cada baúl (`BAULES`). Para un color nuevo basta con añadirlo a `telas`.

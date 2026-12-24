@@ -8,7 +8,7 @@ import { COMARCAS, NUEVOS } from './vecinos.js'
 import { siguiente } from './oficios.js'
 import { buildShapes, trackSamples, mulberry32 } from '../shapes.js'
 import { riverMargin } from '../river.js'
-import { SOLARES, HALTS } from '../../config.js'
+import { SOLARES, LINES } from '../../config.js'
 
 // La gente del mundo: cada vecino tiene su casa, su oficio y su horario. Trabaja, come, charla con los demás, se sienta, pasea, se va a
 // dormir; te mira al pasar, te saluda si te conoce y se para a hablar contigo. Solo se mueven de verdad los de la comarca en la que estás.
@@ -32,7 +32,7 @@ export class Gente
         {
             const a = { ...c, people: [], groups: c.plaza.map(q => ({ ...q, who: [], next: 0, speaker: null })), dist: 1e9 }
             const main = c.id === 'pueblo'; a.nav = new Camino({ ...c.box, hub: c.plaza[0] }, { colliders: this.colliders, shapes, rails, ground: (x, z) => this.player.terrain(x, z, main ? 1.45 : 0.6) })
-            a.sights = [...c.plaza, ...HALTS.filter(h => !h.main && Math.hypot(h.x - c.plaza[0].x, h.z - c.plaza[0].z) < 30).map(h => ({ x: h.x, z: h.z })), ...(main ? [{ x: 0, z: -14 }, { x: -20, z: 24 }, { x: 34, z: 73 }, { x: 80, z: 73 }, { x: 24, z: 60 }, { x: 20, z: 14 }, { x: -24, z: -6 }] : [])]
+            a.sights = [...c.plaza, ...LINES.flatMap(l => l.halts).filter(h => !h.main && !h.city && Math.hypot(h.x - c.plaza[0].x, h.z - c.plaza[0].z) < 30).map(h => ({ x: h.x, z: h.z })), ...(main ? [{ x: 0, z: -14 }, { x: -20, z: 24 }, { x: 34, z: 73 }, { x: 80, z: 73 }, { x: 24, z: 60 }, { x: 20, z: 14 }, { x: -24, z: -6 }] : [])]
             a.lamps = this.allLamps.filter(l => l.x > c.box.x0 && l.x < c.box.x1 && l.z > c.box.z0 && l.z < c.box.z1 && (l.y ?? 0) < 4)
             for(const d of c.gente) this.born(a, d); this.areas.push(a)
         }

@@ -366,7 +366,7 @@ export class Snow
         const settle = this.again > 0 && --this.again % 5 === 0
         if(on && (!c || settle || Math.hypot(c.x - p.x, c.z - p.z) > 13 || Math.abs(c.y - ground) > 6 || (this.age = (this.age ?? 0) + dt) > 25)) { this.age = 0; this.capture(p, ground) }
 
-        this.rails?.update(dt, { depth: w.depth, trains: train.all ?? [train], focus: p, vapour: this.vapour, captured: this.captured, wind })
+        this.rails?.update(dt, { depth: w.depth, trains: train.trains, focus: p, vapour: this.vapour, captured: this.captured, wind })
         this.stamps.length = 0
         if(depth > 0.004)
         {

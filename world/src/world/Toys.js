@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Fn, positionGeometry, vec3, float, mix, smoothstep, normalize, dot, max, uv, vec2, materialColor, materialRoughness } from 'three/tsl'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { CASTLE, FIELDS, HALTS, HOUSES, LAKE_JETTY, STATION, CABIN } from '../config.js'
+import { CASTLE, FIELDS, HOUSES, LAKE_JETTY, STATION, CABIN } from '../config.js'
 import { AVENUE } from './avenue.js'
 import { coastZ } from './coast.js'
 import { LIGHTHOUSE } from './Lighthouse.js'
@@ -63,7 +63,7 @@ export class Toys
         }
         // estación y apeaderos
         for(const [k, x, z, y] of [['churn', -14.4, 5.4, 0], ['churn', -13.9, 5.7, 0], ['crate', 13.6, 5.2, 0], ['crate', 14.3, 5.3, 0], ['crate', 13.95, 5.25, 0.59], ['barrel', 20.2, 5.6, 0], ['bucket', 1.6, 1.4, 0], ['ball', 8, -13.5, -0.9]]) put(k, STATION.x + x, STATION.z + z, 0.9 + y) // andén a 0,90
-        for(const h of halts().slice(1)) { const o = { x: h.x, z: h.z, rot: h.yaw }; put('crate', ...rel(o, -3.6, 3.1)); put('churn', ...rel(o, 3.0, 2.95)); put('barrel', ...rel(o, 5.0, 3.05)) }
+        for(const h of halts()) if(!h.own) { const o = { x: h.x, z: h.z, rot: h.yaw }; put('crate', ...rel(o, -3.6, 3.1)); put('churn', ...rel(o, 3.0, 2.95)); put('barrel', ...rel(o, 5.0, 3.05)) }
         // castillo: pirámide de barriles y cajas en el patio
         for(const [x, y] of [[0, 0], [0.66, 0], [1.32, 0], [0.33, 0.92], [0.99, 0.92]]) put('barrel', CASTLE.x - 9 + x, CASTLE.z + 5.5, y, 0)
         for(const [x, z, y] of [[4, -3, 0], [4.7, -3.1, 0], [4.3, -3, 0.59]]) put('crate', CASTLE.x + x, CASTLE.z + z, y, 0.1); put('ball', CASTLE.x + 1, CASTLE.z + 7); put('bucket', CASTLE.x + 5.6, CASTLE.z + 3.6)

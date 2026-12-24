@@ -18,21 +18,21 @@ import { clamp, wrap, ease, noise } from './animales/hueso.js'
 
 // shy: a qué distancia huye de alguien que corre; turn: cuánto gira por segundo; wake: lo que tarda en decidirse
 const KINDS = {
-    cow:       { gait: 'walk', speed: 0.55, run: 2.4, shy: 1.5, r: 0.75, turn: 0.8 },
-    cow_black: { gait: 'walk', speed: 0.6, run: 2.6, shy: 1.5, r: 0.75, turn: 0.8 },
-    bull:      { gait: 'walk', speed: 0.55, run: 3, shy: 0, r: 0.8, turn: 0.8 },
-    sheep:     { gait: 'walk', speed: 0.5, run: 3.4, shy: 4, r: 0.42, turn: 2 },
-    goat:      { gait: 'walk', speed: 0.6, run: 3.6, shy: 3.4, r: 0.38, turn: 2.2 },
-    horse:     { gait: 'walk', speed: 1, run: 6, shy: 3.4, r: 0.8, turn: 1.1 },
-    stag:      { gait: 'walk', speed: 0.8, run: 7.5, shy: 13, r: 0.6, turn: 1.8 },
-    doe:       { gait: 'walk', speed: 0.8, run: 7.5, shy: 13, r: 0.5, turn: 2 },
-    dog:       { gait: 'walk', speed: 1.1, run: 5.2, shy: 0, r: 0.35, turn: 3.4 },
-    rabbit:    { gait: 'hop', speed: 0.7, run: 4.6, shy: 6, r: 0.2, turn: 5 },
-    hen:       { gait: 'bird', speed: 0.36, run: 1.9, shy: 1.6, r: 0.18, turn: 4 },
-    rooster:   { gait: 'bird', speed: 0.36, run: 1.9, shy: 1.4, r: 0.2, turn: 4 },
+    cow:       { gait: 'walk', arc: 1.3, speed: 0.55, run: 2.4, shy: 1.5, r: 0.75, turn: 0.8 },
+    cow_black: { gait: 'walk', arc: 1.4, speed: 0.6, run: 2.6, shy: 1.5, r: 0.75, turn: 0.8 },
+    bull:      { gait: 'walk', arc: 1.5, speed: 0.55, run: 3, shy: 0, r: 0.8, turn: 0.8 },
+    sheep:     { gait: 'walk', arc: 0.6, speed: 0.5, run: 3.4, shy: 4, r: 0.42, turn: 2 },
+    goat:      { gait: 'walk', arc: 0.55, speed: 0.6, run: 3.6, shy: 3.4, r: 0.38, turn: 2.2 },
+    horse:     { gait: 'walk', arc: 1.6, speed: 1, run: 6, shy: 3.4, r: 0.8, turn: 1.1 },
+    stag:      { gait: 'walk', arc: 1.15, speed: 0.8, run: 7.5, shy: 13, r: 0.6, turn: 1.8 },
+    doe:       { gait: 'walk', arc: 1, speed: 0.8, run: 7.5, shy: 13, r: 0.5, turn: 2 },
+    dog:       { gait: 'walk', arc: 0.45, speed: 1.1, run: 5.2, shy: 0, r: 0.35, turn: 3.4 },
+    rabbit:    { gait: 'hop', arc: 0.3, speed: 0.7, run: 4.6, shy: 6, r: 0.2, turn: 5 },
+    hen:       { gait: 'bird', arc: 0.16, speed: 0.36, run: 1.9, shy: 1.6, r: 0.18, turn: 4 },
+    rooster:   { gait: 'bird', arc: 0.18, speed: 0.36, run: 1.9, shy: 1.4, r: 0.2, turn: 4 },
     cat:       { gait: 'sit', speed: 0, run: 0, shy: 0, r: 0.25, turn: 0 },
-    gull:      { gait: 'bird', speed: 0.42, run: 1.6, shy: 4.5, r: 0.2, turn: 4, wings: 'gull_fly', cruise: 7.5 },
-    duck:      { gait: 'swim', speed: 0.28, run: 1.3, shy: 4, r: 0.25, turn: 1.6 },
+    gull:      { gait: 'bird', arc: 0.2, speed: 0.42, run: 1.6, shy: 4.5, r: 0.2, turn: 4, wings: 'gull_fly', cruise: 7.5 },
+    duck:      { gait: 'swim', arc: 0.5, speed: 0.28, run: 1.3, shy: 4, r: 0.25, turn: 1.6 },
     eagle:     { gait: 'fly' }, gull_fly: { gait: 'fly' },
 }
 // qué hace cada uno: [actividad, peso con el rebaño comiendo, peso con el rebaño descansando, segundos mínimo y máximo]
@@ -105,7 +105,7 @@ export class Animals
         // patos: por el río, en grupos
         this.herd('duck', [14, 60, 100, 128, 150].flatMap(i => Array.from({ length: 3 }, () => { const r = RIVER[Math.min(RIVER.length - 40, i + Math.floor(this.R(-5, 5)))], o = this.R(-0.55, 0.55) * r.w; return { x: r.x - r.tz * o, z: r.z + r.tx * o, area: { x: r.x, z: r.z, r: 9 }, y: r.level } })).concat([[318, -30], [352, -62], [326, -84], [350, -10]].flatMap(([x, z]) => Array.from({ length: 4 }, () => ({ x: x + this.R(-5, 5), z: z + this.R(-5, 5), area: { x, z, r: 9 }, y: -0.5 })))), { distance: 55 })
         this.herd('eagle', [{ sky: { x: 130, z: -285, r: 38, h: 96 } }, { sky: { x: 390, z: -640, r: 34, h: 58 } }, { sky: { x: 340, z: -560, r: 26, h: 44 } }, { sky: { x: 330, z: -50, r: 46, h: 40 } }, { sky: { x: PENS[2].x - 60, z: -120, r: 34, h: 38 } }, { sky: { x: -150, z: -150, r: 26, h: 62 } }, { sky: { x: 90, z: 20, r: 40, h: 34 } }], { scale: [1.5, 1.8], shadow: false, distance: 260 })
-        this.herd('gull_fly', Array.from({ length: 15 }, (_, i) => ({ sky: { x: -90 + (i * 47) % 160, z: 152 + (i * 13) % 34, r: 8 + (i * 5) % 17, h: 6 + (i * 3) % 12 } })), { scale: [1.4, 1.7], shadow: false, distance: 160 })
+        this.herd('gull_fly', Array.from({ length: 15 }, (_, i) => ({ sky: { x: -90 + (i * 47) % 160, z: 152 + (i * 13) % 34, r: 18 + (i * 5) % 22, h: 6 + (i * 3) % 12 } })), { scale: [1.4, 1.7], shadow: false, distance: 160 })
     }
 
     allowed(a, x, z)
@@ -121,7 +121,7 @@ export class Animals
         if(!this.models) return
         dt = Math.min(dt, 0.05); const eye = player.position, cam = player.camera; this.night = this.hour < 6.5 || this.hour > 21; this.idle = player.speed > 0.3 ? 0 : this.idle + dt
         let fx = 0, fz = 0; if(cam) { const e = cam.matrixWorld.elements; fx = -e[8]; fz = -e[10] }
-        for(const g of this.groups.values()) { g.until -= dt; g.fear = Math.max(0, g.fear - dt); if(g.until <= 0) { g.calm = Math.random() < (this.night ? 0.85 : 0.35) ? 1 : 0; g.until = 40 + Math.random() * 110 } }
+        for(const g of this.groups.values()) { g.until -= dt; g.fear = Math.max(0, g.fear - dt); if(g.march) g.march.until -= dt; if(g.until <= 0) { g.calm = Math.random() < (this.night ? 0.85 : 0.35) ? 1 : 0; g.until = 40 + Math.random() * 110 } }
         for(const h of this.herds)
         {
             const k = h.kind; let nearest = Infinity; h.mesh.begin(); h.wing?.begin()
@@ -138,7 +138,7 @@ export class Animals
                 nearest = Math.min(nearest, d)
                 // los pequeños andan por encima de la nieve; a los grandes les llega a las patas
                 const lift = this.snow && k.gait !== 'fly' && k.gait !== 'swim' && !a.still && !a.fly ? Math.max(this.snow.weather.depth * 0.16, this.snow.weather.depth - k.r * 0.7) : 0
-                ;(a.fly ? h.wing : h.mesh).add(body.pose, a, a.y + lift + (k.gait !== 'fly' && k.gait !== 'swim' && !a.fly && !valley(a.x, a.z) ? Math.max(sample(a.x, a.z), -0.3) : 0))
+                ;(a.fly ? h.wing : h.mesh).add(body.pose, a, a.y + lift + (k.gait !== 'fly' && k.gait !== 'swim' && !a.fly && !valley(a.x, a.z) ? Math.max(sample(a.x, a.z), -0.3) : 0), d)
             }
             const simple = nearest > reach.lod * 0.7; h.mesh.end(simple); h.wing?.end(simple)
         }
@@ -157,12 +157,17 @@ export class Animals
         if(a.act === 'walk')
         {
             // van adonde están los demás, no cada uno a una esquina
-            const r = a.area, g = a.group?.items, mate = g && g.length > 2 && Math.random() < 0.55 ? g[Math.floor(Math.random() * g.length)] : null
-            for(let n = 0; n < 14; n++)
+            // y siguen más o menos hacia donde ya miran: nadie se da la vuelta porque sí
+            const r = a.area, g = a.group, k = KINDS[a.name], many = g && g.items.length > 2, mate = many && Math.random() < 0.4 ? g.items[Math.floor(Math.random() * g.items.length)] : null; let best = 1e9
+            const march = many && g.march?.until > 0 && g.march.name === a.name ? g.march : null
+            for(let n = 0; n < 18; n++)
             {
-                const x = mate && n < 6 ? mate.x + (Math.random() - 0.5) * 6 : r.x + (Math.random() - 0.5) * 2 * (r.hx ?? r.r), z = mate && n < 6 ? mate.z + (Math.random() - 0.5) * 6 : r.z + (Math.random() - 0.5) * 2 * (r.hz ?? r.r)
-                if(this.allowed(a, x, z) && Math.hypot(x - a.x, z - a.z) > 1) { a.target = { x, z }; break }
+                const x = march && n < 6 ? a.x + march.dx + (Math.random() - 0.5) * 3 : mate && n < 8 ? mate.x + (Math.random() - 0.5) * 6 : r.x + (Math.random() - 0.5) * 2 * (r.hx ?? r.r), z = march && n < 6 ? a.z + march.dz + (Math.random() - 0.5) * 3 : mate && n < 8 ? mate.z + (Math.random() - 0.5) * 6 : r.z + (Math.random() - 0.5) * 2 * (r.hz ?? r.r)
+                const q = Math.hypot(x - a.x, z - a.z); if(q < Math.max(1, k.arc * 2.2) || !this.allowed(a, x, z)) continue
+                const t = Math.abs(wrap(Math.atan2(x - a.x, z - a.z) - a.yaw)), cost = Math.max(0, t - 0.5) * 3 + Math.random() * 1.2 - (march && n < 6 ? 1.5 : 0); if(cost < best) { best = cost; a.target = { x, z } }
             }
+            // si uno echa a andar, los demás suelen ir detrás
+            if(a.target && many && !march && BIG.has(a.name) && Math.random() < 0.5) { g.march = { dx: a.target.x - a.x, dz: a.target.z - a.z, until: 9, name: a.name }; for(const o of g.items) if(o !== a && o.name === a.name && /graze|look|chew/.test(o.act) && Math.hypot(o.x - a.x, o.z - a.z) < 14 && Math.random() < 0.6) { o.until = Math.min(o.until, 1 + Math.random() * 5); o.next = 'walk' } }
             a.gusto = 0.8 + Math.random() * 0.4
         }
         if(a.act === 'fly') this.takeOff(a)
@@ -182,51 +187,85 @@ export class Animals
         if(a.fly) return
 
         if(a.name === 'dog') this.dog(a, k, dt, d, toYou, eye, player)
-        if(a.until <= 0) { const was = a.act; if(was === 'flee') { this.choose(a, 'alert'); a.w = { alert: 1, neck: -0.12 }; a.until = 3 + Math.random() * 4 } else if(was === 'roll') this.choose(a, 'shake'); else if(/^(nap|bask)$/.test(was)) this.choose(a, 'stretch'); else this.choose(a) }
+        if(a.until <= 0) { const was = a.act; if(was === 'flee') { this.choose(a, 'alert'); a.w = { alert: 1, neck: -0.12 }; a.until = 3 + Math.random() * 4 } else if(was === 'roll') this.choose(a, 'shake'); else if(/^(nap|bask)$/.test(was)) this.choose(a, 'stretch'); else { const next = a.next; a.next = null; this.choose(a, next) } }
 
-        let want = 0, aim = a.yaw; const W = a.w
+        let want = 0, aim = a.yaw; const W = a.w, R = k.arc * (a.size ?? 1), free = (h, far) => this.allowed(a, a.x + Math.sin(h) * far, a.z + Math.cos(h) * far)
         if(a.act === 'alert' || (a.act === 'look' && d < 7) || (a.act === 'sit' && d < 9)) see(); else if(!a.pet) W.lookYaw = W.lookPitch = undefined
-        if(a.act === 'flee') { want = k.run * (0.75 + a.seed * 0.25) * (fast || k.shy > 6 ? 1 : 0.45); aim = Math.atan2(a.x - eye.x, a.z - eye.z) + (a.seed - 0.5) * 1.1 + Math.sin(t * (a.name === 'rabbit' ? 5 : 1.3) + a.seed * 9) * (a.name === 'rabbit' ? 0.7 : 0.25); if(a.dodge) aim += a.dodge }
-        else if(a.act === 'follow') { want = a.goal ?? 0; aim = a.yaw + toYou }
+        if(a.act === 'flee')
+        {
+            // todos huyen hacia el mismo lado, en línea casi recta; el conejo sí quiebra
+            want = k.run * (0.75 + a.seed * 0.25) * (fast || k.shy > 6 ? 1 : 0.45); aim = (a.away ?? a.yaw) + (a.name === 'rabbit' ? Math.sin(t * 2.2 + a.seed * 9) * 0.55 : Math.sin(t * 0.7 + a.seed * 9) * 0.12)
+        }
+        else if(a.act === 'follow') { aim = a.yaw + toYou; want = (a.goal ?? 0) * clamp(1.45 - Math.abs(toYou) * 0.55, 0.12, 1) }
         else if(a.act === 'walk')
         {
             if(!a.target) a.until = 0
-            else { const dx = a.target.x - a.x, dz = a.target.z - a.z, q = Math.hypot(dx, dz); if(q < 0.45) { a.until = Math.min(a.until, 0.1); a.target = null } else { want = k.speed * (a.gusto ?? 1) * clamp(q / 0.9, 0.45, 1); aim = Math.atan2(dx, dz) } }
+            else
+            {
+                const dx = a.target.x - a.x, dz = a.target.z - a.z, q = Math.hypot(dx, dz), to = Math.atan2(dx, dz)
+                // llegado, o el sitio cae dentro de su propia curva: se da por bueno, no lo rodea
+                if(q < 0.45 || (q < R * 1.7 && Math.abs(wrap(to - a.yaw)) > 0.9)) { a.until = Math.min(a.until, 0.1); a.target = null } else { want = k.speed * (a.gusto ?? 1) * clamp(q / 0.9, 0.45, 1); aim = to }
+            }
         }
         else if(a.act === 'graze' || a.act === 'sniff' || a.act === 'peck' || a.act === 'dig')
         {
-            // come, da un par de pasos sin levantar la cabeza y sigue; a ratos la levanta y mastica
-            a.nibble -= dt
-            if(a.nibble < 0) { if(a.stroll) { a.stroll = 0; a.nibble = (a.act === 'sniff' ? 0.6 : 2.5) + Math.random() * 4 } else if(Math.random() < 0.22 && a.act !== 'dig') { a.pause = 1.5 + Math.random() * 2.5; a.nibble = a.pause + 1 } else { a.stroll = 1; a.nibble = 0.7 + Math.random() * (a.act === 'sniff' ? 2.2 : 1.1); a.veer = (Math.random() - 0.5) * 1.3 } }
+            // come, da un par de pasos sin levantar la cabeza y sigue; a ratos la levanta y mastica. Va siempre hacia delante, con un rumbo que cambia poco a poco
+            a.nibble -= dt; a.course ??= a.yaw; if(Math.abs(wrap(a.course - a.yaw)) > 0.9) a.course = a.yaw
+            if(a.nibble < 0) { if(a.stroll) { a.stroll = 0; a.nibble = (a.act === 'sniff' ? 0.6 : 2.5) + Math.random() * 4 } else if(Math.random() < 0.22 && a.act !== 'dig') { a.pause = 1.5 + Math.random() * 2.5; a.nibble = a.pause + 1 } else { a.stroll = 1; a.nibble = 0.7 + Math.random() * (a.act === 'sniff' ? 2.2 : 1.1); a.course = a.yaw + (Math.random() - 0.5) * 0.55 } }
             a.pause = Math.max(0, (a.pause ?? 0) - dt); const eat = a.pause > 0 ? 0 : 1; if('graze' in W) { W.graze = eat; W.chew = 1 - eat } else if('peck' in W) W.peck = eat
-            if(a.stroll && eat) { want = k.speed * (a.act === 'sniff' ? 0.75 : 0.5); aim = a.yaw + a.veer * 0.6; const r = a.area; if(!this.allowed(a, a.x + Math.sin(a.yaw) * (k.r + 0.6), a.z + Math.cos(a.yaw) * (k.r + 0.6))) aim = Math.atan2(r.x - a.x, r.z - a.z) }
+            if(a.stroll && eat) { want = k.speed * (a.act === 'sniff' ? 0.75 : 0.5); aim = a.course }
         }
         // echado no se anda: antes hay que levantarse
         const down = Math.max(a.rig.lie ?? 0, (a.rig.H ?? 0) * 0.9, a.rig.s.sit ?? 0); if(want > 0 && down > 0.12) want = 0
 
-        const turn = wrap(aim - a.yaw); if(Math.abs(turn) > 1 && want > 0) want *= a.act === 'flee' ? 0.6 : 0.45
-        a.speed += clamp(want - a.speed, -dt * (k.run * 0.9 + 0.8), dt * (k.run * 0.55 + 0.5)); if(want === 0 && a.speed < 0.03) a.speed = 0
-        const spin = down > 0.12 || (want === 0 && a.speed === 0) ? 0 : clamp(turn * 2.6, -k.turn, k.turn) * (0.45 + 0.55 * clamp(a.speed / (k.speed + 0.01))); a.spin += (spin - a.spin) * ease(dt, 7); a.yaw += a.spin * dt
+        // ── ve la valla, el agua o el borde del prado antes de llegar y se va abriendo hacia el lado libre
+        let shut = false
+        if(want > 0 && a.act !== 'follow')
+        {
+            const far = k.r + R * (0.9 + clamp(a.speed / k.run) * 2.2)
+            if(!free(a.yaw, far))
+            {
+                a.side ??= 0; if(!a.side) { const l = free(a.yaw + 0.7, far) + free(a.yaw + 1.3, far) + free(a.yaw + 2, far), q = free(a.yaw - 0.7, far) + free(a.yaw - 1.3, far) + free(a.yaw - 2, far), c = Math.sign(wrap(Math.atan2(a.area.x - a.x, a.area.z - a.z) - a.yaw)) || 1; a.side = l > q ? 1 : q > l ? -1 : c }
+                a.hug = 0.6; if(a.act === 'walk' && !a.target) a.until = 0
+            }
+            if((a.hug = Math.max(0, (a.hug ?? 0) - dt)) > 0) { aim = a.yaw + a.side * 1.1; a.course = a.yaw + a.side * 0.4; if(a.act === 'flee') a.away = a.yaw + a.side * 0.5; shut = !free(a.yaw, k.r * 0.7 + 0.25); if(shut) want *= a.act === 'flee' ? 0.3 : 0.12 } else a.side = 0
+        }
+
+        // ── andar describe curvas: cuanto más despacio va, más cerrada puede ser, pero nunca gira como una peonza
+        const turn = wrap(aim - a.yaw); if(Math.abs(turn) > 0.8 && want > 0 && !shut) want *= a.act === 'flee' ? 0.75 : 0.7
+        a.speed += clamp(want - a.speed, -dt * (k.run * 0.5 + 0.5), dt * (k.run * 0.4 + 0.35)); if(want === 0 && a.speed < 0.03) a.speed = 0
+        const quick = a.act === 'flee' || a.act === 'follow', most = Math.min(k.turn * (quick ? 1 : 0.6), a.speed / R * (quick ? 1.7 : 1) + (shut ? k.turn * 0.35 : a.act === 'follow' && Math.abs(turn) > 0.6 ? k.turn * 0.5 : 0))
+        const spin = down > 0.12 || (want === 0 && a.speed === 0) ? 0 : clamp(turn * (quick ? 2.6 : 1.3), -most, most); a.spin += (spin - a.spin) * ease(dt, quick ? 6 : 3); a.yaw += a.spin * dt
+        // si ya ha dado media vuelta seguida, se para un rato en vez de seguir girando
+        a.wheel = (a.wheel ?? 0) * (1 - ease(dt, 0.09)) + a.spin * dt; if(Math.abs(a.wheel) > 1.9 && !quick && !shut) { a.wheel = 0; a.stroll = 0; a.nibble = 4 + Math.random() * 4; a.course = a.yaw; if(a.act === 'walk') { this.choose(a, BIG.has(a.name) ? 'graze' : 'look'); a.target = null } }
+        // la cabeza va por delante: mira adonde piensa girar
+        if(want > 0 && W.lookYaw === undefined && !a.pet && Math.abs(turn) > 0.12) W.lookYaw = clamp(turn * 0.7, -0.8, 0.8)
         if(a.speed > 0.02)
         {
             const v = a.speed * dt * (a.rig.pace ?? 1), nx = a.x + Math.sin(a.yaw) * v, nz = a.z + Math.cos(a.yaw) * v
-            if(a.act === 'follow' ? riverMargin(nx, nz) > 0.3 : this.allowed(a, nx, nz)) { a.x = nx; a.z = nz; a.dodge = (a.dodge ?? 0) * (1 - ease(dt, 0.6)) }
-            else { a.speed *= 1 - ease(dt, 9); a.target = null; if(a.act === 'walk') a.until = 0; a.dodge = (a.seed > 0.5 ? 1 : -1) * 1.9; if(a.act !== 'flee') { const r = a.area; a.spin += clamp(wrap(Math.atan2(r.x - a.x, r.z - a.z) - a.yaw), -1, 1) * dt * 8 } }
+            if(a.act === 'follow' ? riverMargin(nx, nz) > 0.3 : this.allowed(a, nx, nz)) { a.x = nx; a.z = nz; a.out = 0 }
+            else
+            {
+                a.speed *= 1 - ease(dt, 6)
+                // se quedó fuera de su prado (lo empujaron o entró asustado): vuelve despacio hacia dentro
+                if(!this.allowed(a, a.x, a.z)) { const r = a.area, c = Math.hypot(r.x - a.x, r.z - a.z) || 1; a.x += (r.x - a.x) / c * dt * 0.4; a.z += (r.z - a.z) / c * dt * 0.4 }
+            }
             const px = a.x, pz = a.z, probe = { x: a.x, z: a.z }, own = a.body; if(own) own.r = 0
             this.colliders.resolve(probe, k.r * 0.7); a.x = probe.x; a.z = probe.z
             if(own) { own.r = k.r; own.x = a.x; own.z = a.z }
-            // si choca, cambia de idea en vez de empujar la pared
-            if(Math.hypot(a.x - px, a.z - pz) > v * 0.6) { a.stuck = (a.stuck ?? 0) + dt; if(a.stuck > 0.7) { a.stuck = 0; if(a.act === 'walk') a.until = 0; else a.dodge = (a.dodge > 0 ? -1 : 1) * 1.6 } } else a.stuck = 0
+            // si choca, rodea el obstáculo por un lado en vez de empujarlo
+            if(Math.hypot(a.x - px, a.z - pz) > v * 0.5) { a.stuck = (a.stuck ?? 0) + dt; if(a.stuck > 0.35) { a.stuck = 0; if(!(a.hug > 0)) a.side = Math.sin(a.yaw) * (a.z - pz) - Math.cos(a.yaw) * (a.x - px) > 0 ? -1 : 1; a.hug = 0.8 } } else a.stuck = 0
         }
         // no se pisan unos a otros
         if(g && !a.body && a.speed > 0.02) for(const o of g.items) if(o !== a) { const dx = a.x - o.x, dz = a.z - o.z, q = Math.hypot(dx, dz), m = k.r * 1.7; if(q < m && q > 1e-3) { a.x += dx / q * (m - q) * dt * 3; a.z += dz / q * (m - q) * dt * 3 } }
-        if(k.gait === 'swim') { const r = riverAt(a.x, a.z); a.y = (r?.level ?? -0.5) - 0.045 + Math.sin(t * 1.7 + a.seed * 20) * 0.012; if(r && r.d > r.w * 0.8) a.spin += clamp(wrap(Math.atan2(a.area.x - a.x, a.area.z - a.z) - a.yaw), -1, 1) * dt * 12 }
+        if(k.gait === 'swim') { const r = riverAt(a.x, a.z); a.y = (r?.level ?? -0.5) - 0.045 + Math.sin(t * 1.7 + a.seed * 20) * 0.012; }
     }
 
     scare(a, k)
     {
         if(k.wings) { a.group && (a.group.fear = 1.5); this.takeOff(a); return }
-        a.act = 'flee'; a.w = { neck: -0.1, tail: k.shy > 6 ? 1.2 : 0.4, alert: 0.6 }; a.until = 1.8 + a.seed * 1.6 + (k.shy > 6 ? 2 : 0); a.target = null; a.dodge = 0
+        a.act = 'flee'; a.w = { neck: -0.1, tail: k.shy > 6 ? 1.2 : 0.4, alert: 0.6 }; a.until = 1.8 + a.seed * 1.6 + (k.shy > 6 ? 2 : 0); a.target = null; const eye = this.player.position, g = a.group, away = Math.atan2(a.x - eye.x, a.z - eye.z)
+        if(g && g.fear > 0 && g.away !== undefined && Math.abs(wrap(g.away - away)) < 1) a.away = g.away + (a.seed - 0.5) * 0.3; else { a.away = away + (a.seed - 0.5) * 0.5; if(g) g.away = a.away }
     }
 
     // el perro del refugio te acompaña: trota a tu lado, se sienta cuando te paras, juega, se tumba si tardas

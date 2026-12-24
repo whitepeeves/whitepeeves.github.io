@@ -303,7 +303,7 @@ export class Snow
         fog.color.copy(daylight.fogClear)
         this.pale ??= new THREE.Color(); this.pale.set('#d3dbe8').multiply(day.ambient.value); fog.color.lerp(this.pale, Math.min(1, v * 1.3))
         sky.overcast.value = w.cloud; sky.fog.value.copy(fog.color); sky.veil.value = snow.murk.value = Math.min(1, Math.max(0, white * 1.15 + v * 0.45)); snow.air.value.copy(fog.color)
-        daylight.snowy = snow.dust.value
+        this.glare = (this.glare ?? 1) + ((indoors ? 0 : 1) - (this.glare ?? 1)) * (1 - Math.exp(-dt * 2)); daylight.outside = this.glare; daylight.snowy = snow.dust.value
         if(Math.abs((daylight.overcast ?? 0) - w.cloud) > 0.01) { daylight.overcast = w.cloud; daylight.apply() }
     }
 

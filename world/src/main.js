@@ -181,8 +181,8 @@ async function main()
     // ── Revelado de imagen: resplandor, viñeta y color. En calidad baja se dibuja sin efectos.
     const post = new THREE.RenderPipeline(renderer)
     const scenePass = pass(scene, camera, { samples: 4 })
-    const beauty = scenePass.getTextureNode('output')
-    const lit = beauty.add(bloom(beauty, 0.22, 0.4, 0.95))
+    const beauty = scenePass.getTextureNode('output'), glowing = bloom(beauty, 0.22, 0.4, 0.95) // el umbral sube con la nieve al sol: no resplandece todo el suelo
+    const lit = beauty.add(glowing)
     const vignette = smoothstep(0.35, 0.95, screenUV.sub(0.5).length()).mul(0.38)
     const grey = lit.rgb.dot(vec3(0.299, 0.587, 0.114))
     post.outputNode = mix(vec3(grey), lit.rgb, float(1.12)).mul(float(1).sub(vignette))
@@ -477,6 +477,7 @@ async function main()
             list.forEach((l, i) => { const s = l.shadow; if(!s) return; s.autoUpdate = false; if((tick + i) % (every << i) === 0 || tick < 8) s.needsUpdate = true })
         }
 
+        glowing.threshold.value = 0.95 + day.glare.value * 2.6; glowing.strength.value = 0.22 - day.glare.value * 0.1
         if(quality.effects) post.render()
         else renderer.render(scene, camera)
     }

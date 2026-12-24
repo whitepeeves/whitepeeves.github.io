@@ -12,6 +12,7 @@ import { arrowBoard, trailMaterial } from './madera.js'
 import SENDAS from './sendas.json'
 import { cells, cull } from './Chunks.js'
 import { thinCanopy, shell } from './lod.js'
+import { lanternGlass } from './ventanas.js'
 
 // Lo que hay por las sendas de la cordillera: bosque de verdad, matorral, peñas, hitos, postes de dirección,
 // pasamanos, escalones de tronco, el refugio del puerto, el mirador, la acampada del ibón y la ermita del cerro.
@@ -21,7 +22,7 @@ export class Highlands
     {
         Object.assign(this, { scene, colliders, assets, vegetation, vapour })
         this.rand = mulberry32(3104); this.R = (a, b) => a + this.rand() * (b - a)
-        this.lamps = []; this.glow = new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6 })
+        this.lamps = []; this.glow = lanternGlass(new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6 }))
         this.forest(); this.shrubs(); this.rocks(); this.trailside(); this.refuge(); this.lookout(); this.camp(); this.chapel(); this.signs()
     }
 

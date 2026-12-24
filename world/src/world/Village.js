@@ -3,6 +3,7 @@ import { day } from './daylight.js'
 import { HOUSES } from '../config.js'
 import { cull } from './Chunks.js'
 import { PLANS } from './houses.js'
+import { windowPane, lanternGlass } from './ventanas.js'
 
 // Las casas del pueblo: colocación, ventanas encendidas, humo, aspas del molino y colisiones.
 // Colisiones en coordenadas locales de cada casa: cajas [x, z, medio ancho, medio fondo, alto] y círculos [x, z, radio].
@@ -39,7 +40,7 @@ export class Village
             for(const [x, z, hw, hd, h] of solids.boxes) colliders.boxes.push({ ...world(x, z), hw, hd, rot: house.rot, top: h })
             for(const [x, z, r, top] of solids.circles) colliders.circles.push({ ...world(x, z), r, top })
 
-            model.traverse(o => { if(o.isMesh && o.material.name.startsWith('window_glow')) this.glass.add(o.material) })
+            model.traverse(o => { if(o.isMesh && o.material.name.startsWith('window_glow')) { this.glass.add(o.material); windowPane(o.material) } if(o.isMesh && o.material.name === 'lamp_glow') lanternGlass(o.material) })
 
             if(house.id === 'house_mill')
             {

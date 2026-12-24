@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { day } from './daylight.js'
 import { signBoard, signMaterial } from './madera.js'
 import { PLANS } from './houses.js'
+import { windowPane } from './ventanas.js'
 
 // Cabaña de la zona "Identidad". El modelo se hace en Blender (blender/build_cabin.py);
 // aquí van lo que se anima o ilumina: farol, rótulo, humo, ventanas y colisiones.
@@ -16,7 +17,7 @@ export class Cabin
 
         this.group.add(assets.cabin)
         const glass = assets.cabin.getObjectByName('windowGlass')
-        this.glassMaterial = glass?.material ?? null
+        this.glassMaterial = glass?.material ?? null; if(this.glassMaterial) windowPane(this.glassMaterial)
         assets.cabin.updateMatrix()
         interiors.adopt('cabin', this.group, assets.cabin, [{ plan: PLANS.cabin, toHouse: assets.cabin.matrix.clone(), x, z, rot: 0 }])
 

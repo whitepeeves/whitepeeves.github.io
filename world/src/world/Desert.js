@@ -12,6 +12,7 @@ import { cells, cull } from './Chunks.js'
 import { fromLibrary } from './materials.js'
 import { shell } from './lod.js'
 import { tread } from '../engine/Tread.js'
+import { lanternGlass } from './ventanas.js'
 
 const C = h => new THREE.Color(h), V = THREE.Vector3, clampTo = (v, a, b) => Math.min(b, Math.max(a, v))
 
@@ -47,7 +48,7 @@ export class Desert
     constructor({ scene, colliders, assets, wind, vapour, skin })
     {
         Object.assign(this, { scene, colliders, assets, wind, vapour, skin }); this.rand = mulberry32(6021); this.R = (a, b) => a + this.rand() * (b - a)
-        this.lamps = []; this.glow = new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6 })
+        this.lamps = []; this.glow = lanternGlass(new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6 }))
         // plantas: color por vértice, algo de luz a través y el viento del juego
         const home = attribute('instOffset', 'vec2'), push = wind.offsetNode(home)
         this.plant = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.78 }); this.plant.emissiveNode = attribute('color', 'vec3').mul(0.05).mul(day.ambient)

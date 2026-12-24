@@ -62,6 +62,9 @@ import { CameraRig } from './game/CameraRig.js'
 import { Controls } from './game/Controls.js'
 import { UI } from './game/UI.js'
 import { Cuenta } from './game/Cuenta.js'
+import { Ropa } from './game/Ropa.js'
+import { Armario } from './game/Armario.js'
+import { Baules } from './world/Baules.js'
 import { detectQuality, saveQuality, PRESETS } from './game/Quality.js'
 import { SPAWN, CABIN, STATION } from './config.js'
 
@@ -222,9 +225,14 @@ async function main()
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
     daylight.glow(lampMaterials().flame, 0.8, 3); daylight.glow(lampMaterials().glass, 0.02, 0.4)
     daylight.glow(castle.glow, 0.15, 1.6); daylight.glow(castle.flame, 1.2, 4)
+    // ropa: lo que lleva puesto, el armario para cambiarse y los baúles donde aparece
+    const ropa = new Ropa({ character: player.character, model: assets.ropa }), baules = new Baules({ scene, colliders, player })
+    const armario = new Armario({ ropa, player, cameraRig, ui, canvas })
+    armario.onRestore = () => baules.settle(armario.tengo); armario.onRestore(); ui.onCloset = () => armario.close()
     const map = new MiniMap({ shapes })
     const sound = new Sound({ shapes })
     player.sound = (kind) => sound.body(kind)
+    baules.onOpen = (b) => { sound.chest(); armario.find(b.da); account.save() }; armario.onChange = () => account.save()
     toys.onKnock = (kind, force) => sound.knock(kind, force)
     train.onDoor = lighthouse.onDoor = () => { if(sound.ready) sound.door() }
     // al caer se levanta polvo (en el agua ya salpica el río)
@@ -244,7 +252,7 @@ async function main()
         onInteract: () =>
         {
             if(ui.isOpen || state.mode !== 'play') return
-            if(!toys.held && player.interact()) return
+            if(!toys.held && (baules.interact() || player.interact())) return
             toys.interact()
         },
         onMenu: () => ui.toggleMenu(),
@@ -252,6 +260,7 @@ async function main()
         onTime: () => { daylight.skip(3); ui.toast('Pasan las horas…') },
         onSound: () => ui.onSound(),
         onMap: () => map.toggle(),
+        onCloset: () => { if(state.mode === 'play') armario.toggle() },
         onWeather: () => { ui.toast(weather.next()); ui.setWeather(weather.kind) },
         onEscape: () => { if(state.mode === 'play') ui.escape() },
     })
@@ -278,10 +287,11 @@ async function main()
         const p = seat ? { ...(seat.exit ?? { x: seat.x + Math.sin(seat.rot) * k, z: seat.z + Math.cos(seat.rot) * k }), y: player.position.y } : player.position, c = train.aboard(player.position)
         const place = { x: p.x, y: p.y, z: p.z, giro: player.heading % (Math.PI * 2), camara: cameraRig.yaw % (Math.PI * 2) }
         if(c) { const [x, z] = train.local(c, p.x, p.z); place.tren = { s: train.s, coche: c, x, z, giro: (player.heading - train.boxes[c].rot) % (Math.PI * 2) } }
-        return place
+        place.ropa = armario.data(); return place
     }
-    function goTo({ x, y, z, giro, camara, tren })
+    function goTo({ x, y, z, giro, camara, tren, ropa: worn })
     {
+        armario.restore(worn)
         if(tren)
         {
             // el tren vuelve a donde iba y el jugador, a su coche
@@ -410,11 +420,13 @@ async function main()
                 hintClock = 0
                 const jump = controls.isTouch ? 'Saltar' : 'Espacio', ahead = player.speed < 2.5 && player.grounded && !player.aboard ? player.probe(Math.sin(player.heading), Math.cos(player.heading), 0.8) : null
                 if(ahead && ahead.top < Infinity && ahead.top - player.position.y > 0.75) { if(ahead.top - player.position.y < 1.4) hint('valla', `${jump}: pasar por encima · corriendo se salta sola`); else hint('muro', `${jump}: trepar`) }
+                if(baules.list.some(b => !b.done && Math.hypot(b.x - player.position.x, b.z - player.position.z) < 26)) hint('baul', 'Donde hay luciérnagas dando vueltas hay un baúl con ropa')
                 if(train.aboard(player.position)) hint('tren', 'Estás a bordo: pasea por los coches o siéntate')
             }
             tread.update(dt, player.position, player.terrain(player.position.x, player.position.z), player.speed)
             cameraRig.room = train.room(player.position) ?? lighthouse.room(player.position) ?? interiors.current?.room ?? train.station.room
-            { const w = player.character.warmth; w.value += ((cameraRig.room ? 0.12 + day.night.value * 0.5 : 0) - w.value) * Math.min(1, dt * 4) }
+            { const w = player.character.warmth; w.value += ((cameraRig.room ? 0.12 + day.night.value * 0.5 : armario.isOpen ? day.night.value * 0.45 : 0) - w.value) * Math.min(1, dt * 4) }
+            baules.update(dt, elapsed); armario.update(dt, camera)
             cameraRig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1), player.grounded ? player.speed : 0, player.character.eye)
             player.character.ghost(cameraRig.blend > 0.55 || (!cameraRig.focus && cameraRig.close < 0.52))
             if(cameraRig.first) player.face(cameraRig.yaw + Math.PI)
@@ -424,7 +436,7 @@ async function main()
 
 
             account.update(dt)
-            const rest = player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
+            const rest = player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : baules.near() ? 'Abrir el baúl' : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
             ui.showPrompt(ui.isOpen ? null : rest)
         }
 
@@ -468,7 +480,7 @@ async function main()
         sun.target.position.copy(shadowFocus)
         sound.update(dt, { player, camera, wind, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play', snow })
         camera.updateMatrixWorld(); snow.update(dt, { camera, player, focus, wind, train, animals, indoors, elapsed }); vapour.update(dt, camera, wind)
-        map.update({ player, train, yaw: cameraRig.yaw, night: day.night.value })
+        map.update({ player, train, baules, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
         updateChunks(camera.position); mountains.update(camera.position); tunnels.update(train)
         place()
@@ -486,7 +498,7 @@ async function main()
     const place = placeVisible(scene); keepStill(renderer, scene)
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { THREE, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
+    window.__mundo = { THREE, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
 }
 
 main().catch((err) =>

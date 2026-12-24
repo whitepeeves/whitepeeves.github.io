@@ -19,6 +19,17 @@ export const PRECIO_ROPA = { cabeza: 25, cuello: 10, camisa: 20, chaleco: 30, ab
 // peones: cobran JORNAL por cada turno de trabajo (TURNO horas de juego) y lo que sacan vale siempre algo más
 export const JORNAL = 10, TURNO = 2, MAX_POR_SITIO = 4, MAX_PEONES = 12, COSTE_CAMPO = 60
 
+// casas que se pueden encargar: materiales al contado y, luego, jornales según avanza la obra (turnos: los que hacen falta en total)
+export const CASAS = [{ nombre: 'Cabaña', texto: 'De tablas, con lumbre y cama. Para empezar.', materiales: 90, turnos: 12, alquiler: 8 }, { nombre: 'Casa', texto: 'Más ancha, con ventanas a los cuatro lados.', materiales: 220, turnos: 24, alquiler: 16 }, { nombre: 'Casona', texto: 'De piedra, con piso arriba y escalera.', materiales: 520, turnos: 48, alquiler: 34 }]
+export const ARCON = 300 // kilos que caben en el arcón de cada casa (es el mismo para todas)
+const VALOR = { wheat: 2, corn: 2, sunflower: 2, lavender: 3, vine: 3, orchard: 2, garden: 2 }
+export const granero = (f) => Math.round(f.w * f.d / 18) // lo que da un campo propio cada día
+export const precioFinca = (s) => s.tipo === 'mina' ? 700 + Math.round((s.mina.oro ?? 0.25) * 2000 / 10) * 10 : 60 + Math.round(granero(s) * (VALOR[s.crop] ?? 2) * 2.4 / 10) * 10
+
+// «300 m» y «nordeste», para decir dónde queda algo
+export const lejos = (d) => d < 950 ? Math.max(10, Math.round(d / 10) * 10) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'
+export const rumbo = (dx, dz) => ['norte', 'nordeste', 'este', 'sudeste', 'sur', 'sudoeste', 'oeste', 'noroeste'][Math.round(Math.atan2(dx, -dz) / (Math.PI / 4) + 8) % 8]
+
 const clamp = (v, a = 0, b = 100) => v < a ? a : v > b ? b : v
 const KEY = 'mundo3d.vida'
 
@@ -33,11 +44,13 @@ export class Vida
     {
         this.dinero = 20; this.salud = 100; this.comida = 80; this.energia = 100; this.frio = 0; this.calor = 0
         this.bolsa = { pan: 2, farol: 1 }; this.peones = []; this.campos = {}; this.aviso = {}; this.minas = {}; this.faroles = {}
+        this.parcelas = {}; this.fincas = {}; this.arcon = {} // { parcela: [modelo (−1, solo tierra), colores, obra 0..1, albañiles, alquilada] }, { campo: cosecha lista }
     }
     data()
     {
         const r = (v) => Math.round(v)
-        return { d: r(this.dinero), s: r(this.salud), h: r(this.comida), e: r(this.energia), f: r(this.frio), c: r(this.calor), bolsa: { ...this.bolsa }, peones: [...this.peones], campos: Object.fromEntries(Object.entries(this.campos).map(([k, v]) => [k, Math.round(v * 100) / 100])) }
+        return { d: r(this.dinero), s: r(this.salud), h: r(this.comida), e: r(this.energia), f: r(this.frio), c: r(this.calor), bolsa: { ...this.bolsa }, peones: [...this.peones], campos: Object.fromEntries(Object.entries(this.campos).map(([k, v]) => [k, Math.round(v * 100) / 100])),
+            parcelas: Object.fromEntries(Object.entries(this.parcelas).map(([k, p]) => [k, p.map((v, i) => i === 2 ? Math.round(v * 1e4) / 1e4 : v)])), fincas: Object.fromEntries(Object.entries(this.fincas).map(([k, v]) => [k, Math.round(v * 10) / 10])), arcon: { ...this.arcon } }
     }
     restore(d)
     {
@@ -47,6 +60,9 @@ export class Vida
         if(d.bolsa) { this.bolsa = {}; for(const [k, v] of Object.entries(d.bolsa)) if(COSA[k] && v > 0) this.bolsa[k] = Math.min(9999, v | 0) }
         if(Array.isArray(d.peones)) this.peones = d.peones.filter(k => typeof k === 'string').slice(0, MAX_PEONES)
         if(d.campos) { this.campos = {}; for(const [k, v] of Object.entries(d.campos)) this.campos[k] = clamp(+v || 0, 0, 1) }
+        if(d.parcelas) { this.parcelas = {}; for(const [k, p] of Object.entries(d.parcelas)) if(Array.isArray(p) && p.length === 5 && p.every(Number.isFinite)) this.parcelas[k] = [clamp(p[0] | 0, -1, 2), clamp(p[1] | 0, 0, 5), clamp(p[2], 0, 1), clamp(p[3] | 0, 0, 6), p[4] ? 1 : 0] }
+        if(d.fincas) { this.fincas = {}; for(const [k, v] of Object.entries(d.fincas)) this.fincas[k] = clamp(+v || 0, 0, 999) }
+        if(d.arcon) { this.arcon = {}; for(const [k, v] of Object.entries(d.arcon)) if(COSA[k] && v > 0) this.arcon[k] = Math.min(9999, v | 0) }
         this.changed?.()
     }
     // lo excavado va aparte: ocupa más y cambia menos
@@ -60,6 +76,13 @@ export class Vida
     cart() { let got = 0; for(const id of ['piedra', 'cuarzo', 'oro']) got += this.sell(id); const fee = Math.floor(got * 0.1); this.dinero -= fee; this.changed?.(); return got - fee }
     add(id, n = 1) { if(this.peso + COSA[id].peso * n > AGUANTE) return false; this.bolsa[id] = Math.min(9999, (this.bolsa[id] ?? 0) + n); this.changed?.(); return true }
     take(id, n = 1) { if((this.bolsa[id] ?? 0) < n) return false; this.bolsa[id] -= n; if(!this.bolsa[id]) delete this.bolsa[id]; this.changed?.(); return true }
+    // el arcón de casa
+    get guardado() { let k = 0; for(const [id, n] of Object.entries(this.arcon)) k += COSA[id].peso * n; return k }
+    stow(id, n = 1) { n = Math.min(n, this.bolsa[id] ?? 0, Math.floor((ARCON - this.guardado) / COSA[id].peso)); if(n <= 0 || !this.take(id, n)) return 0; this.arcon[id] = (this.arcon[id] ?? 0) + n; this.changed?.(); return n }
+    fetch(id, n = 1) { n = Math.min(n, this.arcon[id] ?? 0, Math.floor((AGUANTE - this.peso) / COSA[id].peso)); if(n <= 0 || !this.add(id, n)) return 0; this.arcon[id] -= n; if(!this.arcon[id]) delete this.arcon[id]; return n }
+    // la cosecha de un campo propio: a la mochila, o al arriero, que se queda la décima parte
+    reap(site, id) { const n = Math.min(Math.floor(this.fincas[site] ?? 0), Math.floor((AGUANTE - this.peso) / COSA[id].peso)); if(n <= 0 || !this.add(id, n)) return 0; this.fincas[site] -= n; return n }
+    haul(site, id) { const n = Math.floor(this.fincas[site] ?? 0), got = Math.floor(n * GENERO[id].precio * 0.9); if(!n) return 0; this.fincas[site] -= n; this.dinero += got; this.changed?.(); return got }
     pay(n) { if(this.dinero < n) return false; this.dinero -= n; this.changed?.(); return true }
     buy(id) { if(this.dinero < COSA[id].precio || !this.add(id)) return false; return this.pay(COSA[id].precio) }
     sell(id, n = this.bolsa[id] ?? 0) { if(!GENERO[id] || !n || !this.take(id, n)) return 0; const got = GENERO[id].precio * n; this.dinero += got; this.changed?.(); return got }

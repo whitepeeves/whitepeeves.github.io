@@ -188,7 +188,15 @@ export class Gente
     {
         const here = c.who.filter(p => p.phase === 'do' && p.task?.talk === c && this.talking !== p); c.next -= dt
         if(here.length < 2) { for(const p of here) if(p.body.name !== 'esperar') p.body.play('esperar', { fade: 0.5 }); c.speaker = null; return }
-        if(c.next <= 0 || !here.includes(c.speaker)) { const l = here.filter(p => p !== c.speaker); c.speaker = pick(l); c.next = R(3.5, 8); c.speaker.body.play(pick(['hablar', 'hablar2', 'hablar3', 'hablar4']), { fade: 0.4 }); for(const p of here) if(p !== c.speaker) p.body.play(pick(['escuchar', 'escuchar', 'asentir', 'reir', 'negar', 'asentir2']), { fade: 0.4, again: true }) }
+        // si pasas cerca, se oye de qué hablan: una conversación por turnos
+        if(c.play && !c.pair.every(p => here.includes(p))) c.play = null
+        if(c.next <= 0 && here.some(p => p.d < 15) && this.script && (c.play || Math.random() < 0.75))
+        {
+            if(!c.play) { const a = pick(here), b = pick(here.filter(p => p !== a)); c.pair = [a, b]; c.play = this.script(a, b); c.turn = 0 }
+            const text = c.play.shift(), who = c.pair[c.turn++ % 2], long = 1.5 + text.length * 0.055; c.speaker = who; this.say(who, text, long); who.body.play(/^(Ah|No|Ya)/.test(text) ? 'hombros' : pick(['hablar', 'hablar2', 'hablar3', 'hablar4']), { fade: 0.35 }); for(const p of here) if(p !== who) p.body.play(c.play.length ? 'escuchar' : pick(['reir', 'asentir', 'reir2']), { fade: 0.4, again: true })
+            c.next = long + 0.25; if(!c.play.length) { c.play = null; c.next += R(5, 12) }
+        }
+        else if(c.next <= 0 || !here.includes(c.speaker)) { const l = here.filter(p => p !== c.speaker); c.speaker = pick(l); c.next = R(3.5, 8); c.speaker.body.play(pick(['hablar', 'hablar2', 'hablar3', 'hablar4']), { fade: 0.4 }); for(const p of here) if(p !== c.speaker) p.body.play(pick(['escuchar', 'escuchar', 'asentir', 'reir', 'negar', 'asentir2']), { fade: 0.4, again: true }) }
         for(const p of here) { if(p !== c.speaker && p.body.done) p.body.play('escuchar'); const q = p === c.speaker ? here.find(o => o !== p) : c.speaker; if(!p.body.look.want || p.d > 6.5) p.body.look.want = { yaw: wrap(Math.atan2(q.x - p.x, q.z - p.z) - p.yaw), pitch: 0 } }
     }
 

@@ -3,7 +3,7 @@
 import { border } from './bounds.js'
 import { coastZ } from './coast.js'
 import { trackSamples } from './shapes.js'
-import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS } from '../config.js'
+import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS, PARCELAS } from '../config.js'
 import { esculpir, sueloMina, explanadas } from './bocaminas.js'
 import { GRID, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST } from './island.js'
 export { GRID, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
@@ -89,7 +89,7 @@ export const DEEP = 1.42
 export const deep = (x, z) => { const l = waterAt(x, z); return l != null && l - sample(x, z) > DEEP }
 
 // lo llano de casas, corrales, campos y plazas
-const flats = [...HOUSES.map(q => ({ x: q.x, z: q.z, r: 9 })), ...HAMLETS.map(q => ({ x: q.x, z: q.z, r: 11 })), { x: 341, z: -513, r: 26 }, ...[...FIELDS, ...PENS].map(f => ({ x: f.x, z: f.z, hx: f.w / 2 + 2, hz: f.d / 2 + 2 }))]
+const flats = [...HOUSES.map(q => ({ x: q.x, z: q.z, r: 9 })), ...HAMLETS.map(q => ({ x: q.x, z: q.z, r: 11 })), ...PARCELAS.map(q => ({ x: q.x, z: q.z, r: 9 })), { x: 341, z: -513, r: 26 }, ...[...FIELDS, ...PENS].map(f => ({ x: f.x, z: f.z, hx: f.w / 2 + 2, hz: f.d / 2 + 2 }))]
 const inFlat = (f, x, z) => f.r ? Math.hypot(x - f.x, z - f.z) < f.r : Math.abs(x - f.x) < f.hx && Math.abs(z - f.z) < f.hz
 // sitio libre para plantar algo: ni senda, ni vía, ni agua, ni casas
 export const clear = (x, z, r = 2.6) =>

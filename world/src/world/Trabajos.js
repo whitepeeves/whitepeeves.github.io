@@ -12,7 +12,7 @@ import { trackSamples } from './shapes.js'
 import { alMundo } from './bocaminas.js'
 import { GENERO, COSA } from '../game/Vida.js'
 
-const CROP = { wheat: 'trigo', corn: 'maiz', sunflower: 'pipas', lavender: 'lavanda', vine: 'uvas', orchard: 'manzana', garden: 'hortaliza' }
+export const CROP = { wheat: 'trigo', corn: 'maiz', sunflower: 'pipas', lavender: 'lavanda', vine: 'uvas', orchard: 'manzana', garden: 'hortaliza' }
 const CROP_NAME = { wheat: 'el trigal', corn: 'el maizal', sunflower: 'los girasoles', lavender: 'la lavanda', vine: 'la viña', orchard: 'el huerto de manzanos', garden: 'la huerta' }
 const TIENDAS = [{ nombre: 'Colmado del pueblo', x: 9, z: 9 }, ...HAMLETS.map(h => ({ nombre: 'Tienda de ' + h.name, x: h.x + 7, z: h.z + 6, a: h })), { nombre: 'Almacén de Iron Bay', x: CITY.x - 14, z: CITY.z + 12, a: CITY }]
 // cada trabajo: qué animación, qué herramienta y en qué momento de la animación cae el golpe (0..1)
@@ -105,6 +105,7 @@ export class Trabajos
     {
         const p = this.player.position
         if(this.work) return { label: 'Dejar de trabajar', run: () => this.stop() }
+        const land = this.tierras?.action(open); if(land) return land
         const shop = this.shopAt(p); if(shop) return { label: 'Comprar y vender', run: () => open.shop(shop) }
         const cart = this.cartAt(p), ore = ['piedra', 'cuarzo', 'oro'].some(k => this.vida.bolsa[k]); if(cart && ore) return { label: 'Vaciar el mineral en la vagoneta', run: () => { const got = this.vida.cart(); this.onStrike?.('cart'); this.onFind?.(`La vagoneta se lo lleva al pueblo: +${got} $`) } }
         const site = this.siteAt(p)
@@ -155,7 +156,8 @@ export class Trabajos
         else got = r < 0.82 ? CROP[w.site.crop] : null
         v.energia = Math.max(0, v.energia - (w.tipo === 'pesca' ? 0.8 : w.tipo === 'mina' ? 0.75 : 1)); v.comida = Math.max(0, v.comida - 0.25); this.onStrike?.(w.tipo, tip, w.vein ?? 0)
         if(w.tipo !== 'pesca') for(let i = 0; i < 5; i++) this.vapour.emit(tip.x, tip.y, tip.z, (Math.random() - 0.5) * 0.9, Math.random() * 0.5, (Math.random() - 0.5) * 0.9, { life: 1.2, size: 0.09, grow: 3, alpha: w.tipo === 'mina' ? 0.16 : 0.24, tone: w.tipo === 'mina' ? 0.42 : 0.45, drag: 2.4, rise: 0.05, fade: 1.5, soft: true })
-        if(got) { if(v.add(got)) this.onGain?.(got); else { this.onFind?.('La mochila va llena: vacíala en la vagoneta o en una tienda'); if(w.tipo !== 'mina') this.stop() } }
+        const own = w.site && v.fincas[w.site.id] !== undefined, twice = own && w.tipo !== 'mina' ? 2 : 1 // en tu campo, todo para ti
+        if(got) { if(v.add(got, twice)) this.onGain?.(got, twice); else { this.onFind?.('La mochila va llena: vacíala en la vagoneta o en una tienda'); if(w.tipo !== 'mina') this.stop() } }
         if(v.energia < 3) { this.onFind?.('Estás agotado'); this.stop() }
     }
     // lo que hace el tiempo en el cuerpo: a qué tienden el frío y el calor aquí y ahora

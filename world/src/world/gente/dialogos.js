@@ -21,7 +21,7 @@ const VUELVE = {
     amable: (p, c) => [`¡Hola otra vez! Me alegro de verte.`, `${buenas(c.h)} ¿Qué tal el paseo?`, `¡Mira quién viene! ¿Cómo estás?`],
     timida: (p, c) => [`Hola… qué bien que hayas vuelto.`, `Ah, eres tú. Menos mal.`, `${buenas(c.h)} Me… me acordaba de ti.`],
     gruñona: (p, c) => [`Tú otra vez. Bueno, podría ser peor.`, `Hmm. ${buenas(c.h)}`, `¿Qué, sigues sin nada que hacer?`],
-    bromista: (p, c) => [`¡Mi clienta favorita! Bueno, la única que pasa andando.`, `¡Alerta, que llega la alegría de la huerta!`, `¿Tú por aquí? ¡Escondan el pan!`],
+    bromista: (p, c) => [`¡Mi visita favorita! Bueno, la única que viene andando.`, `¡Alerta, que llega la alegría de la huerta!`, `¿Tú por aquí? ¡Escondan el pan!`],
     soñadora: (p, c) => [`Justo pensaba en gente que va y viene, como los trenes. Y apareces.`, `Hola. Hoy el valle huele distinto, ¿lo notas?`],
     orgullosa: (p, c) => [`Has hecho bien en volver.`, `${buenas(c.h)} Llegas a tiempo de ver cómo se hacen las cosas.`],
 }
@@ -30,13 +30,13 @@ const AMIGO = {
     gruñona: (p) => [`Anda, pasa. Contigo hago una excepción.`, `Si no fueras tú, seguiría trabajando.`], bromista: (p) => [`¡Mi persona favorita del valle! Y mira que hay competencia: cuatro ovejas.`, `Te guardaba un chiste malísimo. Bueno, luego.`],
     soñadora: (p) => [`Hoy el día estaba a medias, y mira, ya está entero.`, `Siéntate un momento en esta conversación, que se está bien.`], orgullosa: (p) => [`Mi gran amistad del valle. Tengo buen gusto, no lo niegues.`, `A ti sí te enseño mis trucos.`],
 }
-const TIEMPO = {
+export const TIEMPO = {
     nieve: ['Con esta nieve se oye hasta crujir el silencio.', 'Ten cuidado, que debajo de la nieve hay de todo menos suelo.', 'Se me ha helado hasta el apellido.'],
     ventisca: ['¿Pero qué haces fuera con esta ventisca? ¡Busca techo!', 'No veo ni mis botas. ¡Métete en alguna casa!'],
     noche: ['De noche el valle parece otro. Más grande, ¿no?', 'Mira cuántas estrellas. Y ninguna cobra.', 'Las luciérnagas salen cuando dejas de buscarlas.'],
     claro: ['Vaya día. Así da gusto.', 'Hoy se ve la montaña entera, hasta la punta.', 'Con este sol, el trabajo pesa la mitad.'],
 }
-const OFICIOS = {
+export const OFICIOS = {
     campo: ['La tierra habla, pero hay que agacharse para oírla.', 'Si pisas los surcos, por el borde, por favor. Bueno, un pie no pasa nada.', 'El trigo no se cansa de crecer. Yo, de segarlo, sí.', 'Llevo aquí desde que salió el sol, y el sol tampoco ayuda mucho.', 'Lo bueno del campo es que siempre queda algo que hacer. Lo malo también.'],
     ganado: ['Cada oveja tiene su cara, aunque te miren todas igual.', 'Si las ves echadas a mediodía, es que están rumiando. Eso es comer dos veces lo mismo.', 'Los ciervos, ni caso les hagas de golpe: si corres, se van todos.'],
     casera: ['La puerta se barre sola, dicen. Pues la mía no.', 'Aquí nos enteramos de todo. Y lo que no, lo preguntamos.', 'Tengo una olla puesta que se huele desde la estación.'],
@@ -56,22 +56,24 @@ const OFICIOS = {
     farolero: ['Al caer la tarde salgo a encender las farolas. Es como poner estrellas a mano.', 'De noche conozco el pueblo mejor que de día.'], molino: ['Mientras haya viento, hay harina. Y si no, hay siesta.', 'El molino se queja por las noches. Ya le contesto y todo.'],
     vina: ['La uva se recoge mirándola a los ojos. A los granos, vaya.', 'Este año el vino va a salir con carácter. Como yo.'], paseo: ['Yo hoy no tengo nada que hacer, y lo estoy haciendo muy bien.', 'He dado tres vueltas al pueblo y las tres han sido distintas.'],
 }
-const TEMA = { granjera: 'campo', granjero: 'campo', pastor: 'ganado', pastora: 'ganado', casera: 'casera', lenador: 'lena', pescador: 'pesca', pescadora: 'pesca', obrero: 'obra', obrera: 'obra', capataz: 'obra', panadera: 'panadera', posadero: 'posadero', cartera: 'cartera', musico: 'musico', jefe: 'jefe', viajero: 'viaje', viajera: 'viaje', caminante: 'camino', arriero: 'carro', viajante: 'billete', jardinero: 'jardin', florista: 'jardin', pintora: 'pintura', farolero: 'farolero', molinera: 'molino', molinero: 'molino', vinatera: 'vina', vinatero: 'vina', paseante: 'paseo' }
-const COTILLEO = [(q) => `¿Conoces a ${q.nombre}? ${q.sexo === 'f' ? 'Es' : 'Es'} ${oficio(q)}. ${{ amable: 'Más buena gente no la hay.', timida: 'Habla bajito, pero dice cosas que valen la pena.', gruñona: 'Gruñe mucho, pero si te caes, es quien te levanta.', bromista: 'No le creas ni la mitad. La otra mitad, tampoco.', soñadora: 'Se queda mirando al cielo y se le quema la cena.', orgullosa: 'Si le dices que algo le ha salido bien, te adopta.' }[q.voz]}`, (q) => `Ayer vi a ${q.nombre} bailando ${q.sexo === 'f' ? 'sola' : 'solo'} junto al violín. No digas que te lo he dicho.`, (q) => `${q.nombre} me debe un favor. O yo a ${q.sexo === 'f' ? 'ella' : 'él'}, ya no me acuerdo.`]
-const INTIMO = [(p) => 'A veces pienso en coger el tren y no bajarme. Luego huelo el pan y se me pasa.', (p) => 'Contigo me sale contar cosas. No sé si es bueno o malo.', (p) => `Cuando llegué aquí no conocía a nadie. Y fíjate ahora: hablando contigo.`, (p) => 'Si algún día te vas lejos, avisa. Que uno se acostumbra a la gente.']
+export const TEMA = { granjera: 'campo', granjero: 'campo', pastor: 'ganado', pastora: 'ganado', casera: 'casera', lenador: 'lena', pescador: 'pesca', pescadora: 'pesca', obrero: 'obra', obrera: 'obra', capataz: 'obra', panadera: 'panadera', posadero: 'posadero', cartera: 'cartera', musico: 'musico', jefe: 'jefe', viajero: 'viaje', viajera: 'viaje', caminante: 'camino', arriero: 'carro', viajante: 'billete', jardinero: 'jardin', florista: 'jardin', pintora: 'pintura', farolero: 'farolero', molinera: 'molino', molinero: 'molino', vinatera: 'vina', vinatero: 'vina', paseante: 'paseo' }
+export const climaDe = (c) => c.tormenta ? 'ventisca' : c.nieve ? 'nieve' : c.h < 6 || c.h > 20.5 ? 'noche' : 'claro'
+export const COTILLEO = [(q) => `${q.nombre} y yo no nos hablamos desde el martes. No sé por qué. Ni ${q.sexo === 'f' ? 'ella' : 'él'} tampoco. Pero ninguno quiere preguntar.`, (q) => `Si necesitas algo de verdad, ve a ver a ${q.nombre}. Pondrá pegas y luego lo hará.`, (q) => `A ${q.nombre} le han regalado un gato. Ahora ${q.nombre} es del gato.`, (q) => `Le conté un secreto a ${q.nombre} y me lo contaron a mí tres días después, mejorado.`, (q) => `${q.nombre} canta cuando cree que no hay nadie. Lo hace bien. Que no se entere de que se oye.`, (q) => `El otro día ${q.nombre} me ganó a las cartas. Con trampas. Con trampas buenas, eso sí.`, (q) => `¿Te has fijado en cómo anda ${q.nombre}? Va siempre como si llegara tarde a algo que le hace ilusión.`,
+    (q) => `¿Conoces a ${q.nombre}? ${q.sexo === 'f' ? 'Es' : 'Es'} ${oficio(q)}. ${{ amable: 'Más buena gente no la hay.', timida: 'Habla bajito, pero dice cosas que valen la pena.', gruñona: 'Gruñe mucho, pero si te caes, es quien te levanta.', bromista: 'No le creas ni la mitad. La otra mitad, tampoco.', soñadora: 'Se queda mirando al cielo y se le quema la cena.', orgullosa: 'Si le dices que algo le ha salido bien, te adopta.' }[q.voz]}`, (q) => `Ayer vi a ${q.nombre} bailando ${q.sexo === 'f' ? 'sola' : 'solo'} junto al violín. No digas que te lo he dicho.`, (q) => `${q.nombre} me debe un favor. O yo a ${q.sexo === 'f' ? 'ella' : 'él'}, ya no me acuerdo.`]
+export const INTIMO = [(p) => 'A veces pienso en coger el tren y no bajarme. Luego huelo el pan y se me pasa.', (p) => 'Contigo me sale contar cosas. No sé si es bueno o malo.', (p) => `Cuando llegué aquí no conocía a nadie. Y fíjate ahora: hablando contigo.`, (p) => 'Si algún día te vas lejos, avisa. Que uno se acostumbra a la gente.']
 
 export function saludo(p, c)
 {
     if(c.vista && c.dias >= 1 && c.amistad >= 10) return pick([`¡Cuánto tiempo! ${c.dias === 1 ? 'Un día entero' : c.dias + ' días'} sin verte. Ya preguntaba por ti.`, `¡Has vuelto! ${c.dias === 1 ? 'Ayer' : 'Estos días'} te echamos de menos por aquí.`])
     return pick((c.amistad >= 30 ? AMIGO : c.vista ? VUELVE : PRIMERA)[p.voz](p, c))
 }
-export const deLejos = (p, c) => pick(c.amistad >= 30 ? ['¡Eh, hola!', '¡Mira quién viene!', '¡Ven a contarme algo!', '¡Hola, hola!'] : [buenas(c.h), '¡Hola!', '¡Buenas!'])
+export const deLejos = (p, c) => pick(c.guiño?.length && Math.random() < 0.4 ? c.guiño : c.amistad >= 30 ? ['¡Eh, hola!', '¡Mira quién viene!', '¡Ven a contarme algo!', '¡Hola, hola!'] : [buenas(c.h), '¡Hola!', '¡Buenas!'])
 export function charla(p, c)
 {
     const k = Math.random(), clima = c.tormenta ? 'ventisca' : c.nieve ? 'nieve' : c.h < 6 || c.h > 20.5 ? 'noche' : 'claro'
     if(c.tormenta) return pick(TIEMPO.ventisca); if(c.amistad >= 45 && k < 0.25) return pick(INTIMO)(p); if(k < 0.55) return pick(OFICIOS[TEMA[p.oficio]] ?? OFICIOS.paseo); if(k < 0.8 && c.otro) return pick(COTILLEO)(c.otro); return pick(TIEMPO[clima])
 }
-export const despedida = (p, c) => pick(c.amistad >= 30 ? ['Vuelve pronto, ¿eh?', 'Cuídate. Y pasa a verme.', '¡Hasta la próxima!'] : ['Hasta luego.', 'Que vaya bien.', 'Con Dios.'])
+export const despedida = (p, c) => pick(c.amistad >= 30 ? ['Vuelve pronto, ¿eh?', 'Cuídate. Y pasa a verme.', '¡Hasta la próxima!'] : ['Hasta luego.', 'Que vaya bien.', 'Con Dios.', 'Ve con cuidado.', { amable: 'Me ha gustado hablar contigo.', timida: 'Bueno… adiós. Gracias por pararte.', gruñona: 'Hala, hala. A lo tuyo.', bromista: '¡No vuelvas! Es broma. Vuelve.', soñadora: 'Que el camino te sea corto.', orgullosa: 'Ha sido un placer. Para ti, sobre todo.' }[p.voz]])
 export const ignorada = (p) => pick({ amable: ['Bueno… otra vez será.'], timida: ['Ah… vale.'], gruñona: ['Pues nada. Mejor.'], bromista: ['¡Se me ha roto el encanto!'], soñadora: ['Se ha ido, como las nubes.'], orgullosa: ['Hmpf. Qué modales.'] }[p.voz])
 
 // ── piropos: amables y con respeto. No siempre sientan igual
@@ -94,7 +96,7 @@ export function piropo(p, c, linea)
 }
 export const paseoSi = (p, c) => pick(c.chispa >= 40 ? ['Contigo, hasta el faro si hace falta.', 'Creía que no me lo ibas a pedir nunca.'] : ['¡Venga, vamos! Tú marcas el paso.', 'Me viene bien estirar las piernas.'])
 export const paseoNo = (p, c) => pick(['Ahora no puedo, pero en cuanto nos conozcamos mejor, voy.', 'Quizá otro día. Aún no te conozco tanto.'])
-export const deCamino = (p, c) => pick(['¿Te has fijado en esos árboles?', 'Hacía mucho que no pasaba por aquí.', 'Si corres, avisa, que yo voy a mi ritmo.', c.chispa >= 40 ? 'Me gusta pasear contigo.' : 'Se está bien así, andando.', 'Un día tenemos que ir al faro.', 'Mira, por ahí pasa el tren.', c.nieve ? 'Me encanta cómo cruje la nieve.' : 'Qué bien huele el campo.'])
+export const deCamino = (p, c) => pick(['¿Te has fijado en esos árboles?', 'Hacía mucho que no pasaba por aquí.', 'Si corres, avisa, que yo voy a mi ritmo.', c.chispa >= 40 ? 'Me gusta pasear contigo.' : 'Se está bien así, andando.', 'Un día tenemos que ir al faro.', 'De peque venía aquí a esconderme. Nunca me buscó nadie, por cierto.', '¿Oyes eso? Yo tampoco. Qué gusto.', 'Cuéntame algo. O no. Así también está bien.', 'Mira, una nube con forma de nube.', c.h > 19 ? 'A esta hora empiezan a salir las luciérnagas.' : 'Queda día de sobra. Qué lujo.', c.tu?.casas ? 'Tu casa ha quedado muy bien. Se ve desde el camino.' : 'Tendrías que buscarte una casa por aquí.',  'Mira, por ahí pasa el tren.', c.nieve ? 'Me encanta cómo cruje la nieve.' : 'Qué bien huele el campo.'])
 export const citaSi = (p) => pick([`Sí. Me gustas, ya está dicho. ¿Vamos a ver atardecer?`, `Llevo días esperando que me lo preguntaras. Claro que sí.`])
 export const citaNo = (p) => pick(['Me caes muy bien, pero vayamos despacio, ¿vale?', 'Ay… todavía no. Pero no dejes de venir.'])
 

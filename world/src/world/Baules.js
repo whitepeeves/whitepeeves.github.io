@@ -59,6 +59,8 @@ export class Baules
         const shape = build(), leather = new THREE.MeshStandardNodeMaterial({ color: '#4a2b18', roughness: 0.62 }), cloth = fromLibrary('canvas'), looks = [fromLibrary('planks_dark'), fromLibrary('iron'), leather, cloth]
         looks[0].color.set('#b7b28e'); cloth.color.set('#8d5a3e'); cloth.side = THREE.DoubleSide
         const glow = this.flies()
+        // uno corriente, sin luciérnagas: el arcón de las casas propias
+        this.chest = () => { const group = new THREE.Group(), lid = new THREE.Group(); lid.position.set(0, H, -DEEP); group.add(lid); for(const [list, to] of [[shape.base, group], [shape.lid, lid]]) list.forEach((q, i) => { const m = new THREE.Mesh(q, looks[i]); m.castShadow = m.receiveShadow = true; to.add(m) }); return { group, lid } }
         for(const b of BAULES)
         {
             const p = { x: b.x, z: b.z }; for(let n = 0; n < 6; n++) colliders.resolve(p, 0.62)

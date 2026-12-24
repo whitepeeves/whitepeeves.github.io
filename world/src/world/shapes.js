@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, TRACK_POINTS, HALTS, PENS, CASTLE, LAKE_JETTY } from '../config.js'
+import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, TRACK_POINTS, HALTS, PENS, CASTLE, LAKE_JETTY, SOLARES } from '../config.js'
 import { spline } from './path.js'
 import { RIVERS } from './river.js'
 import { AVENUE, AVENUE_HOUSES, avenueWorld } from './avenue.js'
@@ -102,6 +102,7 @@ export function buildShapes()
     shapes.push({ type: 'circle', x: CABIN.x, z: CABIN.z + 1.5, r: 6.8, soft: 1.1 })
     for(const h of halts()) shapes.push({ type: 'circle', x: h.x + h.nx * 4, z: h.z + h.nz * 4, r: 4.5, soft: 1.2, strength: 0.95 })
     for(const p of PENS) shapes.push({ type: 'path', ax: p.x - p.w / 2 + p.d / 2, az: p.z, bx: p.x + p.w / 2 - p.d / 2, bz: p.z, r: p.d / 2 - 0.5, soft: 2, strength: 0.75 })
+    for(const s of SOLARES) shapes.push({ type: 'circle', x: s.x, z: s.z, r: 6.4, soft: 1.6, strength: 0.94 }) // solares pelados
     for(const h of HAMLETS) shapes.push({ type: 'circle', x: h.x, z: h.z, r: 8, soft: 2, strength: 0.92 })
     for(const h of HOUSES)
     {

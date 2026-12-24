@@ -92,3 +92,20 @@ La hierba (`engine/Grass.js`) cubre los valles con `GrassMask` y el resto de la 
 ### Rendimiento
 
 `src/engine/Still.js` evita trabajo repetido: los valores comunes (viento, sol, nieve) se comparten entre todos los objetos y lo que no cambia no se vuelve a preparar en cada fotograma. Para que siga funcionando, los `uniform` se crean con esa función, y un material que alterne texturas por su cuenta lleva `userData.live = true`. Las sendas de la isla se dibujan con la distancia exacta a su centro (`src/world/ways.js`).
+
+## La gente
+
+Cada vecino tiene nombre, casa, oficio, horario y carácter (`src/world/gente/vecinos.js`); todos son adultos. Lo que hace a cada hora sale de `oficios.js`; lo que dice, de `dialogos.js`; y el cuadro de conversación y lo que recuerda de ti, de `src/game/Charla.js`.
+
+- `cuerpo.js`: animación de 22 huesos (más 4 de dedos) sobre `public/gente/anim.glz`, con fundidos, mirada y gestos encima del andar.
+- `Multitud.js`: un dibujo por avatar, con los huesos en una textura. Los avatares se cargan al acercarse y se sueltan a los 45 s de no usarse.
+- `herramientas.js`: azada, pala, hacha, sierra, violín… sujetos a las manos.
+- `Camino.js`: rejilla por comarca y búsqueda de caminos (se rehace al terminar una casa).
+- `obra.js`: las casas nuevas se levantan pieza a pieza en los `SOLARES` de `config.js`; al acabar una, se muda alguien (`NUEVOS`).
+- La amistad se guarda en el navegador y, con cuenta, en el servidor (`POST /api/gente`).
+
+Para rehacer los modelos: `blender/gente_mallas.py` → `tools/gente.mjs` (personas) y `blender/gente_anim.py` → `blender/gente_pack.py` (animaciones).
+
+## Pelaje
+
+`src/world/animales/pelaje.js` pinta ciervos y conejos según su anatomía y pone capas de pelo a los animales que están a menos de 10 m.

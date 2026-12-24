@@ -10,14 +10,14 @@ import { QUAY } from './island.js'
 const PI = Math.PI, KERB = 0.14
 // cascos: los mismos números que en build_puerto.py; de ahí salen la cubierta que se pisa y la borda que no deja caer al agua
 const HULLS = {
-    vapor: { L: 46, B: 7.6, D: 2.1, a: 1.15, np: 3.4, ns: 3.0, rail: 1.0, x: 774, z: 114.95, rot: 0, solid: [[-1.5, 0, 5.52, 2.47, 4.7], [11.4, 0, 0.5, 1.1, 3.5], [-13.2, 0, 0.5, 1.1, 3.5], [14.4, 0, 1.55, 1.85, 2.85], [7.8, 0, 1.55, 1.85, 2.85], [-9.8, 0, 1.55, 1.85, 2.85], [-1.5, 0, 6, 3.2, 4.66, 4.4], [2.3, 0, 1.5, 1.95, 7.1], [-2.6, 0, 0.95, 0.95, 9]], decks: [[0.62, 1, 2.1], [-1, -0.62, 1.9]], ladder: 2.9 },
-    goleta: { L: 21, B: 5.4, D: 1.15, a: 0.85, np: 2.3, ns: 2.6, rail: 0.62, x: 722, z: 113.75, rot: PI, solid: [[-6.2, 0, 1.4, 1.1, 2.35], [0.1, 0, 0.9, 0.9, 1.9], [3.4, 0, 0.22, 0.22, 14], [-3.4, 0, 0.22, 0.22, 14], [0.2, 1.6, 1.7, 0.5, 1.9], [0.2, -1.6, 1.7, 0.5, 1.9], [-8.6, 0, 0.3, 0.5, 2.5], [6, 0, 0.55, 0.55, 1.9], [7.7, 0, 0.2, 0.8, 2.2]], decks: [] },
+    vapor: { L: 46, B: 7.6, D: 2.1, a: 1.15, np: 3.4, ns: 3.0, rail: 1.0, x: 774, z: 115.1, rot: 0, solid: [[-1.5, 0, 5.52, 2.47, 4.7], [11.4, 0, 0.5, 1.1, 3.5], [-13.2, 0, 0.5, 1.1, 3.5], [12.5, 0, 0.42, 1.1, 3.2], [-12.1, 0, 0.42, 1.1, 3.2], [7.8, 0, 1.55, 1.85, 2.85], [-9.6, 0, 1.55, 1.85, 2.85], [-1.5, 0, 6, 3.2, 4.66, 4.4], [2.3, 0, 1.5, 1.95, 7.1], [-2.6, 0, 0.95, 0.95, 9]], decks: [[0.62, 1, 2.1], [-1, -0.62, 1.9]], ladder: 2.9 },
+    goleta: { L: 21, B: 5.4, D: 1.15, a: 0.85, np: 2.3, ns: 2.6, rail: 0.62, x: 722, z: 113.9, rot: PI, solid: [[-6.2, 0, 1.4, 1.1, 2.35], [0.1, 0, 0.9, 0.9, 1.9], [3.4, 0, 0.22, 0.22, 14], [-3.4, 0, 0.22, 0.22, 14], [0.2, 1.6, 1.7, 0.5, 1.9], [0.2, -1.6, 1.7, 0.5, 1.9], [-8.6, 0, 0.3, 0.5, 2.5], [6, 0, 0.55, 0.55, 1.9], [7.7, 0, 0.2, 0.8, 2.2]], decks: [] },
 }
 const sheerLine = (h, u) => h.D + h.a * u * u * (u > 0 ? 1.15 : 0.75), breadth = (h, u) => h.B / 2 * Math.max(0, 1 - Math.abs(u) ** (u > 0 ? h.np : h.ns * 1.25)) ** (u > 0 ? 0.62 : 0.5)
 
 export class Puerto
 {
-    constructor(city) { this.city = city; this.ships = [] }
+    constructor(city) { this.city = city; this.ships = []; this.gangs = [] }
 
     async load()
     {
@@ -47,21 +47,12 @@ export class Puerto
             {
                 const e = a > 0 ? a : b, x = e * h.L / 2, s = a > 0 ? -1 : 1, y = sheerLine(h, e), w = breadth(h, e)
                 put(x + s * 0.0, 0, 0.12, w, { base: y - 1, top: y + up, stair: true })
-                for(const v of [-1, 1]) for(let i = 0; i < 8; i++) put(x + s * (0.15 + (7 - i) * 0.17), v * h.ladder, 0.1, 0.36, { base: y + i * up / 8 - 0.2, top: y + (i + 1) * up / 8, stair: true })
+                for(const v of [-1, 1]) for(let i = 0; i < 8; i++) put(x + s * (0.15 + (7 - i) * 0.27), v * h.ladder, 0.135, 0.36, { base: y + i * up / 8 - 0.2, top: y + (i + 1) * up / 8, stair: true })
             }
             this.ships.push({ ...h, name, g, c })
         }
         const V = HULLS.vapor; vapour.chimney(this.ships[0].g, -2.6, 9.7, 0, { big: 1.1, far: 330 })
-        // la plancha del vapor: sube a lo largo del muelle hasta la borda
-        const plank = city.fromLibrary('planks'), rope = city.fromLibrary('canvas', { color: '#b08c58' }), steps = new THREE.Group(), n = 13, x0 = V.x - 16.4, x1 = V.x - 11.2, y0 = 0.28, y1 = V.D + V.rail + 0.16, z = V.z - 3.8 - 0.42; steps.position.set(0, 0, z)
-        for(let i = 0; i < n; i++) { const t = (i + 0.5) / n, X = x0 + (x1 - x0) * t, Y = y0 + (y1 - y0) * (i + 1) / n, m = new THREE.Mesh(new THREE.BoxGeometry((x1 - x0) / n + 0.05, 0.05, 0.78), plank); m.position.set(X, Y - 0.025, 0); m.castShadow = m.receiveShadow = true; steps.add(m); colliders.boxes.push({ x: X, z, hw: (x1 - x0) / n / 2 + 0.01, hd: 0.42, rot: 0, h: 0, base: Y - 0.3, top: Y, stair: true }) }
-        const land = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.07, 1.0), plank); land.position.set(x1 + 0.62, y1 - 0.035, 0.08); land.castShadow = true; steps.add(land); colliders.boxes.push({ x: x1 + 0.62, z: z + 0.08, hw: 0.65, hd: 0.5, rot: 0, h: 0, base: y1 - 0.3, top: y1, stair: true })
-        // y dentro, tres peldaños hasta la cubierta
-        for(let i = 0; i < 3; i++) { const Y = y1 - (i + 1) * 0.29, m = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.05, 0.3), plank); m.position.set(x1 + 0.62, Y - 0.025, 0.74 + i * 0.27); m.castShadow = m.receiveShadow = true; steps.add(m); colliders.boxes.push({ x: x1 + 0.62, z: z + 0.74 + i * 0.27, hw: 0.5, hd: 0.15, rot: 0, h: 0, base: -1, top: Y, stair: true }) }
-        const L = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0)
-        for(const s of [-1, 1]) { const beam = new THREE.Mesh(new THREE.BoxGeometry(L + 0.3, 0.16, 0.06), plank); beam.position.set((x0 + x1) / 2, (y0 + y1) / 2 - 0.02, s * 0.42); beam.rotation.z = a; beam.castShadow = true; steps.add(beam); if(s < 0) { for(let i = 0; i <= 4; i++) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.95, 7), city.ink); post.position.set(x0 + (x1 - x0) * i / 4, y0 + (y1 - y0) * i / 4 + 0.45, s * 0.42); steps.add(post) } for(const q of [0.5, 0.9]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, L, 5), rope); r.rotation.z = a - PI / 2; r.position.set((x0 + x1) / 2, (y0 + y1) / 2 + q, s * 0.42); steps.add(r) } } }
-        colliders.boxes.push({ x: (x0 + x1) / 2, z: z - 0.42, hw: (x1 - x0) / 2, hd: 0.04, rot: 0, h: 0, base: 0.3, top: y1 + 0.9, stair: true })
-        scene.add(steps); batch(steps); cull([{ x: V.x - 14, z: V.z - 4 }], [steps], 160); this.gang = { x0: x0 - 0.3, x1: x1 + 1.4, z0: z - 0.6, z1: z + 1.6 }
+        this.plank = city.fromLibrary('planks'); const rope = this.rope = city.fromLibrary('canvas', { color: '#b08c58' }); this.gangway(V, V.x - 16.4, V.x - 11.2, 13, 3); this.gangway(HULLS.goleta, 719.4, 722.0, 7, 2)
         // amarras, con su comba, de los norays a las bitas
         const lines = []; const line = (a, b, sag) => { const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - sag, (a[2] + b[2]) / 2]; lines.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(...a), new THREE.Vector3(...mid), new THREE.Vector3(...b)), 14, 0.032, 6)) }
         const bolt = i => [QUAY.x0 + 8 + i * 15, 0.72, QUAY.z + 0.5]
@@ -70,6 +61,19 @@ export class Puerto
         const m = new THREE.Mesh(city.merge(lines), rope); m.castShadow = true; scene.add(m); cull([{ x: 715, z: 111 }, { x: 800, z: 111 }], [m], 160)
         // botes en la dársena
         this.boats = []; const props = city.assets.props; for(const [n, x, z, yaw] of [['boat_red', 812, 112.4, 1.62], ['boat_blue', 821, 112.6, 1.5], ['boat_green', 826.5, 121, 0.1], ['boat_blue', 746, 113.2, 1.58]]) { const b = props.getObjectByName(n).clone(true); b.position.set(x, -0.6, z); b.rotation.y = yaw; b.rotation.order = 'YXZ'; scene.add(b); cull([{ x, z }], [b], 170); this.boats.push(b); colliders.circles.push({ x, z, r: 1 }) }
+    }
+
+    // plancha de embarque: sube a lo largo del muelle hasta la borda, y dentro unos peldaños bajan a cubierta
+    gangway(V, x0, x1, n, down)
+    {
+        const { city } = this, { scene, colliders } = city, { plank, rope } = this, steps = new THREE.Group(), y0 = 0.28, y1 = V.D + V.rail + 0.16, z = V.z - V.B / 2 - 0.5; steps.position.set(0, 0, z)
+        for(let i = 0; i < n; i++) { const t = (i + 0.5) / n, X = x0 + (x1 - x0) * t, Y = y0 + (y1 - y0) * (i + 1) / n, m = new THREE.Mesh(new THREE.BoxGeometry((x1 - x0) / n + 0.05, 0.05, 0.78), plank); m.position.set(X, Y - 0.025, 0); m.castShadow = m.receiveShadow = true; steps.add(m); colliders.boxes.push({ x: X, z, hw: (x1 - x0) / n / 2 + 0.01, hd: 0.42, rot: 0, h: 0, base: Y - 0.3, top: Y, stair: true }) }
+        const land = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.07, 1.0), plank); land.position.set(x1 + 0.62, y1 - 0.035, 0.08); land.castShadow = true; steps.add(land); colliders.boxes.push({ x: x1 + 0.62, z: z + 0.08, hw: 0.65, hd: 0.5, rot: 0, h: 0, base: y1 - 0.3, top: y1, stair: true })
+        for(let i = 0; i < down; i++) { const Y = y1 - (i + 1) * 0.29, m = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.05, 0.3), plank); m.position.set(x1 + 0.62, Y - 0.025, 0.74 + i * 0.27); m.castShadow = m.receiveShadow = true; steps.add(m); colliders.boxes.push({ x: x1 + 0.62, z: z + 0.74 + i * 0.27, hw: 0.5, hd: 0.15, rot: 0, h: 0, base: -1, top: Y, stair: true }) }
+        const L = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0)
+        for(const s of [-1, 1]) { const beam = new THREE.Mesh(new THREE.BoxGeometry(L + 0.3, 0.16, 0.06), plank); beam.position.set((x0 + x1) / 2, (y0 + y1) / 2 - 0.02, s * 0.42); beam.rotation.z = a; beam.castShadow = true; steps.add(beam); if(s < 0) { for(let i = 0; i <= 4; i++) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.95, 7), city.ink); post.position.set(x0 + (x1 - x0) * i / 4, y0 + (y1 - y0) * i / 4 + 0.45, s * 0.42); steps.add(post) } for(const q of [0.5, 0.9]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, L, 5), rope); r.rotation.z = a - PI / 2; r.position.set((x0 + x1) / 2, (y0 + y1) / 2 + q, s * 0.42); steps.add(r) } } }
+        colliders.boxes.push({ x: (x0 + x1) / 2, z: z - 0.5, hw: (x1 - x0) / 2, hd: 0.02, rot: 0, h: 0, base: 0.3, top: y1 + 0.9, stair: true })
+        scene.add(steps); batch(steps); cull([{ x: x0, z }], [steps], 160); this.gangs.push({ x0: x0 - 0.3, x1: x1 + 1.4, z0: z - 0.6, z1: z + 1.6 })
     }
 
     // la cubierta en ese punto (null fuera de los barcos)
@@ -88,7 +92,7 @@ export class Puerto
     {
         if(z < QUAY.z - 0.5 || z > QUAY.z + 26 || x < QUAY.x0 - 1 || x > QUAY.x1 + 2.4) return false
         if(z < QUAY.z + 1.55 || Math.abs(x - QUAY.x1 - 0.4) < 1.45) return true
-        const g = this.gang; return !!(g && x > g.x0 && x < g.x1 && z > g.z0 && z < g.z1) || !!this.deck(x, z)
+        return this.gangs.some(g => x > g.x0 && x < g.x1 && z > g.z0 && z < g.z1) || !!this.deck(x, z)
     }
 
     // piezas quietas fundidas por zonas: pocas llamadas de dibujo

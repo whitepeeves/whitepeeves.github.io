@@ -25,7 +25,7 @@ class Coche
         const base = part('pantografo_base', ROOF + RAIL)
         this.arms = ENDS.flatMap(e => [0, 1].map(k => { return { o: part('pantografo_brazo'), e, k } })); this.table = part('pantografo_mesa')
         this.detail = [...this.wheels.map(w => w.o), base, ...this.arms.map(a => a.o), this.table]
-        this.box = { x: 0, z: 0, hw: 4.3, hd: 1.12, rot: 0, h: 3.4, moving: true }; colliders.boxes.push(this.box)
+        this.box = { x: 0, z: 0, hw: 4.3, hd: 1.12, rot: 0, h: 3.4, lid: 4.7, moving: true }; colliders.boxes.push(this.box)
         this.lamp = { x: 0, y: 2.6, z: 0 }; city.daylight.spots?.push(this.lamp); this.place()
     }
     get stopped() { return this.speed < 0.12 }
@@ -58,7 +58,7 @@ class Coche
     }
     confine(p, inside, feet)
     {
-        const [lx, lz] = this.local(p.x, p.z), q = { x: lx, z: lz }; if(Math.abs(lx) > 5 || Math.abs(lz) > 1.9 || (!inside && feet < 0.36)) return
+        const [lx, lz] = this.local(p.x, p.z), q = { x: lx, z: lz }; if(Math.abs(lx) > 5 || Math.abs(lz) > 1.9 || (!inside && (feet < 0.36 || feet > 3.8))) return
         for(const b of SOLIDS) { if(b.gate && this.stopped) continue; pushOut(b, q, 0.17) }
         const w = this.world(q.x, q.z); p.x = w.x; p.z = w.z
     }

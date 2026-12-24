@@ -128,7 +128,7 @@ class Convoy
     constructor({ scene, colliders, vapour, owner })
     {
         this.scene = scene; this.colliders = colliders; this.vapour = vapour; this.owner = owner; this.m = null
-        this.boxes = CARS.map(({ hw }) => { const b = { x: 0, z: -900, hw, hd: 1.5, rot: 0, h: 4.3, moving: true, off: true }; colliders.boxes.push(b); return b })
+        this.boxes = CARS.map(({ hw }) => { const b = { x: 0, z: -900, hw, hd: 1.5, rot: 0, h: 4.3, lid: 4.7, moving: true, off: true }; colliders.boxes.push(b); return b })
         this.side = 1                                  // lado del andén, en el eje z de los coches
         this.gates = CARS.map(() => [0, 0]); this.landing = CARS.map(() => [false, false]); this.doors = CARS.map(() => [0, 0])
     }
@@ -274,7 +274,7 @@ class Convoy
             if(aboard ? Math.abs(c - aboard) > 1 : !this.stopped) continue
             if(Math.abs(p.x - this.boxes[c].x) > 12 || Math.abs(p.z - this.boxes[c].z) > 12) continue
             const [lx, lz] = this.local(c, p.x, p.z), q = { x: lx, z: lz }, ax = Math.abs(lx), az = Math.abs(lz), was = this.last?.c === c ? this.last : { x: lx, z: lz }
-            if(ax > 9.4 || az > 3.2 || (!aboard && feet < 0.35)) { if(this.last?.c === c) this.last = null; continue }
+            if(ax > 9.4 || az > 3.2 || (!aboard && (feet < 0.35 || feet > 4.2))) { if(this.last?.c === c) this.last = null; continue }
             // hacia el estribo abierto: se centra solo entre los pasamanos
             if(this.way(c, lx, lz) && az > SIDE - 0.1 && az < 2.9 && Math.abs(ax - DOORWAY) < 0.95 && az < Math.abs(was.z)) q.x += (Math.sign(lx) * DOORWAY - lx) * 0.16
             // y hacia la puerta del salón, la pasarela y el pasillo

@@ -68,8 +68,8 @@ def vapor():
         for z in (-1.6, 1.6): k.panel_x = None; k.box(x + s * .07, y + .98, z, .06, 1.85, .8, NG, bevel=.02); k.box(x + s * .1, y + 1.35, z, .04, .5, .4, 'window_glow', bevel=0)
         for z in (-.55, .55): k.cyl(x + s * .07, y + 1.3, z, .17, .05, BR, 'X', 16); k.cyl(x + s * .09, y + 1.3, z, .12, .05, 'window_glow', 'X', 16)
         for z in (-2.9, 2.9):
-            for i in range(8): k.box(x + s * (.15 + (7 - i) * .17), y + (i + 1) * h / 8 - .03, z, .2, .04, .7, MA, bevel=.006)
-            for q in (-.38, .38): k.tube([(x + s * 1.45, y + .1, z + q), (x + s * .1, y + h, z + q)], .03, IR, 6); k.tube([(x + s * 1.45, y + 1.0, z + q), (x + s * .1, y + h + .9, z + q)], .02, NG, 6)
+            for i in range(8): k.box(x + s * (.15 + (7 - i) * .27), y + (i + 1) * h / 8 - .03, z, .28, .04, .7, MA, bevel=.006)
+            for q in (-.38, .38): k.tube([(x + s * 2.2, y + .1, z + q), (x + s * .1, y + h, z + q)], .03, IR, 6); k.tube([(x + s * 2.2, y + 1.0, z + q), (x + s * .1, y + h + .9, z + q)], .02, NG, 6)
     ub = [.63 + .35 * i / 9 for i in range(10)]; pr = [(c.punto(u, c.borda(u))[0], c.borda(u) + 2.1, max(.02, c.manga(u) - .1)) for u in ub]; ua = [-.63 - .34 * i / 9 for i in range(10)]; pp = [(c.punto(u, c.borda(u))[0], c.borda(u) + 1.95, max(.02, c.manga(u) - .1)) for u in ua]
     for q in (pp,): [baranda(k, [(x, y, z * s) for x, y, z in q]) for s in (1, -1)]
     # ojos de buey del casco
@@ -98,8 +98,8 @@ def vapor():
         yb = y + .15; k.cyl(X, yb + 7.4, 0, .24, 14.8, 'madera#b8844c', segs=16, r2=.12); k.ring(X, yb + 9.4, 0, .22, .05, IR, segs=16, sides=6); k.box(X, yb + 9.7, 0, .5, .12, 2.2, IR, bevel=.02); k.ball(X, yb + 14.9, 0, .17, BR, 12, 8)
         for q, e in ((1, .5), (-1, -.32), (1, -.55), (-1, .3)): k.tube([(X + q * .3, yb + 1.4, e * .8), (X + q * 6.2, yb + 6.6, e * 2.6)], [.12, .07], 'madera#b8844c', 10); k.tube([(X + q * 6.2, yb + 6.6, e * 2.6), (X, yb + 9.7, e * 1.6)], .016, CABO, 4); k.tube([(X + q * 6.2, yb + 6.55, e * 2.6), (X + q * 6.2, yb + 3.4, e * 2.6)], .014, CABO, 4); k.box(X + q * 6.2, yb + 3.3, e * 2.6, .14, .26, .1, IR, bevel=.02); k.tube([(X + q * 6.2, yb + 3.2, e * 2.6), (X + q * 6.24, yb + 3.0, e * 2.6), (X + q * 6.14, yb + 2.94, e * 2.6)], .02, IR, 6)
         jarcia(k, X, y + .95, yb + 11.8, c.manga(X / 23) - .05, .7, 'iron#6a6458', 4); k.box(X, yb + .7, 0, 1.0, 1.3, 2.2, IR, bevel=.05)
-        for z in (-.75, .75): k.cyl(X + 1.1 * sg, yb + .62, z, .26, .5, RO, 'Z', 20); [k.cyl(X + 1.1 * sg, yb + .62, z + q, .38, .05, IR, 'Z', 20) for q in (-.26, .26)]; k.box(X + 1.1 * sg, yb + .2, z, .8, .4, .8, IR, bevel=.03)
-        escotilla(k, X + 3.0, yb - .1, 0, 3.0, 3.6) if sg > 0 else escotilla(k, X - .2 + 3.6, yb - .1, 0, 3.0, 3.6); escotilla(k, X - 3.6, yb - .1, 0, 3.0, 3.6) if sg > 0 else None
+        for z in (-.75, .75): k.cyl(X + 1.1, yb + .62, z, .26, .5, RO, 'Z', 20); [k.cyl(X + 1.1, yb + .62, z + q, .38, .05, IR, 'Z', 20) for q in (-.26, .26)]; k.box(X + 1.1, yb + .2, z, .8, .4, .8, IR, bevel=.03)
+        escotilla(k, X - sg * 3.6, yb - .1, 0, 3.0, 3.6)
     xm, xp = 11.4, -13.2; top = y + 14.9; k.tube([(xm, top, 0), (xp, top, 0)], .014, 'iron#6a6458', 4); k.tube([(xm, top, 0), (22.6, c.borda(.98) + 2.2, 0)], .02, 'iron#6a6458', 4); k.tube([(xp, top, 0), (-22.9, c.borda(-.98) + 2, 0)], .02, 'iron#6a6458', 4)
     # molinete, bitas, rueda de respeto, bandera
     yc = c.borda(.8) + 2.1; k.cyl(18.2, yc + .42, 0, .22, 1.9, IR, 'Z', 18); [k.cyl(18.2, yc + .42, z, .34, .12, NEG, 'Z', 18) for z in (-1, -.35, .35, 1)]; k.box(18.2, yc + .15, 0, .7, .3, 1.7, IR, bevel=.03); [k.cyl(16.4 + dx, yc + .25, z, .11, .5, NEG, segs=14, bevel=.03) for dx in (0, .5) for z in (-1.7, 1.7)]; k.tube([(18.4, yc + .7, .35), (20, yc + .1, .5), (20.8, yc + .02, .9)], .04, NEG, 6, smooth=3)

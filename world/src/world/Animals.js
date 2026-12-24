@@ -132,16 +132,25 @@ export class Animals
                 if(!a.awake) { a.awake = true; this.wake(a, k) }
                 if(k.gait !== 'fly') { if(a.fly) this.flight(a, k, dt, eye); else this.live(a, k, dt, elapsed, eye, d, player) }
                 if(d > h.distance) continue
+                this.ground(a, k)
                 const body = a.fly ? a.wings : a.rig; body.update(dt, a.fly ? a.fly.path.w : k.gait === 'fly' ? a.path.w : a.w); a.phase = (body.phase ?? 0) * (k.gait === 'walk' ? 6.283 : 1)
                 // a la espalda y lejos no se dibujan, pero siguen con lo suyo
                 if(cam && d > 26 && dx * fx + dz * fz < -d * 0.25) continue
                 nearest = Math.min(nearest, d)
                 // los pequeños andan por encima de la nieve; a los grandes les llega a las patas
                 const lift = this.snow && k.gait !== 'fly' && k.gait !== 'swim' && !a.still && !a.fly ? Math.max(this.snow.weather.depth * 0.16, this.snow.weather.depth - k.r * 0.7) : 0
-                ;(a.fly ? h.wing : h.mesh).add(body.pose, a, a.y + lift + (k.gait !== 'fly' && k.gait !== 'swim' && !a.fly && !valley(a.x, a.z) ? Math.max(sample(a.x, a.z), -0.3) : 0), d)
+                ;(a.fly ? h.wing : h.mesh).add(body.pose, a, a.y + a.g + lift, d)
             }
             const simple = nearest > reach.lod * 0.7; h.mesh.end(simple); h.wing?.end(simple)
         }
+    }
+
+    // altura y cuesta del terreno bajo el animal: fuera de los dos valles llanos, la isla tiene relieve
+    ground(a, k)
+    {
+        if(k.gait === 'fly' || k.gait === 'swim' || a.still || a.fly || valley(a.x, a.z)) { a.g = a.gx = a.gz = 0; return }
+        const e = Math.max(0.3, k.r); a.g = Math.max(sample(a.x, a.z), -0.3)
+        a.gx = clamp((sample(a.x + e, a.z) - sample(a.x - e, a.z)) / (2 * e), -0.6, 0.6); a.gz = clamp((sample(a.x, a.z + e) - sample(a.x, a.z - e)) / (2 * e), -0.6, 0.6)
     }
 
     // al acercarte ya está en mitad de algo, no arranca desde cero
@@ -175,7 +184,7 @@ export class Animals
 
     live(a, k, dt, t, eye, d, player)
     {
-        a.until -= dt; const w = a.w, toYou = wrap(Math.atan2(eye.x - a.x, eye.z - a.z) - a.yaw), height = Math.atan2((eye.y ?? 0) + 1.5 - a.y - (k.r > 0.5 ? 1.2 : 0.4) * a.size, Math.max(d, 0.8))
+        a.until -= dt; const w = a.w, toYou = wrap(Math.atan2(eye.x - a.x, eye.z - a.z) - a.yaw), height = Math.atan2((eye.y ?? 0) + 1.5 - a.y - (a.g ?? 0) - (k.r > 0.5 ? 1.2 : 0.4) * a.size, Math.max(d, 0.8))
         const see = (far) => { w.lookYaw = Math.abs(toYou) < 2.3 ? clamp(toYou, -1.45, 1.45) : undefined; w.lookPitch = clamp(-height * 0.8, -0.6, 0.6) }
         if(a.still) { if(a.until <= 0) this.choose(a); if(d < 5 && a.act === 'look') see(); else w.lookYaw = w.lookPitch = undefined; return }
 
@@ -271,7 +280,7 @@ export class Animals
     // el perro del refugio te acompaña: trota a tu lado, se sienta cuando te paras, juega, se tumba si tardas
     dog(a, k, dt, d, toYou, eye, player)
     {
-        const water = riverMargin(eye.x, eye.z) > 0 && Math.abs((eye.y ?? 0) - a.y) < 2.5, W = a.w; a.joy = Math.max(0, (a.joy ?? 0) - dt)
+        const water = riverMargin(eye.x, eye.z) > 0 && Math.abs((eye.y ?? 0) - a.y - (a.g ?? 0)) < 2.5, W = a.w; a.joy = Math.max(0, (a.joy ?? 0) - dt)
         if(!a.pet)
         {
             if(d < 7 && d > 1.7 && water && !a.met && this.allowed(a, eye.x, eye.z) && a.act !== 'follow') { this.choose(a, 'follow'); a.until = 5; a.met = 40; a.joy = 14 } // sale a saludarte

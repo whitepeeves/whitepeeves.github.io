@@ -35,10 +35,15 @@ def bench(K, x, z, ry, w=1.7, y=F, seat='lwood', iron='ig', solidy=True):
     solidy and solid(x, z, w * abs(math.cos(ry)) + .55 * abs(math.sin(ry)), .55 * abs(math.cos(ry)) + w * abs(math.sin(ry)))
 def flower(K, x, y, z, s=1.0, n=26, cols=('pink', 'lila', 'petal')):
     for i in range(n):
-        a, r = R(0, 6.28), R(.02, .2) * s; h = R(.08, .24) * s; l = R(.09, .16) * s; c, q = math.cos(a), math.sin(a); p0 = V((x + r * c * .5, y, z + r * q * .5)); p1 = V((x + r * c, y + h, z + r * q)); p2 = p1 + V((c * l, -.02 * s, q * l)); t = V((-q, 0, c)) * l * .28; m = (p1 + p2) / 2 + V((0, .02 * s, 0)); nn = (p2 - p1).cross(t).normalized(); nn = nn if nn.y > 0 else -nn
-        for g in (0, 1): K.emit([p1, m + t, p2, m - t], [[0, 1, 2, 3][::(1 if g else -1)]], [[(0, 0), (.1, 0), (.1, .1), (0, .1)]], [[nn] * 4], random.choice(('leaf', 'leaf2')))
-        if i % 2 == 0:
-            f = V((x + r * c * 1.2, y + h + .06 * s, z + r * q * 1.2)); e = .036 * s; col = random.choice(cols); K.emit([f + V((e * math.cos(k * pi / 3), .012 if k % 2 else 0, e * math.sin(k * pi / 3))) for k in range(6)], [list(range(6))[::-1]], [[(0, 0)] * 6], [[V((0, 1, 0))] * 6], col); K.rivet(*(f + V((0, .006, 0))), .013 * s, 'yellow', 'y', 4)
+        a, r = R(0, 6.28), R(.02, .2) * s; h = R(.06, .22) * s; l = R(.07, .13) * s; c, q = math.cos(a), math.sin(a); p1 = V((x + r * c, y + h, z + r * q)); p2 = p1 + V((c * l, R(-.05, .02) * s, q * l)); t = V((-q, 0, c)) * l * .3; m = p1.lerp(p2, .45); col = random.choice(('leaf', 'leaf2', 'leaf'))
+        for g in (-1, 1):       # hoja doblada por el nervio
+            e = m + t * g + V((0, .022 * s, 0)); w = [p1, e, p2] if g < 0 else [p1, p2, e]; nn = (w[1] - w[0]).cross(w[2] - w[0]).normalized(); K.emit(w, [[0, 1, 2]], [[(0, 0), (.1, 0), (.1, .1)]], [[nn] * 3], col)
+        if i % 2 == 0:       # flor de cinco pétalos, ladeada
+            f = V((x + r * c * 1.15, y + h + R(.03, .09) * s, z + r * q * 1.15)); up = V((c * R(.1, .7), 1, q * R(.1, .7))).normalized(); u = up.cross(V((q, 0, -c))).normalized(); w = up.cross(u); e = R(.026, .038) * s; col = random.choice(cols); o = R(0, 1.2)
+            for k in range(5):
+                P = lambda b, d, hh: f + (u * math.cos(o + b) + w * math.sin(o + b)) * e * d + up * e * hh
+                b = 2 * pi * k / 5; K.emit([f, P(b - .42, .72, .22), P(b, 1.1, .3), P(b + .42, .72, .22)], [[0, 1, 2, 3]], [[(0, 0)] * 4], [[(up + (u * math.cos(o + b) + w * math.sin(o + b)) * .35).normalized()] * 4], col)
+            K.lathe([(e * .24, 0), (e * .16, e * .3), (0, e * .36)], 'yellow', 5, 'Y', tuple(f + up * e * .05), crease=80); K.tube([tuple(p1), tuple(f)], .0025 * s, 'leaf', 3, caps=False)
 def planter(K, x, z, y, r=.26, h=.42, mat='granite', s=1.3, n=34, col=True):
     K.lathe([(0, 0), (r * .7, 0), (r * .72, .04), (r * .5, .09), (r * .55, .14), (r * .95, h * .72), (r, h * .9), (r * 1.1, h * .94), (r * 1.1, h), (r * .92, h), (r * .9, h - .05), (0, h - .05)], mat, 18, 'Y', (x, y, z)); K.cyl(x, y + h - .05, z, r * .9, .03, 'soil', 'Y', 12); flower(K, x, y + h - .03, z, s, n); col and round_(x, z, r + .02)
 def crate(K, x, y, z, w, h, d, ry=0, mat='plank'):

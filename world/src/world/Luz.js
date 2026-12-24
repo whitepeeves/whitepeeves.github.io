@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu'
-import { texture, uv, attribute, vec2, vec3, float, mix, color, materialColor, vertexColor, positionWorld, positionLocal, normalWorld, smoothstep } from 'three/tsl'
+import { texture, uv, attribute, vec2, vec3, float, mix, color, materialColor, materialRoughness, vertexColor, positionWorld, positionLocal, normalWorld, smoothstep } from 'three/tsl'
+import { worn, dull } from './desgaste.js'
 import { uniform } from '../engine/Still.js'
 
 // Materiales y luz horneada de la estación, los coches y la vía. Los modelos solo traen el nombre del material:
 // las texturas son las de la biblioteca (tex/m) y la luz va en un mapa por pieza: R oclusión, G lámparas, B claridad de las ventanas.
 const TEX = { // material: [textura, metal, rugosidad, relieve sí/no, textura del relieve]
     plaster: ['plaster_white', 0, 1, 1, 'plaster'], wall: ['wall_plaster'], stone: ['flag', 0, 1, 1, 'stone'], brick: ['brick'], teja: ['rooftile', 0, 1, 1, 'plaster'], beam: ['planks_dark', 0, 1, 1, 'log_side'], wood: ['st_varnish'], pwood: ['paint_white', 0, 1, 1, 'barnwood'], paint: ['st_paint', 0.15],
-    iron: ['iron', 0.55], brassm: ['st_brass', 0.85], pavers: ['st_pavers'], hydro: ['st_hydro'], parquet: ['st_parquet'], checker: ['st_checker'], plank: ['floor_wood'], tile: ['st_tile'], marble: ['st_marble'], leather: ['st_leather'], cloth: ['canvas'], print: ['st_atlas', 0, 0.75, 0], plant: [null, 0, 0.85, 0], mirrorm: [null, 1, 0.07, 0],
+    iron: ['iron', 0.55], brassm: ['st_brass', 0.85], pavers: ['st_pavers'], hydro: ['st_hydro'], parquet: ['st_parquet'], checker: ['st_checker'], plank: ['floor_wood'], tabla: ['planks', 0, 1, 1, 'log_side'], tile: ['st_tile'], marble: ['st_marble'], leather: ['st_leather'], cloth: ['canvas'], print: ['st_atlas', 0, 0.75, 0], plant: [null, 0, 0.85, 0], mirrorm: [null, 1, 0.07, 0],
     chapa: ['st_chapa', 0.35], rust: ['st_rust', 0.35], carbon: ['st_carbon'], cemento: ['st_cemento'], sleeper: ['st_sleeper'],
 }
 
@@ -38,7 +39,8 @@ export class Luz
         root.traverse(o =>
         {
             if(!o.isMesh) return
-            const name = o.material.name.replace(/\.\d+$/, ''), flat = /glass|glow|decal|luna/.test(name)
+            let name = o.material.name.replace(/\.\d+$/, ''); if(name === 'plank' && !inside) name = 'tabla' // al aire libre son tablas sueltas: veta corrida, sin juntas dibujadas
+            const flat = /glass|glow|decal|luna/.test(name)
             o.material = this.material(name, light, inside)
             o.castShadow = !flat && (!inside || /door_/.test(o.parent?.name ?? '')); o.receiveShadow = !/glow/.test(name)
             if(/glass|luna/.test(name)) o.renderOrder = 5
@@ -78,22 +80,28 @@ export class Luz
         const [tex, metal = 0, rough = 1, bump = 1, relief] = TEX[name] ?? [null]
         m.vertexColors = true; m.metalness = metal; m.roughness = rough
         if(tex) { m.map = this.map(tex, 'a', true); if(bump) { m.normalMap = this.map(relief ?? tex, 'n'); m.roughnessMap = this.map(relief ?? tex, 'r') } }
+        if(name === 'print') m.normalMap = this.map('st_atlas', 'n') // veta, desconchones y clavos de los rótulos de madera (tex_carteles.py)
         if(name === 'mirrorm') m.color.set('#b9c2c2')
         if(name === 'plant') m.side = THREE.DoubleSide
-        this.lit(m, texture(light, uv(1)).rgb.mul(attribute('_light', 'vec4').rgb), inside, true)
+        if(name === 'tabla') m.color.set('#b89c84')
+        // pintura, hierro y latón gastados por el uso (desgaste.js); dentro, bastante menos
+        if(name === 'cemento' && !inside) m.color.set('#a39a8c') // las rampas, al sol, salían blancas
+        const tint = materialColor.rgb.mul(vertexColor().rgb), old = /^(paint|iron|pwood|brassm|chapa)$/.test(name) || name === 'cemento' && !inside, base = old ? worn(tint, { chapa: 'paint', cemento: 'stone' }[name] ?? name, inside ? 0.35 : name === 'paint' ? 1.2 : 0.8) : tint
+        if(old) { if(!inside) m.roughnessNode = dull(materialRoughness); m.colorNode = base; m.vertexColors = false }
+        this.lit(m, light ? texture(light, uv(1)).rgb.mul(attribute('_light', 'vec4').rgb) : attribute('_light', 'vec4').rgb, inside, true, base)
         // polvo posado: las caras que miran al cielo se cubren, más en los rincones que nadie pisa
-        if(!/glass|print|plant|hydro|parquet|checker|pavers|marble|tile/.test(name) && tex)
+        if(!/glass|print|plant|hydro|parquet|checker|pavers|marble|tile/.test(name) && tex && (name !== 'cemento' || inside))
         {
             const grain = texture(this.map('st_cemento', 'a'), positionWorld.xz.mul(0.9)).g, up = smoothstep(0.72, 0.98, normalWorld.y), k = up.mul(grain.mul(0.9).add(0.1)).mul(inside ? 0.3 : 0.42)
-            m.colorNode = mix(materialColor.rgb.mul(vertexColor().rgb), color('#a3937c'), k); m.vertexColors = false
+            m.colorNode = mix(base, color('#a3937c'), k); m.vertexColors = false
         }
         return m
     }
 
     // suma la luz horneada al material. bake = (oclusión, lámparas, ventanas)
-    lit(m, bake, inside, tinted)
+    lit(m, bake, inside, tinted, base)
     {
-        const albedo = tinted ? materialColor.rgb.mul(vertexColor().rgb) : materialColor.rgb, top = this.top
+        const albedo = base ?? (tinted ? materialColor.rgb.mul(vertexColor().rgb) : materialColor.rgb), top = this.top
         const lamps = bake.y.mul(bake.y).mul(top.lamp).mul(inside ? this.lampsIn : this.lampsOut), sky = bake.z.mul(bake.z).mul(top.day).mul(this.daylight)
         const glow = m.metalness > 0.6 ? 0.75 : 1
         m.emissiveNode = inside ? albedo.mul(color('#ffc98a').mul(lamps.mul(1.3)).add(vec3(0.86, 0.95, 1.08).mul(sky.mul(2.3)))).mul(glow) : albedo.mul(color('#ffb866').mul(lamps.mul(1.3)).add(vec3(0.9, 0.97, 1.06).mul(sky.mul(0.32))))

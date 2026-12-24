@@ -47,7 +47,10 @@ def dial(K, x, y, z, r, inside):
     """Esfera en el plano local; las agujas las mueve el juego con la hora."""
     p = K.M @ V((x, y, z)); n = (K.M.to_3x3() @ V((0, 0, 1))).normalized(); CLOCKS.append([round(q, 3) for q in (*p, math.atan2(n.x, n.z), r)] + [int(inside)])
 def pic(K, cell, cx, cy, w, h, z=0):
-    a, b, c, d = CELL[cell]; K.emit([(cx - w / 2, cy - h / 2, z), (cx + w / 2, cy - h / 2, z), (cx + w / 2, cy + h / 2, z), (cx - w / 2, cy + h / 2, z)], [[0, 1, 2, 3]], [[(a, b), (c, b), (c, d), (a, d)]], [[V((0, 0, 1))] * 4], 'print')
+    a, b, c, d = CELL[cell]
+    if cell == 'reloj':       # la esfera es redonda: un disco, no el recorte cuadrado de la lámina
+        n = 48; P = [(math.cos(2 * pi * i / n), math.sin(2 * pi * i / n)) for i in range(n)]; K.emit([(cx + p * w / 2, cy + q * h / 2, z) for p, q in P], [list(range(n))], [[((a + c) / 2 + p * (c - a) * .492, (b + d) / 2 + q * (d - b) * .492) for p, q in P]], [[V((0, 0, 1))] * n], 'print'); return
+    K.emit([(cx - w / 2, cy - h / 2, z), (cx + w / 2, cy - h / 2, z), (cx + w / 2, cy + h / 2, z), (cx - w / 2, cy + h / 2, z)], [[0, 1, 2, 3]], [[(a, b), (c, b), (c, d), (a, d)]], [[V((0, 0, 1))] * 4], 'print')
 def framed(K, cell, cx, cy, w, h, z=0, mat='dwood', b=.05):
     """Lámina con marco y paspartú."""
     K.box(cx, cy, z + .008, w, h, .016, 'cwood', bevel=0); pic(K, cell, cx, cy, w, h, z + .018)
@@ -83,11 +86,11 @@ def window(K, op, z=-.17, mat='green', rows=3, cols=2, glass=True, sill=True, ca
     if glass:
         p = arch(c, w - .04, y0 + .02, ys, max(0, r - .02)); GL.M = K.M
         GL.prism(p, .008, 'glass', z0=z - .004, back=False, sides=False)
-def surround(K, op, b=.17, d=.07, mat='granite', key=True, sill=True):
+def surround(K, op, b=.17, d=.07, mat='granite', key=True, sill=True, ext=.09):
     """Recercado de sillería: jambas a hiladas, dovelas y clave."""
     c, w, y0, ys, r = op; n = max(3, round((ys - y0) / .34)); hh = (ys - y0) / n
     for s in (-1, 1):
-        for i in range(n): q = b + (.09 if i % 2 else 0); K.box(c + s * (w / 2 + q / 2), y0 + (i + .5) * hh, d / 2 - .02, q, hh - .01, d + .04, mat, bevel=.014, hide=(2, -1))
+        for i in range(n): q = b + (ext if i % 2 else 0); K.box(c + s * (w / 2 + q / 2), y0 + (i + .5) * hh, d / 2 - .02, q, hh - .01, d + .04, mat, bevel=.014, hide=(2, -1))
     if r > .02:
         R_ = (w * w / 4 + r * r) / (2 * r); cy = ys + r - R_; a = math.asin(min(1, w / 2 / R_)); m = max(5, round(2 * a * R_ / .24)) | 1
         for i in range(m):
@@ -179,7 +182,7 @@ for f, d, a, b, ops, top in walls:
     if f != 'track': course(f, d, a - .06, b + .06, 0, .46, .13, 'dstone', step=.95); course(f, d, a - .05, b + .05, .46, F - .44, .1, 'dstone', step=.8)
     course(f, d, a - .04, b + .04, F, .34, .07, 'granite', g, pad=.2); course(f, d, a - .04, b + .04, F + .34, .34, .055, 'granite', g, pad=.29); course(f, d, a - .04, b + .04, F + .68, .07, .09, 'granite', g, 1.6, pad=.2)
     for o in ops:
-        with FACE[f](E, d): surround(E, o, sill=o[2] > F, b=.18 if o[1] > .9 else .14)
+        with FACE[f](E, d): surround(E, o, sill=o[2] > F, b=.18 if o[1] > .9 else .14, ext=.117 if abs(o[0]) in (2.4, 4.15) else .09)
         if o[2] > F:
             with FACE[f](E, d): window(E, o, rows=3 if o[3] - o[2] > 1 else 2)
     if top == WE: course(f, d, a - .1, b + .1, WE - .34, .1, .06, 'granite', step=1.6); course(f, d, a - .1, b + .1, WE - .24, .1, .11, 'granite', step=1.4); course(f, d, a - .1, b + .1, WE - .14, .14, .2, 'granite', step=1.2)
@@ -236,4 +239,4 @@ for cx, cz in ((-9.4 - D_, WM + .7), (8.6 + D_, WM - .7)):       # chimeneas
 RC = CE + CX * TC; E.tube([(0, RC + .3, WM), (0, RC + 1.6, WM)], .02, 'black', 6); E.ball(0, RC + 1.1, WM, .05, 'brass', 10, 6); [E.tube([(-.3 * c, RC + 1.25, WM - .3 * q), (.3 * c, RC + 1.25, WM + .3 * q)], .01, 'black', 5) for c, q in ((1, 0), (0, 1))]
 with E.at(0, RC + 1.62, WM, ry=.5): E.prism([(-.5, -.05), (.1, -.05), (.1, -.13), (.42, 0), (.1, .13), (.1, .05), (-.5, .05), (-.38, 0)], .012, 'black', z0=-.006)
 
-for part in ('piezas', 'nave', 'exterior', 'interior', 'luz'): exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'estacion_{part}.py')).read(), f'estacion_{part}.py', 'exec'))
+for part in ('piezas', 'nave', 'exterior', 'interior', 'detalles', 'luz'): exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'estacion_{part}.py')).read(), f'estacion_{part}.py', 'exec'))

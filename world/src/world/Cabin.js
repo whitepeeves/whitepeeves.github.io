@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { day } from './daylight.js'
-import { signTexture } from './textures.js'
+import { signBoard, signMaterial } from './madera.js'
 import { PLANS } from './houses.js'
 
 // Cabaña de la zona "Identidad". El modelo se hace en Blender (blender/build_cabin.py);
@@ -33,8 +33,7 @@ export class Cabin
         const W = 7.2, D = 5.6, doorZ = D / 2, porchZ = doorZ + 2.25
 
         // rótulo colgante
-        const signMat = std({ map: signTexture('REFUGIO', { width: 768, height: 240, sub: null, font: 'bold 120px Georgia, serif' }), roughness: 0.8 })
-        this.sign = add(new THREE.BoxGeometry(1.6, 0.5, 0.08), signMat, 0, 2.68, porchZ + 0.02)
+        this.sign = add(signBoard(10, 2.05, 0.45, 0.05), signMaterial(), 0, 2.68, porchZ + 0.02); this.sign.rotation.z = 0.012
         for(const sx of [-0.65, 0.65]) add(new THREE.BoxGeometry(0.025, 0.2, 0.025), iron, sx, 2.99, porchZ + 0.02)
 
         // farol colgante con luz

@@ -8,7 +8,8 @@ import { leafFall } from './Horizon.js'
 import { TUNNELS } from '../config.js'
 import { border, beyond, rim } from './bounds.js'
 import { fromLibrary } from './materials.js'
-import { signTexture } from './textures.js'
+import { arrowBoard, trailMaterial } from './madera.js'
+import SENDAS from './sendas.json'
 import { cells, cull } from './Chunks.js'
 import { thinCanopy, shell } from './lod.js'
 
@@ -253,9 +254,6 @@ export class Highlands
     // ── Postes de dirección
     signs()
     {
-        const wood = fromLibrary('drift'), faces = new Map(), face = (text) => { if(!faces.has(text)) faces.set(text, new THREE.MeshStandardNodeMaterial({ map: signTexture(text, { width: 768, height: 128, bg: '#8a6540', font: 'bold 62px Georgia, serif' }), roughness: 0.9 })); return faces.get(text) }
-        const arrow = new THREE.Shape([[0, -0.15], [1.45, -0.15], [1.68, 0], [1.45, 0.15], [0, 0.15]].map(p => new THREE.Vector2(...p)))
-        const solid = new THREE.ExtrudeGeometry(arrow, { depth: 0.05, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1 }), plate = new THREE.PlaneGeometry(1.36, 0.25)
         for(const [x, z, ...list] of [
             [11.5, -152, ['Puerto y prado', 20, -230], ['El Molino', 8, -122]],
             [40.5, -264, ['Las Águilas', 60, -276], ['Refugio', 20, -290], ['El Molino', 20, -240]],
@@ -286,8 +284,8 @@ export class Highlands
             list.forEach(([text, tx, tz], i) =>
             {
                 const h = new THREE.Group(); h.position.y = 2.42 - i * 0.37; h.rotation.y = Math.atan2(-(tz - z), tx - x); g.add(h)
-                const b = new THREE.Mesh(solid, wood); b.position.set(0.02, 0, 0.07); b.castShadow = b.receiveShadow = true; h.add(b)
-                for(const s of [1, -1]) { const f = new THREE.Mesh(plate, face(text)); f.position.set(0.75, 0, s > 0 ? 0.135 : 0.055); if(s < 0) f.rotation.y = Math.PI; f.receiveShadow = true; h.add(f) }
+                // tabla en punta pintada a mano, clavada de lado al tronco (celdas de sendas_a.webp)
+                const b = new THREE.Mesh(arrowBoard(SENDAS.indexOf(text), 1.62 + (k.rand() - 0.5) * 0.1, 0.29, k.rand, 4, Math.ceil(SENDAS.length / 4)), trailMaterial()); b.rotation.set((k.rand() - 0.5) * 0.05, Math.PI / 2, 0, 'YXZ'); b.position.set(-0.05, 0, 0.105); b.castShadow = b.receiveShadow = true; h.add(b)
             })
             k.build(g, { distance: 0 }); cull([{ x, z }], [g], 95); this.colliders.circles.push({ x, z, r: 0.2 })
         }

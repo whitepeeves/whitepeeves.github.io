@@ -105,6 +105,8 @@ export class Sound
         else if(kind === 'grass') this.puff({ f: 900 * r, q: 0.5, gain: 0.2 * g, attack: 0.015, decay: 0.16, out })
         else { this.puff({ f: 230 * r, q: 3, gain: 0.55 * g, decay: 0.1, out }); this.puff({ f: 780 * r, q: 2.5, gain: 0.2 * g, decay: 0.05, out }) }
     }
+    // un baúl: el cierre, la bisagra y unas notas de caja de música
+    chest() { if(!this.ready) return; const out = this.master; this.knock('metal', 0.5); for(let i = 0; i < 9; i++) this.tone({ f: 170 + i * 11 + Math.random() * 16, to: 185 + i * 12, type: 'sawtooth', gain: 0.008, attack: 0.02, decay: 0.06, delay: 0.12 + i * 0.075, out }); [523, 659, 784, 1047, 988, 1319].forEach((f, i) => { this.tone({ f, gain: 0.05, attack: 0.004, decay: 0.9, delay: 0.75 + i * 0.13, out }); this.tone({ f: f * 3.01, gain: 0.008, attack: 0.003, decay: 0.3, delay: 0.75 + i * 0.13, out }) }) }
     // roce de la ropa y de la mano al agarrarse, tomar impulso o sentarse
     body(kind)
     {
@@ -112,6 +114,7 @@ export class Sound
         const r = 0.9 + Math.random() * 0.2, out = this.master
         this.puff({ f: 1900 * r, q: 0.7, gain: kind === 'jump' ? 0.05 : 0.07, attack: 0.03, decay: 0.12, out })
         if(kind === 'grab' || kind === 'hop') { this.puff({ f: 480 * r, q: 1.4, gain: 0.16, decay: 0.05, delay: 0.05, out }); this.puff({ f: 2600 * r, q: 0.9, gain: 0.05, attack: 0.02, decay: 0.14, delay: 0.09, out }) }
+        if(kind === 'dress') { this.puff({ f: 1300 * r, q: 0.6, gain: 0.1, attack: 0.05, decay: 0.2, out }); this.puff({ f: 2400 * r, q: 0.8, gain: 0.06, attack: 0.03, decay: 0.12, delay: 0.16, out }) }
         if(kind === 'sit') this.puff({ f: 240, q: 2, gain: 0.14, decay: 0.09, delay: 0.34, out })
     }
 

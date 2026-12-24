@@ -66,9 +66,11 @@ export class MiniMap
     toggle() { this.open = !this.open; $('#map').hidden = !this.open; this.clock = 9 }
 
     // el marcador de cada cosa que se mueve
-    marks(g, scale, turn, { player, train })
+    marks(g, scale, turn, { player, train, baules })
     {
         const dot = (x, z, r, fill, ring = '#2b2118') => { g.beginPath(); g.arc((x - X0) * K * scale, (z - Z0) * K * scale, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = ring; g.stroke() }
+        // baúles: los abiertos quedan apuntados; los cerrados solo se adivinan de cerca
+        for(const b of baules?.list ?? []) if(b.done) dot(b.x, b.z, 3, '#d9a63c'); else if(Math.hypot(b.x - player.position.x, b.z - player.position.z) < 130) { dot(b.x, b.z, 6.5, '#ffe08a', '#7a4a12'); g.save(); g.translate((b.x - X0) * K * scale, (b.z - Z0) * K * scale); g.rotate(-turn); g.fillStyle = '#7a4a12'; g.font = '800 10px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 0, 0.5); g.restore() }
         for(const { boxes } of train.all ?? [train]) for(let i = boxes.length - 1; i >= 0; i--) dot(boxes[i].x, boxes[i].z, i ? 2.6 : 4.4, i ? '#7a1f1a' : '#1d1b1a', '#f5ecd6')
         g.save(); g.translate((player.position.x - X0) * K * scale, (player.position.z - Z0) * K * scale); g.rotate(-player.heading + Math.PI)
         g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7); g.lineTo(0, 3.5); g.lineTo(-6.5, 7); g.closePath(); g.fillStyle = '#e8432c'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff8e6'; g.stroke(); g.restore()

@@ -47,7 +47,7 @@ export class Rebano
     {
         const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 }), last = int(this.rig.n * 3), k = int(instanceIndex).mod(int(NEAR)), info = textureLoad(this.texture, ivec2(last, k), int(0)), row = int(info.y.add(0.5))
         const h = varying(float(int(instanceIndex).div(int(NEAR))).add(1).div(LAYERS)), s = strands(this.name, h), len = attribute('pelo', 'vec4').x
-        m.map = source.map; m.color.copy(source.color); m.userData.live = true
+        m.userData.live = true; m.map = source.map; m.color.copy(source.color)
         const hv = float(int(instanceIndex).div(int(NEAR))).add(1).div(LAYERS)
         m.positionNode = this.skin(row, hv.mul(len).mul(info.z), vec3(0, -0.45, -0.5).mul(len).mul(hv).mul(hv).mul(info.z))
         const seed = varying(textureLoad(this.texture, ivec2(last, row), int(0)).x), base = coat(this.name, this.rig, m) ?? materialColor
@@ -57,7 +57,7 @@ export class Rebano
 
     material(source, tone, dress)
     {
-        const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 }); m.userData.live = true // sus huesos cambian en cada fotograma
+        const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 }); m.userData.live = true // los huesos cambian en cada fotograma (engine/Still.js)
         m.map = source.map; m.normalMap = this.name === 'doe' || this.name === 'stag' ? null : source.normalMap; m.color.copy(source.color); m.side = source.side
         if(m.map) m.map.anisotropy = 4
         if(source.alphaTest || source.transparent) { m.alphaTest = 0.4; m.side = THREE.DoubleSide }
@@ -70,7 +70,7 @@ export class Rebano
     begin() { this.shown = 0; this.close = 0 }
     add(pose, a, y, d = 99)
     {
-        if(this.shown >= this.capacity) return; const n = this.shown++, row = n * this.width * 4, o = this.rig.n * 12; pose.write(this.data, row, a.x, y, a.z, a.yaw, a.size); this.data[row + o] = a.seed
+        if(this.shown >= this.capacity) return; const n = this.shown++, row = n * this.width * 4, o = this.rig.n * 12; pose.write(this.data, row, a.x, y, a.z, a.yaw, a.size, a.gx, a.gz); this.data[row + o] = a.seed
         if(this.shells.length && d < FUR_FAR && pelo.on.value > 0 && this.close < Math.min(NEAR, this.capacity)) { const k = this.close++ * this.width * 4 + o; this.data[k + 1] = n; this.data[k + 2] = Math.min(1, (FUR_FAR - d) / 4) }
     }
     end(simple)

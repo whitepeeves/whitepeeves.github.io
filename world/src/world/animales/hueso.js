@@ -64,7 +64,8 @@ export class Pose
     }
     swell(i, k) { for(let c = 0; c < 3; c++) { this.R[i * 9 + c * 3] *= k; this.R[i * 9 + c * 3 + 1] *= 1 + (k - 1) * 0.7 } } // respiración
     // escribe las matrices de los huesos ya en el mundo: 3 téxeles por hueso
-    write(array, offset, x, y, z, yaw, size)
+    // gx, gz: cuesta del suelo; el cuerpo se inclina con ella sin despegar las patas
+    write(array, offset, x, y, z, yaw, size, gx = 0, gz = 0)
     {
         const { R, P } = this, r = this.rig.rest, c = Math.cos(yaw) * size, s = Math.sin(yaw) * size
         for(let i = 0; i < this.rig.n; i++)
@@ -73,6 +74,7 @@ export class Pose
             const tx = P[a] - R[k] * rx - R[k + 1] * ry - R[k + 2] * rz, ty = P[a + 1] - R[k + 3] * rx - R[k + 4] * ry - R[k + 5] * rz, tz = P[a + 2] - R[k + 6] * rx - R[k + 7] * ry - R[k + 8] * rz
             for(let q = 0; q < 3; q++) { const u = R[k + q], v = R[k + 3 + q], w = R[k + 6 + q]; array[offset + q] = c * u + s * w; array[offset + 4 + q] = size * v; array[offset + 8 + q] = c * w - s * u }
             array[offset + 3] = x + c * tx + s * tz; array[offset + 7] = y + size * ty; array[offset + 11] = z + c * tz - s * tx
+            if(gx || gz) for(let q = 0; q < 4; q++) array[offset + 4 + q] += gx * (array[offset + q] - (q === 3 ? x : 0)) + gz * (array[offset + 8 + q] - (q === 3 ? z : 0))
             offset += 12
         }
     }

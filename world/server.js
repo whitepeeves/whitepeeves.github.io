@@ -92,6 +92,7 @@ function place(d)
     const num = (v, lo, hi) => { if(typeof v !== 'number' || !(v >= lo && v <= hi)) throw new Fail(400, 'Posición no válida.'); return Math.round(v * 1000) / 1000 }
     const s = { x: num(d.x, -2000, 2000), y: num(d.y, -50, 500), z: num(d.z, -2000, 2000), giro: num(d.giro, -1e4, 1e4), camara: num(d.camara, -1e4, 1e4) }
     if(d.tren) s.tren = { s: num(d.tren.s, 0, 1e5), coche: Math.round(num(d.tren.coche, 2, 4)), x: num(d.tren.x, -12, 12), z: num(d.tren.z, -4, 4), giro: num(d.tren.giro, -1e4, 1e4) }
+    if(d.ropa) s.ropa = clothes(d.ropa)
     return JSON.stringify(s)
 }
 // lo que recuerda cada vecino: { v: { id: [amistad, chispa, veces, día, juntos] }, obra, t }
@@ -103,6 +104,15 @@ function people(d)
     if(typeof d.obra !== 'number' || !(d.obra >= 0 && d.obra <= 50)) throw new Fail(400, 'Datos no válidos.'); out.obra = d.obra; return JSON.stringify(out)
 }
 const profile = (row) => ({ nombre: row.nombre, sitio: row.sitio ? JSON.parse(row.sitio) : null, gente: row.gente ? JSON.parse(row.gente) : null })
+// la ropa: qué lleva en cada parte [prenda, tela] y qué ha encontrado
+function clothes(d)
+{
+    const word = (v) => { if(typeof v !== 'string' || !/^[a-z_]{2,24}$/.test(v)) throw new Fail(400, 'Ropa no válida.'); return v }, out = { puesto: {}, tengo: [] }
+    if(!d || typeof d !== 'object' || (d.tengo && !Array.isArray(d.tengo))) throw new Fail(400, 'Ropa no válida.')
+    for(const [k, v] of Object.entries(d.puesto ?? {}).slice(0, 20)) out.puesto[word(k)] = v === null ? null : Array.isArray(v) && Number.isInteger(v[1]) && v[1] >= 0 && v[1] < 20 ? [word(v[0]), v[1]] : null
+    out.tengo = [...new Set((d.tengo ?? []).slice(0, 60).map(word))]
+    return out
+}
 
 const API = {
     'GET /api/salud': () => ({ bien: true }),

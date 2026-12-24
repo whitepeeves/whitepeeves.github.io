@@ -132,7 +132,7 @@ export class CameraRig
             }
         }
 
-        const k = this.snap ? 1e4 : (this.focus ? 3.2 : 12)
+        const k = this.snap ? 1e4 : (this.focus ? this.focus.pace ?? 3.2 : 12)
         if(this.snap) { this.distance = this.targetDistance; this.fov = wantFov }
         this.lookAt.x = damp(this.lookAt.x, wantLook.x, k, dt)
         this.lookAt.y = damp(this.lookAt.y, wantLook.y, k, dt)

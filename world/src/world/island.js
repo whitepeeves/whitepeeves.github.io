@@ -178,7 +178,7 @@ export function river(x, z)
     }
     return best
 }
-export const marsh = (x, z) => step(-860, -930, x + 24 * Math.sin(z * 0.017)) * step(-1000, -900, z) * (1 - step(-360, -290, z + 20 * Math.sin(x * 0.014)))
+export const marsh = (x, z) => step(-860, -930, x + 24 * Math.sin(z * 0.017)) * step(-1010, -870, z + 46 * Math.sin(x * 0.013) + 18 * Math.sin(x * 0.037)) * (1 - step(-360, -290, z + 20 * Math.sin(x * 0.014)))
 export const redwood = (x, z) => step(-420, -520, x) * step(-1420, -1500, z)
 export const NEW_RANGES = [
     [[-420, -1720, 0.7, 95], [-200, -1900, 1.3, 150], [60, -2050, 1.75, 185], [330, -2080, 1.7, 180], [560, -1980, 1.25, 145], [780, -1820, 0.8, 100]],

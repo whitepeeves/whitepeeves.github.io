@@ -95,7 +95,7 @@ export class Sea
             const r1 = texture(ripples, p.mul(0.11).add(vec2(time.mul(0.013), time.mul(-0.031)))).xy.sub(0.5)
             const r2 = texture(ripples, p.mul(0.37).add(vec2(time.mul(-0.047), time.mul(-0.029)))).xy.sub(0.5)
             const r3 = texture(ripples, p.mul(0.023).add(vec2(time.mul(0.006), time.mul(-0.009)))).xy.sub(0.5)
-            const detail = r1.mul(0.55).add(r2.mul(0.35)).add(r3.mul(0.6))
+            const detail = r1.mul(0.55).add(r2.mul(0.35)).add(r3.mul(0.6)).mul(flow.mul(0.62).oneMinus())
             const distance = positionView.length()
             const calm = smoothstep(350, 30, distance).mul(0.8).add(smoothstep(1400, 300, distance).mul(0.2))
             // de lejos y desde lo alto las olas no caben en un píxel: se aplanan para que no hagan aguas

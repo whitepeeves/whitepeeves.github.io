@@ -29,11 +29,14 @@ Se publica solo: cada push a `mundo-juego` se despliega en Railway (carpeta `wor
 
 ## La isla
 
-El mundo es una isla de unos 1,9 × 1,4 km. No hay barreras: se anda por donde la cuesta lo permita y solo para el agua honda.
+El mundo mide unos 4,1 × 3 km: la isla de siempre (1,9 × 1,4 km) y, alrededor, las tierras nuevas, unidas por tres istmos. No hay barreras: se anda por donde la cuesta lo permita y solo para el agua honda.
 
 - `src/world/island.js` es el plano: costa, sierras (`RANGES`, `PASSES`), biomas, charcas, cumbres y por dónde pasan las sendas (`HAND`, a mano; `FOUND`, buscadas solas).
-- `tools/bake-island.mjs` hornea el relieve: levanta las sierras, las gasta con erosión fluvial y lluvia, y busca los senderos con A* para que suban con poca cuesta. **Si cambias el plano, o mueves casas, campos o la vía, ejecuta `npm run isla`** (medio minuto): reescribe `public/terrain/isla.bin`.
+- `tools/bake-island.mjs` hornea el relieve: levanta las sierras, las gasta con erosión fluvial y lluvia, y busca los senderos con A* para que suban con poca cuesta. **Si cambias el plano, o mueves casas, campos o la vía, ejecuta `npm run isla` y después `npm run tierras`** (unos seis minutos): el primero hornea la isla de siempre en `tools/terrain/nucleo.bin` y el segundo la copia tal cual, le añade lo de alrededor y escribe `public/terrain/isla.bin`.
 - `src/world/wild.js` lee ese archivo y responde al resto del juego: `sample(x, z)` (altura), `shore(x, z)` (metros a la orilla), `waterAt`, `deep`, `clear`, `slope`, `trailGap`.
+- **Las tierras nuevas** (`LANDS`, `RIAS`, `TOWNS`, `NEW_*` en `island.js`): ciénaga, secuoyas, Sierra Blanca, Gran Cañón y los llanos. Sin trenes y con pocas cosas, a propósito. `fresh(x, z)` dice si un punto es de ellas.
+- `Bosque.js` las llena: de lejos los árboles son siluetas y, cerca de la cámara, árboles de verdad; matas, flores, juncos, cactus y peñas brotan de una semilla por celda, sin cargar nada. Para ampliar más el mapa basta con añadir tierras al plano.
+- `Sea.js` cubre cualquier costa con una malla que se afina en la orilla; en los ríos (`river(x, z)`) no hay olas.
 - `wildnodes.js` repite para los sombreadores los biomas y la línea de nieve de `island.js`: si cambias unos, cambia los otros. También lleva la luz de los túneles.
 - `Mountains.js`: malla en teselas de 2, 4 y 8 m que se construyen al acercarse, y el material de toda la isla (unas 13 texturas de las 16 que admite WebGPU).
 - `Highlands.js` (bosques, refugio, mirador, ermita, postes), `Prairie.js` (hierba, flores, charcas), `Desert.js`, `Tunnels.js` y `Lands.js` (granjas, molinos, puertos, faro, volcán, globos, veleros).
@@ -47,7 +50,7 @@ El mundo es una isla de unos 1,9 × 1,4 km. No hay barreras: se anda por donde l
 - **Dormir**: sentarse en una cama (E) y F para dormir hasta las 7:30 o echar la siesta.
 - **Líneas de tren** (`LINES` en `config.js`): la del Valle y la de la Isla, con ocho trenes cada una y un horario calculado al arrancar (`Linea.book`). Solo los cuatro trenes más cercanos tienen modelo (`Convoy`); los demás avanzan como números. En cualquier parada pasa uno antes de dos minutos, y el cartel del andén dice cuánto falta. Cada tren lleva coche de segunda, restaurante y salón de primera (`SALONS` en `Train.js`, modelos en `blender/build_vagones.py`).
 - **Iron Bay**: `City.js` (calles, solares, estación, plaza, fábricas), `Puerto.js` (barcos a los que se sube, coches de caballos, mercancía, carteles) y `Tranvia.js` (dos tranvías con pantógrafo sobre `LOOP`). Modelos en `blender/build_ciudad.py`, `ciudad_estacion.py`, `build_puerto.py` y `build_oficios.py`, todos con las piezas de `pieza.py`. Para rehacer uno: `python3 blender/build_puerto.py salida.glb` y empaquetar con `blender/empaqueta.mjs`.
-- Al tocar `LINES`, `CITY` o los senderos hay que rehacer el relieve: `npm run isla`.
+- Al tocar `LINES`, `CITY` o los senderos hay que rehacer el relieve: `npm run isla` y después `npm run tierras`.
 
 ## Luz, aire y acabados
 

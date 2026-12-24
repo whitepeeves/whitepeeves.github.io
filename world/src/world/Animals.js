@@ -107,6 +107,9 @@ export class Animals
         // patos: por el río, en grupos
         this.herd('duck', [14, 60, 100, 128, 150].flatMap(i => Array.from({ length: 3 }, () => { const r = RIVER[Math.min(RIVER.length - 40, i + Math.floor(this.R(-5, 5)))], o = this.R(-0.55, 0.55) * r.w; return { x: r.x - r.tz * o, z: r.z + r.tx * o, area: { x: r.x, z: r.z, r: 9 }, y: r.level } })).concat([[318, -30], [352, -62], [326, -84], [350, -10]].flatMap(([x, z]) => Array.from({ length: 4 }, () => ({ x: x + this.R(-5, 5), z: z + this.R(-5, 5), area: { x, z, r: 9 }, y: -0.5 })))), { distance: 55 })
         this.herd('eagle', [{ sky: { x: 130, z: -285, r: 38, h: 96 } }, { sky: { x: 390, z: -640, r: 34, h: 58 } }, { sky: { x: 340, z: -560, r: 26, h: 44 } }, { sky: { x: 330, z: -50, r: 46, h: 40 } }, { sky: { x: PENS[2].x - 60, z: -120, r: 34, h: 38 } }, { sky: { x: -150, z: -150, r: 26, h: 62 } }, { sky: { x: 90, z: 20, r: 40, h: 34 } }], { scale: [1.5, 1.8], shadow: false, distance: 260 })
+        // las tierras nuevas: caballos sueltos en los llanos, ciervos entre las secuoyas y al pie de la Sierra Blanca, conejos, y águilas sobre el cañón
+        this.herd('horse', [...field(1840, -640, 24, 6), ...field(1560, -90, 20, 4)]); this.herd('stag', [...field(-880, -1740, 22, 3), ...field(-1360, -2060, 20, 2), ...field(-330, -1500, 18, 2), ...field(900, -1720, 20, 3)])
+        this.herd('cow', field(1770, -330, 18, 5)); this.herd('rabbit', [...field(1400, -340, 10, 3), ...field(-1130, -470, 10, 3)], { distance: 45 }); this.herd('eagle', [{ sky: { x: 1560, z: -1900, r: 52, h: 96 } }, { sky: { x: 1800, z: -1870, r: 40, h: 84 } }])
         this.herd('gull_fly', Array.from({ length: 15 }, (_, i) => ({ sky: { x: -90 + (i * 47) % 160, z: 152 + (i * 13) % 34, r: 18 + (i * 5) % 22, h: 6 + (i * 3) % 12 } })), { scale: [1.4, 1.7], shadow: false, distance: 160 })
     }
 

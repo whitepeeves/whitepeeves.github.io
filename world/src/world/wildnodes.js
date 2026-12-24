@@ -16,7 +16,7 @@ export const coldNode = (p) =>
 }
 export const ashNode = (p) => smoothstep(285, 175, p.sub(vec2(VOLCANO.x, VOLCANO.z)).length().add(sin(p.x.mul(0.027).add(p.y.mul(0.019))).mul(22)))
 export const autumnNode = (p) => smoothstep(-236, -300, p.x).mul(smoothstep(-860, -780, p.x)).mul(smoothstep(-448, -500, p.y.add(wave(p.x, 0.03).mul(16)))).mul(smoothstep(-1330, -1230, p.y)).mul(coldNode(p).oneMinus())
-export const marshNode = (p) => smoothstep(-860, -930, p.x.add(wave(p.y, 0.017).mul(24))).mul(smoothstep(-1000, -900, p.y)).mul(smoothstep(-290, -360, p.y.add(wave(p.x, 0.014).mul(20))))
+export const marshNode = (p) => smoothstep(-860, -930, p.x.add(wave(p.y, 0.017).mul(24))).mul(smoothstep(-1010, -870, p.y.add(wave(p.x, 0.013).mul(46)).add(wave(p.x, 0.037).mul(18)))).mul(smoothstep(-290, -360, p.y.add(wave(p.x, 0.014).mul(20))))
 export const redwoodNode = (p) => smoothstep(-420, -520, p.x).mul(smoothstep(-1420, -1500, p.y))
 export const goldenNode = (p) => smoothstep(584, 640, p.x).mul(smoothstep(-540, -470, p.y))
 export const snowlineNode = (p) => float(96).sub(coldNode(p).mul(128))

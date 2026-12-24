@@ -77,8 +77,8 @@ export class Daylight
         // a pleno sol se cierra el diafragma, o la nieve y el mar se queman
         // con todo nevado y despejado, la vista se acostumbra: menos exposición, menos luz de relleno y sombras más azules y marcadas
         const glare = white * (this.outside ?? 1) * (1 - o) * (1 - dark) * THREE.MathUtils.smoothstep(y, -0.02, 0.3); day.glare.value = glare
-        this.fill.intensity *= 1 - glare * 0.55; this.front.intensity *= 1 - glare * 0.6; this.hemi.intensity *= 1 - glare * 0.35; this.scene.environmentIntensity *= 1 - glare * 0.3
-        this.renderer.toneMappingExposure = (1.05 + dark * 0.42 - THREE.MathUtils.smoothstep(y, 0.5, 0.92) * 0.3) * (1 - glare * (0.22 + 0.12 * THREE.MathUtils.smoothstep(y, 0.3, 0.9)))
+        this.fill.intensity *= 1 - glare * 0.4; this.front.intensity *= 1 - glare * 0.35; this.hemi.intensity *= 1 - glare * 0.35; this.scene.environmentIntensity *= 1 - glare * 0.3
+        this.renderer.toneMappingExposure = (1.05 + dark * 0.42 - THREE.MathUtils.smoothstep(y, 0.5, 0.92) * 0.3) * (1 - glare * (0.06 + 0.06 * THREE.MathUtils.smoothstep(y, 0.3, 0.9)))
         for(const g of this.glows) g.material.emissiveIntensity = g.dayLevel + (g.nightLevel - g.dayLevel) * dark
         this.version++
     }

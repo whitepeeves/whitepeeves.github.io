@@ -657,8 +657,11 @@ export class Interiors
             lamp.power.value = from ? (from.lampOn?.[storey] ?? 7) * (this.dim ?? 1) * (0.2 + day.night.value * 0.12) : 0
             if(from) { const q = from.levels[storey]; lamp.wide.value = q.round ? 70 : Math.max(70, (Math.max(q.hx, q.hz) + 3) ** 2); const at = from.places[storey].lamp; if(lamp.position.value.distanceTo(at) > 7) lamp.position.value.copy(at); else lamp.position.value.lerp(at, Math.min(1, dt * 4)) }
             const flicker = 0.85 + Math.sin(elapsed * 11 + k) * 0.08 + Math.sin(elapsed * 23.7) * 0.07 + Math.sin(elapsed * 5.1) * 0.06
-            fire.power.value = h?.fire ? 2.1 * flicker : 0; if(h?.fire) fire.position.value.copy(h.fire)
+            fire.power.value = h?.fire ? 2.1 * flicker : 0; if(h?.fire) fire.position.value.copy(h.fire); if(this.onTrain) fire.color.value.set('#ff8238')
         }
+        // en el tren, las cuatro lámparas son las del coche
+        const coach = !inside && this.train?.salon(p); this.onTrain = !!(coach && (coach.inside || !lit.length))
+        if(this.onTrain) this.lights.forEach((l, k) => { l.position.value.copy(coach.at[k]); l.color.value.set('#ffd3a0'); l.wide.value = 40; l.power.value = 2.7 + day.night.value * 0.9 })
     }
 }
 

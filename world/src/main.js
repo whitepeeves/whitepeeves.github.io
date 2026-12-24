@@ -212,7 +212,7 @@ async function main()
     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
     const train = new Train({ scene, colliders, vapour, railway })
     const snow = new Snow({ scene, renderer, noises, quality, weather, vapour })
-    player.snow = snow; animals.snow = snow; Object.assign(snow, { interiors, river, train, lighthouse, railway })
+    player.snow = snow; animals.snow = snow; train.interiors = interiors; interiors.train = train; Object.assign(snow, { interiors, river, train, lighthouse, railway })
     player.lands = lands; player.onDeep = () => { if(elapsed - (state.deep ?? -99) > 25) { state.deep = elapsed; ui.toast('El agua cubre: mejor dar la vuelta') } }
     player.train = train; player.camera = camera
     const toys = new Toys({ scene, colliders, assets, player })

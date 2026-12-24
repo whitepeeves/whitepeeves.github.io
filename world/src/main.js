@@ -44,6 +44,7 @@ import { Train } from './world/Train.js'
 import { Animals } from './world/Animals.js'
 import { Toys } from './world/Toys.js'
 import { Gente } from './world/gente/Gente.js'
+import { Viajes } from './world/gente/Viajes.js'
 import { fitTextures } from './engine/Texturas.js'
 import { tread } from './engine/Tread.js'
 import { keepStill, placeVisible, refreshAll } from './engine/Still.js'
@@ -225,6 +226,7 @@ async function main()
     train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }
     // Iron Bay, la ciudad
     const city = new City({ scene, colliders, assets, interiors, vapour, railway }); city.animals = animals
+    const viajes = gente.viajes = new Viajes({ gente, train, animals, colliders, player, scene, port: () => city.port })
     // farolas del pueblo, de la Calle Mayor y de la estación
     const lampSpots = [...tunnels.lamps, ...highlands.lamps, ...desert.lamps, ...lands.lamps, ...lampPosts, ...railway.stops.lamps(), ...castle.lamps, ...city.lamps, ...AVENUE_CIRCLES.filter(([x, , r]) => r === 0.24 && Math.abs(Math.abs(x) - 3.74) < 0.01).map(([x, z]) => ({ ...avenueWorld(x - Math.sign(x) * 0.6, z), y: 2.75 })), ...[[-24, 3], [-12, 3], [0, 3], [12, 3], [24, 3], [-18, 18.6], [0, 18.6], [18, 18.6], [-5.4, -11.6], [5.4, -11.6]].map(([x, z]) => ({ x: STATION.x + x, y: 4.2, z: STATION.z + z }))]
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: lampSpots, count: quality.lamps })
@@ -487,7 +489,7 @@ async function main()
         cabin.update(dt, elapsed, wind)
         village.update(dt, elapsed, wind)
         sea.update(elapsed)
-        animals.update(dt, elapsed, player); gente.update(dt, player)
+        viajes.roll(dt, player.position); animals.update(dt, elapsed, player); gente.update(dt, player)
         gente.hour = train.hour = city.hour = animals.hour = daylight.hour
         city.update(dt, elapsed, player)
         if(state.mode === 'welcome') train.update(dt, elapsed, player, wind)
@@ -518,8 +520,8 @@ async function main()
         }
         sun.position.copy(shadowFocus).add(sunOffset)
         sun.target.position.copy(shadowFocus)
-        sound.update(dt, { player, camera, wind, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play', snow }); if(state.mode === 'play') sound.people(dt, gente)
-        camera.updateMatrixWorld(); snow.update(dt, { camera, player, focus, wind, train, animals, indoors, elapsed }); vapour.update(dt, camera, wind)
+        sound.update(dt, { player, camera, wind, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play', snow }); if(state.mode === 'play') { sound.people(dt, gente); sound.carts(dt, viajes.carts, weather.depth > 0.05) }
+        camera.updateMatrixWorld(); snow.update(dt, { camera, player, focus, wind, train, animals, gente, indoors, elapsed }); vapour.update(dt, camera, wind)
         map.update({ player, train, baules, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
         updateChunks(camera.position); mountains.update(camera.position); tunnels.update(train)

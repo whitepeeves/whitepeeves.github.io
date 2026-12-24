@@ -251,6 +251,18 @@ export class Sound
         if(m.k % 8 === 0) { if(!m.phrase.length || m.k % 32 === 0) { let i = 3; m.phrase = Array.from({ length: 8 }, (_, n) => { i = clamp(i + pick([-2, -1, -1, 1, 1, 2]), 0, 7); return [n === 7 ? 3 : i, n % 4 === 3 ? 2 : 1] }) } else if(m.k % 16 === 8) m.phrase = m.phrase.map(([i, l], n) => n > 4 && n < 7 ? [clamp(i + 1, 0, 7), l] : [i, l]) }
         const [i, l] = m.phrase[m.k++ % 8], beat = 0.27, f = S[i], pan = this.panTo(q.x, q.z); this.bow = beat * l; for(const [k, a] of [[1, 1], [2, 0.45], [3, 0.24]]) this.tone({ f: f * k, gain: 0.075 * g * a, attack: 0.06, decay: beat * l * 1.25, type: k === 1 ? 'triangle' : 'sine', pan, vibrato: f * k * 0.006, rate: 5.6 })
     }
+    // carretas: cascos a su paso, llantas que rechinan sobre la tierra y algún crujido de la madera
+    carts(dt, list, snowy)
+    {
+        if(!this.ready) return; const p = this.ear; if(!p) return
+        for(const c of list)
+        {
+            if(!c.near || c.d > 45 || c.speed < 0.1) continue; const g = near(c.d, 4, 45), pan = this.panTo(c.x, c.z), w = c.noise ??= { hoof: 0, roll: 0, creak: 3 }, soft = snowy ? 0.45 : 1
+            if((w.hoof -= dt * (c.speed > 2.1 ? 5.4 : 3.6 * c.speed / 1.8)) < 0) { w.hoof += 1; const r = 0.88 + Math.random() * 0.24; this.puff({ f: (snowy ? 420 : 980) * r, q: 2.2, gain: 0.26 * g * soft, decay: 0.05, pan }); this.puff({ f: 190 * r, q: 1.2, gain: 0.3 * g * soft, decay: 0.07, pan }) }
+            if((w.roll -= dt) < 0) { w.roll = 0.11 + Math.random() * 0.05; this.puff({ f: (snowy ? 1500 : 300) * (0.8 + Math.random() * 0.4), q: 0.7, gain: 0.1 * g * Math.min(1, c.speed / 2), attack: 0.04, decay: 0.16, pan }) }
+            if((w.creak -= dt * c.speed) < 0) { w.creak = 3 + Math.random() * 6; const f = 330 + Math.random() * 160; this.tone({ f, to: f * 1.22, gain: 0.02 * g, attack: 0.05, decay: 0.17, type: 'sawtooth', pan }) }
+        }
+    }
     // al hablar contigo se oye un murmullo, no palabras
     murmur(text, sex) { if(!this.ready) return; const n = Math.min(16, Math.ceil(text.length / 5)), base = sex === 'f' ? 235 : 135; for(let i = 0; i < n; i++) { const f = base * (0.88 + Math.random() * 0.3) * (i === n - 1 ? 0.85 : 1); this.tone({ f, to: f * (0.92 + Math.random() * 0.16), gain: 0.028, attack: 0.012, decay: 0.07, delay: i * 0.085 + Math.random() * 0.02, type: 'triangle', out: this.master }) } }
 

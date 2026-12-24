@@ -4,6 +4,7 @@ import { Cuerpo, loadClips, wrap } from './cuerpo.js'
 import { Herramientas } from './herramientas.js'
 import { Camino } from './Camino.js'
 import { Obra } from './obra.js'
+import { Rutas } from './Rutas.js'
 import { COMARCAS, NUEVOS } from './vecinos.js'
 import { siguiente } from './oficios.js'
 import { buildShapes, trackSamples, mulberry32 } from '../shapes.js'
@@ -36,7 +37,7 @@ export class Gente
             a.lamps = this.allLamps.filter(l => l.x > c.box.x0 && l.x < c.box.x1 && l.z > c.box.z0 && l.z < c.box.z1 && (l.y ?? 0) < 4)
             for(const d of c.gente) this.born(a, d); this.areas.push(a)
         }
-        this.settle(); this.props(); this.ready = true
+        this.settle(); this.props(); this.roads = new Rutas({ colliders: this.colliders, ground: (x, z) => this.player.terrain(x, z, 60) }); this.ready = true
     }
     born(area, d)
     {
@@ -71,14 +72,14 @@ export class Gente
     drop(p) { const t = p.task; if(t?.talk) { const w = t.talk.who, i = w.indexOf(p); if(i >= 0) w.splice(i, 1); if(t.talk.speaker === p) t.talk.speaker = null } if(t?.seat) t.seat.taken = false; p.music = false; p.task = null; p.tool = null; p.sit = null; p.body.carry(null); p.hang = null }
     think(p)
     {
-        this.drop(p); const t = p.task = siguiente(p, this.helper(p)); if(t.tool === 'auto') t.tool = TOOL[t.clip]; if(t.seat) t.seat.taken = true
+        this.drop(p); const t = p.task = this.viajes?.leaving(p) ?? siguiente(p, this.helper(p)); if(t.tool === 'auto') t.tool = TOOL[t.clip]; if(t.seat) t.seat.taken = true
         if(t.fix) t.rot = Math.atan2(this.obra.active.x - t.x, this.obra.active.z - t.z)
         const w = t.walk ?? {}; if(w.carry) { p.body.carry('coger', 22); p.tool = w.carry } else if(w.hang) p.tool = w.hang; else if(w.tool) p.tool = w.tool; else if(t.tool && /azada|pala|rastrillo|horca|escoba|caña|hacha/.test(t.tool)) p.tool = t.tool
         p.path = null; p.asked = true; p.phase = 'walk'; p.stuck = 0; p.late = 0
     }
     arrive(p)
     {
-        const t = p.task; p.phase = 'do'; p.path = null; p.until = t.time; p.body.carry(null); p.tool = t.tool ?? null; p.clipAt = 0; p.k = 0; if(t.seat) p.sit = t.seat; p.music = !!t.music
+        const t = p.task; if(t.viaje) return this.viajes.depart(p); p.phase = 'do'; p.path = null; p.until = t.time; p.body.carry(null); p.tool = t.tool ?? null; p.clipAt = 0; p.k = 0; if(t.seat) p.sit = t.seat; p.music = !!t.music
         if(t.in) { p.until = t.time }
     }
 
@@ -92,14 +93,15 @@ export class Gente
             if(a.dist > LIVE) { if(a.on) { a.on = false; for(const p of a.people) { p.awake = false; this.drop(p) } } continue }
             if(!a.nav.build(a.dist < 5 ? 10 : 5)) continue; if(a.built !== this.obra.changed) { if(a.built !== undefined || this.obra.changed) { const n = a.nav; n.row = 0; n.ready = false; a.built = this.obra.changed; continue } a.built = this.obra.changed }
             a.on = true; for(const c of a.groups) this.chat(c, dt)
-            for(const p of a.people)
+            for(const p of [...a.people])
             {
-                p.d = Math.hypot(p.x - eye.x, p.z - eye.z); if(!p.awake) this.wake(p)
+                p.d = Math.hypot(p.x - eye.x, p.z - eye.z); if(!p.awake) this.wake(p); if(p.area !== a) continue // acaba de salir de viaje
                 if(p.phase === 'walk' && !p.path && p.asked && asked < 1) { asked++; this.route(p) }
-                this.live(p, dt, eye, player); if(!p.inside && p.d < SEE) seen.push(p)
+                this.live(p, dt, eye, player); if(!p.inside && p.d < SEE && p.area === a) seen.push(p)
             }
         }
         for(const p of this.guests ?? []) { p.d = Math.hypot(p.x - eye.x, p.z - eye.z); this.live(p, dt, eye, player); seen.push(p) }
+        this.viajes?.update(dt, eye, seen); this.walkers = seen.filter(p => p.speed > 0.08 && !p.sit && !p.trip?.at)
         seen.sort((q, w) => q.d - w.d); const cam = player.camera; let fx = 0, fz = 0; if(cam) { const e = cam.matrixWorld.elements; fx = -e[8]; fz = -e[10] }
         seen.slice(0, this.most).forEach((p, i) =>
         {
@@ -191,8 +193,8 @@ export class Gente
     }
 
     // ── contigo de paseo
-    invite(p) { this.drop(p); p.follow = { t: 0, side: Math.random() < 0.5 ? 1 : -1 }; const a = p.area, i = a.people.indexOf(p); if(i >= 0) a.people.splice(i, 1); (this.guests ??= []).push(p) }
-    release(p) { p.follow = null; this.guests = (this.guests ?? []).filter(q => q !== p); p.area.people.push(p); p.awake = p.area.on ?? false; if(p.awake) this.think(p) }
+    invite(p) { this.viajes?.leave(p); this.drop(p); p.follow = { t: 0, side: Math.random() < 0.5 ? 1 : -1 }; const a = p.area, i = a.people.indexOf(p); if(i >= 0) a.people.splice(i, 1); (this.guests ??= []).push(p) }
+    release(p) { p.follow = null; if(p.trip) p.trip = null; this.guests = (this.guests ?? []).filter(q => q !== p); p.area.people.push(p); p.awake = p.area.on ?? false; if(p.awake) this.think(p) }
     accompany(p, dt, eye, player, toYou)
     {
         const f = p.follow, b = p.body; f.t += dt; const side = f.side * 0.95, h = player.heading, gx = eye.x + Math.cos(h) * side - Math.sin(h) * 0.35, gz = eye.z - Math.sin(h) * side - Math.cos(h) * 0.35, dx = gx - p.x, dz = gz - p.z, r = Math.hypot(dx, dz)
@@ -205,6 +207,7 @@ export class Gente
     }
 
     say(p, text, secs = 3) { this.bubbles = this.bubbles.filter(b => b.p !== p); this.bubbles.push({ p, text, left: secs }); if(this.bubbles.length > 4) this.bubbles.shift() }
+    get wheels() { return this.viajes?.wheels ?? [] }
     // ruido de cada oficio, para el sonido: el golpe cae en un momento fijo de la animación
     get sounds() { return this.people.filter(p => p.shown && !p.inside && p.phase === 'do' && p.d < 40 && p.tool) }
 

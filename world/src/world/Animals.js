@@ -59,6 +59,7 @@ const DO = {
 const BIG = new Set(['cow', 'cow_black', 'bull', 'horse', 'stag', 'doe', 'sheep', 'goat'])
 const pick = (list, k) => { let sum = 0; for(const h of list) sum += h[k]; let r = Math.random() * sum; for(const h of list) if((r -= h[k]) <= 0) return h; return list[0] }
 
+const LED = {} // de tiro: solo anda
 export class Animals
 {
     constructor({ scene, colliders, player })
@@ -77,7 +78,7 @@ export class Animals
         const kind = KINDS[name], wing = kind.wings && this.models[kind.wings], items = list.map(it =>
         {
             const a = { size: this.R(...scale), yaw: this.R(0, 6.28), phase: 0, seed: this.rand(), speed: 0, y: 0, name, until: 0, act: 'look', w: {}, spin: 0, ...it }
-            if(kind.r > 0.5) { a.body = { x: a.x, z: a.z, r: kind.r }; this.colliders.circles.push(a.body) }
+            if(kind.r > 0.5 && !a.led) { a.body = { x: a.x, z: a.z, r: kind.r }; this.colliders.circles.push(a.body) }
             a.rig = kind.gait === 'fly' ? new Volador(model.rig, a) : name === 'cat' ? new Gato(model.rig, a) : name === 'rabbit' ? new Conejo(model.rig, a) : kind.gait === 'walk' ? new Cuadrupedo(model.rig, a) : new Ave(model.rig, a)
             if(kind.gait === 'fly') a.path = new Vuelo(a)
             if(wing) a.wings = new Volador(wing.rig, a)
@@ -130,8 +131,8 @@ export class Animals
             {
                 if(k.gait === 'fly') { a.path.update(dt); a.rig.w = a.path.w }
                 const dx = a.x - eye.x, dz = a.z - eye.z, d = Math.hypot(dx, dz); if(d > h.distance + 8 && !a.fly) { a.awake = false; continue }
-                if(!a.awake) { a.awake = true; this.wake(a, k) }
-                if(k.gait !== 'fly') { if(a.fly) this.flight(a, k, dt, eye); else this.live(a, k, dt, elapsed, eye, d, player) }
+                if(!a.awake) { a.awake = true; if(a.led) a.rig.reset(); else this.wake(a, k) }
+                if(a.led) { if(a.hidden) { a.awake = false; continue } a.w = LED } else if(k.gait !== 'fly') { if(a.fly) this.flight(a, k, dt, eye); else this.live(a, k, dt, elapsed, eye, d, player) }
                 if(d > h.distance) continue
                 this.ground(a, k)
                 const body = a.fly ? a.wings : a.rig; body.update(dt, a.fly ? a.fly.path.w : k.gait === 'fly' ? a.path.w : a.w); a.phase = (body.phase ?? 0) * (k.gait === 'walk' ? 6.283 : 1)
@@ -149,6 +150,7 @@ export class Animals
     // altura y cuesta del terreno bajo el animal: fuera de los dos valles llanos, la isla tiene relieve
     ground(a, k)
     {
+        if(a.led) return // lo lleva la carreta
         if(k.gait === 'fly' || k.gait === 'swim' || a.still || a.tied || a.fly || valley(a.x, a.z)) { a.g = a.gx = a.gz = 0; return }
         const e = Math.max(0.3, k.r); a.g = Math.max(sample(a.x, a.z), -0.3)
         a.gx = clamp((sample(a.x + e, a.z) - sample(a.x - e, a.z)) / (2 * e), -0.6, 0.6); a.gz = clamp((sample(a.x, a.z + e) - sample(a.x, a.z - e)) / (2 * e), -0.6, 0.6)

@@ -60,6 +60,8 @@ const SALONS = {
     primera: { solids: [...SOLIDS, ...[1, 3, 5].flatMap(i => ENDS.map(s => box(WINDOWS[i], s * 0.98, 1.08, 0.37))), box(WINDOWS[7], -1.04, 1.1, 0.34), box(WINDOWS[7] + 0.08, 1.05, 1.12, 0.33)], seats: [...[1, 3, 5].flatMap(i => across(WINDOWS[i], 0.74)), ...[-0.63, 0, 0.63].map(q => ({ lx: WINDOWS[7] + q, lz: -0.98, turn: 0, y: 1.71 + RAIL_TOP, ex: WINDOWS[7] + q }))] },
 }
 const SALON = { 2: 'segunda', 3: 'restaurante', 4: 'primera' }
+// lo que necesita saber de los coches quien viaja en ellos (gente/Viajes.js)
+export const INTERIOR = { COACHES, GAPS: COACHES.map(c => CARS[c].gap), BASE: CARS[2].wheelbase, DOORWAY, WALL, FLOOR, seatsOf: (c) => SALONS[SALON[c]].seats }
 const last = (c, e) => (c === COACHES[0] && e > 0) || (c === COACHES[2] && e < 0)
 
 // distribución Walschaerts: posición de cada biela según el ángulo t de la manivela (en metros reales)
@@ -174,7 +176,9 @@ class Convoy
             if(spec.model === 'locomotive') { this.plough = plough(); group.add(this.plough) }
             if(coach && salons) { const inner = salons.getObjectByName(SALON[index]).clone(true); inner.position.y += RAIL_TOP; group.add(inner); small.push(inner) }
             const find = (n) => coach ? ['detras', 'delante'].map(e => model.getObjectByName(`${n}_${e}`)) : null
-            return { group, model, wheels, bogies, detail, small, simple: false, leaves: find('puerta'), chains: find('cadena') }
+            // cada hoja gira en su bisagra: al comprimir el modelo, el origen de la pieza se quedó en el centro y daba vueltas como una puerta giratoria
+            const hung = (o, i) => { if(!o) return null; const e = ENDS[i], pin = new THREE.Group(); pin.position.set(e * WALL, 0, -e * 0.4); model.add(pin); model.updateMatrixWorld(true); pin.attach(o); return pin }
+            return { group, model, wheels, bogies, detail, small, simple: false, leaves: find('puerta')?.map(hung), chains: find('cadena') }
         })
         this.buildGates()
         const loco = this.cars[0].model
@@ -314,7 +318,7 @@ class Convoy
     {
         const c = this.aboard(p); if(!c) return []
         const [lx] = this.local(c, p.x, p.z)
-        return SALONS[SALON[c]].seats.filter(s => Math.abs(s.lx - lx) < 1.6).map(s => this.follow({ ...s, coach: c, convoy: this }))
+        return SALONS[SALON[c]].seats.filter((s, i) => Math.abs(s.lx - lx) < 1.6 && !this.m.folk?.some(q => q.trip?.coach === c && q.trip.place === i)).map(s => this.follow({ ...s, coach: c, convoy: this }))
     }
     follow(seat)
     {
@@ -389,9 +393,8 @@ class Convoy
                 // el revisor va abriendo y cerrando los portillos uno detrás de otro
                 const m = (this.hinges ??= {})[`${k}${i}`] ??= { gate: { open: 0 }, door: { open: 0 }, wait: 0, side: 1 }, go = ready && this.landing[k][i]
                 if(go !== m.go) { m.go = go; m.wait = ((k - 2) * 2 + i) * 0.13 } m.wait -= dt; if(m.wait <= 0) swing(m.gate, go ? 1 : 0, go ? 4.2 : 5, dt); g[i] = m.gate.open
-                // la puerta del salón, solo para quien pasa, y siempre hacia el lado contrario
-                const reach = Math.hypot(Math.max(0, Math.abs(lz) - 0.3), lx - e * WALL), want = p.y > 1 && reach < (m.want ? 1.9 : 1.45)
-                if(want && !m.want && m.door.open < 0.03) m.side = (lx - e * WALL) * e > 0 ? 1 : -1
+                // la puerta del salón, solo para quien pasa: abre hacia dentro, pegada al costado del pasillo, y así deja libre el balconcillo
+                const reach = Math.hypot(Math.max(0, Math.abs(lz) - 0.3), lx - e * WALL), want = p.y > 1 && reach < (m.want ? 2.3 : 1.95) || !!this.m.folk?.some(q => q.trip?.at && q.trip.coach === k && Math.abs(q.trip.at.x - e * WALL) < 1.35 && Math.abs(q.trip.at.z) < 0.9)
                 if(want !== m.want) { m.want = want; if(this.near && reach < 4) this.owner.onDoor?.() } swing(m.door, want ? 1 : 0, want ? 7 : m.door.open < 0.12 ? 4.5 : 3, dt); d[i] = m.door.open
                 const o = car.leaves?.[i]; if(o) o.rotation.y = -d[i] * 1.5 * m.side
             })

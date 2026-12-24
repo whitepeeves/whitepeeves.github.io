@@ -15,7 +15,7 @@ import { coastZ } from './coast.js'
 //  2. simulación: una textura que sigue al jugador guarda lo hundido, los bordes levantados y lo apretado de cada palmo
 //  3. manto: malla en anillos, fina junto al jugador, que toma su altura de los dos anteriores
 //  4. copos: caen a su velocidad terminal, el viento los arrastra y se paran en los tejados
-const STAMPS = 12
+const STAMPS = 28
 const FLOOR = 5, ROOF = 6     // capas de la cámara cenital
 
 export class Snow
@@ -263,9 +263,9 @@ export class Snow
     }
 
     // ── Para el juego: cuánta nieve hay en un punto y cuánto cede
-    at(x, z, y = 0)
+    at(x, z, y = 0, any = false)
     {
-        if(this.sheltered || this.weather.depth < 0.001 && eternal(x, z, y) <= 0 || this.covered(x, z, y)) return 0
+        if(this.sheltered && !any || this.weather.depth < 0.001 && eternal(x, z, y) <= 0 || this.covered(x, z, y)) return 0
         const flat = Math.max(this.weather.depth * (1 - aridity(x, z)) * (1 - ashes(x, z)), eternal(x, z, y) * 0.24)
         return y < 2 && this.rails ? this.rails.extra(x, z, flat) : flat
     }
@@ -307,7 +307,37 @@ export class Snow
         if(Math.abs((daylight.overcast ?? 0) - w.cloud) > 0.01) { daylight.overcast = w.cloud; daylight.apply() }
     }
 
-    stamp(x, z, dx, dz, radius, clearance, rim = 1) { if(this.stamps.length < STAMPS) this.stamps.push([x, z, dx, dz, radius, clearance, rim]) }
+    // lo que no cabe en este fotograma espera al siguiente: ninguna pisada se pierde
+    stamp(x, z, dx, dz, radius, clearance, rim = 1)
+    {
+        const e = [x, z, dx, dz, radius, clearance, rim, this.laid ??= 0], w = this.seen; if(!w || this.within(w, x, z)) { if(this.stamps.length < 400) this.stamps.push(e) }
+        // la simulación solo cubre unos metros alrededor; el rastro de toda la gente se apunta aparte y se vuelve a marcar cuando ese trozo entra otra vez
+        const m = this.marks ??= new Map(), l = this.order ??= [], k = Math.floor(x / 4) * 4096 + Math.floor(z / 4); (m.get(k) ?? m.set(k, []).get(k)).push(e); l.push(k); if(l.length > 14000) for(const q of l.splice(0, 1000)) { const c = m.get(q); c.shift(); if(!c.length) m.delete(q) }
+    }
+    within(w, x, z) { return Math.abs(x - w.x) < w.h && Math.abs(z - w.z) < w.h }
+    // huellas apuntadas que acaban de entrar en la ventana; from: la ventana de antes (null: todas)
+    recall(x, z, from)
+    {
+        const w = this.seen = { x, z, h: this.size / 2 - 0.4 }; if(!this.marks) return; const late = this.late ??= []; if(!from) late.length = 0
+        for(let i = Math.floor((x - w.h) / 4); i <= Math.floor((x + w.h) / 4); i++) for(let j = Math.floor((z - w.h) / 4); j <= Math.floor((z + w.h) / 4); j++) for(const e of this.marks.get(i * 4096 + j) ?? []) if(this.within(w, e[0], e[1]) && !(from && this.within(from, e[0], e[1]))) late.push(e)
+    }
+
+    // rastro de quien anda: cada pocos palmos, la huella de un pie, y con nieve honda el surco que abren las piernas, sin cortes.
+    // who: cualquier objeto (guarda por dónde iba); r: grosor de la pierna; gauge: separación de cada pata al centro
+    trace(who, x, z, y, r = 0.075, gauge = 0.1, stride = 0.3)
+    {
+        const t = who.trace ??= { x, z, side: 1 }, dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz); if(d > 3) { t.x = x; t.z = z; return } if(d < stride) return
+        const mx = (x + t.x) / 2, mz = (z + t.z) / 2, ux = dx / d, uz = dz / d; t.x = x; t.z = z; t.side *= -1; const depth = this.at(mx, mz, y, true); if(depth < 0.006) return
+        const s = t.side * gauge; this.stamp(mx + uz * s, mz - ux * s, ux * r * 1.35, uz * r * 1.35, r * 1.05, depth * 0.08)
+        // hasta media caña se levanta el pie; de ahí en adelante, se arrastra
+        const plough = THREE.MathUtils.smoothstep(depth, 0.05, 0.22) * (0.52 + Math.random() * 0.16), sway = (Math.random() - 0.5) * r * 0.5; if(plough > 0.02) for(const k of [-1, 1]) this.stamp(mx + uz * (gauge * k + sway), mz - ux * (gauge * k + sway), dx * 0.56, dz * 0.56, r * (0.95 + Math.random() * 0.35), depth * (1 - plough), 0.9)
+    }
+    // rodada de una rueda: una línea seguida
+    rut(who, x, z, y, r = 0.055)
+    {
+        const t = who.rut ??= { x, z }, dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz); if(d > 3) { t.x = x; t.z = z; return } if(d < 0.3) return
+        const mx = (x + t.x) / 2, mz = (z + t.z) / 2, depth = this.at(mx, mz, y, true); t.x = x; t.z = z; if(depth >= 0.006) this.stamp(mx, mz, dx * 0.55, dz * 0.55, r, depth * 0.18, 0.8)
+    }
 
     // las botas: se siguen los huesos de los pies, así que las huellas caen justo donde pisa
     feet(player, dt)
@@ -316,7 +346,8 @@ export class Snow
         const p = player.position, depth = this.at(p.x, p.z, p.y), ground = player.groundAt(p.x, p.z), c = Math.cos(player.heading), s = Math.sin(player.heading)
         if(!bones[0].foot) return
         for(const b of bones) { b.foot.getWorldPosition(b.at); if(b.toe) b.toe.getWorldPosition(b.tip); else b.tip.set(b.at.x + s * 0.14, b.at.y - 0.06, b.at.z + c * 0.14) }
-        if(player.grounded && !player.riding) { const low = Math.min(bones[0].at.y, bones[1].at.y) - p.y; this.ankles = this.ankles === null ? low : Math.min(this.ankles + dt * 0.002, low) }
+        if(player.grounded && !player.riding) { const low = Math.min(bones[0].at.y, bones[1].at.y) - p.y; this.ankles = THREE.MathUtils.clamp(this.ankles === null ? low : Math.min(this.ankles + dt * 0.02, low), 0.06, 0.14) } // al sentarse, trepar o saltar el tobillo baja mucho: que no se quede con esa medida
+        if(player.grounded && !player.riding && !player.seat) this.trace(this.mine ??= {}, p.x, p.z, p.y, 0.07, 0.095, 0.16)
         if(depth < 0.006 || player.riding) return
         for(const b of bones)
         {
@@ -344,7 +375,7 @@ export class Snow
 
     clear(target) { const r = this.renderer; r.setRenderTarget(target); r.setClearColor(0, 0); r.clear() }
 
-    update(dt, { camera, player, focus, wind, train, animals, indoors, elapsed })
+    update(dt, { camera, player, focus, wind, train, animals, gente, indoors, elapsed })
     {
         const w = this.weather, p = focus, ground = focus.y ?? 0, high = THREE.MathUtils.smoothstep(camera.position.y, 12, 26)
         this.sheltered = !!indoors || player.riding
@@ -367,34 +398,32 @@ export class Snow
         if(on && (!c || settle || Math.hypot(c.x - p.x, c.z - p.z) > 13 || Math.abs(c.y - ground) > 6 || (this.age = (this.age ?? 0) + dt) > 25)) { this.age = 0; this.capture(p, ground) }
 
         this.rails?.update(dt, { depth: w.depth, trains: train.trains, focus: p, vapour: this.vapour, captured: this.captured, wind })
-        this.stamps.length = 0
         if(depth > 0.004)
         {
             this.feet(player, dt)
-            const half = this.size / 2 - 1
-            // los animales también dejan rastro
-            for(const h of animals.herds) if(h.kind.gait === 'walk' || h.kind.gait === 'hop' || h.kind.gait === 'bird') for(const a of h.items)
-            {
-                if(this.stamps.length >= STAMPS) break
-                if(a.speed < 0.05 || Math.abs(a.x - p.x) > half || Math.abs(a.z - p.z) > half) continue
-                const r = Math.max(0.05, h.kind.r * 0.16), side = Math.sin(a.phase) > 0 ? 1 : -1, reach = h.kind.r * 0.45, cs = Math.cos(a.yaw), sn = Math.sin(a.yaw)
-                this.stamp(a.x + cs * side * r * 1.7 + sn * side * reach, a.z - sn * side * r * 1.7 + cs * side * reach, sn * r * 0.6, cs * r * 0.6, r, Math.max(depth * 0.2, depth - h.kind.r * 0.7))
-            }
-            this.stamps.forEach(([x, z, dx, dz, r, y, k], i) => { this.stampA.array[i].set(x, z, dx, dz); this.stampB.array[i].set(r, y, k, 0) })
-            this.count.value = this.stamps.length
+            // los animales, la gente y los carros también dejan rastro
+            const close = (a) => Math.abs(a.x - p.x) < 75 && Math.abs(a.z - p.z) < 75
+            for(const h of animals.herds) if(h.kind.gait === 'walk' || h.kind.gait === 'hop' || h.kind.gait === 'bird') for(const a of h.items) if(a.speed > 0.05 && close(a)) { const r = Math.max(0.035, h.kind.r * 0.1); this.trace(a, a.x, a.z, a.y || ground, r, r * 1.5, Math.max(0.12, h.kind.r * 0.42)) }
+            for(const q of gente?.walkers ?? []) if(close(q)) this.trace(q, q.x, q.z, q.y)
+            for(const q of gente?.wheels ?? []) if(close(q)) this.rut(q, q.x, q.z, q.y)
+            const now = this.stamps.splice(0, STAMPS)
+            // con lo que sobra, las que vuelven a la vista, menos la nieve que haya caído desde entonces
+            while(now.length < STAMPS && this.late?.length) { const e = this.late.shift(), c = e[5] + this.laid - e[7]; if(c < w.depth * 0.9 || w.depth < 0.01) now.push([e[0], e[1], e[2], e[3], e[4], c, e[6]]) }
+            now.forEach(([x, z, dx, dz, r, y, k], i) => { this.stampA.array[i].set(x, z, dx, dz); this.stampB.array[i].set(r, y, k, 0) })
+            this.count.value = now.length
 
             const t = this.texel * 4, ox = Math.round(p.x / t) * t, oz = Math.round(p.z / t) * t, o = this.origin.value
             this.shift.value.set((ox - o.x) / this.size, (oz - o.y) / this.size)
             const jumped = Math.abs(ox - o.x) > this.size || Math.abs(oz - o.y) > this.size
-            this.fresh.value = !this.running || jumped ? 1 : 0; this.running = true
+            this.fresh.value = !this.running || jumped ? 1 : 0; if(this.fresh.value || !this.seen) this.recall(ox, oz, null); else if(Math.hypot(ox - this.seen.x, oz - this.seen.z) > 1.2) this.recall(ox, oz, this.seen); this.running = true
             o.set(ox, oz)
-            this.fill.value = Math.min(0.02, (w.fall * 0.0026 + Math.max(0, wind.gust * wind.force - 0.9) * 0.0034) * dt)
+            this.fill.value = Math.min(0.02, (w.fall * 0.0026 + Math.max(0, wind.gust * wind.force - 0.9) * 0.0034) * dt); this.laid = (this.laid ?? 0) + this.fill.value
             const r = this.renderer, saved = THREE.RendererUtils.resetRendererState(r)
             r.setRenderTarget(this.back); this.simulate.render(r)
             THREE.RendererUtils.restoreRendererState(r, saved)
             ;[this.front, this.back] = [this.back, this.front]; this.state.value = this.front.texture
         }
-        else this.running = false
+        else { this.running = false; this.stamps.length = 0; if(this.marks) this.marks = this.order = this.late = this.seen = null }
         this.mantle.visible = depth > 0.004 || snow.railOn.value > 0
 
         // copos: velocidad terminal de un copo (~1 m/s) más el arrastre del aire

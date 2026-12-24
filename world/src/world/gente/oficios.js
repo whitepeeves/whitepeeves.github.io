@@ -95,6 +95,7 @@ export function siguiente(p, g)
         if(k < 0.8 && rest && g.music) { const a = R(-1.2, 1.2), m = g.music; return { x: m.x + Math.sin(m.yaw + a) * R(2.6, 4.2), z: m.z + Math.cos(m.yaw + a) * R(2.6, 4.2), face: m, clips: ['bailar', 'aplaudir', 'bailar'], time: R(12, 24) } }
         return k < 0.9 ? { ...ahead(p.door, 2, R(-1.5, 1.5)), rot: p.door.rot, clip: 'cafe', tool: 'taza', time: R(12, 24) } : paseo(p, g)
     }
-    const r = Math.random(); if(r < 0.07) return tertulia(p, g)
+    // de visita en un pueblo que no es el suyo: pasear, sentarse y charlar
+    const r = Math.random(); if(r < 0.07) return tertulia(p, g); if(p.visit || !TRABAJO[p.oficio]) return pick([paseo, tertulia, banco, paseo])(p, g)
     return TRABAJO[p.oficio](p, g)
 }

@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { PLANS, onFace } from './houses.js'
 import { mulberry32 } from './shapes.js'
+import { colgarCuadros } from './CasaSanti.js'
 
 // Amuebla una planta de una casa. Cada estancia es una receta (abajo, RECETAS): qué muebles van y contra qué pared; el sitio exacto lo
 // busca `against`, sin tapar ventanas, puertas ni la escalera. Una misma casa sale distinta según el oficio y el gusto de quien vive en ella.
@@ -124,6 +125,7 @@ export class Estancia
                 const knee = l.under && (l.axis === 'x' ? f === 'front' || f === 'back' : f === 'left' || f === 'right') ? (l.axis === 'x' ? hz : hx) - l.knee : 0
                 const [x, z] = onFace(inner, f, u, -dep / 2 - gap - knee), turn = FACES[f] + Math.PI, flip = f === 'left' || f === 'right', r = { x, z, w: flip ? dep : w, d: flip ? w : dep }
                 if(!this.free(r, high)) continue
+                if(this.reserved?.[f]?.some(([a, b, y0]) => F + high > y0 && u + w / 2 > a && u - w / 2 < b)) continue
                 // sitio para ponerse delante
                 const q = onFace(inner, f, u, -dep - gap - knee - front / 2), ahead = { x: q[0], z: q[1], w: flip ? front : w * 0.7, d: flip ? w * 0.7 : front }; if(front && this.taken.some(o => o.hard && Math.abs(o.x - ahead.x) < (o.w + ahead.w) / 2 && Math.abs(o.z - ahead.z) < (o.d + ahead.d) / 2)) continue
                 r.hard = block; this.taken.push(r); if(block) this.solid(x, z, w, dep, turn)
@@ -400,8 +402,12 @@ const RECETAS = {
     },
     refugio()
     {
-        const fire = this.fireplace(['right', 'back']); this.on(fire, 'mantel_clock_01', 0.1, 0.05); this.on(fire, 'brass_candleholders', -0.45, 0.05, 0, 0.45); this.hang('bull_head', 1.75, { walls: ['right', 'back'] }); this.bed('cama_hierro', { walls: ['back', 'right'], prefer: 0.5 }); this.kitchen(['back', 'right', 'front']); const t = this.centre('wooden_table_02', 0.2, 0.5, 0.1, { pad: 0.5 }); this.chairs(t, 'painted_wooden_chair_01', 2); this.laid(t, 1); this.on(t, 'seadogs_compass', 0.1, -0.2, 0.8)
-        this.against('alacena_roble', { prefer: -0.6 }); this.against('treasure_chest', { tall: false }); this.against('rubber_boots', { tall: false, front: 0, block: false }); this.hang('wooden_axe', 1.2); this.hang('perchero', 1.15, { walls: ['front', 'left'] }); this.centre('Rockingchair_01', 1.6, 0.6, -0.9); this.rug(0.6, 0.4, 2.4, 1.7, 0.05); this.pictures(3); this.lights(); this.curtains()
+        // la casa de Santi: primero sus cuadros, y los muebles debajo o a los lados
+        colgarCuadros(this)
+        const desk = this.against('escritorio_persiana', { walls: ['back'], prefer: -0.6, tall: false }); void desk
+        const fire = this.fireplace(['right', 'left'], 0.9); this.on(fire, 'mantel_clock_01', 0.1, 0.05); this.on(fire, 'brass_candleholders', -0.45, 0.05, 0, 0.45)
+        this.bed('cama_hierro', { walls: ['right', 'left', 'back'], prefer: 0.5 }); this.kitchen(['left', 'front', 'right']); const t = this.centre('wooden_table_02', 0.2, 0.5, 0.1, { pad: 0.5 }); this.chairs(t, 'painted_wooden_chair_01', 2); this.laid(t, 1); this.on(t, 'seadogs_compass', 0.1, -0.2, 0.8)
+        this.against('treasure_chest', { tall: false }); this.against('rubber_boots', { tall: false, front: 0, block: false }); this.hang('perchero', 1.15, { walls: ['front', 'left'] }); this.centre('Rockingchair_01', 1.6, 0.6, -0.9); this.rug(0.6, 0.4, 2.4, 1.7, 0.05); this.lights(); this.curtains()
     },
     // ── trabajo
     granero()

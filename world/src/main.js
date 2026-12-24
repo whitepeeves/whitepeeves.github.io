@@ -83,6 +83,8 @@ import { Baules } from './world/Baules.js'
 import { detectQuality, saveQuality, PRESETS } from './game/Quality.js'
 import { Rescate, alivio, sinAlivio } from './game/Rescate.js'
 import { SPAWN, CABIN, STATION } from './config.js'
+import { Portfolio } from './game/Portfolio.js'
+import { cuadroDelante } from './world/CasaSanti.js'
 import { City, CITY_TREES } from './world/City.js'
 
 const params = new URLSearchParams(location.search)
@@ -245,6 +247,7 @@ async function main()
     const ropa = new Ropa({ character: player.character, model: assets.ropa }), baules = new Baules({ scene, colliders, player })
     const armario = new Armario({ ropa, player, cameraRig, ui, canvas })
     armario.onRestore = () => baules.settle(armario.tengo); armario.onRestore(); ui.onCloset = () => armario.close()
+    const portfolio = new Portfolio({ ui }); ui.onPortfolio = () => portfolio.close()
     const map = new MiniMap({ shapes })
     // ganarse la vida: trabajos, tiendas, peones y el cuerpo (hambre, cansancio, frío y calor)
     const vida = new Vida(), panos = new Panos(), manos = new Manos({ scene, character: player.character }), minas = new Minas({ scene, colliders, player, vapour, noises, daylight, vida, panos }), trabajos = new Trabajos({ scene, colliders, player, vida, vapour, minas, panos, manos, noises }), peones = gente.hired = new Peones({ gente, trabajos, vida, player })
@@ -275,6 +278,7 @@ async function main()
         {
             if(ui.isOpen || state.mode !== 'play') return
             if(trabajos.work) return trabajos.stop()
+            const cuadro = !player.seat && !toys.held && !player.busy ? cuadroDelante(player) : null; if(cuadro) return portfolio.open(cuadro.id)
             if(!toys.held && !player.seat && gente.near && !player.busy) { if(ui.openTalk()) charla.open(gente.near); return }
             if(!toys.held && baules.interact()) return
             const act = !toys.held && !player.seat && !player.busy ? trabajos.action(jobs) : null; if(act) return act.run()
@@ -542,7 +546,7 @@ async function main()
             paneles.draw()
             if((saveClock += dt) > 5) { saveClock = 0; vida.save(); if(vida.unsent && elapsed - (state.mined ?? -99) > 20) { state.mined = elapsed; vida.unsent = false; account.mines(vida.works()).then(ok => { if(!ok) vida.unsent = true }) } }
             charla.update(dt)
-            const nap = player.seat?.bed && !player.lying && !player.action ? night() ? 'Dormir hasta mañana' : 'Echar la siesta' : null, job = player.seat || toys.held || player.busy ? null : trabajos.action(jobs), rest = player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : trabajos.work ? job?.label : gente.near && !player.busy ? 'Hablar' : baules.near() ? 'Abrir el baúl' : job ? job.label : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
+            const nap = player.seat?.bed && !player.lying && !player.action ? night() ? 'Dormir hasta mañana' : 'Echar la siesta' : null, job = player.seat || toys.held || player.busy ? null : trabajos.action(jobs), cuadro = player.seat || toys.held || player.busy ? null : cuadroDelante(player), rest = cuadro ? 'Ver ' + cuadro.titulo : player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : trabajos.work ? job?.label : gente.near && !player.busy ? 'Hablar' : baules.near() ? 'Abrir el baúl' : job ? job.label : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
             const other = nap ?? (trabajos.fireAt(player.position) ? 'Descansar junto al fuego' : trabajos.siteAt(player.position) ? 'Contratar peones' : null)
             ui.showPrompt(ui.isOpen ? null : rest, ui.isOpen ? null : other)
         }

@@ -97,7 +97,7 @@ export class UI
     toggleMenu() { if(this.overlay === 'menu') this.closeMenu(); else if(!this.overlay) this.openMenu() }
     openMenu() { this.overlay = 'menu'; $('#menu').hidden = false; this.onOverlay?.(true) }
     closeMenu() { if(this.overlay !== 'menu') return; this.overlay = null; $('#menu').hidden = true; this.onOverlay?.(false) }
-    escape() { if(this.overlay === 'panel') this.onPanel?.(); else if(this.overlay === 'charla') this.onHush?.(); else if(this.overlay === 'ropa') this.onCloset?.(); else this.toggleMenu() }
+    escape() { if(this.overlay === 'portfolio') this.onPortfolio?.(); else if(this.overlay === 'panel') this.onPanel?.(); else if(this.overlay === 'charla') this.onHush?.(); else if(this.overlay === 'ropa') this.onCloset?.(); else this.toggleMenu() }
     openTalk() { if(this.overlay) return false; this.overlay = 'charla'; this.onOverlay?.(true); return true }
     closeTalk() { if(this.overlay !== 'charla') return; this.overlay = null; this.onOverlay?.(false) }
 }

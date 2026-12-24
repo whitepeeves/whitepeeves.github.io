@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { day } from './daylight.js'
-import { signBoard, signMaterial } from './madera.js'
+import { signTexture } from './textures.js'
 import { PLANS } from './houses.js'
 import { windowPane } from './ventanas.js'
 
@@ -34,7 +34,7 @@ export class Cabin
         const W = 7.2, D = 5.6, doorZ = D / 2, porchZ = doorZ + 2.25
 
         // rótulo colgante
-        this.sign = add(signBoard(10, 2.05, 0.45, 0.05), signMaterial(), 0, 2.68, porchZ + 0.02); this.sign.rotation.z = 0.012
+        this.sign = add(new THREE.BoxGeometry(2.05, 0.45, 0.05), std({ map: signTexture('CASA DE SANTI', { width: 1024, height: 225, bg: '#6e1f1a', fg: '#f1dfb4', font: '104px Rye, Georgia, serif' }), roughness: 0.75 }), 0, 2.68, porchZ + 0.02); this.sign.rotation.z = 0.012
         for(const sx of [-0.65, 0.65]) add(new THREE.BoxGeometry(0.025, 0.2, 0.025), iron, sx, 2.99, porchZ + 0.02)
 
         // farol colgante con luz

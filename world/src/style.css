@@ -315,3 +315,26 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 
 #rescate { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 2rem; text-align: center; background: #0b1512; color: #e8e2c8; font: 1.25rem/1.5 Georgia, serif; transition: opacity 0.9s ease; }
 #rescate.fuera { opacity: 0; pointer-events: none; }
+
+/* Portfolio de Santi */
+#portfolio { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 14px; background: rgba(20, 28, 12, .55); backdrop-filter: blur(4px); z-index: 14; }
+#portfolio[hidden] { display: none; }
+#portfolio .hoja { width: min(640px, 100%); height: min(86vh, 640px); display: flex; flex-direction: column; border-radius: 18px; background: linear-gradient(160deg, #f7eed9, #e6d8b6); color: var(--ink); box-shadow: var(--shadow); overflow: hidden; }
+#portfolio header { display: flex; justify-content: space-between; align-items: start; gap: 10px; padding: 18px 20px 10px; }
+#portfolio h2 { margin: 0; font: 1.5rem 'Rye', var(--serif); }
+#portfolio header small { font: 700 .8rem var(--sans); color: #7a5a36; }
+#portfolio header button { border: 0; background: none; font-size: 1.3rem; cursor: pointer; color: var(--ink); }
+#portfolio nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 10px; border-bottom: 1px solid rgba(90, 60, 30, .25); }
+#portfolio nav button { border: 0; border-radius: 999px; padding: 6px 13px; background: rgba(90, 60, 30, .12); color: var(--ink); font: 700 .8rem var(--sans); cursor: pointer; }
+#portfolio nav button.on { background: #6e1f1a; color: #f7eed9; }
+#portfolio .cuerpo { flex: 1; overflow-y: auto; padding: 6px 20px 20px; font: .95rem/1.55 var(--serif); user-select: text; }
+#portfolio .logo { display: block; width: 150px; margin: 8px auto; mix-blend-mode: multiply; }
+#portfolio h3 { margin: 16px 0 6px; font: 700 .75rem var(--sans); text-transform: uppercase; letter-spacing: .08em; color: #7a5a36; }
+#portfolio .ingles { font-style: italic; }
+#portfolio .fichas { display: flex; flex-wrap: wrap; gap: 6px; }
+#portfolio .fichas span { border: 1px solid rgba(90, 60, 30, .35); border-radius: 8px; padding: 3px 10px; font-size: .85rem; }
+#portfolio a { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid rgba(90, 60, 30, .2); color: inherit; text-decoration: none; }
+#portfolio a:hover { background: rgba(90, 60, 30, .08); }
+#portfolio a div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#portfolio a span { font: .78rem var(--sans); color: #6a5a44; overflow-wrap: anywhere; }
+#portfolio a i { font-style: normal; font-weight: 700; color: #6e1f1a; }

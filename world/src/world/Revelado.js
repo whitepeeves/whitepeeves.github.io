@@ -16,7 +16,8 @@ export class Revelado
         const luma = c => c.dot(vec3(0.2126, 0.7152, 0.0722))
 
         // ── oclusión: rincones, bajo los aleros, entre las hierbas y donde las cosas pisan el suelo
-        let colour = beauty.rgb
+        // tope de brillo: en triángulos más finos que un píxel el suavizado puede inventar valores enormes, y el resplandor los volvía destellos rojos
+        const safe = beauty.rgb.max(0).min(12); let colour = safe
         if(quality.ao)
         {
             const gtao = this.gtao = ao(depth, null, camera); gtao.resolutionScale = quality.ao.scale; gtao.samples.value = quality.ao.samples; gtao.radius.value = 0.9; gtao.scale.value = 1.25; gtao.thickness.value = 1.4; gtao.distanceExponent.value = 1.4
@@ -43,7 +44,7 @@ export class Revelado
             colour = colour.add(shafts.sample(uv()).r.mul(this.rays).mul(mix(vec3(1, 0.8, 0.55), day.shine, 0.6)))
         }
 
-        const glowing = this.bloom = bloom(beauty, 0.22, 0.4, 0.95) // el umbral sube con la nieve al sol: no resplandece todo el suelo
+        const glowing = this.bloom = bloom(vec4(safe, 1), 0.22, 0.4, 0.95) // el umbral sube con la nieve al sol: no resplandece todo el suelo
         colour = colour.add(glowing.rgb)
 
         // ── diafragma: se mide la luz media de la escena en un solo píxel, y la vista se acostumbra poco a poco (ver render)

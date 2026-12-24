@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { materialColor, materialRoughness } from 'three/tsl'
 import { fromLibrary } from './materials.js'
+import { worn, dull } from './desgaste.js'
 import { cells, cull } from './Chunks.js'
 
 // Farolas de fundición de finales del XIX, a tamaño real. Tres modelos:
@@ -14,9 +16,9 @@ let shared = null
 export function lampMaterials()
 {
     if(shared) return shared
-    const iron = fromLibrary('st_paint'); iron.color.set('#22352f'); iron.metalness = 0.35; iron.normalScale.set(0.7, 0.7)
-    const stone = fromLibrary('stone'); stone.color.set('#c9c6be')
-    const brass = fromLibrary('st_brass'); brass.metalness = 0.85
+    const iron = fromLibrary('st_paint'); iron.color.set('#22352f'); iron.metalness = 0.35; iron.normalScale.set(0.7, 0.7); iron.colorNode = worn(materialColor.rgb, 'paint', 0.8); iron.roughnessNode = dull(materialRoughness)
+    const stone = fromLibrary('stone'); stone.color.set('#c9c6be'); stone.colorNode = worn(materialColor.rgb, 'stone')
+    const brass = fromLibrary('st_brass'); brass.metalness = 0.85; brass.colorNode = worn(materialColor.rgb, 'brassm')
     const glass = new THREE.MeshStandardNodeMaterial({ color: '#fff3d8', emissive: new THREE.Color('#ffb45a'), emissiveIntensity: 0.05, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide })
     const flame = new THREE.MeshStandardNodeMaterial({ color: '#ffe9bd', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.8, roughness: 0.5 })
     return shared = { iron, stone, brass, glass, flame }

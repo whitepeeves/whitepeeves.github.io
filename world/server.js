@@ -18,11 +18,13 @@ const db = new DatabaseSync(join(DATA, 'cuentas.db'))
 db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 4000;
 CREATE TABLE IF NOT EXISTS cuentas (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL, llave TEXT NOT NULL UNIQUE, sal BLOB NOT NULL, clave BLOB NOT NULL, sitio TEXT, creada INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sesiones (ficha BLOB PRIMARY KEY, cuenta INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE, caduca INTEGER NOT NULL);`)
+if(!db.prepare("SELECT 1 FROM pragma_table_info('cuentas') WHERE name = 'gente'").get()) db.exec('ALTER TABLE cuentas ADD COLUMN gente TEXT')
 const Q = {
     find: db.prepare('SELECT * FROM cuentas WHERE llave = ?'),
     add: db.prepare('INSERT INTO cuentas (nombre, llave, sal, clave, creada) VALUES (?, ?, ?, ?, ?)'),
     drop: db.prepare('DELETE FROM cuentas WHERE id = ?'),
     place: db.prepare('UPDATE cuentas SET sitio = ? WHERE id = ?'),
+    people: db.prepare('UPDATE cuentas SET gente = ? WHERE id = ?'),
     open: db.prepare('INSERT INTO sesiones (ficha, cuenta, caduca) VALUES (?, ?, ?)'),
     who: db.prepare('SELECT c.*, s.caduca FROM sesiones s JOIN cuentas c ON c.id = s.cuenta WHERE s.ficha = ? AND s.caduca > ?'),
     extend: db.prepare('UPDATE sesiones SET caduca = ? WHERE ficha = ?'),
@@ -65,13 +67,13 @@ function session(req, res)
 }
 function open(res, id) { const token = randomBytes(32).toString('base64url'); Q.open.run(mark(token), id, Date.now() + LASTS); res.setHeader('Set-Cookie', cookie(token, LASTS / 1000)) }
 
-async function body(req)
+async function body(req, most = 4096)
 {
     if(!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new Fail(415, 'Formato no válido.')
     // solo desde la propia página
     const from = req.headers.origin; if(from) { let host = null; try { host = new URL(from).host } catch { /* origen raro */ } if(host !== (req.headers['x-forwarded-host'] ?? req.headers.host)) throw new Fail(403, 'Petición rechazada.') }
     const parts = []; let size = 0
-    for await (const c of req) { if((size += c.length) > 4096) throw new Fail(413, 'Demasiados datos.'); parts.push(c) }
+    for await (const c of req) { if((size += c.length) > most) throw new Fail(413, 'Demasiados datos.'); parts.push(c) }
     let data; try { data = JSON.parse(Buffer.concat(parts).toString() || '{}') } catch { throw new Fail(400, 'Formato no válido.') }
     if(!data || typeof data !== 'object' || Array.isArray(data)) throw new Fail(400, 'Formato no válido.')
     return data
@@ -93,6 +95,15 @@ function place(d)
     if(d.ropa) s.ropa = clothes(d.ropa)
     return JSON.stringify(s)
 }
+// lo que recuerda cada vecino: { v: { id: [amistad, chispa, veces, día, juntos] }, obra, t }
+function people(d)
+{
+    const int = (v, hi) => { if(!Number.isInteger(v) || v < 0 || v > hi) throw new Fail(400, 'Datos no válidos.'); return v }, out = { v: {}, obra: 0, t: Date.now() }
+    if(!d.v || typeof d.v !== 'object' || Array.isArray(d.v)) throw new Fail(400, 'Datos no válidos.'); const list = Object.entries(d.v); if(list.length > 200) throw new Fail(400, 'Datos no válidos.')
+    for(const [id, r] of list) { if(!/^[\p{Ll}\d_]{1,24}$/u.test(id) || !Array.isArray(r) || r.length !== 5) throw new Fail(400, 'Datos no válidos.'); out.v[id] = [int(r[0], 100), int(r[1], 100), int(r[2], 1e6), int(r[3], 1e6), int(r[4], 1)] }
+    if(typeof d.obra !== 'number' || !(d.obra >= 0 && d.obra <= 50)) throw new Fail(400, 'Datos no válidos.'); out.obra = d.obra; return JSON.stringify(out)
+}
+const profile = (row) => ({ nombre: row.nombre, sitio: row.sitio ? JSON.parse(row.sitio) : null, gente: row.gente ? JSON.parse(row.gente) : null })
 // la ropa: qué lleva en cada parte [prenda, tela] y qué ha encontrado
 function clothes(d)
 {
@@ -102,7 +113,6 @@ function clothes(d)
     out.tengo = [...new Set((d.tengo ?? []).slice(0, 60).map(word))]
     return out
 }
-const profile = (row) => ({ nombre: row.nombre, sitio: row.sitio ? JSON.parse(row.sitio) : null })
 
 const API = {
     'GET /api/salud': () => ({ bien: true }),
@@ -114,7 +124,7 @@ const API = {
         if(Q.find.get(llave)) throw new Fail(409, 'Ese nombre ya está cogido. Prueba con otro.')
         const salt = randomBytes(16), key = await digest(clave, salt)
         let id; try { id = Q.add.run(nombre, llave, salt, key, Date.now()).lastInsertRowid } catch(e) { if(/UNIQUE/.test(e.message)) throw new Fail(409, 'Ese nombre ya está cogido. Prueba con otro.'); throw e }
-        open(res, id); return { nombre, sitio: null }
+        open(res, id); return { nombre, sitio: null, gente: null }
     },
     'POST /api/entrar': async (req, res, ip) =>
     {
@@ -130,6 +140,11 @@ const API = {
     {
         const data = await body(req), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
         spend('sitio ' + me.id, 120, 60e3); Q.place.run(place(data), me.id); return { bien: true }
+    },
+    'POST /api/gente': async (req, res) =>
+    {
+        const data = await body(req, 16384), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
+        spend('gente ' + me.id, 60, 60e3); Q.people.run(people(data), me.id); return { bien: true }
     },
     'POST /api/borrar': async (req, res, ip) =>
     {

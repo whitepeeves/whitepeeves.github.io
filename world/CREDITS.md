@@ -1,6 +1,7 @@
 # Créditos
 
 - Personaje: Microsoft Rocketbox (MIT), ver `public/models/avatar-LICENSE.md`. Mochila propia.
+- Vecinos: 26 avatares adultos y sus gestos de Microsoft Rocketbox (MIT), reducidos y con un solo atlas cada uno. Los oficios (cavar, serrar, martillear, rastrillar, pescar, violín…) son capturas de la base de CMU.
 - Animaciones de saltar, trepar, rodar y sentarse: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 - Letra de los carteles del tren: Rye, de Sorkin Type (SIL Open Font License 1.1).
 - Física de objetos: Rapier (Apache 2.0), https://rapier.rs
@@ -24,3 +25,5 @@
   - «animated EAGLE», de Asim3d — https://sketchfab.com/3d-models/8fb150270adb45aa9653e857f3fa351b
   - «White Eagle Animation Fast Fly», de GremorySaiyan — https://sketchfab.com/3d-models/30203bf39e5145f19c79e83c550139d3
 - Ciudad de Iron Bay, estación, tranvía, barcos, coches de caballos, máquinas, muebles del ajuar e interiores del tren: modelos propios hechos con los scripts de `blender/`. Los anuncios y carteles son inventados.
+
+Ramitas de hojas de los árboles (`blender/hojas/`): [ez-tree](https://github.com/dgreenheck/ez-tree), de Daniel Greenheck, licencia MIT (copia en `blender/hojas/LICENSE-ez-tree`). La corteza del abedul viene del mismo paquete (original de [TextureCan](https://www.texturecan.com/details/221/), CC0). Los árboles los genera `blender/arboles.py`.

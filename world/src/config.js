@@ -97,7 +97,7 @@ export const TUNNELS = [
 ]
 
 // Paradas del tren, con nombres del Viejo Oeste: la estación grande (main) y un apeadero por aldea
-const HALTS = [
+export const HALTS = [
     { name: 'Coyote Junction', x: 0, z: 30, main: true },
     { name: 'Rancho Bravo', x: -112, z: 62 },
     { name: 'Dry Gulch', x: 120, z: 66 },
@@ -146,6 +146,12 @@ export const FIELDS = [
     { x: -574, z: -132, w: 50, d: 40, crop: 'sunflower' }, { x: -480, z: -124, w: 34, d: 26, crop: 'wheat' }, { x: -470, z: -248, w: 44, d: 46, crop: 'lavender' }, { x: -398, z: -224, w: 56, d: 24, crop: 'lavender' },
     { x: -540, z: -588, w: 40, d: 30, crop: 'garden' }, { x: -470, z: -608, w: 34, d: 24, crop: 'corn' },
     { x: 700, z: -82, w: 40, d: 34, crop: 'vine' }, { x: 776, z: -62, w: 40, d: 28, crop: 'wheat' }, { x: 748, z: -300, w: 46, d: 40, crop: 'vine' }, { x: 806, z: -294, w: 40, d: 36, crop: 'lavender' }, { x: 742, z: -164, w: 40, d: 30, crop: 'orchard' },
+]
+
+// Solares donde el pueblo levanta casas nuevas, en el orden en que se construyen (world/gente/obra.js). rot: hacia dónde mira la puerta
+export const SOLARES = [
+    { x: 15, z: 78, rot: Math.PI / 2, barrio: 'la entrada de la Calle Mayor' }, { x: -36, z: 1.5, rot: Math.PI / 2, barrio: 'la plaza' }, { x: 120, z: 49, rot: 0, barrio: 'la Aldea del este' },
+    { x: 143, z: 80, rot: -2.1, barrio: 'la Aldea del este' }, { x: -78, z: 21, rot: Math.PI, barrio: 'el camino de la granja' }, { x: 28, z: -61, rot: -Math.PI / 2, barrio: 'el camino del molino' }, { x: 98, z: 85, rot: Math.PI, barrio: 'la salida de la Calle Mayor' },
 ]
 
 // Castillo en ruinas sobre el lago

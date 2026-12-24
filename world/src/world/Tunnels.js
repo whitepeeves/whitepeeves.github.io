@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu'
-import { Fn, attribute, positionWorld, normalWorldGeometry, texture, vec2, vec3, float, color, mix, smoothstep, abs, normalize, uv, sin } from 'three/tsl'
+import { Fn, attribute, positionWorld, normalWorldGeometry, texture, vec2, vec3, float, color, mix, smoothstep, abs, normalize, uv, sin, materialColor } from 'three/tsl'
 import { TUNNELS } from '../config.js'
 import { Mason, stuff } from './mason.js'
 import { boreLight, LAMP, beam } from './wildnodes.js'
 import { albedo, normalOf } from './materials.js'
 import { valueNoise, fbm } from './noise.js'
 import { signTexture } from './textures.js'
+import { worn } from './desgaste.js'
 import { cull } from './Chunks.js'
 import { BORE, TRESTLE, sample } from './wild.js'
 import { day } from './daylight.js'
@@ -132,7 +133,7 @@ export class Tunnels
             if(q % 4 === 2) k.box(slate, 0.3, 0.14, 0.14, x - s * 0.3, 0.85, d)
         }
         // placa con el nombre y el año
-        const label = new THREE.MeshStandardNodeMaterial({ map: signTexture(t.name, { width: 1024, height: 192, bg: '#2d3a33', fg: '#ecdcae', font: 'bold 84px Georgia, serif', sub: String(t.year) }), roughness: 0.55, metalness: 0.2 })
+        const label = new THREE.MeshStandardNodeMaterial({ map: signTexture(t.name, { width: 1024, height: 192, bg: '#2d3a33', fg: '#ecdcae', font: 'bold 84px Georgia, serif', sub: String(t.year) }), roughness: 0.55, metalness: 0.2 }); label.colorNode = worn(materialColor.rgb, 'paint', 0.8)
         k.box(stuff('iron'), 3.5, 0.72, 0.07, 0, 7.2, F + 0.02); const board = new THREE.Mesh(new THREE.PlaneGeometry(3.36, 0.62), label); board.position.set(0, 7.2, F + 0.065); board.receiveShadow = true; g.add(board)
         // farol sobre la boca, a cada lado
         for(const s of [-1, 1]) { const x = s * 3.72, y = 4.6; k.box(stuff('iron'), 0.05, 0.05, 0.6, x, y + 0.34, F + 0.42); k.log(stuff('iron'), [x, y + 0.05, F + 0.14], [x, y + 0.32, F + 0.55], 0.018, { sides: 6 }); k.put(stuff('iron'), new THREE.ConeGeometry(0.21, 0.16, 8), x, y + 0.24, F + 0.68); k.put(stuff('iron'), new THREE.CylinderGeometry(0.06, 0.1, 0.05, 8), x, y - 0.17, F + 0.68)

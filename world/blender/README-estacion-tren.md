@@ -1,5 +1,7 @@
 # Estación y Mikado 141F-2111
 
+> Novedades: `estacion_detalles.py` (vida en andenes y plaza, siempre lo último para no mover los índices de colisión), `build_apeadero.py` (las seis paradas pequeñas; `src/world/Apeaderos.js`), `build_tren_detalles.py` (piezas que visten la Mikado y el ténder; `MAQUINA` apunta a la carpeta con locomotive.glb y tender.glb, que dan la sombra). En `build_coches.py` las puertas y cadenas ya salen como nodos propios: `tool/coche_puertas.mjs` no hace falta. Los modelos se comprimen con `tool/estacion.mjs`.
+
 > La estación grande, la vía y los coches de 17 m a tamaño real están en [`estacion/README.md`](../estacion/README.md). Lo de aquí es la locomotora, el ténder y la estación pequeña anterior, a vía de 1,20 m.
 
 | Archivo (`public/models/`) | Triángulos | Tamaño | Medidas (m) |

@@ -1,3 +1,4 @@
+import { Quitanieves } from './Quitanieves.js'
 import * as THREE from 'three/webgpu'
 import { Fn, If, Loop, attribute, texture, uniformArray, uv, vec2, vec3, vec4, float, int, mix, smoothstep, step, max, min, sin, cos, floor, fract, hash, normalize, positionLocal, positionWorld, positionView, cameraPosition, transformNormalToView, varying } from 'three/tsl'
 import { uniform, refreshAll } from '../engine/Still.js'
@@ -19,13 +20,14 @@ const FLOOR = 5, ROOF = 6     // capas de la cámara cenital
 
 export class Snow
 {
-    constructor({ scene, renderer, noises, quality, weather, vapour })
+    constructor({ scene, renderer, noises, quality, weather, vapour, track })
     {
         Object.assign(this, { scene, renderer, noises, weather, vapour })
         this.size = quality.snow.window; this.pixels = quality.snow.pixels
         this.texel = this.size / this.pixels
         this.captured = null; this.stamps = []; this.packed = new Map(); this.ankles = null; this.breath = 2; this.powder = 0
         this.setupMap(); this.setupSimulation(); this.setupMantle(quality.snow); this.setupFlakes(quality.snow.flakes)
+        this.rails = track ? new Quitanieves({ scene, renderer, track }) : null
     }
 
     // ── 1. Mapa cenital
@@ -264,7 +266,8 @@ export class Snow
     at(x, z, y = 0)
     {
         if(this.sheltered || this.weather.depth < 0.001 && eternal(x, z, y) <= 0 || this.covered(x, z, y)) return 0
-        return Math.max(this.weather.depth * (1 - aridity(x, z)) * (1 - ashes(x, z)), eternal(x, z, y) * 0.24)
+        const flat = Math.max(this.weather.depth * (1 - aridity(x, z)) * (1 - ashes(x, z)), eternal(x, z, y) * 0.24)
+        return y < 2 && this.rails ? this.rails.extra(x, z, flat) : flat
     }
     // casas, porches, tren, puentes, agua y orilla del mar
     covered(x, z, y = 0)
@@ -300,7 +303,7 @@ export class Snow
         fog.color.copy(daylight.fogClear)
         this.pale ??= new THREE.Color(); this.pale.set('#d3dbe8').multiply(day.ambient.value); fog.color.lerp(this.pale, Math.min(1, v * 1.3))
         sky.overcast.value = w.cloud; sky.fog.value.copy(fog.color); sky.veil.value = snow.murk.value = Math.min(1, Math.max(0, white * 1.15 + v * 0.45)); snow.air.value.copy(fog.color)
-        daylight.snowy = snow.dust.value
+        this.glare = (this.glare ?? 1) + ((indoors ? 0 : 1) - (this.glare ?? 1)) * (1 - Math.exp(-dt * 2)); daylight.outside = this.glare; daylight.snowy = snow.dust.value
         if(Math.abs((daylight.overcast ?? 0) - w.cloud) > 0.01) { daylight.overcast = w.cloud; daylight.apply() }
     }
 
@@ -363,13 +366,12 @@ export class Snow
         const settle = this.again > 0 && --this.again % 5 === 0
         if(on && (!c || settle || Math.hypot(c.x - p.x, c.z - p.z) > 13 || Math.abs(c.y - ground) > 6 || (this.age = (this.age ?? 0) + dt) > 25)) { this.age = 0; this.capture(p, ground) }
 
+        this.rails?.update(dt, { depth: w.depth, trains: train.all ?? [train], focus: p, vapour: this.vapour, captured: this.captured, wind })
         this.stamps.length = 0
         if(depth > 0.004)
         {
             this.feet(player, dt)
             const half = this.size / 2 - 1
-            // la quitanieves de la locomotora y las ruedas de los vagones dejan la vía limpia
-            for(const v of train.convoys) if(v.m) for(const b of v.boxes) if(Math.abs(b.x - p.x) < half + 9 && Math.abs(b.z - p.z) < half + 9) this.stamp(b.x, b.z, Math.cos(b.rot) * (b.hw - 0.4), -Math.sin(b.rot) * (b.hw - 0.4), 1.85, 0.015, 1.8)
             // los animales también dejan rastro
             for(const h of animals.herds) if(h.kind.gait === 'walk' || h.kind.gait === 'hop' || h.kind.gait === 'bird') for(const a of h.items)
             {
@@ -393,7 +395,7 @@ export class Snow
             ;[this.front, this.back] = [this.back, this.front]; this.state.value = this.front.texture
         }
         else this.running = false
-        this.mantle.visible = depth > 0.004
+        this.mantle.visible = depth > 0.004 || snow.railOn.value > 0
 
         // copos: velocidad terminal de un copo (~1 m/s) más el arrastre del aire
         const fall = Math.max(w.fall, this.peakFall ?? 0), air = wind.at(p.x, p.z, this.air ??= { x: 0, z: 0 }), V = this.velocity ??= new THREE.Vector2()

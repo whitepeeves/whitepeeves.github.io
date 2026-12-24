@@ -1,6 +1,7 @@
 # Créditos
 
 - Personaje: Microsoft Rocketbox (MIT), ver `public/models/avatar-LICENSE.md`. Mochila propia.
+- Vecinos: 26 avatares adultos y sus gestos de Microsoft Rocketbox (MIT), reducidos y con un solo atlas cada uno. Los oficios (cavar, serrar, martillear, rastrillar, pescar, violín…) son capturas de la base de CMU.
 - Animaciones de saltar, trepar, rodar y sentarse: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 - Letra de los carteles del tren: Rye, de Sorkin Type (SIL Open Font License 1.1).
 - Física de objetos: Rapier (Apache 2.0), https://rapier.rs

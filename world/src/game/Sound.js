@@ -7,6 +7,7 @@ import { distanceToShapes } from '../world/shapes.js'
 // Sonido del mundo, sintetizado sobre la marcha: no descarga ni un solo archivo.
 const KEY = 'mundo3d.sound'
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+const pick = (l) => l[Math.floor(Math.random() * l.length)]
 const near = (d, full, none) => clamp((none - d) / (none - full)) ** 2
 
 export class Sound
@@ -161,9 +162,9 @@ export class Sound
         set(this.master.gain, !this.on || !playing || document.hidden ? 0 : paused ? 0.25 : 0.85, 0.2)
         if(!this.ready || !playing) return
         // los bucles se reajustan diez veces por segundo; de sobra para el oído
-        const p = player.position, indoors = !!(interiors.current || train.room?.(p) || train.station.room || player.lighthouse?.room(p)), right = this.right ??= { x: 1, z: 0 }
+        const p = this.ear = player.position, indoors = !!(interiors.current || train.room?.(p) || train.station.room || player.lighthouse?.room(p)), right = this.right ??= { x: 1, z: 0 }
         const yaw = Math.atan2(camera.matrixWorld.elements[8], camera.matrixWorld.elements[10]); right.x = Math.cos(yaw); right.z = -Math.sin(yaw)
-        const panTo = (x, z) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) + 4; return clamp((dx * right.x + dz * right.z) / d, -1, 1) * 0.8 }
+        const panTo = this.panTo = (x, z) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) + 4; return clamp((dx * right.x + dz * right.z) / d, -1, 1) * 0.8 }
         if((this.clock += dt) > 0.1)
         {
             this.clock = 0
@@ -220,6 +221,32 @@ export class Sound
         this.wasGrounded = player.grounded
         if(indoors !== this.wasIndoors) { if(this.wasIndoors !== undefined) this.door(); this.wasIndoors = indoors }
     }
+
+    // la gente trabajando: martillazos, sierra, hacha, escoba y el violín de la plaza
+    people(dt, gente)
+    {
+        if(!this.ready || !gente.ready) return; const p = this.ear; if(!p) return
+        for(const q of gente.people)
+        {
+            if(q.inside || q.phase !== 'do' || !(q.d < 38) || !q.awake) continue; const b = q.body, n = b.name, g = near(q.d, 3, 38); if(g < 0.004) continue
+            if(n === 'violin') { this.fiddle(dt, g, q); continue } if(!b.hit && !b.rub || q.d > 30) { continue } const pan = this.panTo(q.x, q.z), r = 0.9 + Math.random() * 0.2, h = b.hit; b.hit = 0
+            if(h && /clavar/.test(n)) { this.puff({ f: 950 * r, q: 2.4, gain: 0.34 * g, decay: 0.05, pan }); this.tone({ f: 1850 * r, gain: 0.05 * g, attack: 0.002, decay: 0.12, pan }) }
+            else if(h && n === 'cortar') { this.puff({ f: 260 * r, q: 2.2, gain: 0.8 * g, decay: 0.12, pan }); this.puff({ f: 1300 * r, q: 1.4, gain: 0.25 * g, decay: 0.05, pan }) }
+            else if(h && /cavar|plantar/.test(n)) this.puff({ f: 620 * r, sweep: 240, q: 0.8, gain: 0.26 * g, attack: 0.02, decay: 0.16, pan })
+            else if(b.rub && n === 'serrar') this.puff({ f: 2300 * r, sweep: 1500, q: 1.1, gain: 0.12 * g, attack: 0.05, decay: 0.24, pan })
+            else if(b.rub && /barrer|rastrillar|empujar/.test(n)) this.puff({ f: 3600 * r, q: 0.6, gain: 0.07 * g, attack: 0.07, decay: 0.22, pan })
+            b.rub = false
+        }
+    }
+    // melodía propia, frase a frase, en re mayor
+    fiddle(dt, g, q)
+    {
+        if((this.bow = (this.bow ?? 0) - dt) > 0) return; const S = [293.7, 329.6, 370, 440, 493.9, 587.3, 659.3, 740], m = this.tune ??= { k: 0, i: 3, phrase: [] }
+        if(m.k % 8 === 0) { if(!m.phrase.length || m.k % 32 === 0) { let i = 3; m.phrase = Array.from({ length: 8 }, (_, n) => { i = clamp(i + pick([-2, -1, -1, 1, 1, 2]), 0, 7); return [n === 7 ? 3 : i, n % 4 === 3 ? 2 : 1] }) } else if(m.k % 16 === 8) m.phrase = m.phrase.map(([i, l], n) => n > 4 && n < 7 ? [clamp(i + 1, 0, 7), l] : [i, l]) }
+        const [i, l] = m.phrase[m.k++ % 8], beat = 0.27, f = S[i], pan = this.panTo(q.x, q.z); this.bow = beat * l; for(const [k, a] of [[1, 1], [2, 0.45], [3, 0.24]]) this.tone({ f: f * k, gain: 0.075 * g * a, attack: 0.06, decay: beat * l * 1.25, type: k === 1 ? 'triangle' : 'sine', pan, vibrato: f * k * 0.006, rate: 5.6 })
+    }
+    // al hablar contigo se oye un murmullo, no palabras
+    murmur(text, sex) { if(!this.ready) return; const n = Math.min(16, Math.ceil(text.length / 5)), base = sex === 'f' ? 235 : 135; for(let i = 0; i < n; i++) { const f = base * (0.88 + Math.random() * 0.3) * (i === n - 1 ? 0.85 : 1); this.tone({ f, to: f * (0.92 + Math.random() * 0.16), gain: 0.028, attack: 0.012, decay: 0.07, delay: i * 0.085 + Math.random() * 0.02, type: 'triangle', out: this.master }) } }
 
     sing()
     {

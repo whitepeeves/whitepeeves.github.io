@@ -13,7 +13,7 @@ const PELO = {
     cow_black: { body: 0.008, neck: 0.012, legs: 0.005, face: 0.006, dens: 260 }, bull: { body: 0.01, neck: 0.024, legs: 0.006, face: 0.014, dens: 240 },
     dog: { body: 0.009, neck: 0.013, legs: 0.006, face: 0.004, dens: 330 }, cat: { body: 0.009, neck: 0.011, legs: 0.005, face: 0.004, dens: 420 },
 }
-export const LAYERS = 11, FUR_FAR = 13
+export const LAYERS = 11, FUR_FAR = 9.5
 
 const h3 = Fn(([p]) => { const q = fract(p.mul(vec3(0.1031, 0.103, 0.0973))).toVar(); q.addAssign(dot(q, q.yzx.add(33.33))); return fract(vec3(q.x.add(q.y).mul(q.z), q.x.add(q.z).mul(q.y), q.y.add(q.z).mul(q.x))) })
 const vnoise = Fn(([x]) =>
@@ -118,7 +118,7 @@ function paint(name, rig)
         col.assign(mix(col, mix(back, c('#cbb59b'), smoothstep(0.1, 0.7, n.z.mul(0.8).sub(n.y.mul(0.3)))), smoothstep(0.35, 0.8, z.x)))
         // pezuñas
         col.assign(mix(col, c('#17120f'), smoothstep(0.055, 0.075, p.y).oneMinus()))
-        col.mulAssign(mix(0.8, 1.2, fine)); col.mulAssign(mix(0.88, 1.12, big))
+        col.mulAssign(mix(0.88, 1.12, fine)); col.mulAssign(mix(0.88, 1.12, big))
         if(male)
         {
             // cuerna: rugosa y parda en la base, marfil en las puntas
@@ -153,5 +153,5 @@ function hair(name, h)
     const g = p.mul(f.dens), i = floor(g), r = h3(i.add(500)), d = length(fract(g).sub(0.5).sub(r.sub(0.5).mul(0.35))), clump = vnoise(p.mul(f.dens * 0.16))
     // cada pelo tiene su largo y se afina hacia la punta
     const tall = r.x.mul(0.5).add(clump.mul(0.5)).add(0.18), thick = h.div(tall).oneMinus().mul(0.72)
-    return vec2(smoothstep(-0.02, 0.05, thick.sub(d)).mul(smoothstep(0.0008, 0.002, q.x)), mix(0.72, 1.3, h.pow(0.8)).mul(mix(0.82, 1.18, r.y)))
+    return vec2(smoothstep(-0.02, 0.05, thick.sub(d)).mul(smoothstep(0.0008, 0.002, q.x)), mix(0.84, 1.2, h.pow(0.8)).mul(mix(0.82, 1.18, r.y)))
 }

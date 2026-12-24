@@ -43,21 +43,21 @@ export class Rebano
     }
 
     // la fila de cada ejemplar cercano va apuntada en el último téxel: y = fila, z = cuánto pelo se ve (se acorta al alejarse)
-    furMaterial(source, tone)
+    furMaterial(source, tone, geometry)
     {
         const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 }), last = int(this.rig.n * 3), k = int(instanceIndex).mod(int(NEAR)), info = textureLoad(this.texture, ivec2(last, k), int(0)), row = int(info.y.add(0.5))
         const h = varying(float(int(instanceIndex).div(int(NEAR))).add(1).div(LAYERS)), s = strands(this.name, h), len = attribute('pelo', 'vec4').x
-        m.map = source.map; m.color.copy(source.color)
+        m.map = source.map; m.color.copy(source.color); m.userData.live = true
         const hv = float(int(instanceIndex).div(int(NEAR))).add(1).div(LAYERS)
         m.positionNode = this.skin(row, hv.mul(len).mul(info.z), vec3(0, -0.45, -0.5).mul(len).mul(hv).mul(hv).mul(info.z))
         const seed = varying(textureLoad(this.texture, ivec2(last, row), int(0)).x), base = coat(this.name, this.rig, m) ?? materialColor
-        m.colorNode = vec4(base.rgb.mul(mix(float(tone[0]), float(tone[1]), seed)).mul(s.shade), s.alpha); m.roughnessNode = float(0.95); m.alphaTest = 0.45
+        m.colorNode = vec4(base.rgb.mul(mix(float(tone[0]), float(tone[1]), seed)).mul(s.shade), s.alpha); m.roughnessNode = float(0.95); m.alphaTest = 0.45; m.userData.snow = geometry.attributes.uv ? 'body' : false
         return m
     }
 
     material(source, tone, dress)
     {
-        const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 })
+        const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 }); m.userData.live = true // sus huesos cambian en cada fotograma
         m.map = source.map; m.normalMap = this.name === 'doe' || this.name === 'stag' ? null : source.normalMap; m.color.copy(source.color); m.side = source.side
         if(m.map) m.map.anisotropy = 4
         if(source.alphaTest || source.transparent) { m.alphaTest = 0.4; m.side = THREE.DoubleSide }

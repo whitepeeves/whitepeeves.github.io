@@ -14,9 +14,9 @@ export class Cuenta
 {
     // where(): el sitio actual, o null si ahora no es un buen momento (en el aire, trepando…)
     // onEnter(sitio): se ha entrado con una cuenta que ya tenía sitio guardado
-    constructor({ where, onEnter, onLost })
+    constructor({ where, onEnter, onLost, onPeople })
     {
-        Object.assign(this, { where, onEnter, onLost })
+        Object.assign(this, { where, onEnter, onLost, onPeople })
         this.name = null; this.place = null; this.playing = false; this.clock = 0; this.sent = ''; this.failed = false; this.mode = 'nueva'
         const $ = (s) => this.root.querySelector(s)
         this.root = document.getElementById('cuenta'); this.form = $('form'); this.note = $('.nota'); this.status = $('.estado')
@@ -30,7 +30,7 @@ export class Cuenta
         this.ready = call('yo').then(me => { this.available = true; this.set(me); if(this.playing && this.place) this.onEnter?.(this.place) }).catch(() => { this.available = false; this.root.hidden = true })
     }
 
-    set({ nombre, sitio }) { this.name = nombre; this.place = sitio ?? null; this.sent = ''; this.failed = false; this.show(null) }
+    set({ nombre, sitio, gente }) { this.name = nombre; this.place = sitio ?? null; if(gente) this.onPeople?.(gente); this.sent = ''; this.failed = false; this.show(null) }
 
     show(mode)
     {
@@ -77,6 +77,9 @@ export class Cuenta
     play() { this.playing = true; if(!this.form.hidden) this.show(null); document.getElementById('cuenta-menu').append(this.root); this.tell() }
 
     update(dt) { if(this.name && this.playing && (this.clock += dt) > EVERY) { this.clock = 0; this.save() } }
+
+    // lo que recuerdan de ti los vecinos
+    async people(d) { if(!this.name) return; try { await call('gente', d) } catch { /* queda guardado en este navegador */ } }
 
     async save(leaving = false)
     {

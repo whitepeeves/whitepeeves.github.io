@@ -109,6 +109,12 @@ export const FIELDS = [
     { x: 700, z: -82, w: 40, d: 34, crop: 'vine' }, { x: 776, z: -62, w: 40, d: 28, crop: 'wheat' }, { x: 748, z: -300, w: 46, d: 40, crop: 'vine' }, { x: 806, z: -294, w: 40, d: 36, crop: 'lavender' }, { x: 742, z: -164, w: 40, d: 30, crop: 'orchard' },
 ]
 
+// Solares donde el pueblo levanta casas nuevas, en el orden en que se construyen (world/gente/obra.js). rot: hacia dónde mira la puerta
+export const SOLARES = [
+    { x: 15, z: 78, rot: Math.PI / 2, barrio: 'la entrada de la Calle Mayor' }, { x: -36, z: 1.5, rot: Math.PI / 2, barrio: 'la plaza' }, { x: 120, z: 49, rot: 0, barrio: 'la Aldea del este' },
+    { x: 143, z: 80, rot: -2.1, barrio: 'la Aldea del este' }, { x: -78, z: 21, rot: Math.PI, barrio: 'el camino de la granja' }, { x: 28, z: -61, rot: -Math.PI / 2, barrio: 'el camino del molino' }, { x: 98, z: 85, rot: Math.PI, barrio: 'la salida de la Calle Mayor' },
+]
+
 // Castillo en ruinas sobre el lago
 export const CASTLE = { x: 249, z: -66, w: 34, d: 28 }
 // Embarcadero del lago: desde la orilla oeste hacia dentro

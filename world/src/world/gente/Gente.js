@@ -21,7 +21,7 @@ export class Gente
     constructor({ scene, colliders, player, interiors, train, vapour, lamps = [] })
     {
         Object.assign(this, { scene, colliders, player, interiors, train, allLamps: lamps }); this.crowd = new Multitud(scene); this.tools = new Herramientas(scene); this.Cuerpo = Cuerpo
-        this.obra = new Obra({ scene, colliders, vapour }); this.people = []; this.areas = []; this.hour = 12; this.clock = 0; this.most = 26; this.bubbles = []; this.talking = null; this.friend = () => 0
+        this.obra = new Obra({ scene, colliders, vapour, interiors }); this.people = []; this.areas = []; this.hour = 12; this.clock = 0; this.most = 26; this.bubbles = []; this.talking = null; this.friend = () => 0
         this.obra.onDone = (i) => { this.settle(); this.onHouse?.(SOLARES[i], NUEVOS[i]) }
     }
 

@@ -30,7 +30,7 @@ function bake(mesh)
 export async function loadAssets(onProgress)
 {
     const textures = new THREE.TextureLoader()
-    const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks', 'avatar', 'village', 'tree_pine', 'props', 'avenue', 'faro']
+    const files = ['cabin', 'tree_oak', 'tree_birch', 'tree_cherry', 'rocks', 'avatar', 'village', 'tree_pine', 'props', 'avenue', 'faro', 'ropa']
     let done = 0
     const total = files.length + 1
     const tick = () => onProgress?.(++done / total)
@@ -45,12 +45,12 @@ export async function loadAssets(onProgress)
     models.forEach(m =>
     {
         m.scene.updateMatrixWorld(true)
-        m.scene.traverse(o => { if(o.isMesh && o.geometry.attributes.uv) dress(o.material) })
+        m.scene.traverse(o => { if(o.isMesh && o.geometry.attributes.uv && o.material.userData) dress(o.material) })
     })
     const environment = await new HDRLoader().loadAsync(`${base}tex/sky.hdr`)
     environment.mapping = THREE.EquirectangularReflectionMapping
 
-    const assets = { treeline, environment, cabin: models[0].scene, hero: models[5], village: models[6].scene, trees: {}, rocks: [], dirtColor: albedo('ground_path'), dirtNormal: normalOf('ground_path'), forestColor: albedo('ground_leaf'), forestNormal: normalOf('ground_leaf') }
+    const assets = { treeline, environment, cabin: models[0].scene, hero: models[5], ropa: models[11], village: models[6].scene, trees: {}, rocks: [], dirtColor: albedo('ground_path'), dirtNormal: normalOf('ground_path'), forestColor: albedo('ground_leaf'), forestNormal: normalOf('ground_leaf') }
     ;[['oak', 1], ['birch', 2], ['cherry', 3], ['pine', 7]].forEach(([kind, i]) =>
     {
         const scene = models[i].scene

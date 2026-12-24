@@ -1,6 +1,6 @@
 # El bosque de las luciérnagas
 
-Juego 3D en el navegador (three.js). Mundo abierto para explorar a pie y en tren, sin objetivos ni marcadores.
+Juego 3D en el navegador (three.js). Mundo abierto para explorar a pie y en tren, con ropa de hacia 1899 escondida en baúles por toda la isla.
 El césped y el viento vienen del portfolio antiguo.
 
 ```
@@ -8,7 +8,7 @@ npm install
 npm run dev
 ```
 
-Controles: WASD o flechas, Shift (correr), Espacio (saltar, pasar vallas y trepar; mantenido se salta más), ratón (cámara), V (primera / tercera persona), E (sentarse, coger y lanzar objetos), T (pasar las horas), H (cambiar el tiempo: nevada, ventisca…), G (mapa), N (sonido), M o Esc (pausa), R (volver a la entrada). En el móvil salen un joystick y botones.
+Controles: WASD o flechas, Shift (correr), Espacio (saltar, pasar vallas y trepar; mantenido se salta más), ratón (cámara), V (primera / tercera persona), E (sentarse, coger y lanzar objetos, abrir baúles), B (armario), T (pasar las horas), H (cambiar el tiempo: nevada, ventisca…), G (mapa), N (sonido), M o Esc (pausa), R (volver a la entrada). En el móvil salen un joystick y botones.
 
 Se publica solo: cada push a `mundo-juego` se despliega en Railway (carpeta `world`).
 
@@ -40,6 +40,13 @@ El mundo es una isla de unos 1,9 × 1,4 km. No hay barreras: se anda por donde l
 - Las casas y los campos de fuera de los valles van en `config.js` y siempre a cota 0; el horneado allana el sitio.
 - `mason.js`: taller de sillares, maderos y piedras; todo lo de un mismo material acaba en una sola malla.
 - En el desierto y el volcán no cuaja la nieve; en la costa del norte no se va nunca.
+
+## Ropa
+
+- `src/game/ropero.js`: el catálogo. Prendas, textos, telas y colores, con qué se empieza (`DE_SERIE`) y dónde está cada baúl (`BAULES`). Para un color nuevo basta con añadirlo a `telas`.
+- `src/game/Ropa.js` viste al personaje: funde lo que lleva puesto en una sola malla con su esqueleto y dibuja los tejidos (rayas, cuadros, espiga, pana…) en el material, sin texturas.
+- `src/game/Armario.js`: la pantalla para cambiarse. Se guarda en el navegador y, con cuenta, también en el servidor (dentro del sitio). `src/world/Baules.js`: los baúles y sus luciérnagas.
+- Las prendas se modelan con `blender/build_ropa.py` sobre el avatar (instrucciones dentro), se comprimen con `blender/empaqueta.mjs` y las miniaturas salen de `blender/iconos_ropa.py`.
 
 ## Nieve
 

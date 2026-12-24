@@ -92,5 +92,5 @@ export class UI
     toggleMenu() { if(this.overlay === 'menu') this.closeMenu(); else if(!this.overlay) this.openMenu() }
     openMenu() { this.overlay = 'menu'; $('#menu').hidden = false; this.onOverlay?.(true) }
     closeMenu() { if(this.overlay !== 'menu') return; this.overlay = null; $('#menu').hidden = true; this.onOverlay?.(false) }
-    escape() { this.toggleMenu() }
+    escape() { if(this.overlay === 'ropa') this.onCloset?.(); else this.toggleMenu() }
 }

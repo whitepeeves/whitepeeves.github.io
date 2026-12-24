@@ -7,9 +7,15 @@
     <meta name="theme-color" content="#2f5a24">
     <title>El bosque de las luciérnagas</title>
     <link rel="stylesheet" href="/src/style.css">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" href="./icono-192.png">
+    <link rel="apple-touch-icon" href="./icono-192.png">
 </head>
 <body>
     <canvas id="scene" aria-label="Mundo 3D interactivo"></canvas>
+
+    <button type="button" id="completa" hidden>⛶ Pantalla completa</button>
+    <script type="module" src="/src/game/pantalla.js"></script>
 
     <!-- Bienvenida -->
     <section id="welcome">

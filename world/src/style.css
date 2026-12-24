@@ -342,3 +342,7 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 #portfolio a div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #portfolio a span { font: .78rem var(--sans); color: #6a5a44; overflow-wrap: anywhere; }
 #portfolio a i { font-style: normal; font-weight: 700; color: #6e1f1a; }
+
+/* Pantalla completa (solo móvil) */
+#completa { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 100; padding: 8px 14px; border-radius: 999px; border: 2px solid rgba(255, 255, 255, .7); background: rgba(40, 30, 20, .75); color: #fff6e0; font: 700 .82rem var(--sans); white-space: nowrap; }
+#completa[hidden] { display: none; }

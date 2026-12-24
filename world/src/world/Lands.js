@@ -10,6 +10,7 @@ import { shell } from './lod.js'
 import { cull } from './Chunks.js'
 import { FLOWERS } from './Flora.js'
 import { day } from './daylight.js'
+import { lanternGlass } from './ventanas.js'
 
 const V = THREE.Vector3
 // Las tierras nuevas de la isla: patios de granja, molinos blancos, puertos, el campamento del leñador, menhires, faro,
@@ -19,7 +20,7 @@ export class Lands
     constructor({ scene, colliders, assets, vapour, vegetation, noises })
     {
         Object.assign(this, { scene, colliders, assets, vapour, vegetation, noises }); this.rand = mulberry32(7171); this.R = (a, b) => a + this.rand() * (b - a)
-        this.lamps = []; this.sails = []; this.flags = []; this.glow = new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6 })
+        this.lamps = []; this.sails = []; this.flags = []; this.glow = lanternGlass(new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6 }))
         this.bloom = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }); this.bloom.emissiveNode = attribute('color', 'vec3').mul(0.1).mul(day.ambient)
         this.farms(); this.windmills(); this.harbours(); this.lumber(); this.stones(); this.lighthouse(); this.springs(); this.peaks(); this.cypresses(); this.volcano(); this.balloons(); this.offshore(); this.rests()
         this.lamps = placeLamps(this.scene, this.posts ?? [])

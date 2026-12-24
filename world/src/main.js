@@ -168,6 +168,7 @@ async function main()
     const grass = new Grass({ scene, noises, wind, mask, snow: buried, land: meadowNode(meadow), subdivisions: quality.grass })
 
     const sky = new Sky({ scene, noises, sunDirection })
+    sun.colorNode = day.shine.mul(3.6).mul(sky.shade()) // day.shine es el color del sol por su fuerza
     sky.horizon.set('#f0c49a'); sky.zenith.set('#4a6fb0')
 
     // ── Objetos del mundo

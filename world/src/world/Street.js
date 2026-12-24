@@ -3,6 +3,7 @@ import { day } from './daylight.js'
 import { AVENUE, AVENUE_CIRCLES, AVENUE_BOXES, AVENUE_HOUSES, avenueWorld } from './avenue.js'
 import { PLANS } from './houses.js'
 import { cull } from './Chunks.js'
+import { windowPane, lanternGlass } from './ventanas.js'
 
 // Coloca la Calle Mayor. Devuelve sus árboles para plantarlos con los del juego (copas buenas, mismo viento).
 
@@ -56,7 +57,7 @@ export class Street
             o.castShadow = !glow
             o.receiveShadow = true
             if(o.isInstancedMesh) o.computeBoundingSphere()
-            if(name === 'window_glow') this.glass.add(o.material)
+            if(name === 'window_glow') { this.glass.add(o.material); windowPane(o.material) } else if(name === 'lamp_glow') lanternGlass(o.material)
             // setos y arbustos: las mismas hojas nuevas que los árboles
             if(name.startsWith('leaves_')) { o.material.map = assets.trees[name.slice(7)].canopy.material.map; o.material.alphaTest = 0.38; o.material.side = THREE.DoubleSide; o.material.transparent = false }
         })

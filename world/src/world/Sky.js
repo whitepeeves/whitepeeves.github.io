@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { Fn, vec2, vec3, float, normalize, positionLocal, dot, max, pow, mix, smoothstep, texture, time, floor, hash, fract, length, sin } from 'three/tsl'
+import { Fn, vec2, vec3, float, normalize, positionLocal, positionWorld, dot, max, pow, mix, smoothstep, texture, time, floor, hash, fract, length, sin } from 'three/tsl'
 import { uniform } from '../engine/Still.js'
 import { day } from './daylight.js'
 import { valueNoise } from './noise.js'
@@ -70,7 +70,7 @@ export class Sky
         const sunDir = day.disc, moonDir = vec3(0.45, 0.72, 0.42).normalize()
         const horizonU = uniform(this.horizon)
         const zenithU = uniform(this.zenith)
-        const clouds = cloudTexture()
+        const clouds = this.clouds = cloudTexture()
         this.overcast = uniform(0); this.veil = uniform(0); this.fog = uniform(new THREE.Color('#d3dbe8'))
 
         const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false })
@@ -125,6 +125,15 @@ export class Sky
         this.mesh.frustumCulled = false
         this.mesh.renderOrder = -1
         scene.add(this.mesh)
+    }
+
+    // Las mismas nubes, proyectadas sobre el suelo desde el sol: manchas de sombra que cruzan los montes. Se calculan en los vértices, así que
+    // no gastan ninguna de las 16 texturas que admite cada material.
+    shade()
+    {
+        const H = 520, sun = day.sun, p = positionWorld.xz.add(sun.xz.div(sun.y.max(0.22)).mul(H).add(positionWorld.y.mul(-1))).div(H).mul(0.13).mul(2.2).add(vec2(time.mul(0.0021), time.mul(0.0008)).mul(2.2))
+        const cover = texture(this.clouds, p).level(1).r.mul(0.7).add(texture(this.clouds, p.mul(2.7)).level(2).g.mul(0.3)), dark = smoothstep(0.5, 0.66, cover)
+        return mix(float(1), float(0.45), dark.mul(this.overcast.oneMinus()).mul(day.night.oneMinus())).toVarying()
     }
 
     update(cameraPosition)

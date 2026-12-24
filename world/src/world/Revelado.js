@@ -11,7 +11,7 @@ export class Revelado
 {
     constructor({ renderer, scene, camera, quality })
     {
-        this.camera = camera; this.v = new THREE.Vector3(); this.f = new THREE.Vector3()
+        this.camera = camera; this.renderer = renderer; this.v = new THREE.Vector3(); this.f = new THREE.Vector3()
         const post = this.post = new THREE.RenderPipeline(renderer), scenePass = pass(scene, camera, { samples: 4 }), beauty = scenePass.getTextureNode('output'), depth = scenePass.getTextureNode('depth')
         const luma = c => c.dot(vec3(0.2126, 0.7152, 0.0722))
 
@@ -31,7 +31,7 @@ export class Revelado
                 return mix(sum.div(w), 1, smoothstep(45, 130, z0.negate()))
             })()
             // a pleno sol pesa menos: lo que se tapa es la luz del cielo, no la del sol
-            const shade = mix(smooth, 1, smoothstep(0.35, 1.3, luma(colour)).mul(0.55)); colour = colour.mul(mix(vec3(0.05, 0.07, 0.12), vec3(1), shade).toVar())
+            const shade = mix(smooth, 1, smoothstep(0.35, 1.3, luma(colour)).mul(0.55)); colour = colour.mul(mix(vec3(0.16, 0.18, 0.24), vec3(1), shade).toVar())
         }
 
         // ── rayos: el cielo que se ve entre las ramas, estirado desde el sol
@@ -46,11 +46,19 @@ export class Revelado
         const glowing = this.bloom = bloom(beauty, 0.22, 0.4, 0.95) // el umbral sube con la nieve al sol: no resplandece todo el suelo
         colour = colour.add(glowing.rgb)
 
+        // ── diafragma: se mide la luz media de la escena en un solo píxel, y la vista se acostumbra poco a poco (ver render)
+        this.meter = rtt(Fn(() =>
+        {
+            const sum = float(0).toVar(); for(let i = 0; i < 40; i++) { const a = i * 2.39996, r = Math.sqrt((i + 0.5) / 40) * 0.46; sum.addAssign(luma(beauty.sample(vec2(0.5 + Math.cos(a) * r, 0.52 + Math.sin(a) * r)).rgb).min(6).add(0.003).log()) }
+            return vec4(vec3(sum.div(40).exp()), 1)
+        })(), 1, 1)
+        this.iris = uniform(1); colour = colour.mul(this.iris).add(this.meter.sample(vec2(0.5)).rgb.mul(0))
+
         // ── color: sombras un punto frías, luces cálidas, verdes menos chillones y contraste de película
         const L = luma(colour).toVar(), c = colour.toVar()
         const green = max(c.g.sub(max(c.r, c.b)), 0).div(c.g.add(1e-3)), olive = mix(c, vec3(c.g.mul(0.82).add(c.r.mul(0.2)), c.g.mul(0.93), c.b), green.mul(0.4))
         const toned = olive.mul(mix(vec3(0.93, 0.985, 1.09), vec3(1.035, 1.0, 0.95), smoothstep(0.02, 0.6, L)))
-        const punch = pow(toned.div(0.18).max(1e-4), vec3(1.07)).mul(0.18), rich = mix(vec3(luma(punch)), punch, 1.1)
+        const punch = pow(toned.div(0.18).max(1e-4), vec3(1.045)).mul(0.18), rich = mix(vec3(luma(punch)), punch, 1.1)
         const vignette = smoothstep(0.35, 0.95, screenUV.sub(0.5).length()).mul(0.36)
         post.outputNode = vec4(rich.max(0).mul(float(1).sub(vignette)), 1)
     }
@@ -64,8 +72,15 @@ export class Revelado
         {
             const s = day.disc.value, ahead = cam.getWorldDirection(this.f).dot(s), p = this.v.copy(s).multiplyScalar(100).add(cam.position).project(cam), S = THREE.MathUtils.smoothstep
             this.sunAt.value.set(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5)
-            const edge = Math.max(Math.abs(p.x), Math.abs(p.y)); this.rays.value = ahead > 0.1 ? S(ahead, 0.1, 0.5) * (1 - S(edge, 1.0, 1.9)) * S(s.y, -0.04, 0.05) * (1 - S(s.y, 0.45, 0.85) * 0.7) * 0.6 * (this.clear ?? 1) : 0
+            const edge = Math.max(Math.abs(p.x), Math.abs(p.y)); this.rays.value = ahead > 0.1 ? S(ahead, 0.1, 0.5) * (1 - S(edge, 1.0, 1.9)) * S(s.y, -0.04, 0.05) * (1 - S(s.y, 0.3, 0.75) * 0.75) * 0.48 * (this.clear ?? 1) : 0
         }
         this.post.render()
+        // cada poco se lee esa medida y se abre o se cierra: la nieve al sol no se quema y los interiores no se quedan a oscuras
+        const now = performance.now(), dt = Math.min(0.2, (now - (this.last ?? now)) / 1000); this.last = now
+        if(!this.reading && now - (this.asked ?? 0) > 160 && this.meter.renderTarget) { this.reading = true; this.asked = now; this.renderer.readRenderTargetPixelsAsync(this.meter.renderTarget, 0, 0, 1, 1).then(p => { const v = p instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat(p[0]) : p[0]; if(v > 0 && isFinite(v)) this.level = v }).catch(() => {}).finally(() => { this.reading = false }) }
+        if(this.level)
+        {
+            const lit = 1 - day.night.value, want = THREE.MathUtils.clamp(Math.pow(0.24 / this.level, 0.46), 0.5, 1 + 0.22 * lit); this.iris.value += (want - this.iris.value) * (1 - Math.exp(-dt * (want < this.iris.value ? 2.2 : 1.1)))
+        }
     }
 }

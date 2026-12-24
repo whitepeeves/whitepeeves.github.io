@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { texture, uv, attribute, vec2, vec3, float, mix, color, materialColor, materialRoughness, vertexColor, positionWorld, positionLocal, normalWorld, smoothstep } from 'three/tsl'
+import { ivyLeaves } from './hiedra.js'
 import { worn, dull } from './desgaste.js'
 import { uniform } from '../engine/Still.js'
 
@@ -40,6 +41,7 @@ export class Luz
         {
             if(!o.isMesh) return
             let name = o.material.name.replace(/\.\d+$/, ''); if(name === 'plank' && !inside) name = 'tabla' // al aire libre son tablas sueltas: veta corrida, sin juntas dibujadas
+            if(name === 'plant') o.geometry = ivyLeaves(o.geometry)
             const flat = /glass|glow|decal|luna/.test(name)
             o.material = this.material(name, light, inside)
             o.castShadow = !flat && (!inside || /door_/.test(o.parent?.name ?? '')); o.receiveShadow = !/glow/.test(name)
@@ -86,7 +88,7 @@ export class Luz
         if(name === 'tabla') m.color.set('#b89c84')
         // pintura, hierro y latón gastados por el uso (desgaste.js); dentro, bastante menos
         if(name === 'cemento' && !inside) m.color.set('#a39a8c') // las rampas, al sol, salían blancas
-        const tint = materialColor.rgb.mul(vertexColor().rgb), old = /^(paint|iron|pwood|brassm|chapa)$/.test(name) || name === 'cemento' && !inside, base = old ? worn(tint, { chapa: 'paint', cemento: 'stone' }[name] ?? name, inside ? 0.35 : name === 'paint' ? 0.75 : 0.8) : tint
+        const tint = materialColor.rgb.mul(vertexColor().rgb), old = /^(paint|iron|pwood|brassm|chapa)$/.test(name) || name === 'cemento' && !inside, base = old ? worn(tint, { chapa: 'paint', cemento: 'stone' }[name] ?? name, inside || /coche/.test(light?.name ?? '') ? 0.3 : name === 'paint' ? 0.75 : 0.8) : tint
         if(old) { if(!inside) m.roughnessNode = dull(materialRoughness); m.colorNode = base; m.vertexColors = false }
         this.lit(m, light ? texture(light, uv(1)).rgb.mul(attribute('_light', 'vec4').rgb) : attribute('_light', 'vec4').rgb, inside, true, base)
         // polvo posado: las caras que miran al cielo se cubren, más en los rincones que nadie pisa

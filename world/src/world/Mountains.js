@@ -50,6 +50,8 @@ export function mountainMaterial(noises)
     {
         const stone = (k) => mix(texture(rockA, flat.mul(k)).rgb, sided(rockA, k).rgb, wall)
         const crag = mix(stone(0.021), stone(0.115), smoothstep(160, 30, dist).mul(0.6)).toVar()
+        // de cerca, el grano de la piedra a su tamaño
+        crag.mulAssign(mix(float(1), stone(0.47).g.div(0.2148).mul(0.75).add(0.25).clamp(0.35, 1.9), smoothstep(46, 9, dist)))
         // estratos inclinados en la caliza y franjas de colores en la arenisca
         const blur = dist.div(90).add(2.6).clamp(2.6, 6)
         const dip = p.y.add(p.x.mul(0.16)).add(mid.mul(2.4)), band = texture(noise, vec2(dip.mul(0.05), flat.x.add(flat.y).mul(0.0021))).level(blur).r
@@ -93,12 +95,12 @@ export function mountainMaterial(noises)
         const shoreline = smoothstep(0.3, 0.62, land.z.add(fine.sub(0.5).mul(0.35))).max(smoothstep(-0.05, -0.3, p.y).mul(arid.oneMinus())).mul(cliff.oneMinus())
         const body = mix(mix(mix(low, high, bare), beach, shoreline), track, smoothstep(0.38, 0.62, edge).mul(mix(float(0.94), float(0.8), shoreline)))
         // las hondonadas, más oscuras y húmedas; las aristas, gastadas
-        return (mix(body.mul(land.y.mul(0.3).add(0.98).clamp(0.62, 1.2)), color('#eef0f3'), white))
+        return (mix(body.mul(land.y.mul(0.3).add(0.98).clamp(0.62, 1.2)), color('#d3dae3').mul(fine.mul(0.16).add(grain.mul(0.1)).add(0.86)), white))
     })()
 
     m.normalNode = Fn(() =>
     {
-        const a = texture(rockN, flat.mul(0.115)).xy.mul(2).sub(1), b = sided(rockN, 0.115).xy.mul(2).sub(1), c = sided(rockN, 0.031).xy.mul(2).sub(1)
+        const a = texture(rockN, flat.mul(0.115)).xy.mul(2).sub(1), b = sided(rockN, 0.115).xy.mul(2).sub(1), c = sided(rockN, 0.031).xy.mul(2).sub(1).add(sided(rockN, 0.47).xy.mul(2).sub(1).mul(smoothstep(46, 9, dist).mul(0.8)))
         const s = texture(sandN, flat.mul(0.29)).xy.mul(2).sub(1)
         const rocky = max(bare, scree.mul(0.7)), fade = smoothstep(240, 25, dist)
         const w = b.mul(0.8).add(c.mul(0.9)), n1 = vec3(w.x.mul(across.oneMinus()), w.y, w.x.mul(across)).mul(wall), n2 = vec3(a.x, 0, a.y.negate()).mul(wall.oneMinus()).mul(mix(float(0.9), float(0.35), arid))

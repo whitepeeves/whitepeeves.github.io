@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { tread } from '../engine/Tread.js'
-import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, texture, normalViewGeometry, cameraPosition, positionWorld, mix, vec4, length, normalize, dot, max, pow } from 'three/tsl'
+import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, texture, normalViewGeometry, cameraPosition, positionWorld, mix, vec4, length, normalize, dot, max, pow, cross, dFdx, dFdy, positionView } from 'three/tsl'
 import { uniform } from '../engine/Still.js'
 import { day } from './daylight.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
@@ -29,8 +29,10 @@ function leafMaterial(src, glow, geometry)
     // dentro y abajo de la copa llega menos luz; arriba, las hojas nuevas son más claras
     const leaf = texture(src.map), rise = smoothstep(low, high, positionLocal.y), inner = smoothstep(0.1, 0.75, length(positionLocal.xz).div(wide))
     const shade = mix(float(0.62), float(1.12), rise.mul(0.65).add(inner.mul(0.35)))
+    // vistas de canto, las ramitas serían manchas alargadas: se esconden
+    const edge = dot(normalize(cross(dFdx(positionView), dFdy(positionView))), normalize(positionView)).abs()
     // las hojas que casi tocan la cámara se deshacen: al pasar entre ramas no tapan la vista
-    m.colorNode = vec4(leaf.rgb.mul(shade.toVarying()), leaf.a.mul(smoothstep(0.7, 2.6, length(positionWorld.sub(cameraPosition)))))
+    m.colorNode = vec4(leaf.rgb.mul(shade.toVarying()), leaf.a.mul(smoothstep(0.7, 2.6, length(positionWorld.sub(cameraPosition)))).mul(smoothstep(0.05, 0.24, edge)))
     // un poco de luz atravesando las hojas, y mucha más al mirar hacia el sol
     const back = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), day.sun), 0), 3)
     m.emissiveNode = leaf.rgb.mul(attribute('color').rgb).mul(day.ambient.mul(glow).add(vec3(1.05, 1.15, 0.45).mul(back.mul(0.55)).mul(day.shine).mul(rise.mul(0.6).add(0.4))))

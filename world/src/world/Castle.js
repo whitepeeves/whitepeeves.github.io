@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { texture, uv, positionWorld, normalWorld, mix, smoothstep, color, vec3 } from 'three/tsl'
 import { CASTLE } from '../config.js'
+import { ivyLeaves } from './hiedra.js'
 import { fromLibrary, albedo } from './materials.js'
 import { mulberry32 } from './shapes.js'
 import { cull } from './Chunks.js'
@@ -136,7 +137,7 @@ export class Castle
         for(const [name, list] of parts) { const mesh = new THREE.Mesh(mergeGeometries(list), materials[name]); mesh.castShadow = name !== 'floor_stone' && name !== 'glow'; mesh.receiveShadow = true; g.add(mesh); meshes.push(mesh) }
         const green = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, side: THREE.DoubleSide }), tint = texture(noises.perlin, positionWorld.xy.add(positionWorld.zz).mul(0.8)).r, d = uv().sub(0.5)
         green.colorNode = mix(color('#2f5220'), color('#6d8f36'), tint); green.opacityNode = smoothstep(0.5, 0.46, d.length().add(d.x.abs().mul(d.y.add(0.5)).mul(0.5))); green.alphaTest = 0.5
-        const cover = new THREE.Mesh(mergeGeometries(leaves), green); cover.receiveShadow = true; g.add(cover)
+        const cover = new THREE.Mesh(ivyLeaves(mergeGeometries(leaves), 1), green); cover.receiveShadow = true; g.add(cover)
         cull([{ x: CASTLE.x - 12, z: CASTLE.z }, { x: CASTLE.x + 12, z: CASTLE.z }], meshes, 330); cull([CASTLE], [cover], 90)
 
         // cascotes al pie de lo derrumbado

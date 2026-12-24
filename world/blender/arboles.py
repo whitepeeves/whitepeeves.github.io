@@ -107,9 +107,13 @@ def limbs(m, P, par, kids, R, least, uvk, trunk_segs, flare, knots):
         if frm is not None: rad[0] = min(rad[0], rad[1] * 1.25)
         if len(path) < 2: continue
         # suaviza el zigzag y quita tramos en las ramas finas
-        for _ in range(2): pts[1:-1] = pts[1:-1] * .5 + (pts[:-2] + pts[2:]) * .25
+        for _ in range(9): pts[1:-1] = pts[1:-1] * .5 + (pts[:-2] + pts[2:]) * .25
         big = rad[min(1, len(rad) - 1)]; hop = 1 if big > .12 else 2 if big > .035 else 3; idx = sorted(set(list(range(0, len(pts), hop)) + [len(pts) - 1])); segs = trunk_segs if frm is None else 7 if big > .1 else 5 if big > .035 else 3
-        rad[-1] *= .4; tube(m, pts[idx], rad[idx], segs, uvk, 2 if frm is None else 1, flare if frm is None else 0, knots if big > .1 else 0, count); count += 1
+        # se repasa con una curva: los codos quedan redondos
+        Q, W = pts[idx], rad[idx]
+        if len(Q) > 2 and big > .02:
+            t = np.arange(len(Q)); f = np.linspace(0, len(Q) - 1, int((len(Q) - 1) * (1.5 if big > .05 else 1)) + 1); from scipy.interpolate import CubicSpline; Q, W = CubicSpline(t, Q)(f), np.interp(f, t, W)
+        W[-1] *= .4; tube(m, Q, W, segs, uvk, 2 if frm is None else 1, flare if frm is None else 0, knots if big > .1 else 0, count); count += 1
 def cards(m, B, D, Nn, S, soft, tone, r, wide=.92):
     """B pie, D hacia dónde crece, Nn cara, S tamaño; soft: normal de iluminación; tone rgb por ramita"""
     side = norm(np.cross(D, Nn)); n = len(B); w = (S * wide / 2)[:, None]; h = S[:, None]; q = np.stack([B - side * w, B + side * w, B + side * w + D * h, B - side * w + D * h], 1); cell = r.integers(0, 4, n); cx, cy = cell % 2 * .5, cell // 2 * .5; mir = r.random(n) < .5

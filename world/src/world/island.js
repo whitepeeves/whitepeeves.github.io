@@ -197,11 +197,18 @@ export const NEW_PONDS = [
 // pueblos: el llano donde se levantan (las casas, en config.js)
 export const TOWNS = [{ x: 1700, z: -250, r: 50 }, { x: -1150, z: -1960, r: 48 }, { x: -1340, z: -220, r: 48 }, { x: 60, z: -1510, r: 44 }]
 export const NEW_SUMMITS = [{ name: 'Pico Blanco', near: [190, -2070], reach: 170 }, { name: 'Alto del Cañón', near: [1580, -1770], reach: 40 }]
+// puentes de las tierras nuevas: de orilla a orilla (Puentes.js); las sendas acaban justo en sus puntas
+export const BRIDGES = [
+    { name: 'Puente Largo', a: [1770.9, -460.5], b: [1759.1, -494.5], w: 3, rise: 1.25 },
+    { name: 'Puente del Colorado', a: [1464, -1929.8], b: [1490, -1960.2], w: 2.6, rise: 1.3, truss: true },
+    { name: 'Puente de los Caños', a: [-1264.4, -645.4], b: [-1285.6, -674.6], w: 2.6, rise: 1.05 },
+    { name: 'Puente de las Secuoyas', a: [-763.4, -2348.9], b: [-796.6, -2371.1], w: 2.8, rise: 1.35, truss: true },
+]
 export const NEW_TRAILS = [
     ['Camino de los Llanos', 1.6, [[1027, -305], [1038, -333], [1068, -338], [1200, -365], [1420, -330], [1682, -262]]],
     ['Camino del Cañón', 1.4, [[1700, -268], [1560, -400], [1450, -560], [1480, -880], [1500, -1150], [1450, -1420]]],
     ['Vereda del Borde', 1.1, [[1450, -1420], [1540, -1600], [1580, -1770]]],
-    ['Bajada al Colorado', 1.0, [[1580, -1770], [1500, -1840], [1470, -1920]]],
+    ['Bajada al Colorado', 1.0, [[1580, -1770], [1500, -1840], [1470, -1912], [1464, -1929.8]]],
     ['Camino del Norte', 1.5, [[436, -1006], [449, -1020], [459, -1051], [560, -1085], [650, -1200], [655, -1400], [420, -1490], [80, -1512]]],
     ['Camino de Levante Alto', 1.3, [[655, -1400], [1000, -1420], [1300, -1440], [1450, -1420]]],
     ['Camino de las Secuoyas', 1.4, [[60, -1525], [-250, -1540], [-560, -1600], [-900, -1850], [-1132, -1950]]],
@@ -210,4 +217,11 @@ export const NEW_TRAILS = [
     ['Camino de la Ciénaga', 1.4, [[-1060, -560], [-1080, -400], [-1200, -300], [-1322, -232]]],
     ['Vuelta al Lago Blanco', 1.0, [[60, -1525], [110, -1600]]],
     ['Subida al Pico Blanco', 1.0, [[110, -1600], [40, -1780], '@Pico Blanco']],
+    ['Camino del Puente Largo', 1.3, [[1700, -268], [1745, -390], [1773, -454], [1770.9, -460.5]]],
+    ['Camino de la Sierra Rubia', 1.3, [[1759.1, -494.5], [1757, -502], [1690, -640], [1560, -760], [1480, -880]]],
+    ['Subida a la Mesa Alta', 1.0, [[1490, -1960.2], [1495, -1967], [1560, -2060], [1610, -2210]]],
+    ['Senda de los Caños', 1.2, [[-1080, -400], [-1190, -590], [-1260, -639], [-1264.4, -645.4]]],
+    ['Senda de los Juncos', 1.2, [[-1285.6, -674.6], [-1290, -681], [-1270, -800], [-1200, -1000]]],
+    ['Senda del Río', 1.2, [[-1132, -1950], [-1000, -2150], [-803, -2375.5], [-796.6, -2371.1]]],
+    ['Vereda Alta', 1.1, [[-763.4, -2348.9], [-757, -2344.5], [-640, -2200], [-560, -1900], [-560, -1600]]],
 ]

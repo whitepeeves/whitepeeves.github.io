@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu'
 import { Character } from './Character.js'
-import { wildGround, tunnelOf, BORE, deep, valley, waterAt } from '../world/wild.js'
+import { wildGround, tunnelOf, BORE, deep, valley, waterAt, shore } from '../world/wild.js'
 import { coastZ, JETTY } from '../world/coast.js'
 import { avenueHeight } from '../world/avenue.js'
-import { riverGround } from '../world/river.js'
+import { riverGround, riverAt } from '../world/river.js'
 
 // Velocidades en m/s. Andando recto y a cielo abierto el paso se va aligerando hasta un trote.
 const STROLL = 1.75, JOG = 3.3, RUN = 6, INDOORS = 1.55
@@ -15,6 +15,8 @@ const RADIUS = 0.3, NARROW = 0.2
 const STEP = 0.5                                   // escalón que se sube andando
 const CLIMB_WALL = 7                               // hasta esta altura se trepa una pared con agarres
 const SEAT = 0.475                                 // cadera del que está sentado sobre la cota del asiento
+
+const FLOAT = 1.35, SWIM = 1.2, CRAWL = 1.95          // nadando: los pies quedan a FLOAT bajo la superficie; brazadas tranquilas y deprisa
 
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
 const angleDelta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
@@ -49,7 +51,7 @@ export class Player
 
     teleport(x, z, heading = Math.PI, y = 0)
     {
-        if(this.lying) this.onRise?.(); this.action = this.seat = this.wall = this.lying = null
+        this.swimming = null; if(this.lying) this.onRise?.(); this.action = this.seat = this.wall = this.lying = null
         this.position.set(x, this.groundAt(x, z, y + 0.6), z)
         this.velocity.set(0, 0, 0)
         this.heading = heading
@@ -74,14 +76,14 @@ export class Player
         const mine = this.minas?.floorAt(x, z, y); if(mine != null) return mine
         const home = this.city?.tram?.floorAt(x, z, y) ?? this.city?.port?.floorAt(x, z, y) ?? this.interiors?.floorAt(x, z, y) ?? this.train?.floorAt(x, z, y) ?? this.lighthouse?.floorAt(x, z, y) ?? this.railway?.floorAt(x, z, y)
         if(home != null) return home
-        if(this.onJetty(x, z)) return 0.34
+        if(y > -0.7 && this.onJetty(x, z)) return 0.34
+        const bridge = this.puentes?.floorAt(x, z, y); if(bridge != null) return bridge
         const deck = this.lands?.deck(x, z); if(deck != null && y > -0.35) return deck
         const wild = wildGround(x, z, y); if(wild != null) return wild + (wild > 0.021 ? this.snow?.footing(x, z, wild) ?? 0 : 0)
         const high = avenueHeight(x, z)
         // sobre la nieve apretada se pisa algo más alto que el suelo
         if(high > 0) return high + (this.snow?.footing(x, z, high) ?? 0)
-        if(this.onJetty(x, z)) return 0.34
-        return this.river?.deck(x, z) ?? riverGround(x, z) + (this.snow?.footing(x, z, 0) ?? 0)
+        return (y > -0.8 ? this.river?.deck(x, z) : null) ?? riverGround(x, z) + (this.snow?.footing(x, z, 0) ?? 0)
     }
     onJetty(x, z) { return Math.abs(x - JETTY.x) < JETTY.hw - 0.05 && z > coastZ(JETTY.x) - 4 && z < coastZ(JETTY.x) - 4 + JETTY.length }
 
@@ -475,6 +477,7 @@ export class Player
         }
         else if(this.action) this.act(dt, state)
         else if(this.wall) this.climb(dt, input, wish, state)
+        else if(this.swimming || this.dive()) this.swim(dt, input, wish, state)
         else this.move(dt, input, wish, state)
 
         this.character.group.rotation.y = this.heading
@@ -490,6 +493,58 @@ export class Player
         // la cabeza acompaña a la cámara
         state.lookYaw = angleDelta(this.heading, camYaw + Math.PI); state.lookPitch = camPitch - 0.22; state.lookFree = this.action || this.wall || this.lying ? 0 : 1
         this.character.update(dt, state)
+    }
+
+    // ── nadar
+    // a qué altura está el agua en un punto (mar, ríos, charcas y lago), o null
+    water(x, z)
+    {
+        const sea = waterAt(x, z); if(sea != null) return sea
+        const r = valley(x, z) ? riverAt(x, z, 16) : null; return r && r.d < r.w + 0.3 ? r.level : null
+    }
+    // ¿cubre? Andando se entra hasta el pecho y ahí se echa a nadar; cayendo, en cuanto el agua lo recoge
+    dive()
+    {
+        const p = this.position; if(this.aboard || this.interiors?.current || this.minas?.within?.(p)) return false
+        const level = this.water(p.x, p.z); if(level === null || p.y > level - (this.grounded ? FLOAT - 0.06 : 0.7) || this.terrain(p.x, p.z, p.y) > level - FLOAT - 0.02) return false
+        const fall = this.velocity.y; this.swimming = { prone: 0, phase: 0.8, t: 0 }; this.grounded = false; this.windup = -1; this.jumpBuffer = 0; this.air = 0
+        if(fall < -3) { this.velocity.y = Math.max(fall * 0.55, -5); this.sound?.('splash'); this.river?.burst?.(p.x, level, p.z, Math.min(1, -fall / 9)) } else this.velocity.y = 0
+        return true
+    }
+    swim(dt, input, wish, state)
+    {
+        const s = this.swimming, p = this.position, v = this.velocity, mag = wish.mag, level = this.water(p.x, p.z), from = { x: p.x, z: p.z }; s.t += dt
+        const land = () => { this.swimming = null; this.grounded = true; v.y = 0; this.fallFrom = p.y; this.air = 0; this.rose = 0; this.steady = 0 }
+        const bed = this.terrain(p.x, p.z, p.y); if(level === null || bed > level - FLOAT + 0.1) { p.y = Math.max(p.y, bed); return land() }
+        // el agua acelera y frena despacio; se avanza a impulsos, con cada patada
+        const kick = 0.8 + 0.45 * smooth(0.72, 0.95, s.phase) * (1 - smooth(0.95, 1, s.phase)) + 0.3 * (1 - smooth(0, 0.35, s.phase)), max = (input.run ? CRAWL : SWIM) * mag * (this.load ?? 1) * (this.weary ?? 1) * lerp(0.55, 1, s.prone) * lerp(1, kick, s.prone)
+        v.x = damp(v.x, wish.x * max, 2.6, dt); v.z = damp(v.z, wish.z * max, 2.6, dt)
+        // flota: sube hacia su sitio y se queda meciéndose
+        const goal = level - FLOAT + Math.sin(s.t * 1.7) * 0.025 + (s.prone > 0.5 ? 0.03 * Math.sin(s.phase * 6.283) : 0); v.y += ((goal - p.y) * 16 - v.y * 5.5) * dt
+        p.x += v.x * dt; p.z += v.z * dt; p.y = Math.max(p.y + v.y * dt, bed)
+        for(let k = 0; k < 2; k++) this.colliders.resolve(p, RADIUS, p.y, 0.1); this.city?.tram?.confine(p, p.y)
+        // orillas a pico y, muy mar adentro, el límite
+        const stop = (x, z) => this.terrain(x, z, p.y) - p.y > STEP || (!valley(x, z) && shore(x, z) < -112 && shore(x, z) < shore(from.x, from.z))
+        if(stop(p.x, p.z)) { if(!valley(p.x, p.z) && shore(p.x, p.z) < -112) this.onDeep?.(); if(!stop(from.x, p.z)) p.x = from.x; else if(!stop(p.x, from.z)) p.z = from.z; else { p.x = from.x; p.z = from.z } }
+        if(dt > 0) { const gx = (p.x - from.x) / dt, gz = (p.z - from.z) / dt; if(Math.hypot(gx, gz) < Math.hypot(v.x, v.z) * 0.9) { v.x = gx; v.z = gz } }
+        // salir a pulso a un muelle, una barca o una orilla alta
+        const dirX = mag > 0 ? wish.x : Math.sin(this.heading), dirZ = mag > 0 ? wish.z : Math.cos(this.heading)
+        if(input.jump && s.t > 0.4) { const o = this.probe(dirX, dirZ, 1.05); if(o && o.top < Infinity && o.top - p.y < 2.7 && o.top > level - 0.3 && this.pull(dirX, dirZ, o, Math.atan2(dirX, dirZ))) { this.swimming = null; this.action.hang = 0.2; return } }
+        this.speed = Math.hypot(v.x, v.z); const moving = mag > 0.1; s.prone = damp(s.prone, moving ? 1 : 0, moving ? 2.4 : 1.7, dt)
+        const before = s.phase; s.phase += dt * lerp(0.42, input.run ? 0.98 : 0.68, s.prone); if(before < 0.3 && s.phase >= 0.3 && s.prone > 0.4) this.sound?.('swim'); s.phase %= 1
+        const diff = moving ? angleDelta(this.heading, Math.atan2(wish.x, wish.z)) : 0, turn = Math.sign(diff) * Math.min(Math.abs(diff), dt * 3.2); this.heading += turn; this.turnRate = damp(this.turnRate, turn / Math.max(dt, 1e-4) * 0.4, 6, dt)
+        this.stroke(s, level, state); this.grounded = false; this.fallFrom = p.y; this.air = 0; state.swim = s
+    }
+    // braza: deslizarse, abrir los brazos, recogerlos al pecho y patada de rana. Parado, se mantiene a flote removiendo el agua
+    stroke(s, level, state)
+    {
+        const p = this.position, h = this.heading, dx = Math.sin(h), dz = Math.cos(h), u = s.phase, k = smooth(0, 1, s.prone), W = Math.PI * 2, put = (ahead, side, y) => ({ x: p.x + dx * ahead + dz * side, y, z: p.z + dz * ahead - dx * side })
+        const key = (list) => { let i = 1; while(i < list.length - 1 && u > list[i][0]) i++; const a = list[i - 1], b = list[i], e = smooth(0, 1, (u - a[0]) / (b[0] - a[0])); return a.slice(1).map((q, n) => lerp(q, b[n + 1], e)) }
+        const hand = key([[0, 1.06, 0.1, -0.16], [0.22, 1.06, 0.12, -0.18], [0.42, 0.8, 0.58, -0.3], [0.58, 0.42, 0.42, -0.42], [0.7, 0.42, 0.12, -0.34], [0.84, 0.72, 0.09, -0.2], [1, 1.06, 0.1, -0.16]])
+        const foot = key([[0, -0.84, 0.1, -0.55], [0.5, -0.84, 0.09, -0.55], [0.72, -0.42, 0.24, -0.66], [0.82, -0.56, 0.5, -0.66], [0.95, -0.84, 0.14, -0.56], [1, -0.84, 0.1, -0.55]])
+        const c = dz, n = dx
+        state.hands = [1, -1].map(e => { const w = s.t * 2.3 + (e > 0 ? 0 : 0.5), a = put(0.3 + 0.1 * Math.sin(w), e * (0.44 + 0.16 * Math.cos(w)), level - 0.34 + 0.05 * Math.sin(w * 2)), b = put(hand[0], e * hand[1], level + hand[2]); return { at: { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k) }, w: 0.96 } })
+        state.legs = [1, -1].map(e => { const w = s.t * 2.9 + (e > 0 ? 0 : Math.PI), a = put(0.05 + 0.2 * Math.sin(w), e * 0.13, level - 1.24 + 0.13 * Math.max(0, Math.cos(w))), b = put(foot[0], e * foot[1], level + foot[2]); return { at: { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k) }, w: 0.97, out: 0.2, pitch: lerp(-0.5, -1.65, k), pole: { x: n * lerp(1, 0.15, k) + c * e * lerp(0.15, 0.75, k), y: lerp(0.3, -0.75, k), z: c * lerp(1, 0.15, k) - n * e * lerp(0.15, 0.75, k) } } })
     }
 
     move(dt, input, wish, state)
@@ -511,7 +566,7 @@ export class Player
         // la nieve honda frena, y contra la ventisca se avanza peor que a favor
         const snow = this.snow, push = snow?.gust() ?? { x: 0, z: 0 }
         const max = pace * (this.load ?? 1) * (this.weary ?? 1) * mag * (1 - clamp(this.slope, -0.3, 0.55) * 0.75) * (brush ? 0.55 : 1) * (1 - clamp(depth - 0.15, 0, 1.2) * 0.45) * (this.windup > 0 ? 0.8 : 1)
-            * (snow && this.grounded ? snow.drag(p.x, p.z, p.y) : 1) * (1 - Math.max(-0.12, -(wish.x * push.x + wish.z * push.z)) * 0.42)
+            * (this.mire = damp(this.mire ?? 1, snow && this.grounded ? snow.drag(p.x, p.z, p.y) : 1, 3.5, dt)) * (1 - Math.max(-0.12, -(wish.x * push.x + wish.z * push.z)) * 0.42)
 
         // inercia: acelerar, frenar y girar llevan su tiempo; en el aire apenas se corrige
         if(this.stun > 0) this.stun -= dt
@@ -609,18 +664,6 @@ export class Player
         if(!this.aboard) for(let k = 0; k < 2; k++) this.colliders.resolve(p, radius, feet, step)
         if(!this.aboard) { this.bore(p, from, radius); this.minas?.confine(p, from, radius) }
         this.train?.confine(p, radius, this.aboard, feet); this.city?.tram?.confine(p, feet); this.lighthouse?.confine(p, radius)
-
-        const free = this.aboard || this.lighthouse?.floorAt(p.x, p.z, p.y) != null
-        if(!free)
-        {
-            // el único límite es el agua: se entra hasta el pecho, y más adentro no (mar, charcas y lago)
-            const sunk = (x, z) => !this.city?.port?.dry(x, z) && this.river?.deck(x, z) == null && !this.onJetty(x, z) && this.lands?.deck(x, z) == null && (deep(x, z) || (valley(x, z) && riverGround(x, z) < -1.75))
-            if(sunk(p.x, p.z) && !sunk(from.x, from.z))
-            {
-                if(!sunk(from.x, p.z)) p.x = from.x; else if(!sunk(p.x, from.z)) p.z = from.z; else { p.x = from.x; p.z = from.z }
-                this.onDeep?.()
-            }
-        }
 
         // un escalón más alto que la rodilla no se sube andando; por una roca empinada tampoco: se prueba a deslizar por un lado
         const steep = (x, z, dx, dz) => { if(p.y > feet + 0.4 || valley(x, z)) return false; return this.terrain(x + dx * 0.9, z + dz * 0.9, feet) - feet > 1.06 }

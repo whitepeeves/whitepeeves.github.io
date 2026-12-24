@@ -78,14 +78,14 @@ export class Mason
         return this
     }
     // entrega las mallas (y su ocultación a distancia)
-    build(parent, { distance = 160, cast = true, items = null } = {})
+    build(parent, { distance = 160, cast = true, items = null, whole = false } = {}) // whole: no simplificar de lejos (piezas sueltas que se perderían)
     {
         const out = []
         for(const [material, o] of this.sets)
         {
             if(!o.i.length) continue
             const g = new THREE.BufferGeometry()
-            g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(o.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3)); g.setIndex(o.i); g.computeBoundingSphere()
+            g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(o.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3)); g.setIndex(o.i); g.computeBoundingSphere(); g.userData.whole = whole
             const mesh = new THREE.Mesh(g, material); mesh.castShadow = cast; mesh.receiveShadow = true; parent.add(mesh); out.push(mesh)
         }
         if(out.length && distance) { const c = out[0].geometry.boundingSphere.center.clone(); parent.updateMatrixWorld?.(true); c.applyMatrix4(parent.matrixWorld); cull(items ?? [{ x: c.x, z: c.z }], out, distance) }

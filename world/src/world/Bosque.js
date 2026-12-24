@@ -149,7 +149,7 @@ export class Bosque
                 // lona a un agua sobre dos palos
                 for(const e of [-1.3, 1.3]) { k.log(wood, [e, -0.2, -2.1], [e, 1.75, -2.1], 0.045, { sides: 7 }); k.log(wood, [e, 1.72, -2.1], [e, 0, -4.3], 0.035, { sides: 7 }) } k.log(wood, [-1.5, 1.74, -2.1], [1.5, 1.74, -2.1], 0.04, { sides: 7 })
                 k.box(cloth, 3, 0.03, 2.82, 0, 0.9, -3.2, { rx: -0.665 }); k.box(cloth, 1.9, 0.07, 0.75, 0.1, 0.05, -3.0, { ry: 0.05, shade: 0.8 })
-            }); k.build(this.scene, { distance: 140, items: [{ x: X, z: Z }] })
+            }); k.build(this.scene, { distance: 140, items: [{ x: X, z: Z }], whole: true })
             const c = Math.cos(turn), s = Math.sin(turn), W = (a, b) => ({ x: X + a * c + b * s, z: Z - a * s + b * c }); this.colliders.boxes.push({ ...W(0, 2.05), hw: 1.1, hd: 0.2, rot: turn, top: Y + 0.4 }, { ...W(-2.1, 0), hw: 0.2, hd: 0.9, rot: turn, top: Y + 0.38 }, { ...W(0, -3.9), hw: 1.4, hd: 0.45, rot: turn, h: Y + 1 }); this.colliders.circles.push({ x: X, z: Z, r: 0.7, top: Y + 0.18 })
         }
         for(const [x, z, turn] of [[-1240, -1080, 0.3], [820, -1560, 1.9]])
@@ -157,7 +157,7 @@ export class Bosque
             const p = at(x, z); if(!p) continue; const [X, Y, Z] = p, k = new Mason(Math.round(Math.abs(x))), W = 6.4, D = 4.6, c = Math.cos(turn), s = Math.sin(turn), at2 = (a, b) => ({ x: X + a * c + b * s, z: Z - a * s + b * c }); this.places.push({ x: X, z: Z })
             // cuatro paredes comidas por el tiempo, más altas en una esquina
             k.at(X, Y - 0.35, Z, turn, () => { const worn = (u, o) => 0.9 + Math.max(0, 1.9 * Math.sin(u * 0.55 + o)) + 0.22 * Math.sin(u * 3.1 + o); k.at(-W / 2, 0, D / 2, 0, () => k.wall(old, W, 2.9, 0.5, { course: 0.22, top: u => worn(u, 0.2), holes: [[2.6, 3.7, 0, 2.6]] })); k.at(-W / 2, 0, -D / 2, 0, () => k.wall(old, W, 2.9, 0.5, { course: 0.22, top: u => worn(u, 1.1) })); for(const e of [-1, 1]) k.at(e * W / 2, 0, D / 2, Math.PI / 2, () => k.wall(old, D, 2.9, 0.5, { course: 0.22, top: u => worn(u, 1.6 + e * 0.5) })); for(let i = 0; i < 16; i++) k.stone(old, k.R(0.25, 0.6), k.R(0.18, 0.34), k.R(0.25, 0.5), k.R(-4.4, 4.4), 0.42, k.R(-3.6, 3.6), { ry: k.R(0, 6) }); k.log(stuff('beam'), [-2.4, 0.45, -1.7], [1.7, 1.7, 1.2], 0.12, { sides: 9 }) })
-            k.build(this.scene, { distance: 190, items: [{ x: X, z: Z }] }); const wall = (a, b, hw, hd) => this.colliders.boxes.push({ ...at2(a, b), hw, hd, rot: turn, h: Y + 1.6 }); wall(-1.9, D / 2, 1.3, 0.25); wall(1.85, D / 2, 1.35, 0.25); wall(0, -D / 2, W / 2, 0.25); wall(-W / 2, 0, 0.25, D / 2); wall(W / 2, 0, 0.25, D / 2)
+            k.build(this.scene, { distance: 190, items: [{ x: X, z: Z }], whole: true }); const wall = (a, b, hw, hd) => this.colliders.boxes.push({ ...at2(a, b), hw, hd, rot: turn, h: Y + 1.6 }); wall(-1.9, D / 2, 1.3, 0.25); wall(1.85, D / 2, 1.35, 0.25); wall(0, -D / 2, W / 2, 0.25); wall(-W / 2, 0, 0.25, D / 2); wall(W / 2, 0, 0.25, D / 2)
         }
     }
 }

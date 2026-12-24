@@ -2,7 +2,7 @@ import { Quitanieves } from './Quitanieves.js'
 import * as THREE from 'three/webgpu'
 import { Fn, If, Loop, attribute, texture, uniformArray, uv, vec2, vec3, vec4, float, int, mix, smoothstep, step, max, min, sin, cos, floor, fract, hash, normalize, positionLocal, positionWorld, positionView, cameraPosition, transformNormalToView, varying } from 'three/tsl'
 import { uniform, refreshAll } from '../engine/Still.js'
-import { eternal, aridity, ashes, waterAt, valley, sample } from './wild.js'
+import { eternal, aridity, ashes, waterAt, valley, sample, slope } from './wild.js'
 import { snow, MAP, mapUV, insideMap, lying, snowTint, outsideCoach } from './snowcover.js'
 import { normalOf } from './materials.js'
 import { day } from './daylight.js'
@@ -48,14 +48,17 @@ export class Snow
             const g = ground.sample(c).level(0), bare = mix(float(0), g.r, step(0.5, g.a)).toVar(), top = max(at(vec2(0)), bare).toVar()
             // lo que levanta menos de una cuarta (bordillos, balasto, losas) es suelo: la nieve lo tapa
             const low = mix(bare, top, step(top.sub(bare), 0.42))
+            // pendiente del suelo: en lo empinado la nieve no se sostiene, y la ladera que sube no es una pared que dé abrigo
+            const dirt = (x, y) => { const s = ground.sample(c.add(vec2(x / MAP, y / MAP))).level(0); return mix(bare, s.r, step(0.5, s.a)) }
+            const lean = vec2(dirt(0.6, 0).sub(dirt(-0.6, 0)), dirt(0, 0.6).sub(dirt(0, -0.6))).div(1.2).toVar(), hold = smoothstep(1.5, 0.85, lean.length())
             const sky = float(0).toVar(), wall = float(0).toVar()
             for(let i = 0; i < 12; i++)
             {
                 const a = i * 2.39996, near = Math.sqrt((i + 0.5) / 12) * 0.42, far = 0.5 + (i % 4) * 0.32
-                sky.addAssign(step(at(vec2(Math.cos(a) * near / MAP, Math.sin(a) * near / MAP)).sub(bare), 0.9))
-                wall.addAssign(smoothstep(0.7, 1.6, at(vec2(Math.cos(a) * far / MAP, Math.sin(a) * far / MAP)).sub(bare)))
+                sky.addAssign(step(at(vec2(Math.cos(a) * near / MAP, Math.sin(a) * near / MAP)).sub(bare).sub(lean.dot(vec2(Math.cos(a) * near, Math.sin(a) * near))), 0.9))
+                wall.addAssign(smoothstep(0.7, 1.6, at(vec2(Math.cos(a) * far / MAP, Math.sin(a) * far / MAP)).sub(bare).sub(lean.dot(vec2(Math.cos(a) * far, Math.sin(a) * far)))))
             }
-            return vec4(low, top, smoothstep(0.3, 1, sky.div(12)), wall.div(12).mul(1.6).min(1))
+            return vec4(low, top, smoothstep(0.3, 1, sky.div(12)).mul(hold), wall.div(12).mul(1.6).min(1))
         })()
         this.composeMap = new THREE.QuadMesh(m)
     }
@@ -96,7 +99,7 @@ export class Snow
         const target = () => { const t = new THREE.RenderTarget(this.pixels, this.pixels, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: false }); return t }
         this.front = target(); this.back = target()
         this.state = texture(this.front.texture)
-        this.origin = uniform(new THREE.Vector2()); this.shift = uniform(new THREE.Vector2()); this.fill = uniform(0); this.fresh = uniform(1)
+        this.origin = uniform(new THREE.Vector2()); this.shift = uniform(new THREE.Vector2()); this.fill = uniform(0); this.fresh = uniform(1); this.pace = uniform(1)
         this.stampA = uniformArray(Array.from({ length: STAMPS }, () => new THREE.Vector4())) // x, z y medio eje (dx, dz)
         this.stampB = uniformArray(Array.from({ length: STAMPS }, () => new THREE.Vector4())) // radio, altura de la suela sobre el suelo, fuerza del borde
         this.count = uniform(0, 'int')
@@ -110,10 +113,11 @@ export class Snow
             const s = take(0, 0).mul(inside).toVar()
             const sunk = s.r.toVar(), rim = s.g.toVar(), pack = s.b.toVar()
             // las paredes demasiado empinadas se desmoronan hacia dentro (la nieve aguanta unos 63°)
+            // y la pisada, apretada, bastante más: la huella conserva su forma en vez de cerrarse sola
             const limit = texel * 2
             const slide = float(0).toVar()
-            for(const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const d = sunk.sub(rim).sub(take(x, y).r.sub(take(x, y).g)); slide.addAssign(d.sub(limit).max(0).sub(d.negate().sub(limit).max(0))) }
-            sunk.subAssign(slide.mul(0.12).mul(inside))
+            for(const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const o = take(x, y), d = sunk.sub(rim).sub(o.r.sub(o.g)), hold = s.b.max(o.b).mul(0.6).add(1).mul(limit); slide.addAssign(d.sub(hold).max(0).sub(d.negate().sub(hold).max(0))) }
+            sunk.subAssign(slide.mul(0.12).mul(this.pace).mul(inside))
             const base = lying(p, snow.map.sample(mapUV(p)).level(0)).toVar()
             const grit = texture(this.noises.perlin, p.mul(2.3)).level(0).r
             Loop({ start: int(0), end: this.count, type: 'int', condition: '<' }, ({ i }) =>
@@ -162,7 +166,7 @@ export class Snow
 
         const level = attribute('ring', 'float'), S = level.exp2().mul(cell), focus = snow.eye.xz
         const centerOf = (s) => floor(focus.div(s.mul(2)).add(0.5)).mul(s.mul(2))
-        const surface = (p) => { const m = snow.map.sample(mapUV(p)).level(0), s = this.stateAt(p), base = lying(p, m); return { m, s, base, top: base.sub(s.r).max(base.mul(0.1).min(0.03)).add(s.g) } }
+        const surface = (p) => { const m = snow.map.sample(mapUV(p)).level(0), s = this.stateAt(p), base = lying(p, m); return { m, s, base, top: base.sub(s.r).max(base.mul(0.1).min(0.03)).add(s.g).mul(insideMap(p)) } } // hacia el borde del mapa adelgaza: sin escalón
         const material = this.material = new THREE.MeshStandardNodeMaterial({ metalness: 0 }); material.userData.live = true // alterna de textura en cada paso de la simulación
         material.userData.snow = false; material.polygonOffset = true; material.polygonOffsetFactor = -1; material.polygonOffsetUnits = -3 // recién cuajada va casi a ras: que no se pelee con el suelo
         const thick = varying(float()), here = varying(vec2()), own = varying(float())
@@ -187,11 +191,18 @@ export class Snow
             return hole.not().and(thick.greaterThan(patchy.mul(0.034).add(0.001))).and(insideMap(here).greaterThan(0.02)).and(far.lessThan(this.reach = cell * 2 ** (rings - 1) * n / 2 * 0.97))
         })()
         // relieve por píxel, a partir de las mismas alturas
-        const h = (p) => { const q = surface(p); return q.m.r.add(q.top) }
         const bump = normalOf('snow')
         const near = smoothstep(26, 8, positionView.length())
         const e = max(float(this.texel * 0.9), positionView.length().mul(0.004))
-        const slope = Fn(() => vec2(h(here.sub(vec2(e, 0))).sub(h(here.add(vec2(e, 0)))), h(here.sub(vec2(0, e))).sub(h(here.add(vec2(0, e))))).div(e.mul(2)))().toVar()
+        // el suelo de los montes son triángulos de 2 m: su pendiente se mide a lo ancho para que la nieve no salga a facetas; la de las huellas, al detalle
+        const land = (p) => snow.map.sample(mapUV(p)).level(0).r, G = 1.05, tall = (p) => surface(p).top
+        const slope = Fn(() =>
+        {
+            const fall = (r) => vec2(land(here.sub(vec2(r, 0))).sub(land(here.add(vec2(r, 0)))), land(here.sub(vec2(0, r))).sub(land(here.add(vec2(0, r))))).div(r * 2)
+            const fine = vec2(tall(here.sub(vec2(e, 0))).sub(tall(here.add(vec2(e, 0)))), tall(here.sub(vec2(0, e))).sub(tall(here.add(vec2(0, e))))).div(e.mul(2))
+            const wide = fall(G).add(fall(G / 2)).mul(0.5)
+            return wide.add(fine)
+        })().toVar()
         const st = this.stateAt(here)
         // rizos que labra el viento, atravesados a su rumbo
         const along = here.dot(snow.wind), sway = texture(this.noises.perlin, here.mul(0.11)).r
@@ -266,7 +277,7 @@ export class Snow
     at(x, z, y = 0, any = false)
     {
         if(this.sheltered && !any || this.weather.depth < 0.001 && eternal(x, z, y) <= 0 || this.covered(x, z, y)) return 0
-        const flat = Math.max(this.weather.depth * (1 - aridity(x, z)) * (1 - ashes(x, z)), eternal(x, z, y) * 0.24)
+        const flat = Math.max(this.weather.depth * (1 - aridity(x, z)) * (1 - ashes(x, z)), eternal(x, z, y) * 0.24) * (y > 0.3 && !valley(x, z) ? 1 - THREE.MathUtils.smoothstep(slope(x, z, 0.8), 0.85, 1.5) : 1) // en lo empinado no se sostiene
         return y < 2 && this.rails ? this.rails.extra(x, z, flat) : flat
     }
     // casas, porches, tren, puentes, agua y orilla del mar
@@ -275,11 +286,12 @@ export class Snow
         const c = this.lastCover ??= { x: 1e9, z: 0, value: false }
         if(Math.abs(c.x - x) + Math.abs(c.z - z) < 0.05) return c.value
         c.x = x; c.z = z
-        return c.value = this.interiors?.floorAt(x, z, y) != null || this.train?.floorAt?.(x, z, y) != null || this.lighthouse?.floorAt(x, z, y) != null || this.railway?.floorAt?.(x, z, y) != null || this.river?.deck(x, z) != null || riverGround(x, z) < -0.3 || !valley(x, z) && (waterAt(x, z) ?? -99) > sample(x, z) - 0.05 || z > coastZ(x) - 2
+        return c.value = this.interiors?.floorAt(x, z, y) != null || this.train?.floorAt?.(x, z, y) != null || this.lighthouse?.floorAt(x, z, y) != null || this.railway?.floorAt?.(x, z, y) != null || this.river?.deck(x, z) != null || this.puentes?.floorAt(x, z, y) != null || riverGround(x, z) < -0.3 || !valley(x, z) && (waterAt(x, z) ?? -99) > sample(x, z) - 0.05 || z > coastZ(x) - 2
     }
     cell(x, z) { return Math.round(x / 0.45) * 100003 + Math.round(z / 0.45) }
     // 0 = sin pisar, 1 = ya hay camino abierto
-    trodden(x, z) { const t = this.packed.get(this.cell(x, z)); return t === undefined ? 0 : Math.max(0, 1 - (this.filled - t) / 0.2) }
+    // (la huella que se está haciendo ahora mismo no cuenta: si no, el paso iría a tirones)
+    trodden(x, z) { const t = this.packed.get(this.cell(x, z)); return t === undefined || this.walked - t.at < 2.5 ? 0 : Math.max(0, 1 - (this.filled - t.filled) / 0.2) }
     // la nieve apretada bajo la suela aguanta algo de peso
     footing(x, z, y) { const d = this.at(x, z, y); return d < 0.02 ? 0 : d * 0.16 }
     // freno al andar: abrirse paso cuesta, volver por la propia huella mucho menos
@@ -330,7 +342,7 @@ export class Snow
         const mx = (x + t.x) / 2, mz = (z + t.z) / 2, ux = dx / d, uz = dz / d; t.x = x; t.z = z; t.side *= -1; const depth = this.at(mx, mz, y, true); if(depth < 0.006) return
         const s = t.side * gauge; this.stamp(mx + uz * s, mz - ux * s, ux * r * 1.35, uz * r * 1.35, r * 1.05, depth * 0.08)
         // hasta media caña se levanta el pie; de ahí en adelante, se arrastra
-        const plough = THREE.MathUtils.smoothstep(depth, 0.05, 0.22) * (0.52 + Math.random() * 0.16), sway = (Math.random() - 0.5) * r * 0.5; if(plough > 0.02) for(const k of [-1, 1]) this.stamp(mx + uz * (gauge * k + sway), mz - ux * (gauge * k + sway), dx * 0.56, dz * 0.56, r * (0.95 + Math.random() * 0.35), depth * (1 - plough), 0.9)
+        const plough = THREE.MathUtils.smoothstep(depth, 0.05, 0.22) * (0.56 + Math.random() * 0.06), sway = (Math.random() - 0.5) * r * 0.25; if(plough > 0.02) for(const k of [-1, 1]) this.stamp(mx + uz * (gauge * k + sway), mz - ux * (gauge * k + sway), dx * 0.56, dz * 0.56, r * (1.05 + Math.random() * 0.12), depth * (1 - plough), 0.9)
     }
     // rodada de una rueda: una línea seguida
     rut(who, x, z, y, r = 0.055)
@@ -343,26 +355,27 @@ export class Snow
     feet(player, dt)
     {
         const bones = this.feetBones ??= ['L', 'R'].map(s => ({ foot: player.character.model.getObjectByName(`Bip01_${s}_Foot`), toe: player.character.model.getObjectByName(`Bip01_${s}_Toe0`), at: new THREE.Vector3(), tip: new THREE.Vector3(), down: false }))
-        const p = player.position, depth = this.at(p.x, p.z, p.y), ground = player.groundAt(p.x, p.z), c = Math.cos(player.heading), s = Math.sin(player.heading)
+        this.walked = (this.walked ?? 0) + dt; const p = player.position, depth = this.at(p.x, p.z, p.y), c = Math.cos(player.heading), s = Math.sin(player.heading)
         if(!bones[0].foot) return
         for(const b of bones) { b.foot.getWorldPosition(b.at); if(b.toe) b.toe.getWorldPosition(b.tip); else b.tip.set(b.at.x + s * 0.14, b.at.y - 0.06, b.at.z + c * 0.14) }
-        if(player.grounded && !player.riding) { const low = Math.min(bones[0].at.y, bones[1].at.y) - p.y; this.ankles = THREE.MathUtils.clamp(this.ankles === null ? low : Math.min(this.ankles + dt * 0.02, low), 0.06, 0.14) } // al sentarse, trepar o saltar el tobillo baja mucho: que no se quede con esa medida
+        if(player.grounded && !player.riding) { const low = Math.min(...bones.map(b => b.at.y - (b.ground = player.groundAt(b.at.x, b.at.z)))); this.ankles = THREE.MathUtils.clamp(this.ankles === null ? low : Math.min(this.ankles + dt * 0.02, low), 0.06, 0.14) } // al sentarse, trepar o saltar el tobillo baja mucho: que no se quede con esa medida
         if(player.grounded && !player.riding && !player.seat) this.trace(this.mine ??= {}, p.x, p.z, p.y, 0.07, 0.095, 0.16)
         if(depth < 0.006 || player.riding) return
         for(const b of bones)
         {
-            const lift = Math.max(0, b.at.y - (this.ankles ?? 0.1) - ground) + this.footing(p.x, p.z, p.y), dx = b.tip.x - b.at.x, dz = b.tip.z - b.at.z, l = Math.hypot(dx, dz) || 1
+            // cada bota, sobre el suelo que tiene debajo: en cuesta no es el mismo que el del cuerpo
+            const ground = b.ground = player.groundAt(b.at.x, b.at.z), lift = Math.max(0, b.at.y - (this.ankles ?? 0.1) - ground) + this.footing(p.x, p.z, p.y), dx = b.tip.x - b.at.x, dz = b.tip.z - b.at.z, l = Math.hypot(dx, dz) || 1
             const sole = 0.095, ux = dx / l * sole, uz = dz / l * sole, touching = lift < depth
             // pie hundido: media suela por cada lado del centro de la bota
             if(touching) this.stamp(b.at.x + ux * 0.6, b.at.z + uz * 0.6, ux, uz, 0.062 + Math.min(0.035, depth * 0.1), lift)
             const landed = touching && !b.down
-            if(landed || touching && player.speed > 0.5) this.packed.set(this.cell(b.at.x, b.at.z), this.filled)
+            if(landed || touching && player.speed > 0.5) { const c = this.cell(b.at.x, b.at.z), o = this.packed.get(c); this.packed.set(c, { filled: this.filled, at: o && this.walked - o.at > 2.5 ? o.at : o?.at ?? this.walked }) }
             // al sacar o meter el pie saltan terrones y polvo de nieve
             if((landed || b.down && !touching) && player.speed > 0.6) this.puff(b.at.x, ground + depth, b.at.z, player, depth)
             b.down = touching
         }
         // caer de un salto abre un hoyo
-        if(player.grounded && this.airborne > 0.25) { this.stamp(p.x, p.z, 0.02, 0, 0.24, depth * 0.45, 1.6); for(let i = 0; i < 5; i++) this.puff(p.x, ground + depth, p.z, player, depth * 1.6) }
+        if(player.grounded && this.airborne > 0.25) { this.stamp(p.x, p.z, 0.02, 0, 0.24, depth * 0.45, 1.6); for(let i = 0; i < 5; i++) this.puff(p.x, p.y + depth, p.z, player, depth * 1.6) }
         this.airborne = player.grounded ? 0 : (this.airborne ?? 0) + dt
         if(this.packed.size > 6000) for(const k of [...this.packed.keys()].slice(0, 2000)) this.packed.delete(k)
     }
@@ -377,7 +390,9 @@ export class Snow
 
     update(dt, { camera, player, focus, wind, train, animals, gente, indoors, elapsed })
     {
-        const w = this.weather, p = focus, ground = focus.y ?? 0, high = THREE.MathUtils.smoothstep(camera.position.y, 12, 26)
+        const w = this.weather, p = focus, ground = focus.y ?? 0
+        // nieve perpetua aquí o a unos pasos: cumbres y también las tierras frías a ras de mar
+        let high = 0; for(const [a, b] of [[0, 0], [22, 0], [-22, 0], [0, 22], [0, -22]]) high = Math.max(high, eternal(p.x + a, p.z + b, valley(p.x + a, p.z + b) ? 0 : sample(p.x + a, p.z + b)))
         this.sheltered = !!indoors || player.riding
         this.filled = (this.filled ?? 0) + (w.fall * 0.0042 + Math.max(0, wind.gust * wind.force - 0.9) * 0.0022) * dt
         const depth = Math.max(w.depth, high * 0.24)
@@ -408,7 +423,7 @@ export class Snow
             for(const q of gente?.wheels ?? []) if(close(q)) this.rut(q, q.x, q.z, q.y)
             const now = this.stamps.splice(0, STAMPS)
             // con lo que sobra, las que vuelven a la vista, menos la nieve que haya caído desde entonces
-            while(now.length < STAMPS && this.late?.length) { const e = this.late.shift(), c = e[5] + this.laid - e[7]; if(c < w.depth * 0.9 || w.depth < 0.01) now.push([e[0], e[1], e[2], e[3], e[4], c, e[6]]) }
+            while(now.length < STAMPS && this.late?.length) { const e = this.late.shift(), c = e[5] + this.laid - e[7]; if(c < Math.max(w.depth, high * 0.24) * 0.9) now.push([e[0], e[1], e[2], e[3], e[4], c, e[6]]) }
             now.forEach(([x, z, dx, dz, r, y, k], i) => { this.stampA.array[i].set(x, z, dx, dz); this.stampB.array[i].set(r, y, k, 0) })
             this.count.value = now.length
 
@@ -417,7 +432,7 @@ export class Snow
             const jumped = Math.abs(ox - o.x) > this.size || Math.abs(oz - o.y) > this.size
             this.fresh.value = !this.running || jumped ? 1 : 0; if(this.fresh.value || !this.seen) this.recall(ox, oz, null); else if(Math.hypot(ox - this.seen.x, oz - this.seen.z) > 1.2) this.recall(ox, oz, this.seen); this.running = true
             o.set(ox, oz)
-            this.fill.value = Math.min(0.02, (w.fall * 0.0026 + Math.max(0, wind.gust * wind.force - 0.9) * 0.0034) * dt); this.laid = (this.laid ?? 0) + this.fill.value
+            this.fill.value = Math.min(0.02, (Math.max(w.fall, high * (this.peakFall ?? 0)) * 0.0026 + Math.max(0, wind.gust * wind.force - 0.9) * 0.0034) * dt); this.laid = (this.laid ?? 0) + this.fill.value; this.pace.value = Math.min(2, dt * 60) // se desmorona igual de deprisa a 30 que a 144 fotogramas
             const r = this.renderer, saved = THREE.RendererUtils.resetRendererState(r)
             r.setRenderTarget(this.back); this.simulate.render(r)
             THREE.RendererUtils.restoreRendererState(r, saved)

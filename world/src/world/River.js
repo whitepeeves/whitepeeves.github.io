@@ -488,6 +488,13 @@ export class River
         return r && r.d < r.w + 0.3 ? Math.max(0, r.level - position.y) : 0
     }
 
+    // chapuzón
+    burst(x, level, z, force)
+    {
+        const ring = this.rings.reduce((a, b) => a.age > b.age ? a : b); ring.age = 0; ring.mesh.position.set(x, level + 0.02, z)
+        for(let i = 0; i < 16 + force * 26 && this.drops.length < 60; i++) { const a = Math.random() * 6.283, r = 0.6 + Math.random() * 2.2 * force; this.drops.push({ p: new THREE.Vector3(x + Math.cos(a) * 0.25, level, z + Math.sin(a) * 0.25), v: new THREE.Vector3(Math.cos(a) * r, 1.6 + Math.random() * 3.2 * force, Math.sin(a) * r), level }) }
+    }
+
     update(dt, player)
     {
         this.drift(dt, player)

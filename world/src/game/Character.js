@@ -3,7 +3,7 @@ import { materialColor, normalWorld, vec3 } from 'three/tsl'
 import { uniform } from '../engine/Still.js'
 
 const damp = (current, target, lambda, dt) => THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt))
-const clamp = THREE.MathUtils.clamp, clamp01 = v => clamp(v, 0, 1)
+const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, clamp01 = v => clamp(v, 0, 1)
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0)
 const A = V(), B = V(), C = V(), T = V(), ab = V(), ac = V(), at = V(), axis = V(), q1 = Q(), q2 = Q(), q3 = Q()
 
@@ -174,6 +174,10 @@ export class Character
         this.pitch = damp(this.pitch, clamp((state.accel ?? 0) * 0.016 + (state.slope ?? 0) * 0.32 * clamp01(v), -0.16, 0.24) - (state.brace ?? 0) * 0.2 /* contra la ventisca, el cuerpo se echa hacia el viento */, 6, dt)
         this.body.rotation.z = this.lean * free * (1 - (state.lie ?? 0)); this.body.rotation.x = this.pitch * free * (1 - (state.lie ?? 0)) - (state.lie ?? 0) * Math.PI / 2
 
+        // nadando el cuerpo se tiende boca abajo girando por la cadera, que queda casi a flote
+        const w1 = this.afloat = damp(this.afloat ?? 0, state.swim ? 1 : 0, 7, dt), tip = lerp(0.12, 1.06, state.swim ? (this.prone = state.swim.prone) : this.prone ?? 0) * w1
+        this.body.rotation.x += tip; this.body.position.set(0, w1 > 0.002 ? w1 * (this.prone ?? 0) * 0.62 : 0, w1 > 0.002 ? -0.9 * Math.sin(tip) : 0)
+
         // rodillas: muelle amortiguado
         this.squatV += (-this.squat * 130 - this.squatV * 17) * dt; this.squat = clamp(this.squat + this.squatV * dt, -0.02, 0.42)
         this.react(dt, state, free)
@@ -194,6 +198,8 @@ export class Character
         this.look.yaw = damp(this.look.yaw, clamp(state.lookYaw ?? 0, -1.15, 1.15) * rest * k, 5, dt)
         this.look.pitch = damp(this.look.pitch, clamp(state.lookPitch ?? 0, -0.45, 0.45) * rest * k, 5, dt)
         for(const [b, s] of [[this.chest, 0.14], [this.neck, 0.36], [this.head, 0.44]]) { turnBone(b, UP, this.look.yaw * s); turnBone(b, right(group), this.look.pitch * s) }
+
+        if(this.afloat > 0.02) { const up = -(this.prone ?? 0) * this.afloat; turnBone(this.chest, right(group), up * 0.12); turnBone(this.neck, right(group), up * 0.42); turnBone(this.head, right(group), up * 0.4) } // la cara, fuera del agua
 
         // el tronco se echa sobre la mano que apoya
         this.bow = damp(this.bow ?? 0, state.bow ?? 0, 13, dt); this.bank = damp(this.bank ?? 0, state.bank ?? 0, 13, dt)
@@ -229,7 +235,7 @@ export class Character
         {
             const want = state.legs?.[i]; if(!want || want.w < 0.01) return
             const out = i ? -1 : 1, goal = V().copy(want.at); goal.y += this.ankle
-            const pole = front.clone().multiplyScalar(1 - (want.out ?? 0) * 0.65).addScaledVector(side, out * (0.12 + (want.out ?? 0))).addScaledVector(UP, 0.35)
+            const pole = want.pole ? V().set(want.pole.x, want.pole.y, want.pole.z) : front.clone().multiplyScalar(1 - (want.out ?? 0) * 0.65).addScaledVector(side, out * (0.12 + (want.out ?? 0))).addScaledVector(UP, 0.35)
             const pitch = want.pitch ?? 0, flat = turn.clone().multiply(this.flat[i]); q2.setFromAxisAngle(side, -pitch); flat.premultiply(q2)
             // de puntillas, el talón sube para que la punta siga en su sitio
             if(pitch < 0) goal.y += Math.sin(-pitch) * 0.13

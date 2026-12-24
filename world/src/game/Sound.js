@@ -125,6 +125,8 @@ export class Sound
     {
         if(!this.ready) return
         const r = 0.9 + Math.random() * 0.2, out = this.master
+        if(kind === 'swim') { this.puff({ f: 520 * r, sweep: 1500, q: 0.7, gain: 0.13, attack: 0.12, decay: 0.34, out }); this.tone({ f: 360 * r, to: 760 * r, gain: 0.018, decay: 0.09, delay: 0.2, out }); return }
+        if(kind === 'splash') { this.puff({ f: 420 * r, sweep: 2100, q: 0.5, gain: 0.5, attack: 0.008, decay: 0.55, out }); this.puff({ f: 2600 * r, q: 0.6, gain: 0.16, attack: 0.04, decay: 0.5, delay: 0.06, out }); for(let i = 0; i < 4; i++) this.tone({ f: (300 + i * 90) * r, to: (700 + i * 160) * r, gain: 0.03, decay: 0.09, delay: 0.16 + i * 0.09, out }); return }
         this.puff({ f: 1900 * r, q: 0.7, gain: kind === 'jump' ? 0.05 : 0.07, attack: 0.03, decay: 0.12, out })
         if(kind === 'grab' || kind === 'hop') { this.puff({ f: 480 * r, q: 1.4, gain: 0.16, decay: 0.05, delay: 0.05, out }); this.puff({ f: 2600 * r, q: 0.9, gain: 0.05, attack: 0.02, decay: 0.14, delay: 0.09, out }) }
         if(kind === 'dress') { this.puff({ f: 1300 * r, q: 0.6, gain: 0.1, attack: 0.05, decay: 0.2, out }); this.puff({ f: 2400 * r, q: 0.8, gain: 0.06, attack: 0.03, decay: 0.12, delay: 0.16, out }) }
@@ -151,7 +153,7 @@ export class Sound
         if(world.interiors.current) return 'wood'
         if(player.lighthouse?.floorAt(x, z, y) != null) return y > 16 && player.lighthouse.room(player.position) ? 'wood' : 'stone'
         if(player.brushing) return 'snow'
-        if(player.railway?.floorAt(x, z) != null || player.aboard) return 'wood'
+        if(player.railway?.floorAt(x, z) != null || player.aboard || player.puentes?.floorAt(x, z, y) != null) return 'wood'
         if(world.train.station.floorAt(x, z) != null) return /despacho|correos/.test(world.train.station.roomId) ? 'wood' : 'stone'
         if(!valley(x, z))
         {

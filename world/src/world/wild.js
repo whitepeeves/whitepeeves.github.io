@@ -5,8 +5,8 @@ import { coastZ } from './coast.js'
 import { trackSamples } from './shapes.js'
 import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS, PARCELAS } from '../config.js'
 import { esculpir, sueloMina, explanadas } from './bocaminas.js'
-import { GRID, CORE, LANDS, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST, marsh, redwood, river } from './island.js'
-export { GRID, CORE, marsh, redwood, river, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
+import { GRID, CORE, LANDS, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST, marsh, redwood, river, BRIDGES } from './island.js'
+export { GRID, CORE, BRIDGES, marsh, redwood, river, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
 
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const { x0, z0, cell, w, h } = GRID, N = w * h, W = (w - 1) / 2 + 1, H = (h - 1) / 2 + 1

@@ -36,6 +36,9 @@ El mundo mide unos 4,1 × 3 km: la isla de siempre (1,9 × 1,4 km) y, alrededor,
 - `src/world/wild.js` lee ese archivo y responde al resto del juego: `sample(x, z)` (altura), `shore(x, z)` (metros a la orilla), `waterAt`, `deep`, `clear`, `slope`, `trailGap`.
 - **Las tierras nuevas** (`LANDS`, `RIAS`, `TOWNS`, `NEW_*` en `island.js`): ciénaga, secuoyas, Sierra Blanca, Gran Cañón y los llanos. Sin trenes y con pocas cosas, a propósito. `fresh(x, z)` dice si un punto es de ellas.
 - `Bosque.js` las llena: de lejos los árboles son siluetas y, cerca de la cámara, árboles de verdad; matas, flores, juncos, cactus y peñas brotan de una semilla por celda, sin cargar nada. Para ampliar más el mapa basta con añadir tierras al plano.
+- `Puentes.js`: los puentes (`BRIDGES` en `island.js`), con su tablero, pilotes y baranda. Las sendas acaban justo en sus puntas.
+- **Nadar** (`dive`, `swim` y `stroke` en `Player.js`): donde cubre se nada, en ríos, lagos y mar; Mayúsculas, más deprisa; saltar junto a un muelle, para subirse.
+- **Nieve** (`Snow.js`): huellas y espesor también en las tierras frías a ras de mar. En lo empinado no se sostiene.
 - `Sea.js` cubre cualquier costa con una malla que se afina en la orilla; en los ríos (`river(x, z)`) no hay olas.
 - `wildnodes.js` repite para los sombreadores los biomas y la línea de nieve de `island.js`: si cambias unos, cambia los otros. También lleva la luz de los túneles.
 - `Mountains.js`: malla en teselas de 2, 4 y 8 m que se construyen al acercarse, y el material de toda la isla (unas 13 texturas de las 16 que admite WebGPU).

@@ -28,6 +28,7 @@ import { Desert } from './world/Desert.js'
 import { aridity, coldness, tunnelOf, TRAILS, PADS, loadIsland } from './world/wild.js'
 import { Mountains } from './world/Mountains.js'
 import { Bosque } from './world/Bosque.js'
+import { Puentes } from './world/Puentes.js'
 import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
 import { Lighthouse } from './world/Lighthouse.js'
@@ -213,6 +214,7 @@ async function main()
     const railway = new Railway({ scene, colliders, assets })
     const tunnels = new Tunnels({ scene, colliders, assets, noises }), highlands = new Highlands({ scene, colliders, assets, vegetation, vapour, interiors })
     const prairie = new Prairie({ scene, wind, quality, sunDirection, environment: assets.environment }), desert = new Desert({ scene, colliders, assets, wind, vapour, interiors, skin: horizonte.material })
+    const puentes = new Puentes({ scene, colliders })
     const bosque = new Bosque({ scene, colliders, assets, vegetation, highlands, prairie, desert })
     new Fields({ scene, colliders, wind, assets })
     const lands = new Lands({ scene, colliders, assets, vapour, vegetation, noises, interiors })
@@ -221,7 +223,7 @@ async function main()
     // ── Personaje, cámara, controles
     setProgress(0.78, 'Despertando al personaje…')
     const player = new Player({ scene, colliders, model: assets.hero })
-    player.river = river
+    player.river = river; player.puentes = puentes
     player.interiors = interiors; player.lighthouse = lighthouse; player.railway = railway
     player.teleport(SPAWN.x, SPAWN.z, Math.PI)
     const cameraRig = new CameraRig(camera)
@@ -230,8 +232,8 @@ async function main()
     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
     const train = new Train({ scene, colliders, vapour, railway })
     const snow = new Snow({ scene, renderer, noises, quality, weather, vapour, track: train.lines.map(l => l.track) })
-    player.snow = snow; animals.snow = snow; train.interiors = interiors; interiors.train = train; Object.assign(snow, { interiors, river, train, lighthouse, railway })
-    player.lands = lands; player.onDeep = () => { if(elapsed - (state.deep ?? -99) > 25) { state.deep = elapsed; ui.toast('El agua cubre: mejor dar la vuelta') } }
+    player.snow = snow; animals.snow = snow; train.interiors = interiors; interiors.train = train; Object.assign(snow, { puentes, interiors, river, train, lighthouse, railway })
+    player.lands = lands; player.onDeep = () => { if(elapsed - (state.deep ?? -99) > 25) { state.deep = elapsed; ui.toast('Mar abierto: mejor volver hacia la costa') } }
     player.train = train; player.camera = camera
     const toys = new Toys({ scene, colliders, assets, player })
     const gente = new Gente({ scene, colliders, player, interiors, train, vapour, lamps: lampPosts }); gente.weather = weather
@@ -615,7 +617,7 @@ async function main()
     const place = placeVisible(scene); keepStill(renderer, scene)
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { THREE, bosque, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
+    window.__mundo = { THREE, bosque, puentes, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
 }
 
 main().catch((err) =>

@@ -154,6 +154,16 @@ export const SOLARES = [
     { x: 143, z: 80, rot: -2.1, barrio: 'la Aldea del este' }, { x: -78, z: 21, rot: Math.PI, barrio: 'el camino de la granja' }, { x: 28, z: -61, rot: -Math.PI / 2, barrio: 'el camino del molino' }, { x: 98, z: 85, rot: Math.PI, barrio: 'la salida de la Calle Mayor' },
 ]
 
+// Parcelas en venta, donde el jugador puede hacerse una casa (world/Tierras.js). ver: hacia dónde mira la puerta
+export const PARCELAS = [
+    { id: 'pinar', nombre: 'El Pinar', donde: 'junto al refugio', x: -19, z: -46, ver: [-8, -30], precio: 90 }, { id: 'ribera', nombre: 'La Ribera', donde: 'al lado del río, cerca de la Calle Mayor', x: 60, z: 23, ver: [44, 10], precio: 120 },
+    { id: 'eras', nombre: 'Las Eras', donde: 'camino de la Granja del sur', x: -42, z: 70, ver: [-26, 78], precio: 100 }, { id: 'poniente', nombre: 'El Poniente', donde: 'pasada la Granja del oeste', x: -144, z: 66, ver: [-124, 62], precio: 80 },
+    { id: 'tahona', nombre: 'La Tahona Vieja', donde: 'camino del Molino del norte', x: 16, z: -89, ver: [10, -110], precio: 100 }, { id: 'espejo', nombre: 'Orilla del Espejo', donde: 'en la Villa del Lago, con vistas al agua', x: 300, z: 31, ver: [320, 0], precio: 220 },
+    { id: 'castillo', nombre: 'Al pie del castillo', donde: 'entre la Villa del Lago y las ruinas', x: 274, z: -34, ver: [290, -20], precio: 180 }, { id: 'playa', nombre: 'La Caracola', donde: 'en Seagull Beach, frente al mar', x: 24, z: 144, ver: [24, 170], precio: 200 },
+    { id: 'vinas', nombre: 'Las Viñas', donde: 'entre los viñedos de La Bodega', x: 441, z: -30, ver: [429, 0], precio: 160 }, { id: 'viento', nombre: 'El Viento', donde: 'debajo de Los Molinos', x: 423, z: -70, ver: [425, -92], precio: 110 },
+    { id: 'prado', nombre: 'Prado Hondo', donde: 'en Prado Alto, al otro lado de la cordillera', x: -5, z: -525, ver: [-8, -506], precio: 120 }, { id: 'ensanche', nombre: 'El Ensanche', donde: 'a las afueras de Iron Bay', x: 692, z: 84, ver: [712, 60], precio: 300 },
+].map(p => ({ ...p, rot: Math.atan2(p.ver[0] - p.x, p.ver[1] - p.z) }))
+
 // Castillo en ruinas sobre el lago
 export const CASTLE = { x: 249, z: -66, w: 34, d: 28 }
 // Embarcadero del lago: desde la orilla oeste hacia dentro

@@ -4,7 +4,7 @@ import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, te
 import { uniform } from '../engine/Still.js'
 import { day } from './daylight.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
-import { WORLD_RADIUS, FIELDS, PENS, CASTLE } from '../config.js'
+import { WORLD_RADIUS, FIELDS, PENS, CASTLE, PARCELAS } from '../config.js'
 import { cells, cull } from './Chunks.js'
 import { coastZ, SAND } from './coast.js'
 import { insideAvenue } from './avenue.js'
@@ -88,7 +88,8 @@ export class Vegetation
                 if(Math.hypot(k.x - x, k.z - z) < k.r) { ok = false; break }
             if(ok) out.push({ x, z, rand: rand() })
         }
-        return out
+        // al final, para que el resto del bosque no cambie de sitio: nada dentro de las parcelas en venta
+        return out.filter(o => !PARCELAS.some(p => Math.hypot(p.x - o.x, p.z - o.z) < (minDistance > 2.5 ? 10 : 7.8)))
     }
 
     swayNode(heightFrom, heightTo, amplitude)

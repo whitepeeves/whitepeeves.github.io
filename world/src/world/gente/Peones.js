@@ -6,6 +6,15 @@ const LOOKS = [['m', 'Construction_Male_06', 'Baltasar'], ['m', 'Wood_Male_01', 
     ['m', 'Delivery_Male_01', 'Fermín Jr.'], ['m', 'Male_Adult_13', 'Eusebio'], ['f', 'Female_Adult_07', 'Casilda'], ['m', 'Construction_Male_02', 'Ponciano'], ['m', 'Male_Adult_05', 'Aniceto'], ['f', 'Female_Adult_09', 'Fabiola']]
 const BUILD_HOURS = 3 // horas de juego que tarda un peón en levantar el campamento
 
+// un paso hacia el sitio; al llegar, se pone a lo suyo. Devuelve si ya está allí
+export function caminar(p, goal, clip, dt, tool)
+{
+    const dx = goal.x - p.x, dz = goal.z - p.z, r = Math.hypot(dx, dz); p.tool = tool
+    if(r > 0.15) { const aim = Math.atan2(dx, dz); p.yaw += Math.atan2(Math.sin(aim - p.yaw), Math.cos(aim - p.yaw)) * Math.min(1, dt * 6); p.speed = Math.min(1.25, r * 2); const k = Math.min(1, p.speed * dt / r); p.x += dx * k; p.z += dz * k; p.body.play('andar', { fade: 0.3 }); return false }
+    if(!clip) return true
+    p.speed = 0; const w = goal.rot - p.yaw; p.yaw += Math.atan2(Math.sin(w), Math.cos(w)) * Math.min(1, dt * 5); if(p.body.name !== clip || p.body.done) p.body.play(clip, { fade: 0.4, again: true }); return true
+}
+
 export class Peones
 {
     constructor({ gente, trabajos, vida, player })
@@ -17,7 +26,7 @@ export class Peones
     far(site) { return Math.hypot(site.x, site.z) > 130 }
     camped(id) { return (this.vida.campos[id] ?? 0) >= 1 }
     // lo que sacan y cuestan por turno
-    yields(site) { return !this.far(site) || this.camped(site.id) ? [14, 15] : [12, 13] }
+    yields(site) { const [a, b] = !this.far(site) || this.camped(site.id) ? [14, 15] : [12, 13], own = this.vida.fincas[site.id] !== undefined ? 4 : 0; return [a + own, b + own] } // en lo propio no hay que dar parte al dueño
 
     hire(site)
     {
@@ -47,6 +56,7 @@ export class Peones
             return { sitio: id, n, nombre, sexo, avatar, body, size, dye: [0, 0, 0, 0], x: site.x, y: site.y, z: site.z, yaw: 0, speed: 0, tool: null, d: 1e9, placed: false, clock: Math.random() * 9 }
         }).filter(Boolean)
         for(const [id, k] of Object.entries(this.vida.campos)) { const s = this.site(id); if(s) this.trabajos.showCamp(s, k) }
+        this.tierras?.sync()
     }
     // dónde le toca trabajar a cada uno
     spot(p, site)
@@ -60,7 +70,7 @@ export class Peones
     // el reloj de la partida: turnos cumplidos, cobros y obra del campamento
     clockTo(hour)
     {
-        const was = this.hour; this.hour = hour; if(was === null || !this.trabajos.ready) return
+        this.tierras?.clockTo(hour); const was = this.hour; this.hour = hour; if(was === null || !this.trabajos.ready) return
         const passed = (hour - was + 24) % 24; if(passed <= 0 || passed > 13) return
         let sold = 0, paid = 0
         for(let left = passed, h = was; left > 1e-6; )
@@ -80,6 +90,7 @@ export class Peones
 
     update(dt, eye, seen, hour)
     {
+        this.tierras?.update(dt, eye, seen, hour)
         for(const p of this.list)
         {
             const site = this.site(p.sitio); p.d = Math.hypot(site.x - eye.x, site.z - eye.z)
@@ -93,9 +104,7 @@ export class Peones
             else if(building) { goal = { ...site.camp.at(-1.75, 1.8), rot: site.camp.rot - Math.PI / 2 }; clip = 'clavar'; tool = 'martillo' }
             else { goal = this.spot(p, site); clip = site.tipo === 'mina' ? 'cortar' : p.n % 2 ? 'cavar' : 'rastrillar'; tool = site.tipo === 'mina' ? 'pico' : p.n % 2 ? 'azada' : 'rastrillo' }
             if(!p.placed) { p.x = goal.x; p.z = goal.z; p.yaw = goal.rot; p.placed = true }
-            const dx = goal.x - p.x, dz = goal.z - p.z, r = Math.hypot(dx, dz)
-            if(r > 0.15) { const aim = Math.atan2(dx, dz); p.yaw += Math.atan2(Math.sin(aim - p.yaw), Math.cos(aim - p.yaw)) * Math.min(1, dt * 6); p.speed = Math.min(1.25, r * 2); p.x += dx / r * p.speed * dt; p.z += dz / r * p.speed * dt; p.body.play('andar', { fade: 0.3 }); p.tool = tool }
-            else { p.speed = 0; const w = goal.rot - p.yaw; p.yaw += Math.atan2(Math.sin(w), Math.cos(w)) * Math.min(1, dt * 5); p.tool = tool; if(p.body.name !== clip || p.body.done) p.body.play(clip, { fade: 0.4, again: true }) }
+            caminar(p, goal, clip, dt, tool)
             p.y = this.player.terrain(p.x, p.z, site.y + 0.5)
             p.d = Math.hypot(p.x - eye.x, p.z - eye.z); if(p.d < 72) seen.push(p)
         }

@@ -316,6 +316,10 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 #rescate { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 2rem; text-align: center; background: #0b1512; color: #e8e2c8; font: 1.25rem/1.5 Georgia, serif; transition: opacity 0.9s ease; }
 #rescate.fuera { opacity: 0; pointer-events: none; }
 
+#ventana .alzado { display: block; width: 100%; max-width: 380px; margin: 8px auto; border-radius: 12px; border: 1px solid rgba(90, 60, 30, .3); }
+#ventana .tonos { display: flex; justify-content: center; gap: 9px; margin: 6px 0; } #ventana .tonos button { width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(90, 60, 30, .35); cursor: pointer; } #ventana .tonos button.on { border-color: #3d2c1a; box-shadow: 0 0 0 3px #e2b94e; }
+#map .k5 { background: #2f78c4; } #map .k6 { background: #3f8f4a; }
+
 /* Portfolio de Santi */
 #portfolio { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 14px; background: rgba(20, 28, 12, .55); backdrop-filter: blur(4px); z-index: 14; }
 #portfolio[hidden] { display: none; }

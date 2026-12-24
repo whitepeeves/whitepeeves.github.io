@@ -97,13 +97,16 @@ function place(d)
     if(d.vida) s.vida = living(d.vida)
     return JSON.stringify(s)
 }
-// lo que recuerda cada vecino: { v: { id: [amistad, chispa, veces, día, juntos] }, obra, t }
+// lo que recuerda cada vecino: { v: { id: [amistad, chispa, veces, día, juntos, capítulos de su historia] }, yo, obra, t }
 function people(d)
 {
     const int = (v, hi) => { if(!Number.isInteger(v) || v < 0 || v > hi) throw new Fail(400, 'Datos no válidos.'); return v }, out = { v: {}, obra: 0, t: Date.now() }
     if(!d.v || typeof d.v !== 'object' || Array.isArray(d.v)) throw new Fail(400, 'Datos no válidos.'); const list = Object.entries(d.v); if(list.length > 200) throw new Fail(400, 'Datos no válidos.')
-    for(const [id, r] of list) { if(!/^[\p{Ll}\d_]{1,24}$/u.test(id) || !Array.isArray(r) || r.length !== 5) throw new Fail(400, 'Datos no válidos.'); out.v[id] = [int(r[0], 100), int(r[1], 100), int(r[2], 1e6), int(r[3], 1e6), int(r[4], 1)] }
-    if(typeof d.obra !== 'number' || !(d.obra >= 0 && d.obra <= 50)) throw new Fail(400, 'Datos no válidos.'); out.obra = d.obra; return JSON.stringify(out)
+    for(const [id, r] of list) { if(!/^[\p{Ll}\d_]{1,24}$/u.test(id) || !Array.isArray(r) || r.length < 5 || r.length > 6) throw new Fail(400, 'Datos no válidos.'); out.v[id] = [int(r[0], 100), int(r[1], 100), int(r[2], 1e6), int(r[3], 1e6), int(r[4], 1), ...(r.length > 5 ? [int(r[5], 20)] : [])] }
+    if(typeof d.obra !== 'number' || !(d.obra >= 0 && d.obra <= 50)) throw new Fail(400, 'Datos no válidos.'); out.obra = d.obra
+    // lo que has contado de ti (pregunta: respuesta)
+    if(d.yo) { if(typeof d.yo !== 'object') throw new Fail(400, 'Datos no válidos.'); out.yo = {}; for(const [k, v] of Object.entries(d.yo).slice(0, 30)) { if(!/^[a-z]{1,16}$/.test(k)) throw new Fail(400, 'Datos no válidos.'); out.yo[k] = int(v, 9) } }
+    return JSON.stringify(out)
 }
 // cómo le va: dinero, barras, mochila, peones y campamentos
 function living(d)
@@ -113,6 +116,10 @@ function living(d)
     const out = { d: num(d.d, 1e7), s: num(d.s, 100), h: num(d.h, 100), e: num(d.e, 100), f: num(d.f, 100), c: num(d.c, 100), bolsa: {}, peones: (d.peones ?? []).slice(0, 12).map(word), campos: {} }
     for(const [k, v] of Object.entries(d.bolsa ?? {}).slice(0, 20)) out.bolsa[word(k)] = num(v, 9999)
     for(const [k, v] of Object.entries(d.campos ?? {}).slice(0, 40)) out.campos[word(k)] = num(v, 1)
+    // casas, campos propios y arcón
+    if(d.parcelas) { out.parcelas = {}; for(const [k, v] of Object.entries(d.parcelas).slice(0, 40)) { if(!Array.isArray(v) || v.length !== 5) throw bad(); out.parcelas[word(k)] = [v[0] === -1 ? -1 : num(v[0], 9), num(v[1], 20), num(v[2], 1), num(v[3], 12), num(v[4], 1)] } }
+    if(d.fincas) { out.fincas = {}; for(const [k, v] of Object.entries(d.fincas).slice(0, 60)) out.fincas[word(k)] = num(v, 9999) }
+    if(d.arcon) { out.arcon = {}; for(const [k, v] of Object.entries(d.arcon).slice(0, 40)) out.arcon[word(k)] = num(v, 9999) }
     return out
 }
 // lo excavado en cada mina (tres bytes por golpe, en base64) y los faroles que ha dejado
@@ -158,7 +165,7 @@ const API = {
     'POST /api/salir': async (req, res) => { await body(req); const t = tokenOf(req); if(t) Q.close.run(mark(t)); res.setHeader('Set-Cookie', cookie('', 0)); return { nombre: null } },
     'POST /api/sitio': async (req, res) =>
     {
-        const data = await body(req), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
+        const data = await body(req, 8192), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
         spend('sitio ' + me.id, 120, 60e3); Q.place.run(place(data), me.id); return { bien: true }
     },
     'POST /api/gente': async (req, res) =>

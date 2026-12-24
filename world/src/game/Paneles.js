@@ -1,5 +1,7 @@
 // Lo que se ve de la vida: barras y dinero arriba a la izquierda, y las ventanas de mochila, tienda y capataz.
-import { COSA, COMIDA, UTIL, APEROS, GENERO, ICONOS, AGUANTE, PRECIO_ROPA, JORNAL, TURNO, COSTE_CAMPO, MAX_POR_SITIO, MAX_PEONES } from './Vida.js'
+import { COSA, COMIDA, UTIL, APEROS, GENERO, ICONOS, AGUANTE, PRECIO_ROPA, JORNAL, TURNO, COSTE_CAMPO, MAX_POR_SITIO, MAX_PEONES, CASAS, ARCON, precioFinca, granero, lejos, rumbo } from './Vida.js'
+import { MODELOS, TONES } from '../world/gente/obra.js'
+import { CROP } from '../world/Trabajos.js'
 import { PRENDAS } from './ropero.js'
 
 const BARS = [['salud', 'Salud', '#c0392b', false], ['comida', 'Comida', '#d68a2d', false], ['energia', 'Energía', '#5f8f3e', false], ['frio', 'Frío', '#4a86c5', true], ['calor', 'Calor', '#e0632c', true]]
@@ -11,9 +13,9 @@ const CLASES = [['todo', 'Todo'], ['mineral', 'Mineral'], ['campo', 'Cosecha'], 
 
 export class Paneles
 {
-    constructor({ vida, ui, armario, peones })
+    constructor({ vida, ui, armario, peones, tierras })
     {
-        Object.assign(this, { vida, ui, armario, peones }); this.view = null
+        Object.assign(this, { vida, ui, armario, peones, tierras }); this.view = null
         this.hud = document.getElementById('estado'); this.money = this.hud.querySelector('b'); this.bars = {}
         for(const [id, name, color, bad] of BARS) { const row = el('div', 'fila'), bar = el('span', 'barra'), fill = el('i'); fill.style.background = color; bar.append(fill); row.append(el('small', '', name), bar); this.hud.append(row); this.bars[id] = { row, fill, bad, last: -1 } }
         this.root = document.getElementById('ventana'); this.title = this.root.querySelector('h2'); this.sub = this.root.querySelector('header small'); this.body = this.root.querySelector('.cuerpo')
@@ -62,7 +64,7 @@ export class Paneles
     mochila()
     {
         const v = this.vida; this.title.textContent = 'Mochila'
-        this.tabs([['cosas', 'Inventario'], ['aperos', 'Aperos'], ['gente', 'Tu gente'], ['minas', 'Minas']], this.page, p => { this.page = p }); this[this.page](v)
+        this.tabs([['cosas', 'Inventario'], ['aperos', 'Aperos'], ['gente', 'Tu gente'], ['tierras', 'Propiedades'], ['minas', 'Minas']], this.page, p => { this.page = p }); if(this.page === 'tierras') this.tierras_(v); else this[this.page](v)
     }
     cosas(v)
     {
@@ -94,6 +96,69 @@ export class Paneles
     {
         this.note('Cada golpe de pico se lleva un trozo de roca. Sigue el cuarzo blanco: ahí está el oro. Con G dejas un farol en el suelo.')
         for(const s of this.peones.trabajos.sites.filter(q => q.tipo === 'mina')) { const n = (v.minas[s.id]?.length ?? 0) / 4; this.row(s.nombre, n ? `Has excavado ${(n * 0.12).toFixed(1).replace('.', ',')} m³ · ${(v.faroles[s.id] ?? []).length} faroles puestos` : 'Sin tocar todavía') }
+    }
+
+    // hacia dónde queda algo desde donde estás
+    way(x, z) { const p = this.peones.player.position, dx = x - p.x, dz = z - p.z; return `${lejos(Math.hypot(dx, dz))} al ${rumbo(dx, dz)}` }
+    tierras_(v)
+    {
+        const T = this.tierras, mine = T.lots.filter(l => v.parcelas[l.id]), farms = T.trabajos.sites.filter(s => v.fincas[s.id] !== undefined)
+        this.head('Tuyo'); if(!mine.length && !farms.length) this.note('Nada todavía. Busca un cartel de SE VENDE: hay parcelas para hacerte una casa, campos y hasta minas.')
+        for(const l of mine) { const p = v.parcelas[l.id]; this.row(l.nombre, `${p[0] < 0 ? 'Solo el terreno: encarga la casa en el cartel' : p[2] < 1 ? `${CASAS[p[0]].nombre} en obras: ${Math.round(p[2] * 100)} %` : CASAS[p[0]].nombre + (p[4] ? ` · alquilada por ${CASAS[p[0]].alquiler} $ al día` : '')} · ${this.way(l.x, l.z)}`) }
+        for(const s of farms) this.row(s.nombre, `${s.tipo === 'mina' ? 'Concesión tuya' : `${Math.floor(v.fincas[s.id])} de ${granero(s)} listas`} · ${this.way(s.x, s.z)}`)
+        const near = (l) => { const p = this.peones.player.position; return Math.hypot(l.x - p.x, l.z - p.z) }
+        this.head('Parcelas en venta'); for(const l of T.lots.filter(q => !v.parcelas[q.id]).sort((a, b) => near(a) - near(b))) this.row(`${l.nombre}: ${l.precio} $`, `${l.donde[0].toUpperCase() + l.donde.slice(1)} · ${this.way(l.x, l.z)}`)
+        this.head('Campos y minas en venta'); for(const s of T.signs.filter(q => q.site && v.fincas[q.id] === undefined).sort((a, b) => near(a) - near(b)).slice(0, 8)) this.row(`${s.site.nombre}: ${precioFinca(s.site)} $`, this.way(s.x, s.z))
+    }
+
+    // ── parcela: comprarla, elegir la casa y llevar la obra
+    dibujo(tipo, tono)
+    {
+        const c = document.createElement('canvas'), g = c.getContext('2d'), m = MODELOS[tipo], t = TONES[tono], K = 34, w = 480, h = 250; c.width = w; c.height = h; c.className = 'alzado'; const X = (x) => w / 2 + x * K, Y = (y) => h - 18 - y * K, box = (x, y, a, b, col) => { g.fillStyle = col; g.fillRect(X(x - a / 2), Y(y + b), a * K, b * K) }
+        const top = 3.11, ridge = top + m.RISE; g.fillStyle = '#cfe0e4'; g.fillRect(0, 0, w, h); g.fillStyle = '#a9b883'; g.fillRect(0, h - 22, w, 22); box(m.W / 2 - 1.3, ridge - 1, 0.6, 1.7, '#a0624c')
+        box(0, 0, m.W + 0.1, 0.36, '#9a948a'); box(0, 0.36, m.W, 2.75, m.piedra ? '#a39c8e' : t.wall); g.strokeStyle = 'rgba(40,25,10,.28)'; for(let y = 0.36; y < top; y += m.piedra ? 0.3 : 0.18) { g.beginPath(); g.moveTo(X(-m.W / 2), Y(y)); g.lineTo(X(m.W / 2), Y(y)); g.stroke() } if(m.piedra) for(let y = 0.36, r = 0; y < top - 0.1; y += 0.3, r++) for(let x = -m.W / 2 + (r % 2 ? 0.3 : 0.6); x < m.W / 2; x += 0.6) { g.beginPath(); g.moveTo(X(x), Y(y)); g.lineTo(X(x), Y(y + 0.3)); g.stroke() }
+        box(0, top - 0.25, m.W + 1.1, m.RISE + 0.35, t.roof); g.strokeStyle = 'rgba(20,10,5,.3)'; for(let y = top - 0.05; y < ridge; y += 0.24) { g.beginPath(); g.moveTo(X(-m.W / 2 - 0.55), Y(y)); g.lineTo(X(m.W / 2 + 0.55), Y(y)); g.stroke() } for(const x of [-1, 1]) box(x * m.W / 2, 0.36, 0.18, 2.7, t.trim)
+        const seed = 20 + tipo * 7 + tono, d = m.door ?? (seed % 2 ? -1.3 : 0); for(const [u, a] of m.win ?? (seed % 2 ? [[1.6, 1.15]] : [[-2.2, 1], [2.2, 1]])) { box(u, 1.2, a + 0.2, 1.3, t.trim); box(u, 1.25, a, 1.15, '#f4d79a'); box(u, 1.25, 0.05, 1.15, t.trim); for(const s of [-1, 1]) box(u + s * (a / 2 + 0.3), 1.22, 0.4, 1.2, t.door) }
+        box(d, 0.36, 1.3, 2.25, t.trim); box(d, 0.36, 1.05, 2.1, t.door); box(d + 0.36, 1.3, 0.08, 0.08, '#e2bd62'); box(d, 0, 1.7, 0.26, '#b0aa9c'); for(const s of [-1, 1]) box(d + s * 0.95, 0.1, 0.12, 2.6, t.trim); box(d, 2.7, 2.7, 0.22, t.roof); this.body.append(c)
+    }
+    parcela({ lot })
+    {
+        const v = this.vida, T = this.tierras, p = v.parcelas[lot.id]; this.title.textContent = lot.nombre
+        if(!p) { this.note(`Terreno llano ${lot.donde}. Al comprarlo, puedes encargar que te levanten una casa.`); return this.row(`Comprar la parcela`, `${lot.precio} $`, ['Comprar', () => T.buyLot(lot.id), v.dinero < lot.precio]) }
+        if(p[0] < 0)
+        {
+            const w = this.wish ??= { tipo: 0, tono: 0, n: 3 }, c = CASAS[w.tipo], wages = c.turnos * JORNAL, hours = c.turnos * TURNO / w.n
+            this.head('Qué casa quieres'); this.tabs(CASAS.map((q, i) => [i, q.nombre]), w.tipo, i => { w.tipo = i }); this.dibujo(w.tipo, w.tono)
+            const box = el('div', 'tonos'); TONES.forEach((t, i) => { const b = el('button', i === w.tono ? 'on' : ''); b.type = 'button'; b.setAttribute('aria-label', `Colores ${i + 1}`); b.style.background = `linear-gradient(135deg, ${t.roof} 0 33%, ${t.wall} 33% 66%, ${t.door} 66%)`; b.addEventListener('click', () => { w.tono = i; this.render() }); box.append(b) }); this.body.append(box); this.note(c.texto + (w.tipo === 2 ? ' Los colores son del tejado, las puertas y los hastiales.' : ''))
+            this.head('La cuadrilla'); this.row(`Albañiles: ${w.n}`, `Cada uno cobra ${JORNAL} $ por turno de ${TURNO} h. Con ${w.n}, unas ${Math.round(hours)} horas de trabajo, de 7 a 19:30`, ['−', () => { w.n-- }, w.n <= 1], ['+', () => { w.n++ }, w.n >= 6])
+            this.row('Encargar la casa', `${c.materiales} $ de materiales ahora y ${wages} $ en jornales según avanza`, ['Encargar', () => T.order(lot.id, w.tipo, w.tono, w.n), v.dinero < c.materiales]); return
+        }
+        const c = CASAS[p[0]]; if(p[2] >= 1) return this.casa({ lot })
+        const k = Math.round(p[2] * 100), left = T.left(lot.id), bar = el('div', 'carga'), s = el('span'), i = el('i'); i.style.width = k + '%'; s.append(i); bar.append(el('small', '', ['Cimientos', 'Suelo', 'Armazón', 'Paredes', 'Tejado', 'Remates'][T.gente.obra.phaseOf(p[2])]), s, el('small', '', k + ' %')); this.dibujo(p[0], p[1]); this.body.append(bar)
+        this.note(!p[3] ? 'La obra está parada: no hay nadie trabajando.' : lot.broke ? 'Han parado: no te llega para los jornales. En cuanto tengas dinero, siguen.' : `Quedan unas ${Math.max(1, Math.round(left))} horas de trabajo y ${Math.ceil((1 - p[2]) * c.turnos * JORNAL)} $ en jornales.`)
+        this.row(`Albañiles: ${p[3]}`, 'Con más manos acaba antes; el coste total es el mismo', ['−', () => T.crewOf(lot.id, p[3] - 1), !p[3]], ['+', () => T.crewOf(lot.id, p[3] + 1), p[3] >= 6])
+    }
+    // ── la casa acabada: arcón y alquiler
+    casa({ lot })
+    {
+        const v = this.vida, p = v.parcelas[lot.id], c = CASAS[p[0]]; this.title.textContent = `${c.nombre} de ${lot.nombre}`
+        const kilos = v.guardado, w = el('div', 'carga'), bar = el('span'), fill = el('i'); fill.style.width = Math.min(100, kilos / ARCON * 100) + '%'; bar.append(fill); w.append(el('small', '', 'Arcón'), bar, el('small', '', `${Math.round(kilos)} / ${ARCON} kg`)); this.body.append(w); if(Object.values(v.parcelas).filter(q => q[2] >= 1).length > 1) this.note('Lo que guardas aquí lo encuentras en todas tus casas.')
+        this.head('En el arcón'); const inside = Object.entries(v.arcon); if(!inside.length) this.note('Está vacío.'); for(const [id, n] of inside) this.row(`${COSA[id].nombre} × ${n}`, '', id, ['Coger 1', () => v.fetch(id) ? null : 'No te cabe en la mochila'], ['Coger todo', () => v.fetch(id, n) ? null : 'No te cabe en la mochila'])
+        this.head('En la mochila'); const bag = Object.entries(v.bolsa); if(!bag.length) this.note('No llevas nada.'); for(const [id, n] of bag) this.row(`${COSA[id].nombre} × ${n}`, '', id, ['Guardar 1', () => v.stow(id) ? null : 'No cabe más'], ['Guardar todo', () => v.stow(id, n) ? null : 'No cabe más'])
+        this.head('Alquiler'); this.row(p[4] ? 'Alquilada' : 'Alquilarla', p[4] ? `Cobras ${c.alquiler} $ cada mañana. Mientras, no puedes dormir en ella` : `Si tienes otra casa, saca partido a esta: ${c.alquiler} $ cada mañana`, [p[4] ? 'Recuperarla' : 'Alquilar', () => { p[4] = p[4] ? 0 : 1; v.changed?.() }])
+        this.note('Dentro tienes tu cama: siéntate en ella con E y duerme con F.')
+    }
+    // ── campo o mina en venta, o ya tuyos
+    finca({ site })
+    {
+        const v = this.vida, own = v.fincas[site.id] !== undefined, cost = precioFinca(site), mina = site.tipo === 'mina', id = CROP[site.crop]; this.title.textContent = site.nombre
+        if(!own)
+        {
+            this.note(mina ? 'Con la concesión en tu mano, los peones te dejan 4 $ más por turno.' : `Da ${granero(site)} de ${GENERO[id].nombre.toLowerCase()} al día sin que hagas nada. Lo que coseches tú vale el doble, y los peones te dejan 4 $ más por turno.`)
+            return this.row(mina ? 'Comprar la concesión' : 'Comprar el campo', `${cost} $`, ['Comprar', () => this.tierras.buyFarm(site), v.dinero < cost])
+        }
+        if(!mina) { const n = Math.floor(v.fincas[site.id]); this.head('Cosecha'); this.row(`${GENERO[id].nombre} × ${n}`, `Lista para recoger · el granero llega hasta ${granero(site)}`, id, ['A la mochila', () => { const k = v.reap(site.id, id); return k ? `Te llevas ${k}` : 'No te cabe nada más' }, !n], ['Al arriero', () => `El arriero te paga ${v.haul(site.id, id)} $`, !n]); this.note('El arriero la lleva al mercado y se queda la décima parte.') }
+        this.head('Peones'); this.tajo({ site })
     }
 
     // ── tienda: vender lo sacado, comprar comida y ropa

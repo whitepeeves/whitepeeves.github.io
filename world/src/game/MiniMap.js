@@ -73,12 +73,15 @@ export class MiniMap
     toggle() { this.open = !this.open; $('#map').hidden = !this.open; this.clock = 9 }
 
     // el marcador de cada cosa que se mueve
-    marks(g, scale, turn, { player, train, baules, trabajos, vida })
+    marks(g, scale, turn, { player, train, baules, trabajos, vida, tierras })
     {
         const dot = (x, z, r, fill, ring = '#2b2118') => { g.beginPath(); g.arc((x - X0) * K * scale, (z - Z0) * K * scale, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = ring; g.stroke() }
         // baúles: los abiertos quedan apuntados; los cerrados solo se adivinan de cerca
         for(const b of baules?.list ?? []) if(b.done) dot(b.x, b.z, 3, '#d9a63c'); else if(Math.hypot(b.x - player.position.x, b.z - player.position.z) < 130) { dot(b.x, b.z, 6.5, '#ffe08a', '#7a4a12'); g.save(); g.translate((b.x - X0) * K * scale, (b.z - Z0) * K * scale); g.rotate(-turn); g.fillStyle = '#7a4a12'; g.font = '800 10px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 0, 0.5); g.restore() }
         for(const s of trabajos?.sites ?? []) { if(s.tipo === 'mina') dot(s.x, s.z, 4.5, '#f0c030', '#5a3d00'); if(vida?.peones.includes(s.id)) dot(s.x, s.z, 3, '#3f8f4a', '#fff8e6') }
+        const tag = (x, z, fill) => { const a = (x - X0) * K * scale, b = (z - Z0) * K * scale; g.save(); g.translate(a, b); g.rotate(-turn); g.beginPath(); g.moveTo(-5, 4.5); g.lineTo(-5, -0.5); g.lineTo(0, -5.5); g.lineTo(5, -0.5); g.lineTo(5, 4.5); g.closePath(); g.fillStyle = fill; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#fff8e6'; g.stroke(); g.restore() }
+        for(const l of tierras?.lots ?? []) tag(l.x, l.z, vida.parcelas[l.id] ? '#3f8f4a' : '#2f78c4')
+        for(const s of trabajos?.sites ?? []) if(vida?.fincas[s.id] !== undefined) dot(s.x, s.z, 5, '#3f8f4a', '#fff8e6')
         for(const s of trabajos?.shops ?? []) dot(s.x, s.z, 3.5, '#b5402c', '#fff8e6')
         for(const m of train.trains ?? []) for(let i = 4; i >= 0; i--) { const q = m.line.at(m.s - i * 15); dot(q.x, q.z, i ? 2.2 : 4, i ? '#7a1f1a' : '#1d1b1a', '#f5ecd6') }
         g.save(); g.translate((player.position.x - X0) * K * scale, (player.position.z - Z0) * K * scale); g.rotate(-player.heading + Math.PI)

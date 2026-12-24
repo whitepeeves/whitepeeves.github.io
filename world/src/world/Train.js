@@ -34,6 +34,7 @@ const COACHES = [2, 3, 4], ENDS = [-1, 1]
 // ── el coche por dentro (coordenadas del coche: x a lo largo, z a lo ancho; medidas de blender/build_coches.py) ──
 const FLOOR = 1.2 + RAIL_TOP                     // piso
 const WALL = 7.33, EDGE = 8.17, SIDE = 1.42      // testeros, barandilla de los balconcillos y costados
+const LAP = 0.66                                 // largo de cada chapa entre coches: el hueco es de 1 m, así que se montan
 const DOORWAY = 7.77                             // eje del hueco por el que se sube al balconcillo
 const BAY = 14.7 - 1.9, PITCH = BAY / 9          // nueve ventanas, con dos bancos enfrentados en cada una
 const BACKS = Array.from({ length: 10 }, (_, i) => -BAY / 2 + i * PITCH), WINDOWS = Array.from({ length: 9 }, (_, i) => -BAY / 2 + (i + 0.5) * PITCH)
@@ -211,10 +212,13 @@ class Convoy
         const bar = (r, l, x, y, along) => { const g = new THREE.CylinderGeometry(r, r, l, 8); if(along) g.rotateZ(Math.PI / 2); g.translate(x, y, 0); return g }, W = 0.7
         const frame = mergeGeometries([bar(0.017, 0.92, 0, 0.5), bar(0.015, 0.92, -W, 0.5), bar(0.017, W, -W / 2, 0.96, true), bar(0.011, W, -W / 2, 0.72, true), bar(0.013, W, -W / 2, 0.08, true), ...[1, 2, 3, 4, 5].map(k => bar(0.008, 0.66, -W * k / 6, 0.4)), ...[1, 3, 5].map(k => { const g = new THREE.TorusGeometry(0.07, 0.007, 5, 14); g.translate(-W * k / 6, 0.84, 0); return g })])
         const knob = new THREE.SphereGeometry(0.03, 10, 8); knob.translate(-W, 1.0, 0)
-        // plancha estriada, con pasamanos de cuerda que hacen comba
-        const plate = [new THREE.BoxGeometry(1.24, 0.022, 0.84)]; for(let i = 0; i < 9; i++) { const g = new THREE.BoxGeometry(0.018, 0.008, 0.78); g.translate(-0.5 + i * 0.125, 0.014, 0); plate.push(g) }
-        const sheet = mergeGeometries(plate), rope = mergeGeometries(ENDS.flatMap(s => [0.98, 0.6].map(y => new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(-0.5, y, s * 0.47), new THREE.Vector3(0, y - 0.16, s * 0.47), new THREE.Vector3(0.5, y, s * 0.47)), 10, 0.013, 6))))
-        const hemp = new THREE.MeshStandardNodeMaterial({ color: '#8a6d45', roughness: 0.95 })
+        // de cada balconcillo sale su chapa estriada, fija a su coche: en medio se montan una sobre otra y en curva resbalan entre sí
+        const plate = [new THREE.BoxGeometry(LAP, 0.014, 0.86)]; for(let i = 0; i < 6; i++) { const g = new THREE.BoxGeometry(0.014, 0.006, 0.8); g.translate(-LAP / 2 + 0.07 + i * (LAP - 0.12) / 5, 0.009, 0); plate.push(g) }
+        // la bisagra: un tubo con sus dos orejas sobre el borde del piso
+        const pin = new THREE.CylinderGeometry(0.013, 0.013, 0.88, 8); pin.rotateX(Math.PI / 2); pin.translate(-LAP / 2, 0.006, 0); plate.push(pin); for(const q of ENDS) { const g = new THREE.BoxGeometry(0.09, 0.012, 0.1); g.translate(-LAP / 2 - 0.05, 0.003, q * 0.3); plate.push(g) }
+        // cuerdas de un poste a otro, de largo 1 y con su comba, y el gancho de cada punta
+        const sheet = mergeGeometries(plate), rope = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.5, -0.2, 0), new THREE.Vector3(1, 0, 0)), 14, 0.012, 7), hook = new THREE.TorusGeometry(0.024, 0.006, 6, 14)
+        const hemp = new THREE.MeshStandardNodeMaterial({ color: '#8a6d45', roughness: 0.95 }), tread = new THREE.MeshStandardNodeMaterial({ color: '#34373a', metalness: 0.6, roughness: 0.55 }); hemp.userData.snow = tread.userData.snow = false // se pisa y se mueve: ahí no cuaja
         for(const c of COACHES)
         {
             const car = this.cars[c]; car.gates = []; car.gangway = null
@@ -231,19 +235,29 @@ class Convoy
             }
             if(c !== COACHES[2])
             {
-                car.gangway = new THREE.Group(); for(const [g, m] of [[sheet, iron], [rope, hemp]]) { const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; car.gangway.add(mesh) }
+                // [0] la chapa de este coche (la de abajo) y [1] la del siguiente
+                const add = (g, m) => { const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; car.gangway.add(mesh); return mesh }
+                car.gangway = new THREE.Group(); car.plates = [add(sheet, tread), add(sheet, tread)]
+                car.ropes = ENDS.flatMap(side => [0.97, 0.6].map(y => ({ side, y, line: add(rope, hemp), hooks: [add(hook, iron), add(hook, iron)] })))
                 car.group.add(car.gangway)
             }
         }
     }
 
-    // la pasarela se tiende entre los dos balconcillos, siga la vía recta o en curva
+    // la unión entre dos coches, en coordenadas del primero: cada chapa sigue recta con su coche y cada cuerda va de poste a poste
     bridge()
     {
         for(const c of COACHES.slice(0, 2))
         {
-            const g = this.cars[c].gangway, w = this.world(c + 1, 8.19, 0), [x, z] = this.local(c, w.x, w.z), ax = -8.19
-            g.position.set((x + ax) / 2, FLOOR + 0.012, z / 2); g.rotation.y = Math.atan2(z, ax - x); g.scale.x = Math.max(0.6, Math.hypot(x - ax, z)); g.visible = this.near
+            const { gangway: g, plates, ropes } = this.cars[c]; g.visible = this.near; if(!g.visible) continue
+            const to = (x, z) => { const w = this.world(c + 1, x, z); return this.local(c, w.x, w.z) }, turn = this.boxes[c + 1].rot - this.boxes[c].rot
+            const lip = 8.17 + LAP / 2; plates[0].position.set(-lip, FLOOR + 0.004, 0); plates[0].rotation.y = Math.PI
+            const [px, pz] = to(lip, 0); plates[1].position.set(px, FLOOR + 0.021, pz); plates[1].rotation.y = turn
+            for(const { side, y, line, hooks } of ropes)
+            {
+                const ax = -8.17, az = side * 0.48, [bx, bz] = to(8.17, side * 0.48); line.position.set(ax, FLOOR + y, az); line.rotation.y = Math.atan2(az - bz, bx - ax); line.scale.set(Math.hypot(bx - ax, bz - az), 1, 1)
+                hooks[0].position.set(ax, FLOOR + y, az); hooks[1].position.set(bx, FLOOR + y, bz)
+            }
         }
     }
 
@@ -432,7 +446,7 @@ class Convoy
             put('coupling', m.px, m.py, 0); put('connecting', m.px, m.py, m.phi); put('piston', m.hx, WR, 0); put('eccentric', m.ex, m.ey, m.er)
             put('link', LX, LY, m.lk); put('radius', 2.95 + m.v, 1.47, 0); put('lever', 2.95 + m.v, 1.47, m.lv)
         }
-        if(this.owner.cur === this) COACHES.forEach((c, i) => { const b = this.boxes[c]; snow.coaches[i].value.set(b.x, b.z, Math.cos(b.rot), Math.sin(b.rot)) })
+        { const slot = this.owner.convoys.indexOf(this) * 3; COACHES.forEach((c, i) => { const b = this.boxes[c]; snow.coaches[slot + i].value.set(b.x, b.z, Math.cos(b.rot), Math.sin(b.rot)) }) }
         this.beam.visible = day.night.value > 0.03
 
         // detalle y sombra según la distancia
@@ -474,7 +488,7 @@ export class Train
         for(const [x, y, z] of this.station.data.smoke) this.vapour?.chimney(this.station.group, x, y, z)
         await this.station.yard(this.railway.via)
         const byName = Object.fromEntries(['locomotive', 'tender', 'coche'].map((n, i) => [n, models[i].scene]))
-        dress(byName.locomotive); dress(byName.tender); this.railway.luz.dress(byName.coche, light, false)
+        dress(byName.locomotive); dress(byName.tender); for(const k of ['locomotive', 'tender']) byName[k].traverse(o => { if(o.material && !o.material.transparent) o.material.userData.snow = 'rides' }); this.railway.luz.dress(byName.coche, light, false)
         byName.coche.traverse(o => { if(o.material && !o.material.transparent) o.material.userData.snow = 'coach' }) // bajo techo no se nieva
         // piezas que visten la máquina y el ténder (tuberías, faroles, herramientas, barandillas), a tamaño real
         byName.extras = this.railway.luz.dress(models[3].scene, null, false); byName.extras.traverse(o => { if(o.material && !/glow/.test(o.material.name)) o.material.userData.snow = 'coach' })

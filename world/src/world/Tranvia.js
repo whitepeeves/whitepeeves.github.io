@@ -1,3 +1,4 @@
+import { snowRides } from './snowcover.js'
 import * as THREE from 'three/webgpu'
 import { pushOut } from '../game/Colliders.js'
 import { loopAt, LAP } from './City.js'
@@ -25,7 +26,7 @@ class Coche
         const base = part('pantografo_base', ROOF + RAIL)
         this.arms = ENDS.flatMap(e => [0, 1].map(k => { return { o: part('pantografo_brazo'), e, k } })); this.table = part('pantografo_mesa')
         this.detail = [...this.wheels.map(w => w.o), base, ...this.arms.map(a => a.o), this.table]
-        this.box = { x: 0, z: 0, hw: 4.3, hd: 1.12, rot: 0, h: 3.4, lid: 4.7, moving: true }; colliders.boxes.push(this.box)
+        snowRides(g); this.box = { x: 0, z: 0, hw: 4.3, hd: 1.12, rot: 0, h: 3.4, lid: 4.7, moving: true }; colliders.boxes.push(this.box)
         this.lamp = { x: 0, y: 2.6, z: 0 }; city.daylight.spots?.push(this.lamp); this.place()
     }
     get stopped() { return this.speed < 0.12 }

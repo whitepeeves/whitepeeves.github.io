@@ -18,7 +18,21 @@ export const loadClips = async () =>
     if(pack) return pack
     const { head, data, at } = await unpack('gente/anim.glz'), all = new Int16Array(data, at), clips = {}
     for(const c of head.clips) clips[c.n] = { name: c.n, frames: c.f, loop: !!c.l, speed: c.v, at: c.o, time: c.l ? c.f / head.fps : (c.f - 1) / head.fps }
+    rodillas(clips, all)
     return pack = { clips, all, fps: head.fps, parents: head.padres }
+}
+
+// Algunas capturas (cortar leña, lavar…) traen las rodillas dobladas al revés. Donde pasa, muslo y pantorrilla se cambian el sitio:
+// la rodilla queda por delante, y la cadera y el pie no se mueven de donde estaban.
+function rodillas(clips, all)
+{
+    const k = 1 / 32767, mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]
+    for(const c of Object.values(clips)) for(let f = 0; f < c.frames; f++) for(const thigh of [10, 18])
+    {
+        const at = c.at + f * STRIDE + thigh * 4, get = (i) => { const q = [0, 1, 2, 3].map(n => all[at + i * 4 + n] * k), l = Math.hypot(...q) || 1; return q.map(n => n / l) }, put = (i, q) => q.forEach((n, j) => { all[at + i * 4 + j] = Math.round(clamp(n, -1, 1) * 32767) })
+        const calf = get(1); if(calf[2] * Math.sign(calf[3] || 1) <= 0) continue   // el eje de la rodilla es -Z: en positivo, va del revés
+        put(0, mul(get(0), calf)); put(2, mul(calf, get(2))); put(1, [-calf[0], -calf[1], -calf[2], calf[3]])
+    }
 }
 
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x

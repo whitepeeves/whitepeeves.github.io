@@ -167,7 +167,7 @@ export class Minas
         for(let k = 0; k < 7 && hit; k++) { const l = Math.hypot(hit[0], hit[1]); if(l < 1e-3 || hit[2] > 9) break; x += hit[0] / l * 0.045; z += hit[1] / l * 0.045; hit = rub(x, z) }
         if(hit && !(rub(fx, fz)?.[2] > hit[2])) { p.x = from.x; p.z = from.z; return } const q = alMundo(m, x, z); p.x = q.x; p.z = q.z
     }
-    blocks(p, at) { const m = this.active; if(!m || !this.within(at)) return false; const [x, z] = aLaMina(m, p.x, p.z); const y = p.y - m.y, timber = z > -13.9 && Math.abs(x) < 2.3 && m.at(x, 0.9, z) > -1.7; return z < 0.4 && (y < 0.12 || m.at(x, y, z) > -0.05 || timber && (y > 2.12 || Math.abs(x) > 1.16)) }
+    blocks(p, at) { const m = this.active; if(!m || !this.within(at)) return false; const [x, z] = aLaMina(m, p.x, p.z); const y = p.y - m.y, timber = z > -13.9 && Math.abs(x) < 2.3 && m.at(x, 0.9, z) > -1.7; return z < 0.4 && (y < 0.12 || m.at(x, y, z) > -0.17 || timber && (y > 2.12 || Math.abs(x) > 1.16)) }
 
     // ── picar: el golpe va a la roca que más sobresale delante de uno
     aim(p, heading, reach = 1.5)

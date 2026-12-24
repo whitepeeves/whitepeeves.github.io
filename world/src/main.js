@@ -81,6 +81,7 @@ import { gestos } from './game/gestos.js'
 import { COSA } from './game/Vida.js'
 import { Baules } from './world/Baules.js'
 import { detectQuality, saveQuality, PRESETS } from './game/Quality.js'
+import { Rescate, alivio, sinAlivio } from './game/Rescate.js'
 import { SPAWN, CABIN, STATION } from './config.js'
 import { City, CITY_TREES } from './world/City.js'
 
@@ -97,14 +98,14 @@ async function main()
     ui = new UI({
         quality,
         onEnter: () => enter(),
-        onQuality: (id) => applyQuality(PRESETS[id]),
+        onQuality: (id) => { sinAlivio(); applyQuality(PRESETS[id]) },
     })
 
     // ── Renderer (WebGPU con respaldo automático a WebGL2)
     setProgress(0.05, 'Iniciando gráficos…')
     const renderer = new THREE.WebGPURenderer({ canvas, antialias: quality.id !== 'low', forceWebGL: params.has('webgl') })
     await renderer.init()
-    fitTextures(renderer, +(params.get('tex') ?? quality.textures)) // antes de subir ninguna
+    const rescate = new Rescate(); rescate.watch(renderer, { onTired: () => saveQuality('low') }); fitTextures(renderer, +(params.get('tex') ?? quality.textures * alivio())) // antes de subir ninguna
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.05
     renderer.shadowMap.enabled = true
@@ -359,7 +360,7 @@ async function main()
     }
     function goTo({ x, y, z, giro, camara, tren, ropa: worn, vida: how })
     {
-        armario.restore(worn); vida.restore(how); peones.sync(); minas.active = null
+        armario.restore(worn); vida.restore(how); peones.sync(); if(minas.active) minas.reload()
         if(tren)
         {
             // el tren vuelve a donde iba y el jugador, a su coche
@@ -374,7 +375,7 @@ async function main()
     const account = new Cuenta({ where: placeNow, onMines: (d) => { vida.mine(d); if(minas.active) minas.reload() }, onPeople: (d) => { charla.merge(d); if(gente.ready) charla.resume() }, onEnter: async (place) => { await world; goTo(place); ui.closeMenu(); ui.toast('Sigues donde lo dejaste') }, onLost: () => ui.toast('Vuelve a entrar en tu cuenta para guardar tu sitio') })
 
     // Resolución adaptable: si el equipo no llega, se dibuja con menos píxeles; si va sobrado, se recupera
-    let resolution = quality.scale, frames = 0, spent = 0
+    let resolution = quality.scale, frames = 0, spent = 0, lowered = -99
     function applyResolution()
     {
         renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatio) * resolution)
@@ -386,7 +387,9 @@ async function main()
         if(spent < 2) return
         const fps = frames / spent
         frames = 0; spent = 0
-        const next = fps < 28 ? Math.max(0.6, resolution - 0.1) : fps > 50 ? Math.min(quality.scale, resolution + 0.1) : resolution
+        // tras bajar se espera un rato antes de volver a subir: cambiar de tamaño a cada momento gasta memoria de la gráfica
+        if(fps < 28) lowered = elapsed
+        const next = fps < 28 ? Math.max(0.6, resolution - 0.1) : fps > 50 && elapsed - lowered > 30 ? Math.min(quality.scale, resolution + 0.1) : resolution
         if(Math.abs(next - resolution) > 0.01) { resolution = next; applyResolution() }
     }
 
@@ -415,13 +418,19 @@ async function main()
     async function enter()
     {
         if(sound.on) sound.start()
-        const place = account.place
+        const back = rescate.back, place = back?.sitio ?? account.place
         if(place) { ui.setWaiting('Volviendo a tu sitio…'); await world; goTo(place) }
         state.mode = 'play'
         account.play()
         ui.hideWelcome()
         controls.enabled = true
         cameraRig.snap = !!place
+        if(back)
+        {
+            daylight.hour = back.hora ?? daylight.hour; cameraRig.pitch = back.alto ?? 0.3; if(back.ojos) cameraRig.toggle(true); rescate.done()
+            // tras recargar, el sonido espera a que se toque algo
+            for(const e of ['keydown', 'pointerdown']) addEventListener(e, () => sound.ctx?.resume(), { once: true })
+        }
         // el primer encuadre arranca desde la órbita de bienvenida y se suaviza hasta la cámara de juego
     }
 
@@ -442,6 +451,14 @@ async function main()
     await renderer.compileAsync(scene, camera)
     setProgress(1, 'Listo')
     ui.setReady()
+    rescate.save = () =>
+    {
+        if(state.mode !== 'play') return null
+        vida.save(); account.save(); const p = player.position
+        const sitio = placeNow() ?? { x: p.x, y: p.y, z: p.z, giro: player.heading, camara: cameraRig.yaw, ropa: armario.data(), vida: vida.data() }
+        return { sitio, hora: daylight.hour, alto: cameraRig.pitch, ojos: cameraRig.first }
+    }
+    if(rescate.back) enter()
     // los muebles llegan después: no retrasan la entrada
     world = interiors.load().catch(e => { interiors.failed = true; console.warn('interiores', e) }).then(() => train.load()).catch(e => console.warn('tren', e)).then(() => city.load()).catch(e => console.warn('ciudad', e))
     world.then(() => animals.load()).then(() => toys.load()).then(() => trabajos.build()).then(() => gestos(player.character)).then(() => gente.load()).then(() => { for(const [name, piece] of [['pico', 'pico'], ['azada', 'azada'], ['caña', 'cana']]) gente.tools.adopt(name, trabajos.piece(piece)); peones.sync(); charla.resume(); charla.onSave = (d) => account.people(d) }).catch(e => console.warn('carga diferida', e))
@@ -464,7 +481,7 @@ async function main()
     {
         const now = performance.now()
         if(state.mode === 'play' && !document.hidden) adapt(Math.min((now - last) / 1000, 0.25))
-        const dt = Math.min((now - last) / 1000, 0.05)
+        const dt = Math.max(0, Math.min((now - last) / 1000, 0.05))
         last = now
         elapsed += dt
 

@@ -142,7 +142,7 @@ export class CameraRig
             {
                 const side = 0.44 * this.shoulder, rx = Math.cos(this.yaw) * side, rz = -Math.sin(this.yaw) * side
                 const from = wantLook.clone(); wantPos.x += rx; wantPos.z += rz; wantPos.y += 0.16 * this.shoulder; wantLook.x += rx * 0.8; wantLook.z += rz * 0.8; wantLook.y += 0.1 * this.shoulder
-                if(this.room) this.confine(from, wantPos)
+                if(this.room) this.confine(from, wantPos); else this.avoid(from, wantPos, floor, target.y)
             }
         }
 
@@ -160,6 +160,8 @@ export class CameraRig
 
         // al cruzar una puerta la cámara no atraviesa la pared mientras se recoloca
         if(this.room && !this.focus) { const from = this.head(target, eyes); this.confine(from, this.position) }
+        // ni se queda metida en la roca de una mina mientras llega a su sitio
+        else if(!this.focus && this.blocks?.some(f => f(this.position))) this.avoid(this.head(target, eyes), this.position)
         this.close = Math.hypot(this.position.x - target.x, this.position.y - target.y - eyes * 0.85, this.position.z - target.z)
         if(!this.focus) this.position.y = Math.max(this.position.y, floor(this.position.x, this.position.z, target.y) + 0.5)
         // primera persona: ojos del personaje, con un leve balanceo al andar

@@ -312,3 +312,6 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 #ganado .oro { background: linear-gradient(90deg, #7a4a08, #b8801c); }
 #ganado .ido { opacity: 0; }
 @media (max-width: 480px) { .rejilla { grid-template-columns: repeat(4, 1fr); } }
+
+#rescate { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 2rem; text-align: center; background: #0b1512; color: #e8e2c8; font: 1.25rem/1.5 Georgia, serif; transition: opacity 0.9s ease; }
+#rescate.fuera { opacity: 0; pointer-events: none; }

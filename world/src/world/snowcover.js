@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { If, uv, texture, vec2, vec3, float, mix, smoothstep, positionWorld, normalWorldGeometry, faceDirection, sin, step, diffuseContribution, roughness, metalness } from 'three/tsl'
+import { If, uv, texture, vec2, vec3, float, mix, smoothstep, positionWorld, modelWorldMatrix, normalWorldGeometry, faceDirection, sin, step, diffuseContribution, roughness, metalness } from 'three/tsl'
 import { uniform } from '../engine/Still.js'
 import { SAND } from './coast.js'
 import { aridNode, ashNode, snowlineNode, eternalNode, tunnelShade } from './wildnodes.js'
@@ -23,7 +23,7 @@ export const snow = {
     // vía del tren: r distancia al eje más uno (0: no hay vía), g nieve caída desde el último tren, b cordón a los lados, a ola delante de la cuña
     rail: texture(blank(0, 0, 0, 0)), railOn: uniform(0),
     noise: null,
-    coaches: [0, 1, 2].map(() => uniform(new THREE.Vector4(0, -999, 1, 0))), // x, z y rumbo (cos, sen) de cada coche del tren
+    coaches: Array.from({ length: 12 }).map(() => uniform(new THREE.Vector4(0, -999, 1, 0))), // x, z y rumbo (cos, sen) de cada coche de los trenes que se ven
 }
 
 export const mapUV = (p) => p.sub(snow.center).div(MAP).add(0.5)
@@ -34,6 +34,12 @@ export const outsideCoach = (p, y) => snow.coaches.reduce((k, q) =>
 {
     const d = p.sub(q.xy), lx = d.x.mul(q.z).sub(d.y.mul(q.w)).abs(), lz = d.x.mul(q.w).add(d.y.mul(q.z)).abs()
     return k.mul(step(8.27, lx).max(step(1.44, lz)).max(step(3.62, y)))
+}, float(1))
+// lo mismo para la nieve posada en el propio coche: el viento mete un poco por los bordes del techo, sin corte recto
+const drifted = (p, y, ragged) => snow.coaches.reduce((k, q) =>
+{
+    const d = p.sub(q.xy), lx = d.x.mul(q.z).sub(d.y.mul(q.w)).abs().add(ragged), lz = d.x.mul(q.w).add(d.y.mul(q.z)).abs().add(ragged.mul(0.35))
+    return k.mul(smoothstep(8.2, 8.62, lx).max(smoothstep(1.4, 1.52, lz)).max(step(3.62, y)))
 }, float(1))
 
 // Espesor de la nieve sin pisar en un punto del suelo; m = muestra del mapa cenital
@@ -63,13 +69,17 @@ export const lying = (p, m) =>
 export const snowTint = (p) => mix(vec3(0.70, 0.78, 0.90), vec3(0.93, 0.95, 0.98), texture(snow.noise, p.mul(0.13)).r.mul(0.6).add(texture(snow.noise, p.mul(1.7)).r.mul(0.4)))
 
 // Nieve posada en cualquier material: se añade en el sombreador estándar, así que vale para casas, árboles, vías, animales…
-// material.userData.snow: false (nunca), 'body' (personaje), 'ground' (deja paso al manto cerca de la cámara) o 'grass'
+// material.userData.snow: false (nunca), 'body' (personaje), 'ground' (deja paso al manto cerca de la cámara), 'grass',
+// 'rides' (vehículos: el dibujo de la nieve va con ellos) o 'coach' (además, bajo el techo de los coches no nieva)
+const rides = (mode) => mode === 'rides' || mode === 'coach'
+// el punto en metros y en los ejes de la propia pieza, para que la nieve no se quede atrás cuando se mueve
+const carried = () => { const o = modelWorldMatrix, d = positionWorld.sub(o.element(3).xyz), axis = (i) => o.element(i).xyz.normalize(); return vec3(d.dot(axis(0)), d.dot(axis(1)), d.dot(axis(2))) }
 const lies = (mode) => mode === 'body' ? snow.body : mode === 'relief' ? snow.dust : snow.dust.max(eternalNode(positionWorld.xz, positionWorld.y).mul(0.78)) // el monte pinta la suya
 function cover(mode, double)
 {
-    const p = positionWorld, flat = p.xz
+    const p = positionWorld, flat = p.xz, own = rides(mode) ? carried().toVar() : p, print = own.xz
     // sobre el personaje, el dibujo va pegado a la ropa y no al mundo
-    const n = mode === 'body' ? texture(snow.noise, uv().mul(3)).r : texture(snow.noise, flat.mul(0.83).add(p.y.mul(0.37))).r, fine = mode === 'body' ? texture(snow.noise, uv().mul(11)).r : texture(snow.noise, flat.mul(3.1).add(p.y.mul(1.3))).r
+    const n = mode === 'body' ? texture(snow.noise, uv().mul(3)).r : texture(snow.noise, print.mul(0.83).add(own.y.mul(0.37))).r, fine = mode === 'body' ? texture(snow.noise, uv().mul(11)).r : texture(snow.noise, print.mul(3.1).add(own.y.mul(1.3))).r
     const up = mode === 'grass' ? float(0.75) : double ? normalWorldGeometry.y.mul(faceDirection) : normalWorldGeometry.y // tejas de dos caras: cuenta la que se ve
     const amount = lies(mode)
     // primero cuaja lo llano y luego va subiendo por las pendientes
@@ -78,7 +88,7 @@ function cover(mode, double)
     // la ventisca la pega también a las paredes que le dan la cara
     if(mode !== 'ground' && mode !== 'grass' && mode !== 'leaf')
     {
-        const side = mode === 'body' ? uv().mul(5) : vec2(p.x.add(p.z), p.y), blot = texture(snow.noise, side.mul(0.9)).r.mul(0.5).add(texture(snow.noise, side.mul(3.7)).r.mul(0.5))
+        const side = mode === 'body' ? uv().mul(5) : vec2(own.x.add(own.z), own.y), blot = texture(snow.noise, side.mul(0.9)).r.mul(0.5).add(texture(snow.noise, side.mul(3.7)).r.mul(0.5))
         c = c.max(smoothstep(0.35, 0.95, normalWorldGeometry.xz.dot(snow.wind).negate()).mul(snow.plaster).mul(smoothstep(0.42, 0.62, blot)).mul(mode === 'body' ? 0.55 : 0.75))
     }
     // en el desierto no cuaja
@@ -86,7 +96,7 @@ function cover(mode, double)
     // el suelo ya usa las 16 texturas que admite WebGPU, así que no consulta el mapa: de cerca lo tapa el manto, que sí lo hace
     if(mode === 'ground') return c.mul(smoothstep(17, 21, flat.sub(snow.eye.xz).length())).clamp(0, 1)
     // los coches se mueven y no salen en el mapa cenital: su techo se tiene en cuenta aquí
-    if(mode === 'coach') c = c.mul(outsideCoach(flat, p.y))
+    if(mode === 'coach') c = c.mul(drifted(flat, p.y, n.sub(0.5).mul(0.5).add(fine.sub(0.5).mul(0.3))))
     const at = flat.add(vec2(n, fine).sub(0.5).mul(0.5)), m = snow.map.sample(mapUV(at)).level(0)
     c = c.mul(mix(float(1), smoothstep(0.75, 0.35, m.g.add(snow.ref).sub(p.y)), insideMap(flat)))
     // en las copas se queda a puñados, con huecos verdes
@@ -121,8 +131,16 @@ export function installSnowCover(noises)
             const c = cover(kind, this.side === THREE.DoubleSide && kind === true).toVar()
             roughness.assign(mix(roughness, float(0.78), c))
             metalness.assign(metalness.mul(c.oneMinus()))
-            diffuseContribution.assign(mix(diffuseContribution, snowTint(positionWorld.xz), c))
+            diffuseContribution.assign(mix(diffuseContribution, snowTint(rides(kind) ? carried().xz : positionWorld.xz), c))
         })
     }
     proto.customProgramCacheKey = function() { return key.call(this) + '|snow:' + mode(this) }
+}
+
+// Lo que se mueve (tranvía, carretas) comparte material con cosas quietas: se le da una copia con la nieve pegada a él
+const copies = new WeakMap()
+export function snowRides(root)
+{
+    const own = (m) => { if(!m || m.transparent || m.fog === false || (m.userData.snow ?? true) !== true) return m; let c = copies.get(m); if(!c) { const data = m.userData; m.userData = {}; c = m.clone(); m.userData = data; c.userData = { ...data, snow: 'rides' }; copies.set(m, c) } return c }
+    root.traverse(o => { if(o.isMesh && !o.isInstancedMesh) o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material) }); return root
 }

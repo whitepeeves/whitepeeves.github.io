@@ -96,7 +96,7 @@ export class Trabajos
     cartAt(p) { const m = this.minas.active; return m && Math.abs(p.y - m.y) < 1.2 ? m.carts?.find(c => Math.hypot(c.x - p.x, c.z - p.z) < 1.35) ?? null : null }
     waterAhead()
     {
-        const p = this.player.position, h = this.player.heading; if(this.minas.within(p)) return false
+        const p = this.player.position, h = this.player.heading; if(this.minas.within(p) || this.player.aboard) return false
         for(const d of [0, 1.2, 2.4]) { const x = p.x + Math.sin(h) * d, z = p.z + Math.cos(h) * d, w = waterAt(x, z); if((w != null && w > this.player.terrain(x, z, p.y) - 0.05 && p.y - w < 2.5) || riverMargin(x, z) < -0.3 && p.y < 2) return true }
         return false
     }

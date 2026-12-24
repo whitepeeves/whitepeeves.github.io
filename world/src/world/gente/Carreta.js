@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { snowRides } from '../snowcover.js'
 
 // Una carreta con su caballo y quien la lleva. El modelo (blender/build_puerto.py) viene de una pieza: aquí se le separan las ruedas, para
 // que rueden, y las varas con el tren delantero, para que gire con el caballo. La caja va detrás, a remolque del eje, como las de verdad.
@@ -49,7 +50,7 @@ export class Carreta
         }
         // riendas: de las manos a la boca del caballo, con su comba
         const [hy, hz] = this.T.hold, seat = this.T.seats[0], line = (s) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[seat.x + s * 0.13, hy, hz], [s * 0.2, 1.62, 2.5], [s * 0.2, 1.52, 3.35], [s * 0.12, 1.58, HORSE + 1.02]].map(p => new THREE.Vector3(...p))), 18, 0.009, 4); this.reins = new THREE.Group(); const hide = new THREE.MeshStandardNodeMaterial({ color: '#2a1c14', roughness: 0.7 }); for(const s of [-1, 1]) this.reins.add(new THREE.Mesh(line(s), hide)); this.group.add(this.reins)
-        this.group.visible = false; scene.add(this.group); this.box = { x: 0, z: 9000, hw: 1.02, hd: 3.2, rot: 0, h: 2.2, lid: 2.6, moving: true, off: true }; colliders.boxes.push(this.box)
+        snowRides(this.group); this.group.visible = false; scene.add(this.group); this.box = { x: 0, z: 9000, hw: 1.02, hd: 3.2, rot: 0, h: 2.2, lid: 2.6, moving: true, off: true }; colliders.boxes.push(this.box)
         this.s = 0; this.speed = 0; this.stop = 0; this.ends = [0, 0]; this.x = 0; this.z = 0; this.y = 0; this.yaw = 0; this.steer = 0; this.roll = 0; this.d = 999; this.wheels = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0 })); this.F = {}; this.H = {}; this.people = []; this.seed = Math.random()
     }
     put(via, s) { this.via = via; this.s = s; this.near = false; this.speed = this.pace; this.stop = 0; this.last = -1 }

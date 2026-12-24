@@ -3,6 +3,8 @@ import { snow } from './snowcover.js'
 import { watch } from './Chunks.js'
 import { vec3, vec4, uv, attribute, texture, vec2, mix, positionLocal, positionWorld, cameraPosition, cameraViewMatrix, positionView, smoothstep, step, normalize, max, pow, dot, faceDirection, varying, output } from 'three/tsl'
 import { day } from './daylight.js'
+import { air } from './Aire.js'
+import { standsHere } from './reflejos.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
 import { GRID, sample, shore, valley, slope, clear, trailGap, aridity, coldness, autumn, golden, ashes } from './wild.js'
@@ -31,7 +33,7 @@ function treeSkin(map, crossed, far)
     const leaf = sample.rgb.mul(mix(vec3(1), varying(vec3(attribute('tone', 'vec3'))), foliage)), body = mix(leaf, vec3(0.86, 0.9, 0.95), white)
     material.colorNode = vec4(body, sample.a)
     material.emissiveNode = leaf.mul(white.oneMinus()).mul(day.ambient.mul(0.17).add(vec3(1.05, 1.15, 0.45).mul(pow(max(dot(normalize(p.sub(cameraPosition)), day.sun), 0), 3)).mul(day.shine).mul(0.4)))
-    if(far) material.outputNode = vec4(mix(haze(output.rgb), snow.air, snow.murk), output.a)
+    if(far) material.outputNode = vec4(mix(air(output.rgb), snow.air, snow.murk), output.a)
     if(crossed)
     {
         const zone = attribute('zone', 'vec3'), span = attribute('span', 'vec2'), d = watch.eye.sub(zone.xy).length().sub(zone.z)
@@ -43,6 +45,7 @@ function treeSkin(map, crossed, far)
 }
 export function billboards(map, items, crossed = false, far = false)
 {
+    standsHere(items)
     const count = items.length * (crossed ? 2 : 1), material = skins[crossed + '|' + far] ??= treeSkin(map, crossed, far)
     const geometry = new THREE.PlaneGeometry(1, 1)
     geometry.translate(0, 0.49, 0)

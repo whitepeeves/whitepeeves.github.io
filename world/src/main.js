@@ -48,6 +48,10 @@ import { fitTextures } from './engine/Texturas.js'
 import { tread } from './engine/Tread.js'
 import { keepStill, placeVisible, refreshAll } from './engine/Still.js'
 import { Cloths } from './world/Cloth.js'
+import { installAir, updateAir } from './world/Aire.js'
+import { mirror } from './world/reflejos.js'
+import { fromLibrary } from './world/materials.js'
+import { Revelado } from './world/Revelado.js'
 import { Farm } from './world/Farm.js'
 import { Interiors } from './world/Interiors.js'
 import { Street } from './world/Street.js'
@@ -99,10 +103,10 @@ async function main()
     renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatio))
     renderer.setSize(innerWidth, innerHeight)
 
-    const scene = new THREE.Scene()
+    const scene = new THREE.Scene(); mirror.on = quality.effects
     const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 3600)
     const horizon = new THREE.Color('#e8c9a6')
-    scene.fog = new THREE.Fog(horizon, 120, 900)
+    scene.fog = new THREE.Fog(horizon, 120, 900); installAir(scene)
 
     // ── Ruido y viento: los del portfolio antiguo
     setProgress(0.15, 'Generando viento…')
@@ -177,7 +181,7 @@ async function main()
     setProgress(0.65, 'Construyendo la cabaña…')
     const zone = CABIN
     const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets, interiors, vapour })
-    const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: assets.trees.oak.trunk.material })
+    const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: fromLibrary('bark_oak') })
     const horizonte = new Horizon({ scene, map: assets.treeline, noises }), mountains = new Mountains({ scene, material: horizonte.material, cover: meadow.cover })
     const sea = new Sea({ scene, noises, colliders, sunDirection, assets })
     const lighthouse = new Lighthouse({ scene, colliders, assets })
@@ -186,13 +190,7 @@ async function main()
     const ambient = new Ambient({ scene })
 
     // ── Revelado de imagen: resplandor, viñeta y color. En calidad baja se dibuja sin efectos.
-    const post = new THREE.RenderPipeline(renderer)
-    const scenePass = pass(scene, camera, { samples: 4 })
-    const beauty = scenePass.getTextureNode('output'), glowing = bloom(beauty, 0.22, 0.4, 0.95) // el umbral sube con la nieve al sol: no resplandece todo el suelo
-    const lit = beauty.add(glowing)
-    const vignette = smoothstep(0.35, 0.95, screenUV.sub(0.5).length()).mul(0.38)
-    const grey = lit.rgb.dot(vec3(0.299, 0.587, 0.114))
-    post.outputNode = mix(vec3(grey), lit.rgb, float(1.12)).mul(float(1).sub(vignette))
+    const revelado = new Revelado({ renderer, scene, camera, quality: quality.effects ? quality : PRESETS.medium }), post = revelado.post
     const lampPosts = buildLamps({ scene, colliders })
     buildSignpost({ scene, colliders })
     const village = new Village({ scene, colliders, assets, interiors, vapour })
@@ -474,7 +472,7 @@ async function main()
         // (se mueve a saltos del tamaño de un píxel de sombra para que los bordes no tiemblen)
         daylight.update(state.mode === 'welcome' ? 0 : dt, focus)
         const indoors = cameraRig.room != null || interiors.current != null || tunnelOf(player.position.x, player.position.z, player.position.y) != null
-        snow.atmosphere(dt, { daylight, sky, camera, wind, indoors }); aimSun()
+        snow.atmosphere(dt, { daylight, sky, camera, wind, indoors }); updateAir(scene, daylight.hour, weather.cloud); revelado.clear = 1 - weather.cloud; aimSun()
         shadowFocus.copy(focus)
         if(!cascades)
         {
@@ -499,14 +497,13 @@ async function main()
             list.forEach((l, i) => { const s = l.shadow; if(!s) return; s.autoUpdate = false; if((tick + i) % (every << i) === 0 || tick < 8) s.needsUpdate = true })
         }
 
-        glowing.threshold.value = 0.95 + day.glare.value * 2.6; glowing.strength.value = 0.22 - day.glare.value * 0.1
-        if(quality.effects) post.render()
+        if(quality.effects) revelado.render(renderer.domElement.width, renderer.domElement.height)
         else renderer.render(scene, camera)
     }
     const place = placeVisible(scene); keepStill(renderer, scene)
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { THREE, gente, charla, account, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
+    window.__mundo = { THREE, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
 }
 
 main().catch((err) =>

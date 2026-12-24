@@ -8,8 +8,8 @@ const SNOW = {
 
 export const PRESETS = {
     low:    { id: 'low', textures: 0.5, snow: SNOW.low,    label: 'Baja',  pixelRatio: 1,   grass: 120, near: 0.45, reach: 22, lod: 14, rooms: 10, lamps: 2, vapour: 130, scale: 0.85, shadows: true,  cascades: false, shadowMap: 1536, motes: false, lights: false, effects: false, radius: 20 },
-    medium: { id: 'medium', textures: 1, snow: SNOW.medium, label: 'Media', pixelRatio: 1.4, grass: 180, near: 0.65, reach: 38, lod: 26, rooms: 15, lamps: 4, vapour: 220, scale: 1,    shadows: true,  cascades: true,  shadowMap: 2048, motes: true,  lights: true,  effects: true,  radius: 24 },
-    high:   { id: 'high', textures: 1, snow: SNOW.high,   label: 'Alta',  pixelRatio: 2,   grass: 280, near: 1,    reach: 70, lod: 55, rooms: 22, lamps: 6, vapour: 320, scale: 1,    shadows: true,  cascades: true,  shadowMap: 3072, motes: true,  lights: true,  effects: true,  radius: 26 },
+    medium: { id: 'medium', textures: 1, snow: SNOW.medium, label: 'Media', pixelRatio: 1.4, grass: 180, near: 0.65, reach: 38, lod: 26, rooms: 15, lamps: 4, vapour: 220, scale: 1,    shadows: true,  cascades: true,  shadowMap: 2048, motes: true,  lights: true,  effects: true, ao: { scale: 0.5, samples: 9 }, rays: true, radius: 24 },
+    high:   { id: 'high', textures: 1, snow: SNOW.high,   label: 'Alta',  pixelRatio: 2,   grass: 280, near: 1,    reach: 70, lod: 55, rooms: 22, lamps: 6, vapour: 320, scale: 1,    shadows: true,  cascades: true,  shadowMap: 3072, motes: true,  lights: true,  effects: true, ao: { scale: 0.75, samples: 16 }, rays: true, radius: 26 },
 }
 
 export function detectQuality()

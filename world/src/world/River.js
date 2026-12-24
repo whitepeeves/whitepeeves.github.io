@@ -143,7 +143,7 @@ export class River
         const foam = running.mul(calm).max(pool.mul(poolish)).max(lapping)
         // hebras largas y claras que delatan la corriente
         const threads = texture(perlin, vec2(along.x.mul(0.62).add(wob), along.y.sub(time.mul(2.0)).mul(0.055))).r.mul(0.6).add(texture(perlin, vec2(along.x.mul(1.5).sub(wob), along.y.sub(time.mul(1.75)).mul(0.13))).r.mul(0.4))
-        const froth = foam.max(smoothstep(0.52, 0.78, threads).mul(small.r.mul(0.55).add(0.2)).mul(middle.mul(0.75).add(0.25)).mul(smoothstep(9, 20, far)).mul(0.36))
+        const froth = foam.max(smoothstep(0.52, 0.78, threads).mul(small.r.mul(0.55).add(0.2)).mul(middle.mul(0.75).add(0.25)).mul(smoothstep(9, 20, far)).mul(still.oneMinus()).mul(0.36))
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
         material.colorNode = shadeWater({
             normal, depth, bed, absorb: [0.72, 0.31, 0.4], scatter: mix(color('#33503f'), color('#27474a'), still), foam: froth.mul(0.9),

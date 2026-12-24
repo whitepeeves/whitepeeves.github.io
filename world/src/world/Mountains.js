@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Fn, output, attribute, vec2, vec3, vec4, float, color, mix, smoothstep, texture, positionWorld, positionView, normalWorldGeometry, transformNormalToView, normalize, sin, max, step, time } from 'three/tsl'
 import { day } from './daylight.js'
+import { air } from './Aire.js'
 import { snow } from './snowcover.js'
 import { aridNode, snowlineNode, coldNode, ashNode, autumnNode, goldenNode } from './wildnodes.js'
 import { albedo, normalOf } from './materials.js'
@@ -15,7 +16,6 @@ import { ways } from './ways.js'
 import { TUNNELS } from '../config.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-export const haze = (node, amount = 0.8) => mix(node, day.haze, smoothstep(170, 1500, positionView.length()).mul(amount))
 
 // La piel de los montes, el prado y el desierto en un solo material: roca escaneada proyectada por los tres ejes
 // (con su relieve), pradera, pinaza, canchales, arenisca a franjas, arena rizada y la tierra de las sendas.
@@ -23,7 +23,7 @@ export const haze = (node, amount = 0.8) => mix(node, day.haze, smoothstep(170, 
 export function mountainMaterial(noises)
 {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, fog: false }); m.userData.snow = 'relief'
-    m.outputNode = vec4(mix(output.rgb, snow.air, snow.murk), 1)
+    m.outputNode = vec4(mix(air(output.rgb), snow.air, snow.murk), 1)
     const p = positionWorld, flat = p.xz, noise = noises.perlin, land = attribute('land', 'vec4'), way = attribute('way', 'vec4'), scarp = attribute('scarp', 'float')
     // metros hasta el centro de la senda, y cuánto de senda hay (ver ways.js)
     const stray = max(way.xy.length(), way.z), path = smoothstep(way.w.mul(0.45).add(1.25), 0, stray.sub(way.w.mul(0.55))).max(land.x)
@@ -93,7 +93,7 @@ export function mountainMaterial(noises)
         const shoreline = smoothstep(0.3, 0.62, land.z.add(fine.sub(0.5).mul(0.35))).max(smoothstep(-0.05, -0.3, p.y).mul(arid.oneMinus())).mul(cliff.oneMinus())
         const body = mix(mix(mix(low, high, bare), beach, shoreline), track, smoothstep(0.38, 0.62, edge).mul(mix(float(0.94), float(0.8), shoreline)))
         // las hondonadas, más oscuras y húmedas; las aristas, gastadas
-        return haze(mix(body.mul(land.y.mul(0.3).add(0.98).clamp(0.62, 1.2)), color('#eef0f3'), white))
+        return (mix(body.mul(land.y.mul(0.3).add(0.98).clamp(0.62, 1.2)), color('#eef0f3'), white))
     })()
 
     m.normalNode = Fn(() =>
@@ -111,7 +111,7 @@ export function mountainMaterial(noises)
     // la lava del cráter: costra negra que se abre en grietas encendidas
     const pit = smoothstep(VOLCANO.crater - 5, VOLCANO.crater - 15, flat.sub(vec2(VOLCANO.x, VOLCANO.z)).length()), creep = flat.add(vec2(time.mul(0.05), time.mul(-0.035)))
     const crack = smoothstep(0.075, 0.0, texture(noise, creep.mul(0.055)).r.sub(0.5).abs()).add(smoothstep(0.05, 0.0, texture(noise, creep.mul(0.16)).r.sub(0.5).abs()).mul(0.6))
-    m.emissiveNode = day.haze.mul(smoothstep(250, 1500, dist).mul(0.14)).add(mix(color('#d42a05'), color('#ffb53a'), crack.clamp(0, 1)).mul(crack.mul(2.6).add(0.1)).mul(pit))
+    m.emissiveNode = (mix(color('#d42a05'), color('#ffb53a'), crack.clamp(0, 1)).mul(crack.mul(2.6).add(0.1)).mul(pit))
     return m
 }
 

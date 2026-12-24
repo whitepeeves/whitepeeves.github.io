@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { positionWorld, cameraPosition, vec2, vec3, float, mix, smoothstep, texture, time, pow, max, dot, normalize, reflect, refract, exp, pmremTexture, color, sin } from 'three/tsl'
 import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
+import { landscape, mirror } from './reflejos.js'
 
 // Óptica del agua, común al río y al mar: fondo refractado con cáusticas, absorción según el grosor,
 // reflejo del cielo con Fresnel, brillo del sol y espuma. No lee la pantalla: va igual de bien en cualquier equipo.
@@ -112,7 +113,9 @@ export function shadeWater({ normal, depth, bed, absorb, scatter, foam, sunDirec
     const sky = pmremTexture(environment, normalize(up), float(0.08)).rgb.mul(day.ambient)
     const leaves = texture(map, vec2(bounced.x.mul(2.1), bounced.z.mul(2.3))).a
     const trees = mix(color('#1d2b16'), color('#3f5426'), leaves).mul(day.ambient)
-    const mirrored = mix(sky, trees, smoothstep(0.42, 0.16, bounced.y.add(leaves.sub(0.5).mul(0.22))).mul(banks))
+    // donde el equipo da para ello, el paisaje de verdad; si no, una mancha de follaje a ras de orilla
+    const scene = mirror.on ? landscape(positionWorld, normalize(vec3(bounced.x, max(bounced.y, 0.015), bounced.z)), leaves) : null
+    const mirrored = scene ? sky.mul(scene.a.oneMinus()).add(scene.rgb) : mix(sky, trees, smoothstep(0.42, 0.16, bounced.y.add(leaves.sub(0.5).mul(0.22))).mul(banks))
     const s = max(dot(bounced, sunDirection), 0)
     const glitter = day.shine.mul(pow(s, 1600).mul(16).add(pow(s, 220).mul(0.28))).mul(float(1).sub(banks.mul(0.5)))
 

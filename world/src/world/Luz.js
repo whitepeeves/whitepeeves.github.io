@@ -86,7 +86,7 @@ export class Luz
         if(name === 'tabla') m.color.set('#b89c84')
         // pintura, hierro y latón gastados por el uso (desgaste.js); dentro, bastante menos
         if(name === 'cemento' && !inside) m.color.set('#a39a8c') // las rampas, al sol, salían blancas
-        const tint = materialColor.rgb.mul(vertexColor().rgb), old = /^(paint|iron|pwood|brassm|chapa)$/.test(name) || name === 'cemento' && !inside, base = old ? worn(tint, { chapa: 'paint', cemento: 'stone' }[name] ?? name, inside ? 0.35 : name === 'paint' ? 1.2 : 0.8) : tint
+        const tint = materialColor.rgb.mul(vertexColor().rgb), old = /^(paint|iron|pwood|brassm|chapa)$/.test(name) || name === 'cemento' && !inside, base = old ? worn(tint, { chapa: 'paint', cemento: 'stone' }[name] ?? name, inside ? 0.35 : name === 'paint' ? 0.75 : 0.8) : tint
         if(old) { if(!inside) m.roughnessNode = dull(materialRoughness); m.colorNode = base; m.vertexColors = false }
         this.lit(m, light ? texture(light, uv(1)).rgb.mul(attribute('_light', 'vec4').rgb) : attribute('_light', 'vec4').rgb, inside, true, base)
         // polvo posado: las caras que miran al cielo se cubren, más en los rincones que nadie pisa

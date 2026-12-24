@@ -41,6 +41,11 @@ export const HOUSES = [
     // Los Olivares: el cortijo y Viña Vieja
     house('house_brick', 720, -128, 742, -110), house('house_barn', 764, -130, 742, -110), house('house_stone', 742, -84, 742, -110),
     house('house_stone', 768, -340, 792, -334), house('house_barn', 814, -350, 792, -334),
+    // ── Las tierras nuevas ── Los Llanos (levante), Secuoya (noroeste), La Ciénaga (poniente) y Nevada Alta (norte)
+    house('house_timber', 1678, -272, 1700, -250), house('house_barn', 1728, -270, 1700, -250), house('house_brick', 1726, -230, 1700, -250), house('house_stone', 1676, -228, 1700, -250),
+    house('house_timber', -1174, -1980, -1150, -1960), house('house_mill', -1126, -1984, -1150, -1960), house('house_timber', -1128, -1936, -1150, -1960), house('house_barn', -1176, -1938, -1150, -1960),
+    house('house_timber', -1364, -240, -1340, -220), house('house_stone', -1316, -200, -1340, -220), house('house_barn', -1362, -196, -1340, -220),
+    house('house_stone', 38, -1530, 60, -1510), house('house_timber', 82, -1530, 60, -1510), house('house_stone', 60, -1486, 60, -1510),
 ]
 
 export const HAMLETS = [
@@ -59,6 +64,7 @@ export const HAMLETS = [
     { name: 'Aldea Blanca', x: 150, z: -934 },
     { name: 'Cortijo del Olivar', x: 742, z: -110 },
     { name: 'Viña Vieja', x: 792, z: -334 },
+    { name: 'Los Llanos', x: 1700, z: -250 }, { name: 'Secuoya', x: -1150, z: -1960 }, { name: 'La Ciénaga', x: -1340, z: -220 }, { name: 'Nevada Alta', x: 60, z: -1510 },
 ]
 
 // La estación: eje del edificio. Vía 1 a z + 9,4; andén de 62 m, de x − 31 a x + 31 (medidas en estacion/README.md)

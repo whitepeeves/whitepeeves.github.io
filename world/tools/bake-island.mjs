@@ -1,8 +1,8 @@
-// Hornea el relieve de la isla: npm run isla  (tarda un par de minutos)
+// Hornea el relieve de la isla de siempre, el núcleo del mapa: npm run isla (después corre solo bake-grande.mjs)
 // 1. las sierras se levantan y los ríos las van gastando (erosión fluvial implícita, Braun y Willett 2013), que es
 //    lo que da a las montañas sus crestas y barrancos ramificados; 2. gotas de lluvia que afinan el detalle;
 // 3. valles, desierto, costa, volcán, vía; 4. las sendas, buscadas con A* para que suban con poca cuesta.
-// Escribe public/terrain/isla.bin (gzip), que es lo que lee src/world/wild.js.
+// Escribe tools/terrain/nucleo.bin (gzip); bake-grande.mjs le añade las tierras de alrededor.
 import fs from 'node:fs'
 import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
@@ -15,7 +15,7 @@ import { spline } from '../src/world/path.js'
 import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS } from '../src/config.js'
 
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, mix = (a, b, t) => a + (b - a) * t, clock = Date.now(), log = (...a) => console.log(((Date.now() - clock) / 1000).toFixed(1) + ' s', ...a)
-const { x0, z0, cell, w, h } = I.GRID, C4 = 4, W = (w - 1) / 2 + 1, H = (h - 1) / 2 + 1 // rejilla basta, de 4 m
+const { x0, z0, cell, w, h } = I.CORE, C4 = 4, W = (w - 1) / 2 + 1, H = (h - 1) / 2 + 1 // rejilla basta, de 4 m
 const n1 = valueNoise(31), n2 = valueNoise(47), n3 = valueNoise(63), swell = valueNoise(17), grit = valueNoise(29)
 
 // montículo binario de [clave, valor]
@@ -292,6 +292,6 @@ const q16 = new Uint16Array(N), hi = new Uint8Array(N), lo = new Uint8Array(N), 
 for(let k = 0; k < N; k++) { const left = k % w ? q16[k - 1] : 0, top = k >= w ? q16[k - w] : 0, both = k % w && k >= w ? q16[k - w - 1] : 0, d = (q16[k] - (left + top - both)) & 0xffff, z = (d & 0x8000 ? ((~d & 0xffff) << 1 | 1) : d << 1) & 0xffff; hi[k] = z >> 8; lo[k] = z & 255 }
 const s8 = new Int8Array(W * H); for(let k = 0; k < W * H; k++) s8[k] = Math.round(Math.min(127, Math.max(-127, shore[k])))
 const head = Buffer.from(JSON.stringify({ trails: trails.map(t => ({ name: t.name, r: t.r, points: t.points.map(p => p.map(v => +v.toFixed(2))) })), ponds, pads, summits })), size = Buffer.alloc(4); size.writeUInt32LE(head.length)
-const out = zlib.gzipSync(Buffer.concat([size, head, hi, lo, t8, r8, Buffer.from(s8.buffer)]), { level: 9 }), file = fileURLToPath(new URL('../public/terrain/isla.bin', import.meta.url)); fs.writeFileSync(file, out); log('escrito', (out.length / 1e6).toFixed(2) + ' MB', summits.map(s => s.name + ' ' + s.y.toFixed(0) + ' m').join(', '))
+const out = zlib.gzipSync(Buffer.concat([size, head, hi, lo, t8, r8, Buffer.from(s8.buffer)]), { level: 9 }), file = fileURLToPath(new URL('./terrain/nucleo.bin', import.meta.url)); fs.writeFileSync(file, out); log('escrito', (out.length / 1e6).toFixed(2) + ' MB', summits.map(s => s.name + ' ' + s.y.toFixed(0) + ' m').join(', '))
 if(process.argv[2]) fs.writeFileSync(process.argv[2], Buffer.from(height.buffer))
 if(process.argv[2]) fs.writeFileSync(process.argv[2] + '.t', Buffer.from(trail.buffer))

@@ -27,6 +27,7 @@ import { Prairie } from './world/Prairie.js'
 import { Desert } from './world/Desert.js'
 import { aridity, coldness, tunnelOf, TRAILS, PADS, loadIsland } from './world/wild.js'
 import { Mountains } from './world/Mountains.js'
+import { Bosque } from './world/Bosque.js'
 import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
 import { Lighthouse } from './world/Lighthouse.js'
@@ -212,6 +213,7 @@ async function main()
     const railway = new Railway({ scene, colliders, assets })
     const tunnels = new Tunnels({ scene, colliders, assets, noises }), highlands = new Highlands({ scene, colliders, assets, vegetation, vapour, interiors })
     const prairie = new Prairie({ scene, wind, quality, sunDirection, environment: assets.environment }), desert = new Desert({ scene, colliders, assets, wind, vapour, interiors, skin: horizonte.material })
+    const bosque = new Bosque({ scene, colliders, assets, vegetation, highlands, prairie, desert })
     new Fields({ scene, colliders, wind, assets })
     const lands = new Lands({ scene, colliders, assets, vapour, vegetation, noises, interiors })
     const castle = new Castle({ scene, colliders, assets, noises, interiors })
@@ -598,7 +600,7 @@ async function main()
         camera.updateMatrixWorld(); snow.update(dt, { camera, player, focus, wind, train, animals, gente, indoors, elapsed }); vapour.update(dt, camera, wind)
         map.update({ player, train, baules, trabajos, vida, tierras, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
-        updateChunks(camera.position); mountains.update(camera.position); tunnels.update(train)
+        updateChunks(camera.position); mountains.update(camera.position); bosque.update(camera.position); tunnels.update(train)
         place()
         // las sombras, un fotograma sí y otro no salvo en calidad alta (la cascada lejana, uno de cada cuatro)
         if(sun.castShadow)
@@ -613,7 +615,7 @@ async function main()
     const place = placeVisible(scene); keepStill(renderer, scene)
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { THREE, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
+    window.__mundo = { THREE, bosque, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
 }
 
 main().catch((err) =>

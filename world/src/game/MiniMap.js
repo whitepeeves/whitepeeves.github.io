@@ -2,14 +2,14 @@ import { FIELDS, HOUSES, HAMLETS, STATION, CABIN, CASTLE, PENS, LAKE_JETTY, TUNN
 import { buildPaths, lineSamples, halts } from '../world/shapes.js'
 import { RIVERS } from '../world/river.js'
 import { coastZ, SAND } from '../world/coast.js'
-import { sample, shore, valley, aridity, autumn, golden, coldness, ashes, TRAILS, PONDS, SUMMITS, MESAS, CANYON, gorgeX, VOLCANO, pad } from '../world/wild.js'
+import { sample, shore, valley, aridity, autumn, golden, coldness, ashes, TRAILS, OLD_TRAILS, PONDS, SUMMITS, marsh, redwood, MESAS, CANYON, gorgeX, VOLCANO, pad } from '../world/wild.js'
 import { AVENUE } from '../world/avenue.js'
 import { loopAt, LAP, LOTS } from '../world/City.js'
 import { MINAS } from '../world/bocaminas.js'
 import { QUAY } from '../world/island.js'
 
 // Mapa dibujado como un plano antiguo: un recorte redondo que gira con la cámara y, con la tecla M, entero.
-const X0 = -790, Z0 = -1290, WIDE = 2010, HIGH = 1490, K = 1.4 // píxeles por metro
+const X0 = -1850, Z0 = -2820, WIDE = 4140, HIGH = 3020, K = 0.95 // píxeles por metro
 const CROPS = { wheat: '#d9b75a', corn: '#a9b04a', sunflower: '#e2b32e', garden: '#7f9b4a', lavender: '#9a83c9', vine: '#7d9a4c', orchard: '#a7bf73' }
 const $ = (s) => document.querySelector(s)
 
@@ -28,7 +28,7 @@ export class MiniMap
         const c = document.createElement('canvas'); c.width = WIDE * K; c.height = HIGH * K
         const g = c.getContext('2d')
         // relieve: pradera, montes sombreados, arena y mar
-        const s = 3, w = Math.ceil(WIDE / s), h = Math.ceil(HIGH / s), img = g.createImageData(w, h), H = new Float32Array(w * h)
+        const s = 4, w = Math.ceil(WIDE / s), h = Math.ceil(HIGH / s), img = g.createImageData(w, h), H = new Float32Array(w * h)
         for(let j = 0; j < h; j++) for(let i = 0; i < w; i++) { const x = X0 + i * s, z = Z0 + j * s; H[j * w + i] = valley(x, z) ? 0 : sample(x, z) }
         const blend = (a, b, t) => a.map((v, q) => v + (b[q] - v) * t)
         for(let j = 0; j < h; j++) for(let i = 0; i < w; i++)
@@ -37,6 +37,7 @@ export class MiniMap
             const light = 1 + Math.max(-0.42, Math.min(0.36, ((H[Math.min(H.length - 1, k + 1)] - y) + (H[Math.min(H.length - 1, k + w)] - y)) * -0.05))
             let col = y > 1.5 ? [150, 170, 108] : [184, 198, 134]
             col = blend(col, [196, 128, 88].map((v, q) => y > 9 ? v : [233, 205, 156][q]), aridity(x, z)); col = blend(col, [206, 150, 92], autumn(x, z) * 0.75); col = blend(col, [214, 200, 134], golden(x, z) * 0.7); col = blend(col, [234, 238, 240], coldness(x, z) * 0.85); col = blend(col, [112, 104, 100], ashes(x, z) * 0.85)
+            col = blend(col, [128, 146, 104], marsh(x, z) * 0.6); col = blend(col, [126, 142, 92], redwood(x, z) * 0.55); if(x > 1150) col = blend(col, [218, 204, 142], Math.min(1, (x - 1150) / 120) * 0.6 * (1 - aridity(x, z)))
             if(aridity(x, z) < 0.5) { col = blend(col, [168, 158, 134], Math.min(1, Math.max(0, (y - 22) / 30))); col = blend(col, [244, 242, 236], Math.min(1, Math.max(0, (y - 72) / 26)) * (1 - ashes(x, z))) }
             if(inland < SAND && y < 2) col = blend(col, [232, 214, 166], Math.min(1, (SAND - inland) / 8)); if(inland < 0) col = [118, 164, 176].map(v => v - Math.min(34, -inland * 0.5))
             for(let q = 0; q < 3; q++) img.data[k * 4 + q] = col[q] * light
@@ -66,7 +67,7 @@ export class MiniMap
         line(lap(-1.3), 15.5, '#ddd2ba'); line(lap(-1.3), 8.8, '#b9ad97'); line(lap(0), 1.5, '#5a4a3a'); g.lineCap = 'butt'
         for(const [id, x, z, rot] of LOTS) { const [w, d, c] = { hotel: [16, 11, '#8a6a4a'], banco: [14, 11, '#a49a86'], almacen: [16, 12, '#9a5a42'], fabrica: [32, 14, '#8c4a38'], central: [20, 13, '#8c4a38'] }[id] ?? [10, 10, '#b5563a']; roof(x, z, w, d, rot, c) } roof(746, 51.4, 26, 15, 0, '#6f7f86'); roof(CITY.x, 2.6, 88, 12, 0, '#a04a34'); roof(CITY.x + 5.5, -20.2, 88, 34, 0, 'rgba(111,127,134,.55)'); roof(866.4, 17, 20, 18, 0, '#8c4a38'); roof(774, 115.1, 45, 7.4, 0, '#2c3036'); roof(722, 113.9, 21, 5.2, 0, '#3a6a5a'); for(const [x, z, r, c] of [[746, 33.5, 4.4, '#86b3bd'], [897, 53, 7.5, '#6f7f86']]) { g.beginPath(); g.arc(X(x), Z(z), r * K, 0, 7); g.fillStyle = c; g.fill(); g.stroke() } g.lineCap = 'round' }
         roof(CABIN.x, CABIN.z, 9, 8, 0, '#d0462c'); roof(STATION.x, STATION.z + 10.8, 56, 19, 0, '#6f7f86'); roof(STATION.x, STATION.z - 4, 41, 8, 0, '#b5563a'); roof(CASTLE.x, CASTLE.z, CASTLE.w, CASTLE.d, 0, '#8f8a80'); g.fillStyle = '#c9bfa8'; g.fillRect(X(CASTLE.x - 12), Z(CASTLE.z - 9), 24 * K, 18 * K)
-        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Coyote Junction', STATION.x, STATION.z + 27], [CITY.name, CITY.x + 20, CITY.z + 40], ...halts().filter(h => h.line === 1 && !h.own).map(h => [h.name, h.x + h.nx * 12, h.z + h.nz * 12]), ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Lago Espejo', 337, -46], ['Las Dunas', 342, -533], ...PONDS.map(q => [q.name, q.x, q.z + 4]), ['Refugio del Puerto', pad('refugio').x - 34, pad('refugio').z - 6], ['Mirador', pad('mirador').x, pad('mirador').z - 10], ['Ermita', pad('ermita').x, pad('ermita').z - 14], ...MINAS.map(m => [m.nombre, m.x, m.z - 12]), ['Menhires', pad('menhires').x, pad('menhires').z - 20], ['Faro del Norte', pad('faro del norte').x + 60, pad('faro del norte').z], ['Puerto Viejo', pad('puerto oeste').x, pad('puerto oeste').z + 26], ['Cala Azul', pad('cala').x, pad('cala').z - 20], ['El Volcán', VOLCANO.x, VOLCANO.z - 50], ['Bosque Rojo', -560, -660], ...SUMMITS.map(q => [q.name + ' ▲', q.x, q.z - 8]), ['Barranco Rojo', CANYON.x - 40, -640], ['La Cañada', gorgeX(-290) + 26, -300], ['El Arco', 372, -626], ['Mesetas Rojas', MESAS[0].x, MESAS[0].z], ...TUNNELS.map(t => [t.name, t.x, -330]), ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
+        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Coyote Junction', STATION.x, STATION.z + 27], [CITY.name, CITY.x + 20, CITY.z + 40], ...halts().filter(h => h.line === 1 && !h.own).map(h => [h.name, h.x + h.nx * 12, h.z + h.nz * 12]), ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Lago Espejo', 337, -46], ['Las Dunas', 342, -533], ...PONDS.map(q => [q.name, q.x, q.z + 4]), ['Refugio del Puerto', pad('refugio').x - 34, pad('refugio').z - 6], ['Mirador', pad('mirador').x, pad('mirador').z - 10], ['Ermita', pad('ermita').x, pad('ermita').z - 14], ...MINAS.map(m => [m.nombre, m.x, m.z - 12]), ['Menhires', pad('menhires').x, pad('menhires').z - 20], ['Faro del Norte', pad('faro del norte').x + 60, pad('faro del norte').z], ['Puerto Viejo', pad('puerto oeste').x, pad('puerto oeste').z + 26], ['Cala Azul', pad('cala').x, pad('cala').z - 20], ['El Volcán', VOLCANO.x, VOLCANO.z - 50], ['Bosque Rojo', -560, -660], ['Sierra Blanca', 420, -1960], ['Gran Cañón', 1640, -2090], ['Río Colorado', 1880, -1890], ['Bosque de las Secuoyas', -820, -1780], ['Bahía del Norte', -300, -1330], ...SUMMITS.map(q => [q.name + ' ▲', q.x, q.z - 8]), ['Barranco Rojo', CANYON.x - 40, -640], ['La Cañada', gorgeX(-290) + 26, -300], ['El Arco', 372, -626], ['Mesetas Rojas', MESAS[0].x, MESAS[0].z], ...TUNNELS.map(t => [t.name, t.x, -330]), ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
         return c
     }
 
@@ -96,7 +97,7 @@ export class MiniMap
         if(size)
         {
             if(c.width !== size * ratio) c.width = c.height = size * ratio
-            const g = c.getContext('2d'), p = view.player.position, zoom = 0.78 // píxeles de pantalla por píxel del plano
+            const g = c.getContext('2d'), p = view.player.position, zoom = 1.15 // píxeles de pantalla por píxel del plano
             g.setTransform(ratio, 0, 0, ratio, size * ratio / 2, size * ratio / 2)
             g.fillStyle = '#8fa377'; g.fillRect(-size, -size, size * 2, size * 2)
             g.rotate(view.yaw); g.translate(-(p.x - X0) * K * zoom, -(p.z - Z0) * K * zoom)

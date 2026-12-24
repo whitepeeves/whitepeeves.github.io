@@ -4,7 +4,8 @@
 import { coastZ } from './coast.js'
 
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
-export const GRID = { x0: -820, z0: -1310, cell: 2, w: 1041, h: 761 }
+export const CORE = { x0: -820, z0: -1310, cell: 2, w: 1041, h: 761 } // la isla de siempre (tools/bake-island.mjs)
+export const GRID = { x0: -1860, z0: -2830, cell: 2, w: 2081, h: 1521 } // con las tierras nuevas alrededor (tools/bake-grande.mjs)
 
 // ── Costa: por el sur, la playa de siempre; el resto da la vuelta a la isla. En sentido antihorario visto en el mapa.
 export const QUAY = { x0: 700, x1: 836, z: 109 }
@@ -29,10 +30,13 @@ export const COAST = (() =>
 
 // ── Biomas, 0..1 (gemelos en wildnodes.js)
 export const VOLCANO = { x: 838, z: -778, r: 205, h: 158, crater: 31 }
-export const aridity = (x, z) => step(158, 236, x + 20 * Math.sin(z * 0.021)) * step(-300, -372, z) * (1 - step(566, 626, x + 12 * Math.sin(z * 0.03))) * (1 - step(-775, -830, z))
-export const coldness = (x, z) => step(-800, -884, z + 20 * Math.sin(x * 0.013)) * step(-340, -260, x) * (1 - step(560, 650, x))
+const badlands = (x, z) => step(1130, 1240, x + 20 * Math.sin(z * 0.021)) * step(-1080, -1190, z + 18 * Math.sin(x * 0.017)) // la tierra del Gran Cañón
+export const aridity = (x, z) => Math.max(badlands(x, z), step(158, 236, x + 20 * Math.sin(z * 0.021)) * step(-300, -372, z) * (1 - step(566, 626, x + 12 * Math.sin(z * 0.03))) * (1 - step(-775, -830, z)))
+// la nieve: el norte de la isla de siempre y, al otro lado de la bahía, lo que rodea la Sierra Blanca
+export const coldness = (x, z) => { const old = step(-800, -884, z + 20 * Math.sin(x * 0.013)) * step(-340, -260, x) * (1 - step(560, 650, x)), t = step(-1230, -1330, z); if(!t) return old
+    const d = Math.hypot((x - 150) * 0.86, z + 1960) + 44 * Math.sin(x * 0.011 + z * 0.006) + 26 * Math.sin(z * 0.019 - x * 0.008) + 9 * Math.sin(x * 0.047 + z * 0.039); return old + (1 - step(470, 640, d) - old) * t }
 export const ashes = (x, z) => 1 - step(175, 285, Math.hypot(x - VOLCANO.x, z - VOLCANO.z) + 22 * Math.sin(x * 0.027 + z * 0.019))
-export const autumn = (x, z) => step(-236, -300, x) * step(-448, -500, z + 16 * Math.sin(x * 0.03)) * (1 - coldness(x, z))
+export const autumn = (x, z) => step(-236, -300, x) * step(-860, -780, x) * step(-448, -500, z + 16 * Math.sin(x * 0.03)) * step(-1330, -1230, z) * (1 - coldness(x, z))
 export const golden = (x, z) => step(584, 640, x) * step(-540, -470, z)
 export const farmland = (x, z) => step(-236, -300, x) * step(-500, -448, z)
 
@@ -128,4 +132,82 @@ export const FOUND = [
     ['Subida a la Cuchilla', 0.95, [[130, -890], '@Cuchilla del Norte']],
     ['Subida a El Mirón', 0.95, [[792, -330], '@El Mirón']],
     ['Subida al Alto de Poniente', 0.95, [[-470, -424], '@Alto de Poniente']],
+]
+
+// ══ Las tierras nuevas ══ Rodean la isla de siempre por el oeste, el norte y el este, con canales de mar en medio y tres
+// istmos. Poca cosa construida a propósito: cuatro pueblos, caminos y mucho campo. Aquí no llega el tren.
+export const LANDS = [
+    // Poniente: ciénaga y praderas
+    [[-905, 10], [-868, -200], [-905, -400], [-902, -640], [-880, -900], [-930, -1150], [-965, -1400], [-1000, -1700], [-1250, -1850], [-1560, -1780], [-1715, -1600], [-1770, -1300], [-1735, -900], [-1785, -520], [-1700, -140], [-1430, 80], [-1110, 105]],
+    // el norte: secuoyas, la Sierra Blanca y el Gran Cañón
+    [[-1000, -1500], [-600, -1425], [-250, -1395], [80, -1375], [350, -1430], [700, -1365], [1000, -1295], [1400, -1350], [1760, -1480], [2050, -1680], [2140, -2050], [1930, -2480], [1500, -2680], [1000, -2610], [600, -2720], [200, -2650], [-200, -2725], [-600, -2610], [-1000, -2680], [-1400, -2500], [-1620, -2150], [-1500, -1750]],
+    // levante: los llanos
+    [[1290, 70], [1262, -200], [1335, -430], [1310, -700], [1335, -950], [1250, -1200], [1400, -1500], [1800, -1600], [2130, -1400], [2205, -1000], [2130, -600], [2195, -250], [2050, 15], [1650, 100]],
+    // istmos
+    [[-590, -440], [-760, -462], [-960, -430], [-1000, -530], [-960, -625], [-770, -596], [-590, -640]],
+    [[548, -1050], [560, -1200], [530, -1420], [660, -1480], [790, -1420], [752, -1220], [748, -1040]],
+    [[1040, -260], [1190, -302], [1340, -250], [1390, -360], [1340, -462], [1200, -428], [1040, -430]],
+].map((P, q) =>
+{
+    // curva suave con calas y cabos, un punto cada 6 m
+    const m = P.length, out = [], amp = q < 3 ? 1 : 0.35; let s = q * 700
+    for(let i = 0; i < m; i++)
+    {
+        const [a, b, c, d] = [P[(i + m - 1) % m], P[i], P[(i + 1) % m], P[(i + 2) % m]], n = Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / 6), at = (t, k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t)
+        for(let k = 0; k < n; k++) { const t = k / n, x = at(t, 0), z = at(t, 1), ux = at(t + 0.01, 0) - x, uz = at(t + 0.01, 1) - z, l = Math.hypot(ux, uz) || 1, o = amp * (Math.sin(x * 0.012 + z * 0.009 + q) * 26 + Math.sin(x * 0.031 - z * 0.027) * 13 + Math.sin(x * 0.083 + z * 0.071) * 5); s += 6; out.push([x - uz / l * o, z + ux / l * o]) }
+    }
+    return out
+})
+// ríos anchos que entran del mar [x, z, semiancho]; el agua es la misma del mar
+export const RIAS = [
+    { name: 'Río Colorado', points: [[2230, -1730, 34], [2090, -1770, 22], [1985, -1820, 17], [1880, -1920, 15], [1760, -1880, 14], [1650, -1965, 13], [1530, -1900, 12], [1425, -1990, 10], [1320, -1965, 8], [1245, -2050, 5]] },
+    { name: 'Río de los Llanos', points: [[2260, -430, 30], [2090, -470, 17], [1950, -430, 13], [1830, -500, 11], [1700, -455, 9], [1580, -520, 7], [1490, -480, 4]] },
+    { name: 'Caño Grande', points: [[-1840, -600, 34], [-1680, -640, 18], [-1560, -590, 13], [-1450, -660, 11], [-1330, -620, 10], [-1220, -700, 8], [-1130, -660, 5]] },
+    { name: 'Caño Chico', points: [[-1560, -590, 9], [-1520, -500, 8], [-1440, -450, 7], [-1410, -370, 4]] },
+    { name: 'Río de las Secuoyas', points: [[-770, -2700, 30], [-800, -2540, 16], [-740, -2420, 12], [-820, -2300, 10], [-790, -2180, 8], [-880, -2080, 4]] },
+]
+// lo que excava el Río Colorado: una meseta alta partida por el cañón
+export const PLATEAU = { x: 1640, z: -1960, rx: 500, rz: 430, h: 52 }
+// cuánto de río tiene un punto: 1 en su cauce y sus orillas, 0 en mar abierto y tierra adentro
+export function river(x, z)
+{
+    let best = 0; for(const { points: P } of RIAS) for(let i = 0; i < P.length - 1; i++)
+    {
+        const [ax, az, ar] = P[i], [bx, bz, br] = P[i + 1]; if(x < Math.min(ax, bx) - 90 || x > Math.max(ax, bx) + 90 || z < Math.min(az, bz) - 90 || z > Math.max(az, bz) + 90) continue
+        const ux = bx - ax, uz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz))), r = ar + (br - ar) * t, v = (1 - step(r + 14, r + 46, Math.hypot(ax + ux * t - x, az + uz * t - z))) * (1 - step(18, 30, r)); if(v > best) best = v
+    }
+    return best
+}
+export const marsh = (x, z) => step(-860, -930, x + 24 * Math.sin(z * 0.017)) * step(-1000, -900, z) * (1 - step(-360, -290, z + 20 * Math.sin(x * 0.014)))
+export const redwood = (x, z) => step(-420, -520, x) * step(-1420, -1500, z)
+export const NEW_RANGES = [
+    [[-420, -1720, 0.7, 95], [-200, -1900, 1.3, 150], [60, -2050, 1.75, 185], [330, -2080, 1.7, 180], [560, -1980, 1.25, 145], [780, -1820, 0.8, 100]],
+    [[60, -2050, 1.5, 150], [-40, -2350, 1.2, 130], [-200, -2520, 0.8, 95]],
+    [[330, -2080, 1.4, 140], [420, -1830, 0.9, 105], [400, -1650, 0.4, 70]],
+    [[-1450, -2230, 0.5, 120], [-1200, -2380, 0.7, 120], [-960, -2400, 0.7, 110]], [[-640, -2350, 0.7, 110], [-560, -2130, 0.65, 100]],
+    [[-1660, -1380, 0.6, 95], [-1400, -1300, 0.9, 110], [-1130, -1340, 0.7, 95]],
+    [[1350, -900, 0.5, 85], [1600, -860, 0.95, 110], [1850, -880, 0.95, 110], [2080, -850, 0.5, 85]],
+    [[820, -2300, 0.5, 110], [1000, -2380, 0.6, 110]],
+]
+export const NEW_PASSES = [[-1330, -1300, 80], [1480, -880, 80], [-300, -1780, 60], [1960, -860, 60]]
+export const NEW_PONDS = [
+    { name: 'Laguna Negra', x: -1240, z: -520, r: 30, level: -0.1 }, { name: 'Ojo de Garza', x: -1030, z: -790, r: 22, level: -0.1 }, { name: 'Poza Honda', x: -1560, z: -790, r: 24, level: -0.1 }, { name: 'El Lodazal', x: -1330, z: -850, r: 17, level: -0.1 }, { name: 'Charca de las Ranas', x: -1600, z: -450, r: 18, level: -0.1 },
+    { name: 'Lago Blanco', x: 170, z: -1660, r: 44, level: null }, { name: 'Abrevadero', x: 1880, z: -190, r: 20, level: -0.1 },
+]
+// pueblos: el llano donde se levantan (las casas, en config.js)
+export const TOWNS = [{ x: 1700, z: -250, r: 50 }, { x: -1150, z: -1960, r: 48 }, { x: -1340, z: -220, r: 48 }, { x: 60, z: -1510, r: 44 }]
+export const NEW_SUMMITS = [{ name: 'Pico Blanco', near: [190, -2070], reach: 170 }, { name: 'Alto del Cañón', near: [1580, -1770], reach: 40 }]
+export const NEW_TRAILS = [
+    ['Camino de los Llanos', 1.6, [[1027, -305], [1038, -333], [1068, -338], [1200, -365], [1420, -330], [1682, -262]]],
+    ['Camino del Cañón', 1.4, [[1700, -268], [1560, -400], [1450, -560], [1480, -880], [1500, -1150], [1450, -1420]]],
+    ['Vereda del Borde', 1.1, [[1450, -1420], [1540, -1600], [1580, -1770]]],
+    ['Bajada al Colorado', 1.0, [[1580, -1770], [1500, -1840], [1470, -1920]]],
+    ['Camino del Norte', 1.5, [[436, -1006], [449, -1020], [459, -1051], [560, -1085], [650, -1200], [655, -1400], [420, -1490], [80, -1512]]],
+    ['Camino de Levante Alto', 1.3, [[655, -1400], [1000, -1420], [1300, -1440], [1450, -1420]]],
+    ['Camino de las Secuoyas', 1.4, [[60, -1525], [-250, -1540], [-560, -1600], [-900, -1850], [-1132, -1950]]],
+    ['Camino de Poniente', 1.4, [[-1150, -1942], [-1250, -1600], [-1330, -1300], [-1200, -1000], [-1130, -850], [-1060, -560]]],
+    ['Paso del Istmo', 1.5, [[-598, -578], [-608, -575], [-634, -570], [-760, -535], [-960, -530], [-1060, -560]]],
+    ['Camino de la Ciénaga', 1.4, [[-1060, -560], [-1080, -400], [-1200, -300], [-1322, -232]]],
+    ['Vuelta al Lago Blanco', 1.0, [[60, -1525], [110, -1600]]],
+    ['Subida al Pico Blanco', 1.0, [[110, -1600], [40, -1780], '@Pico Blanco']],
 ]

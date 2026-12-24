@@ -20,7 +20,8 @@ export class Colliders
     }
 
     // roca tal como se ve: su relieve se calcula la primera vez que alguien se acerca
-    addRock(geometry, matrix)
+    addRock(geometry, matrix) { this.rocks.push(this.rockOf(geometry, matrix)) }
+    rockOf(geometry, matrix)
     {
         const p = geometry.attributes.position, e = matrix.elements
         let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = -Infinity
@@ -29,7 +30,7 @@ export class Colliders
             const x = p.getX(i), y = p.getY(i), z = p.getZ(i), wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14]
             if(wx < x0) x0 = wx; if(wx > x1) x1 = wx; if(wz < z0) z0 = wz; if(wz > z1) z1 = wz; if(wy > top) top = wy
         }
-        this.rocks.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2, x0, x1, z0, z1, top, geometry, matrix: matrix.clone(), relief: true })
+        return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2, x0, x1, z0, z1, top, geometry, matrix: matrix.clone(), relief: true }
     }
 
     // mapa de alturas de una roca: la cota más alta de sus triángulos en una rejilla
@@ -87,7 +88,8 @@ export class Colliders
         for(const b of this.boxes) put(b, Math.hypot(b.hw, b.hd) + 1)
         for(const r of this.rocks) put(r, r.r + 1)
     }
-    near(x, z) { this.index(); return this.grid.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) ?? EMPTY }
+    // `living`: lo que brota alrededor del jugador en las tierras nuevas (Bosque.js), en las mismas celdas
+    near(x, z) { this.index(); const k = Math.floor(x / CELL) * 4096 + Math.floor(z / CELL), a = this.grid.get(k), b = this.living?.get(k); return a ? b ? a.concat(b) : a : b ?? EMPTY }
 
     // Empuja `pos` (con un radio) fuera de cualquier obstáculo. Devuelve true si tocó algo.
     // `feet`: cota de los pies; lo que queda por debajo (o es un peldaño) no estorba.

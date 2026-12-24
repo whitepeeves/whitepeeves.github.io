@@ -7,10 +7,17 @@ import { day } from './daylight.js'
 
 // Lo mismo que calcula island.js, para los sombreadores.
 const wave = (x, k, o = 0) => sin(x.mul(k).add(o))
-export const aridNode = (p) => smoothstep(158, 236, p.x.add(wave(p.y, 0.021).mul(20))).mul(smoothstep(-300, -372, p.y)).mul(smoothstep(626, 566, p.x.add(wave(p.y, 0.03).mul(12)))).mul(smoothstep(-830, -775, p.y))
-export const coldNode = (p) => smoothstep(-800, -884, p.y.add(wave(p.x, 0.013).mul(20))).mul(smoothstep(-340, -260, p.x)).mul(smoothstep(650, 560, p.x))
+export const aridNode = (p) => max(smoothstep(1130, 1240, p.x.add(wave(p.y, 0.021).mul(20))).mul(smoothstep(-1080, -1190, p.y.add(wave(p.x, 0.017).mul(18)))), smoothstep(158, 236, p.x.add(wave(p.y, 0.021).mul(20))).mul(smoothstep(-300, -372, p.y)).mul(smoothstep(626, 566, p.x.add(wave(p.y, 0.03).mul(12)))).mul(smoothstep(-830, -775, p.y)))
+export const coldNode = (p) =>
+{
+    const old = smoothstep(-800, -884, p.y.add(wave(p.x, 0.013).mul(20))).mul(smoothstep(-340, -260, p.x)).mul(smoothstep(650, 560, p.x))
+    const d = vec2(p.x.sub(150).mul(0.86), p.y.add(1960)).length().add(sin(p.x.mul(0.011).add(p.y.mul(0.006))).mul(44)).add(sin(p.y.mul(0.019).sub(p.x.mul(0.008))).mul(26)).add(sin(p.x.mul(0.047).add(p.y.mul(0.039))).mul(9))
+    return mix(old, smoothstep(640, 470, d), smoothstep(-1230, -1330, p.y))
+}
 export const ashNode = (p) => smoothstep(285, 175, p.sub(vec2(VOLCANO.x, VOLCANO.z)).length().add(sin(p.x.mul(0.027).add(p.y.mul(0.019))).mul(22)))
-export const autumnNode = (p) => smoothstep(-236, -300, p.x).mul(smoothstep(-448, -500, p.y.add(wave(p.x, 0.03).mul(16)))).mul(coldNode(p).oneMinus())
+export const autumnNode = (p) => smoothstep(-236, -300, p.x).mul(smoothstep(-860, -780, p.x)).mul(smoothstep(-448, -500, p.y.add(wave(p.x, 0.03).mul(16)))).mul(smoothstep(-1330, -1230, p.y)).mul(coldNode(p).oneMinus())
+export const marshNode = (p) => smoothstep(-860, -930, p.x.add(wave(p.y, 0.017).mul(24))).mul(smoothstep(-1000, -900, p.y)).mul(smoothstep(-290, -360, p.y.add(wave(p.x, 0.014).mul(20))))
+export const redwoodNode = (p) => smoothstep(-420, -520, p.x).mul(smoothstep(-1420, -1500, p.y))
 export const goldenNode = (p) => smoothstep(584, 640, p.x).mul(smoothstep(-540, -470, p.y))
 export const snowlineNode = (p) => float(96).sub(coldNode(p).mul(128))
 // nieves perpetuas a una altura: 0 por debajo de la línea, 1 siete metros más arriba

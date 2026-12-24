@@ -4,7 +4,7 @@ import { Mason, stuff } from './mason.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
 import { PUERTO, ERMITA } from './houses.js'
-import { GRID, TRAILS, PADS, PONDS, pad, near, trail, sample, slope, shore, clear, aridity, coldness, autumn, golden, ashes } from './wild.js'
+import { CORE, fresh, OLD_TRAILS as TRAILS, PADS, PONDS, pad, near, trail, sample, slope, shore, clear, aridity, coldness, autumn, golden, ashes } from './wild.js'
 import { leafFall } from './Horizon.js'
 import { TUNNELS } from '../config.js'
 import { border, beyond, rim } from './bounds.js'
@@ -66,7 +66,7 @@ export class Highlands
             const [x, z] = this.beside(28), y = sample(x, z); if(y < 0.4 || y > 78 || aridity(x, z) > 0.3 || ashes(x, z) > 0.4 || !clear(x, z, 1.2) || slope(x, z) > 0.95 || rand() < coldness(x, z) * 0.75) continue
             list.push({ x, z, y, rand: rand(), tint: autumn(x, z) > 0.5 && rand() < 0.7 ? leafFall(rand()) : null })
         }
-        const material = this.vegetation.treeMaterials.oak[1], c = new THREE.Color()
+        const material = this.vegetation.treeMaterials.oak[1], c = new THREE.Color(); this.bush = { geometry, material }
         for(const cell of cells(list, 48)) { const mesh = this.vegetation.makeInstanced(shell(geometry), material, cell, { scale: [0.55, 1.35] }); cell.forEach((it, i) => mesh.setColorAt(i, c.setRGB(...(it.tint ?? [1, 1, 1])))); mesh.castShadow = mesh.receiveShadow = true; cull(cell, [mesh], 70) }
     }
 
@@ -85,11 +85,11 @@ export class Highlands
         for(const it of list) if(it.s > 0.42) this.colliders.circles.push({ x: it.x, z: it.z, r: it.s * 0.75, ghost: true })
         this.assets.placeBoulders(this.scene, list, 120, this.colliders)
         // canchales: bloques caídos al pie de los cortados de toda la isla, que rompen la ladera lisa
-        const scree = [], { x0, z0, cell, w, h } = GRID
+        const scree = [], { x0, z0, cell, w, h } = CORE
         for(let guard = 0, n = 0; n < 650 && guard < 60000; guard++)
         {
             const x = x0 + R(20, (w - 20) * cell), z = z0 + R(20, (h - 20) * cell), s = slope(x, z, 3), y = sample(x, z)
-            if(y < 4 || s < 0.42 || s > 1.0 || aridity(x, z) > 0.5 || !clear(x, z, 3)) continue
+            if(y < 4 || fresh(x, z) || s < 0.42 || s > 1.0 || aridity(x, z) > 0.5 || !clear(x, z, 3)) continue
             // solo donde por encima hay pared
             const gx = sample(x + 3, z) - sample(x - 3, z), gz = sample(x, z + 3) - sample(x, z - 3), l = Math.hypot(gx, gz) || 1
             if((sample(x + gx / l * 14, z + gz / l * 14) - y) / 14 < 0.75) continue

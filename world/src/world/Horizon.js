@@ -1,15 +1,16 @@
 import * as THREE from 'three/webgpu'
 import { snow } from './snowcover.js'
 import { watch } from './Chunks.js'
-import { vec3, vec4, uv, attribute, texture, vec2, mix, positionLocal, positionWorld, cameraPosition, cameraViewMatrix, positionView, smoothstep, step, normalize, max, pow, dot, faceDirection, varying, output } from 'three/tsl'
+import { float, vec3, vec4, uv, attribute, texture, vec2, mix, positionLocal, positionWorld, cameraPosition, cameraViewMatrix, positionView, smoothstep, step, normalize, max, pow, dot, faceDirection, varying, output } from 'three/tsl'
 import { day } from './daylight.js'
 import { air } from './Aire.js'
 import { standsHere } from './reflejos.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
-import { GRID, sample, shore, valley, slope, clear, trailGap, aridity, coldness, autumn, golden, ashes } from './wild.js'
+import { CORE, fresh, sample, shore, valley, slope, clear, trailGap, aridity, coldness, autumn, golden, ashes } from './wild.js'
 import { aridNode, ashNode, eternalNode } from './wildnodes.js'
 import { mountainMaterial } from './Mountains.js'
+import { SWAP, GIANT } from './Bosque.js'
 import { border, beyond } from './bounds.js'
 
 const haze = (node) => mix(node, day.haze, smoothstep(170, 1500, positionView.length()).mul(0.8))
@@ -22,7 +23,7 @@ function treeSkin(map, crossed, far)
 {
     const material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42, fog: !far, roughness: 0.85, metalness: 0 }); material.userData.snow = false
     // `tile`: especie (0..3) + 4 si es la segunda vista
-    const tile = attribute('tile', 'float'), row = step(3.5, tile), at2 = vec2(uv().x.add(tile.sub(row.mul(4))).mul(0.25), uv().y.add(row).mul(0.5)), sample = texture(map, at2)
+    const kind = attribute('tile', 'float'), tile = kind.sub(step(7.5, kind).mul(8)), row = step(3.5, tile), at2 = vec2(uv().x.add(tile.sub(row.mul(4))).mul(0.25), uv().y.add(row).mul(0.5)), sample = texture(map, at2)
     // del relieve pintado a la escena: x, a la derecha de quien mira; y, arriba; z, hacia quien mira
     const toEye = normalize(vec3(cameraPosition.x.sub(positionWorld.x), 0, cameraPosition.z.sub(positionWorld.z))), right = vec3(toEye.z, 0, toEye.x.negate())
     const n = texture(map.relief, at2).xyz.mul(2).sub(1), nx = far ? n.x : n.x.mul(faceDirection), world = normalize(right.mul(nx).add(vec3(0, n.y, 0)).add(toEye.mul(n.z)))
@@ -40,7 +41,8 @@ function treeSkin(map, crossed, far)
         material.positionNode = positionLocal.mul(step(span.x.mul(watch.near), d).mul(step(d, span.y)))
     }
     // los de las laderas se vuelven siempre hacia la cámara: de canto parecerían lápices
-    if(far) { const at = attribute('root', 'vec3'), local = positionLocal.sub(at), d = cameraPosition.xz.sub(at.xz).normalize(); material.positionNode = at.add(vec3(d.y.mul(local.x), local.y, d.x.negate().mul(local.x))) }
+    if(far) { const at = attribute('root', 'vec3'), local = positionLocal.sub(at), d = cameraPosition.xz.sub(at.xz).normalize(); const whole = vec3(d.y.mul(local.x), local.y, d.x.negate().mul(local.x)), gap = watch.eye.sub(at.xz).length()
+        material.positionNode = at.add(far === 'vivo' ? whole.mul(step(mix(float(SWAP), float(GIANT), step(7.5, attribute('tile', 'float'))), gap)) : whole) }
     return material
 }
 export function billboards(map, items, crossed = false, far = false)
@@ -63,7 +65,7 @@ export function billboards(map, items, crossed = false, far = false)
         m.compose(new THREE.Vector3(it.x, it.y ?? -0.2, it.z), q, new THREE.Vector3(it.size, it.size * (far ? 0.88 + r2 * 0.26 : 1), it.size))
         mesh.setMatrixAt(i, m)
         if(crossed) { zone.set(it.zone, i * 3); span.set(it.span, i * 2) }
-        tiles[i] = it.tile + (crossed ? i % 2 : r2 > 0.5 ? 1 : 0) * 4
+        tiles[i] = it.tile + (crossed ? i % 2 : r2 > 0.5 ? 1 : 0) * 4 + (far === 'vivo' && it.big ? 8 : 0)
         const c = it.tint ?? [1, 1, 1]; tones.set([(0.82 + r * 0.36) * c[0], (0.88 + r2 * 0.2) * c[1], (0.8 + (r * 5.7 % 1) * 0.3) * c[2]], i * 3)
     }
     geometry.setAttribute('tile', new THREE.InstancedBufferAttribute(tiles, 1)); geometry.setAttribute('tone', new THREE.InstancedBufferAttribute(tones, 3))
@@ -80,10 +82,10 @@ export class Horizon
     constructor({ scene, map, noises })
     {
         this.material = mountainMaterial(noises)
-        const rand = mulberry32(77), R = (a, b) => a + rand() * (b - a), clumps = valueNoise(5), sectors = new Map(), { x0, z0, cell, w, h } = GRID
+        const rand = mulberry32(77), R = (a, b) => a + rand() * (b - a), clumps = valueNoise(5), sectors = new Map(), { x0, z0, cell, w, h } = CORE
         for(let guard = 0, total = 0; total < 46000 && guard < 1500000; guard++)
         {
-            const x = R(x0 + 60, x0 + w * cell - 60), z = R(z0 + 60, z0 + h * cell - 40), y = sample(x, z); if(y < 1.2 || y > 92 || valley(x, z) || shore(x, z) < 16) continue
+            const x = R(x0 + 60, x0 + w * cell - 60), z = R(z0 + 60, z0 + h * cell - 40), y = sample(x, z); if(y < 1.2 || y > 92 || fresh(x, z) || valley(x, z) || shore(x, z) < 16) continue
             const cold = coldness(x, z), rust = autumn(x, z), gold = golden(x, z), steep = slope(x, z, 3), lone = trailGap(x, z), wood = fbm(clumps, x * 0.02, z * 0.02, 3)
             if(steep > 1.02 || lone < 42 || aridity(x, z) > 0.25 || ashes(x, z) > 0.35 || border(x, z) < 4 || beyond(x, z) < 4 || y > 62 + wood * 40 - cold * 34) continue
             // en lo llano, bosquetes; en las laderas, monte cerrado

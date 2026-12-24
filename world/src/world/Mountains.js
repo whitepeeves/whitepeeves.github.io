@@ -3,7 +3,7 @@ import { Fn, output, attribute, vec2, vec3, vec4, float, color, mix, smoothstep,
 import { day } from './daylight.js'
 import { air } from './Aire.js'
 import { snow } from './snowcover.js'
-import { aridNode, snowlineNode, coldNode, ashNode, autumnNode, goldenNode } from './wildnodes.js'
+import { aridNode, snowlineNode, coldNode, ashNode, autumnNode, goldenNode, marshNode, redwoodNode } from './wildnodes.js'
 import { albedo, normalOf } from './materials.js'
 import { floorLayer } from './Snow.js'
 import { reach } from './Chunks.js'
@@ -11,7 +11,7 @@ import { FALLS } from './river.js'
 import { CANOPY } from '../engine/Grass.js'
 import { border } from './bounds.js'
 import { coastZ } from './coast.js'
-import { GRID, height, shore, VOLCANO } from './wild.js'
+import { GRID, height, shore, fresh, river, VOLCANO } from './wild.js'
 import { ways } from './ways.js'
 import { TUNNELS } from '../config.js'
 import { MINAS, hueco } from './bocaminas.js'
@@ -33,7 +33,7 @@ export function mountainMaterial(noises)
     const side = mix(p.xy, p.zy, step(0.5, across)), sided = (map, k) => mix(texture(map, p.xy.mul(k)), texture(map, p.zy.mul(k)), across)
     const tri = (k) => mix(texture(noise, flat.mul(k)).r, sided(noise, k).r, wall), quick = (k) => mix(texture(noise, flat.mul(k)).r, texture(noise, side.mul(k)).r, wall) // `quick` cambia de eje de golpe: solo para el grano fino
     const big = texture(noise, flat.mul(0.006)).r, mid = tri(0.031), fine = mix(float(0.5), tri(0.14).mul(0.55).add(tri(0.0573).mul(0.45)), smoothstep(620, 200, dist)), grain = mix(float(0.5), quick(0.83), smoothstep(110, 30, dist)) // de lejos se repetirían
-    const arid = aridNode(flat), cold = coldNode(flat), ash = ashNode(flat), rust = autumnNode(flat), gold = goldenNode(flat), close = smoothstep(70, 8, dist)
+    const arid = aridNode(flat), cold = coldNode(flat), ash = ashNode(flat), rust = autumnNode(flat), gold = goldenNode(flat), bog = marshNode(flat), needles = redwoodNode(flat), close = smoothstep(70, 8, dist)
     const rockA = albedo('rock'), sandA = albedo('sand'), grassA = albedo('ground_grass'), pathA = albedo('ground_path'), rockN = normalOf('rock'), sandN = normalOf('sand')
     const nearFalls = smoothstep(46, 26, flat.sub(vec2(FALLS.x, FALLS.z - 6)).length())
 
@@ -75,7 +75,10 @@ export function mountainMaterial(noises)
         const soil = mix(texture(pathA, flat.mul(0.34)).rgb, texture(pathA, flat.mul(0.083)).rgb, 0.45).toVar()
         // el prado se vuelve ocre y rojizo en el bosque de otoño, y pajizo entre los olivos
         const fallen = turf.g.mul(1.7).add(0.4).mul(mix(color('#8a4a1e'), color('#c08a3a'), fine.mul(0.6).add(grain.mul(0.4)))), straw = turf.g.mul(1.5).add(0.45).mul(mix(color('#a89650'), color('#d2bb74'), mid))
-        const green = mix(mix(mix(meadow, woods, smoothstep(6, 26, tall).mul(smoothstep(0.35, 0.6, mid)).mul(0.8)), fallen, rust.mul(smoothstep(0.28, 0.6, mid.mul(0.6).add(fine.mul(0.4))).mul(0.6).add(0.3)).mul(smoothstep(70, 34, tall))), straw, gold.mul(smoothstep(0.3, 0.62, big.mul(0.5).add(mid.mul(0.5))).mul(0.55).add(0.25)))
+        const green0 = mix(mix(mix(meadow, woods, smoothstep(6, 26, tall).mul(smoothstep(0.35, 0.6, mid)).mul(0.8)), fallen, rust.mul(smoothstep(0.28, 0.6, mid.mul(0.6).add(fine.mul(0.4))).mul(0.6).add(0.3)).mul(smoothstep(70, 34, tall))), straw, gold.mul(smoothstep(0.3, 0.62, big.mul(0.5).add(mid.mul(0.5))).mul(0.55).add(0.25)))
+        // la ciénaga: barro oscuro y verdín entre las matas; bajo las secuoyas, un manto rojizo de agujas
+        const mire = mix(soil.mul(color('#5d5a3e')).mul(1.05), turf.g.mul(1.5).add(0.35).mul(color('#56652c')), smoothstep(0.4, 0.62, mid.mul(0.6).add(fine.mul(0.4)))), duff = turf.g.mul(1.4).add(0.4).mul(mix(color('#6b4028'), color('#9a6a40'), fine.mul(0.6).add(grain.mul(0.4))))
+        const green = mix(mix(green0, mire, bog.mul(smoothstep(6, 2, tall).mul(0.35).add(0.5))), duff, needles.mul(smoothstep(0.3, 0.55, mid.mul(0.5).add(big.mul(0.5))).mul(0.55).add(0.25)).mul(smoothstep(70, 40, tall)))
         // arena: rizos del viento de cerca, manchas de grava y costra rojiza en las vaguadas
         const sandTex = mix(texture(sandA, flat.mul(0.29)).rgb, texture(sandA, flat.mul(0.061)).rgb, 0.45)
         const dune = sandTex.mul(mix(color('#d3b594'), color('#eedcc0'), mid.mul(0.6).add(land.y.mul(0.35)).add(0.2))).mul(1.06)
@@ -93,7 +96,7 @@ export function mountainMaterial(noises)
         const track = mix(soil.mul(mix(grit, color('#c9b48a'), gold.mul(0.6))).mul(mix(float(1.12), float(1.4), arid)), crag.g.mul(0.75).add(0.1).mul(color('#8d8079')), ash).mul(packed)
         // playa y fondo del mar: arena clara, mojada junto al agua; negra al pie del volcán
         const wet = smoothstep(0.55, 0.05, p.y.add(fine.sub(0.5).mul(0.3))), beach = sandTex.mul(mix(color('#fff3dc'), color('#6b6260'), ash)).mul(wet.mul(0.42).oneMinus())
-        const shoreline = smoothstep(0.3, 0.62, land.z.add(fine.sub(0.5).mul(0.35))).max(smoothstep(-0.05, -0.3, p.y).mul(arid.oneMinus())).mul(cliff.oneMinus())
+        const shoreline = smoothstep(0.3, 0.62, land.z.add(fine.sub(0.5).mul(0.35))).max(smoothstep(-0.05, -0.3, p.y).mul(arid.oneMinus())).mul(cliff.oneMinus()).mul(bog.mul(0.92).oneMinus())
         const body = mix(mix(mix(low, high, bare), beach, shoreline), track, smoothstep(0.38, 0.62, edge).mul(mix(float(0.94), float(0.8), shoreline)))
         // las hondonadas, más oscuras y húmedas; las aristas, gastadas
         return (mix(body.mul(land.y.mul(0.3).add(0.98).clamp(0.62, 1.2)), color('#d3dae3').mul(fine.mul(0.16).add(grain.mul(0.1)).add(0.86)), white))
@@ -163,7 +166,7 @@ export class Mountains
             // senda, hondonada (+) o cresta (−), y arena de playa
             { const s = (b * w + a) * 4; way[q] = paths[s]; way[q + 1] = paths[s + 1]; way[q + 2] = Math.max(0, paths[s + 2] - slack); way[q + 3] = paths[s + 3] }
             scarp[v] = this.scarp[b * w + a] / 255
-            land[q] = rest[b * w + a]; land[q + 3] = this.cover[b * w + a]; land[q + 1] = Math.max(-1, Math.min(1, ((ring(a, b, 2) - y) / 2 * 0.55 + (ring(a, b, 6) - y) / 6 * 0.45) * -0.9)); land[q + 2] = y > 3.4 ? 0 : Math.min(1, Math.max(0, (26 - shore(x, z)) / 12)) * Math.min(1, Math.max(0, (3.4 - y) / 1.6)); v++
+            land[q] = rest[b * w + a]; land[q + 3] = this.cover[b * w + a]; land[q + 1] = Math.max(-1, Math.min(1, ((ring(a, b, 2) - y) / 2 * 0.55 + (ring(a, b, 6) - y) / 6 * 0.45) * -0.9)); land[q + 2] = y > 3.4 ? 0 : Math.min(1, Math.max(0, (26 - shore(x, z) - (fresh(x, z) ? river(x, z) * 19 : 0)) / 12)) * Math.min(1, Math.max(0, (3.4 - y) / 1.6)); v++
         }
         for(let j = 0; j <= n; j++) for(let i = 0; i <= n; i++) put(t.i + i * k, t.j + j * k, 0)
         const cut = (x, z) => k === 1 && t.mouth && TUNNELS.find(q => Math.abs(x - q.x) < 7 && ((z < q.z0 + 2.5 && z > q.z0 - 0.5) || (z > q.z1 - 2.5 && z < q.z1 + 0.5)))

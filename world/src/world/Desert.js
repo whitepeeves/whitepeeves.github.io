@@ -73,6 +73,7 @@ export class Desert
     }
     sow(shapes, material, items, { scale = [0.8, 1.2], distance = 150, cell = 46, sink = 0.05, cast = true } = {})
     {
+        (this.sown ??= []).push({ shapes, material })
         const M = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new V(0, 1, 0), tint = new THREE.Color(), { R } = this
         items.forEach((it, i) => { it.kind = i % shapes.length; it.scale = R(...scale) })
         for(let k = 0; k < shapes.length; k++) for(const list of cells(items.filter(it => it.kind === k), cell))

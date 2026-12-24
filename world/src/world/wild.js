@@ -5,12 +5,13 @@ import { coastZ } from './coast.js'
 import { trackSamples } from './shapes.js'
 import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS, PARCELAS } from '../config.js'
 import { esculpir, sueloMina, explanadas } from './bocaminas.js'
-import { GRID, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST } from './island.js'
-export { GRID, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
+import { GRID, CORE, LANDS, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST, marsh, redwood, river } from './island.js'
+export { GRID, CORE, marsh, redwood, river, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
 
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const { x0, z0, cell, w, h } = GRID, N = w * h, W = (w - 1) / 2 + 1, H = (h - 1) / 2 + 1
 export const height = new Float32Array(N), trail = new Float32Array(N), rail = new Float32Array(N), coast = new Float32Array(W * H)
+export const OLD_TRAILS = [], NEW_TRAILS = [] // las de la isla de siempre y las de las tierras nuevas
 export const TRAILS = [], PONDS = [], PADS = [], SUMMITS = []
 export const pad = (name) => PADS.find(p => p.name === name)
 
@@ -27,7 +28,11 @@ export async function loadIsland(url)
         const z = hi[k] << 8 | lo[k], d = z & 1 ? ~(z >> 1) : z >> 1, left = k % w ? q[k - 1] : 0, top = k >= w ? q[k - w] : 0, both = k % w && k >= w ? q[k - w - 1] : 0
         q[k] = left + top - both + d; height[k] = q[k] / 240 - 24; trail[k] = t8[k] / 255; rail[k] = r8[k] === 255 ? 99 : r8[k] / 8
     }
-    for(let k = 0; k < W * H; k++) coast[k] = s8[k]
+    for(let k = 0; k < W * H; k++) { const v = s8[k], a = Math.abs(v); coast[k] = Math.sign(v) * (a < 64 ? a / 4 : 16 + (a - 64) / 0.5676) }
+    OLD_TRAILS.push(...TRAILS.slice(0, head.old ?? TRAILS.length)); NEW_TRAILS.push(...TRAILS.slice(OLD_TRAILS.length))
+    // qué trozo es tierra nueva, en cuadros de 8 m
+    const fill = (P, v) => { for(let j = 0; j < newH; j++) { const z = z0 + j * 8, cuts = []; for(let k = 0, q = P.length - 1; k < P.length; q = k++) if((P[k][1] > z) !== (P[q][1] > z)) cuts.push(P[k][0] + (z - P[k][1]) / (P[q][1] - P[k][1]) * (P[q][0] - P[k][0])); cuts.sort((a, b) => a - b); for(let k = 0; k + 1 < cuts.length; k += 2) for(let i = Math.max(0, Math.ceil((cuts[k] - x0) / 8)); i < newW && x0 + i * 8 <= cuts[k + 1]; i++) news[j * newW + i] = v } }
+    for(const P of LANDS) fill(P, 1); fill(COAST, 0)
     esculpir(height, GRID, valley); flats.push(...explanadas())
     const pts = TRAILS.flatMap(t => t.points.filter((_, i) => i % 3 === 0)), M = 7
     gaps.fill(999); for(const p of pts) { const ci = Math.floor((p[0] - x0) / 8), cj = Math.floor((p[1] - z0) / 8); for(let b = -M * 2; b <= M * 2; b++) for(let a = -M * 2; a <= M * 2; a++) { const i = ci + a, j = cj + b; if(i < 0 || j < 0 || i >= gapW || j >= gapH) continue; const d = Math.hypot(p[0] - x0 - (i + 0.5) * 8, p[1] - z0 - (j + 0.5) * 8), k = j * gapW + i; if(d < gaps[k]) gaps[k] = d } }
@@ -45,6 +50,8 @@ export function sample(x, z)
     const a = u - i, b = v - j, k = j * w + i, p = height[k + 1], q = height[k + w]
     return a + b < 1 ? height[k] + (p - height[k]) * a + (q - height[k]) * b : height[k + w + 1] + (q - height[k + w + 1]) * (1 - a) + (p - height[k + w + 1]) * (1 - b)
 }
+const newW = Math.ceil(w / 4), newH = Math.ceil(h / 4), news = new Uint8Array(newW * newH)
+export const fresh = (x, z) => { const i = Math.round((x - x0) / 8), j = Math.round((z - z0) / 8); return i >= 0 && j >= 0 && i < newW && j < newH && news[j * newW + i] === 1 }
 export const mountainHeight = sample
 export const near = (field, x, z) => { const i = Math.round((x - x0) / cell), j = Math.round((z - z0) / cell); return i < 0 || j < 0 || i >= w || j >= h ? 0 : field[j * w + i] }
 // metros hasta la orilla: positivo tierra adentro

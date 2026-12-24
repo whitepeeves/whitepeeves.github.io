@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Fn, attribute, positionLocal, positionWorld, vec2, vec3, float, color, mix, smoothstep, texture, time, normalize } from 'three/tsl'
-import { sample, slope, clear, aridity, golden, ashes, coldness, PONDS, TRAILS, shore, pondGap } from './wild.js'
+import { sample, slope, clear, aridity, golden, ashes, coldness, PONDS, OLD_TRAILS as TRAILS, shore, pondGap } from './wild.js'
 import { beyond, rim } from './bounds.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
@@ -42,7 +42,7 @@ export class Prairie
         // plantas de borde de senda, las mismas que en los caminos del valle
         for(let guard = 0, n = 0; n < 14000 && guard < 200000; guard++) { const [x, z] = beside(3.4); if(shore(x, z) < 16 || aridity(x, z) > 0.45 || ashes(x, z) > 0.3 || coldness(x, z) > 0.5 || slope(x, z) > 0.7 || sample(x, z) > 60 || sample(x, z) < 0.6 || !clear(x, z, 0.05)) continue; const q = rand(); put(q < 0.32 ? 'plantain' : q < 0.55 ? 'clover' : q < 0.82 ? 'tuft' : 'dandelion', { x, z }); n++ }
         const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), home = attribute('instOffset', 'vec2'), push = this.wind.offsetNode(home), k = smoothstep(0, 0.6, positionLocal.y)
-        m.emissiveNode = attribute('color', 'vec3').mul(0.1).mul(day.ambient); m.positionNode = positionLocal.add(vec3(push.x, 0, push.y).mul(k).mul(0.42)).add(tread.pushNode(home).mul(vec3(0.34, -0.26, 0.34)).mul(k)); m.userData.snow = 'grass'
+        m.emissiveNode = attribute('color', 'vec3').mul(0.1).mul(day.ambient); m.positionNode = positionLocal.add(vec3(push.x, 0, push.y).mul(k).mul(0.42)).add(tread.pushNode(home).mul(vec3(0.34, -0.26, 0.34)).mul(k)); m.userData.snow = 'grass'; this.flowerSkin = m
         const M = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), tint = new THREE.Color()
         for(const [kind, list] of lists)
         {
@@ -86,7 +86,7 @@ export class Prairie
             return g.build()
         }
         const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), home = attribute('instOffset', 'vec2'), push = this.wind.offsetNode(home), k = smoothstep(0, 1.6, positionLocal.y)
-        m.emissiveNode = attribute('color', 'vec3').mul(0.08).mul(day.ambient); m.positionNode = positionLocal.add(vec3(push.x, 0, push.y).mul(k).mul(0.75)).add(tread.pushNode(home).mul(vec3(0.4, -0.3, 0.4)).mul(k)); m.userData.snow = 'grass'
+        m.emissiveNode = attribute('color', 'vec3').mul(0.08).mul(day.ambient); m.positionNode = positionLocal.add(vec3(push.x, 0, push.y).mul(k).mul(0.75)).add(tread.pushNode(home).mul(vec3(0.4, -0.3, 0.4)).mul(k)); m.userData.snow = 'grass'; this.reedShapes = [make(false), make(true)]; this.reedSkin = m
         const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0)
         PONDS.forEach((q, w) =>
         {

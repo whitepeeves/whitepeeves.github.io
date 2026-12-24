@@ -5,13 +5,45 @@ import { Fn, positionWorld, positionView, texture, vec2, vec3, float, color, mix
 import { day } from './daylight.js'
 import { mulberry32 } from './shapes.js'
 import { coastZ, SAND, JETTY } from './coast.js'
-import { COAST, shore as distance } from './wild.js'
+import { GRID, shore as distance, river } from './wild.js'
+import { aridNode, marshNode } from './wildnodes.js'
 import { LIGHTHOUSE } from './Lighthouse.js'
 import { LAKE_JETTY } from '../config.js'
 import { cull } from './Chunks.js'
 import { shadeWater, rippleNormals } from './water.js'
 import { albedo } from './materials.js'
 import { batch } from './batch.js'
+
+// La lámina del mar: un árbol de cuadros, de 4 m en la orilla (2 en la playa del sur) y cada vez más grandes mar adentro.
+// Vale para cualquier costa: islas, canales y ríos. Cada cuadro se abre en abanico para casar con vecinos más finos.
+function seaSheets()
+{
+    const S0 = 8192, X = GRID.x0 - 2048, Z = GRID.z0 - 2048, leaves = new Map(), key = (l, i, j) => l * 2 ** 26 + i * 2 ** 13 + j
+    const out = (x, z) => { const a = Math.max(0, GRID.x0 - x, x - GRID.x0 - (GRID.w - 1) * GRID.cell), b = Math.max(0, GRID.z0 - z, z - GRID.z0 - (GRID.h - 1) * GRID.cell); return Math.hypot(a, b) }
+    // metros tierra adentro (positivo) o mar adentro (negativo)
+    const inland = (x, z) => { const far = out(x, z); if(z > 60 && x > -330 && x < 640 && far === 0) { const d = coastZ(x) - z; if(Math.abs(d) < 40) return d } return distance(x, z) - far }
+    const range = (x, z, s) => { let lo = 1e9, hi = -1e9; const n = Math.min(16, Math.max(2, Math.ceil(s / 24))); for(let a = 0; a <= n; a++) for(let b = 0; b <= n; b++) { const v = inland(x + s * a / n, z + s * b / n); if(v < lo) lo = v; if(v > hi) hi = v } return [lo, hi] }
+    const visit = (l, i, j) =>
+    {
+        const s = S0 / 2 ** l, x = X + i * s, z = Z + j * s, [lo, hi] = range(x, z, s); if(s <= 256 && lo > s * 0.3 + 2) return
+        const beach = z > 100 && z < 230 && x > -160 && x < 560, d = -hi, want = d < 26 ? (beach ? 2 : 4) : d < 60 ? 8 : d < 118 ? 16 : Math.max(32, d * 0.3)
+        if(s > want && s > (beach ? 2 : 4)) { for(let a = 0; a < 2; a++) for(let b = 0; b < 2; b++) visit(l + 1, i * 2 + a, j * 2 + b); return }
+        if(lo < 1.8) leaves.set(key(l, i, j), [l, i, j])
+    }
+    visit(0, 0, 0)
+    // nadie toca a otro más de un nivel más fino
+    const covers = (l, i, j) => { for(let q = l; q >= 0; q--, i >>= 1, j >>= 1) if(leaves.has(key(q, i, j))) return q; return -1 }
+    for(let queue = [...leaves.values()]; queue.length;) { const [l, i, j] = queue.pop(); if(!leaves.has(key(l, i, j))) continue; for(const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const p = i + a, q = j + b; if(p < 0 || q < 0 || p >= 2 ** l || q >= 2 ** l) continue; const c = covers(l, p, q); if(c >= 0 && c < l - 1) { const I = p >> (l - c), J = q >> (l - c); leaves.delete(key(c, I, J)); for(let u = 0; u < 2; u++) for(let v = 0; v < 2; v++) { const n = [c + 1, I * 2 + u, J * 2 + v]; leaves.set(key(...n), n); queue.push(n) } queue.push([l, i, j]) } } }
+    const blocks = new Map()
+    for(const [l, i, j] of leaves.values())
+    {
+        const s = S0 / 2 ** l, x = X + i * s, z = Z + j * s, name = s >= 256 ? 'lejos' : Math.floor((x - X) / 1024) + ',' + Math.floor((z - Z) / 1024); if(!blocks.has(name)) blocks.set(name, { p: [], d: [], c: [], q: [] }); const B = blocks.get(name), put = (a, b) => { const d = -inland(a, b); B.p.push(a, 0.035 + Math.min(0.03, Math.max(0, d) * 0.003), b); B.d.push(d); B.c.push(s < 64 ? river(a, b) : 0); return B.d.length - 1 }
+        const fine = (a, b, u, v) => leaves.has(key(l + 1, a, b)) || leaves.has(key(l + 1, u, v)), I = i * 2, J = j * 2, ring = []
+        ring.push([x, z]); if(fine(I, J - 1, I + 1, J - 1)) ring.push([x + s / 2, z]); ring.push([x + s, z]); if(fine(I + 2, J, I + 2, J + 1)) ring.push([x + s, z + s / 2]); ring.push([x + s, z + s]); if(fine(I, J + 2, I + 1, J + 2)) ring.push([x + s / 2, z + s]); ring.push([x, z + s]); if(fine(I - 1, J, I - 1, J + 1)) ring.push([x, z + s / 2])
+        const c = put(x + s / 2, z + s / 2), v = ring.map(q => put(...q)); v.forEach((q, n) => B.q.push(c, v[(n + 1) % v.length], q))
+    }
+    return [...blocks.values()].map(({ p, d, c, q }) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('shore', new THREE.Float32BufferAttribute(d, 1)); g.setAttribute('calm', new THREE.Float32BufferAttribute(c, 1)); g.setIndex(q); g.computeBoundingSphere(); return g })
+}
 
 // El mar y la playa: agua con olas y espuma, muelle, barcas, rocas, faro y gaviotas.
 export class Sea
@@ -27,35 +59,15 @@ export class Sea
 
     water(scene, noises)
     {
-        // franjas paralelas a la orilla ("shore" = distancia mar adentro), tupidas donde se ven las olas
-        const offsets = [-1.6, -1, -0.4, 0.2, 0.8, 1.4, 2, 2.8]
-        for(let d = 3.6; d < 46; d += 1.2) offsets.push(d)
-        offsets.push(50, 58, 70, 90, 130, 200, 420, 1000, 2600)
-        // la orilla entera, a pasos de 1,75 m en la playa del sur y de 5 en el resto; cada franja se aparta de ella
-        // siguiendo una costa tanto más suave cuanto más lejos, para que no se cruce consigo misma en las calas
-        const line = [], P = COAST, all = P.length
-        for(let i = 0; i < all; i++) { const a = P[i], b = P[(i + 1) % all], south = a[0] >= -150 && b[0] <= 560 && a[1] > 130 && b[1] > 130, n = south ? 3 : 1; for(let k = 0; k < n; k++) { const x = a[0] + (b[0] - a[0]) * k / n; line.push([x, south ? coastZ(x) : a[1]]) } }
-        const m = line.length, smooth = (r) => line.map((_, i) => { let x = 0, z = 0; for(let k = -r; k <= r; k++) { const q = line[(i + k + m) % m]; x += q[0]; z += q[1] } return [x / (2 * r + 1), z / (2 * r + 1)] })
-        const position = [], shore = [], index = [], bands = offsets.map(d =>
-        {
-            const r = d < 3 ? 1 : Math.min(60, Math.round(2 + d * 0.32)), L = smooth(r), base = d < 3 ? line : L
-            return line.map((_, i) => { const a = L[(i - 1 + m) % m], b = L[(i + 1) % m], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = base[i][0] - (b[1] - a[1]) / l * d, z = base[i][1] + (b[0] - a[0]) / l * d; return [x, z] })
-        })
-        for(let i = 0; i <= m; i++) offsets.forEach((d, j) => { const [x, z] = bands[j][i % m]; position.push(x, 0.035 + Math.min(0.03, Math.max(0, d) * 0.003), z); shore.push(d < 3 ? d : d > 100 ? d : Math.max(1, -distance(x, z))) })
-        const n = offsets.length
-        for(let i = 0; i < m; i++) for(let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + n; index.push(a, a + 1, b, a + 1, b + 1, b) }
-        const g = new THREE.BufferGeometry()
-        g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-        g.setAttribute('shore', new THREE.Float32BufferAttribute(shore, 1))
-        g.setIndex(index)
+        const sheets = seaSheets()
 
         const ripples = rippleNormals()
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })
-        const d = attribute('shore', 'float'), p = positionWorld.xz
+        const d = attribute('shore', 'float'), p = positionWorld.xz, flow = attribute('calm', 'float'), open = flow.oneMinus() // en los ríos no hay olas ni rompientes
 
         // olas de Gerstner que entran hacia la playa: [dirección x, z, longitud, altura]
         const waves = [[0.1, -1, 11, 0.13], [-0.38, -0.92, 6.3, 0.07], [0.52, -0.85, 3.9, 0.035]]
-        const amplitude = smoothstep(0.5, 14, attribute('shore', 'float')).mul(smoothstep(110, 40, attribute('shore', 'float')))
+        const amplitude = smoothstep(0.5, 14, attribute('shore', 'float')).mul(smoothstep(110, 40, attribute('shore', 'float'))).mul(open)
         const phase = (w) => { const k = Math.PI * 2 / w[2], len = Math.hypot(w[0], w[1]); return { k, x: w[0] / len, z: w[1] / len, speed: Math.sqrt(9.8 * k) } }
         let displaced = positionLocal
         for(const w of waves)
@@ -71,7 +83,7 @@ export class Sea
         {
             // pendiente: las olas grandes más dos capas de rizos
             let sx = float(0), sz = float(0), crest = float(0)
-            const amp = smoothstep(0.5, 14, d)
+            const amp = smoothstep(0.5, 14, d).mul(open)
             for(const w of waves)
             {
                 const q = phase(w)
@@ -99,21 +111,20 @@ export class Sea
             const edge = smoothstep(1.5, 0.1, d.add(n2.sub(0.5).mul(2.6)).add(swash))
             const breakers = smoothstep(0.82, 1.0, sin(d.mul(0.75).add(time.mul(1.45)).add(n1.mul(7)))).mul(smoothstep(15, 4, d)).mul(smoothstep(1, 3, d))
             const whitecaps = smoothstep(0.17, 0.22, crest.add(n2.mul(0.1))).mul(smoothstep(8, 20, d))
-            const foam = edge.add(breakers).add(whitecaps.mul(0.5)).mul(smoothstep(0.42, 0.95, lace)).add(edge.mul(0.35)).clamp(0, 1)
+            const foam = edge.add(breakers).add(whitecaps.mul(0.5)).mul(smoothstep(0.42, 0.95, lace)).add(edge.mul(0.35)).clamp(0, 1).mul(flow.mul(0.94).oneMinus())
 
             // la playa baja suave y luego cae: el fondo de arena se ve con sus cáusticas hasta un par de metros
-            const depth = smoothstep(0, 9, d).mul(d.max(0)).mul(0.11).add(smoothstep(12, 60, d).mul(9)).add(crest.mul(0.8)).max(0.01)
+            const depth = smoothstep(0, 9, d).mul(d.max(0)).mul(0.11).add(smoothstep(12, 60, d).mul(9)).add(crest.mul(0.8)).max(0.01).mul(flow.mul(1.6).add(1))
             const sand = albedo('sand')
             const bed = (q) => texture(sand, q.mul(0.24)).rgb.mul(sin(q.y.mul(5.2).add(sin(q.x.mul(0.7)).mul(1.4))).mul(0.06).add(0.86))
-            const scatter = mix(color('#1b8f94'), color('#0a3a58'), smoothstep(4, 70, d)).add(color('#2fbfa0').mul(crest.mul(2.2).clamp(0, 0.5)).mul(smoothstep(70, 4, d)))
+            const silt = mix(mix(color('#2c4a34'), color('#3a3f22'), marshNode(p)), color('#8a5a38'), aridNode(p)) // agua turbia: verde, parda en la ciénaga y rojiza en el cañón
+            const scatter = mix(mix(color('#1b8f94'), color('#0a3a58'), smoothstep(4, 70, d)).add(color('#2fbfa0').mul(crest.mul(2.2).clamp(0, 0.5)).mul(smoothstep(70, 4, d))), silt, flow.mul(0.9))
             return shadeWater({ normal, depth, bed, absorb: [0.62, 0.17, 0.12], scatter, foam, sunDirection: this.sunDirection, environment: this.environment, causticScale: 0.13 })
         })()
         // transparente en la orilla: se ve la arena del fondo
         const foamEdge = smoothstep(1.2, -0.2, d.add(sin(time.mul(0.8).add(positionWorld.x.mul(0.09))).mul(1.1)))
         material.opacityNode = smoothstep(-0.6, 1.6, d).mul(0.75).add(0.22).max(foamEdge.mul(0.85)).mul(smoothstep(-1.6, -0.6, d.add(sin(time.mul(0.8).add(positionWorld.x.mul(0.09))).mul(0.6))))
-        const mesh = new THREE.Mesh(g, material)
-        mesh.frustumCulled = false
-        scene.add(mesh)
+        for(const g of sheets) { const mesh = new THREE.Mesh(g, material); scene.add(mesh) } // cada paño, solo si se ve
     }
 
     // muelle y barcas de madera (modelados en Blender: blender/build_props.py)

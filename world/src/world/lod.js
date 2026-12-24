@@ -52,6 +52,20 @@ export function farGeometry(source, ratio = 0.22)
     return out
 }
 
+// Edificios de lejos: los muros enteros, sin las piezas menudas (balaustres, peinazos, dentículos…). No deforma nada.
+export function sheer(source, size, unit = 1)
+{
+    if(source.userData.far) return source.userData.far
+    const p = source.attributes.position, index = source.index.array, parent = new Int32Array(p.count).map((_, i) => i), find = i => { while(parent[i] !== i) i = parent[i] = parent[parent[i]]; return i }
+    for(let t = 0; t < index.length; t += 3) { parent[find(index[t + 1])] = find(index[t]); parent[find(index[t + 2])] = find(index[t]) }
+    const lo = new Float32Array(p.count * 3).fill(1e9), hi = new Float32Array(p.count * 3).fill(-1e9)
+    for(let i = 0; i < p.count; i++) { const r = find(i) * 3; for(let k = 0; k < 3; k++) { const v = p.getComponent(i, k); if(v < lo[r + k]) lo[r + k] = v; if(v > hi[r + k]) hi[r + k] = v } }
+    const keep = [], out = shell(source); out.userData = {}
+    for(let t = 0; t < index.length; t += 3) { const r = find(index[t]) * 3, d = [0, 1, 2].map(k => (hi[r + k] - lo[r + k]) * unit).sort((a, b) => b - a); if(d[0] * d[1] > size * size || d[0] > size * 6) keep.push(index[t], index[t + 1], index[t + 2]) }
+    if(keep.length < 30) { source.userData.whole = true; return null }
+    out.setIndex(keep); source.userData.far = out; return out
+}
+
 // Copas lejanas: una de cada tres ramitas, algo más grandes para que la copa siga igual de llena.
 export function thinCanopy(source, keep = 3, grow = 1.55)
 {

@@ -52,7 +52,7 @@ const flats = [
     ...[...FIELDS, ...PENS].filter(f => f.z < -330 || f.x < -200 || f.x > 570).map(f => ({ x: f.x, z: f.z, hx: f.w / 2 + 1, hz: f.d / 2 + 1, soft: 14 })),
     { x: -470, z: -742, r: 74, soft: 40 },
     // la ciudad con su estación, y el llano de cada apeadero de fuera
-    { x: 776, z: 44, hx: 90, hz: 44, soft: 15 }, { x: 750, z: -16, hx: 66, hz: 27, soft: 13 }, ...halts().filter(q => !q.own && !(q.z > -150 && q.x > -200 && q.x < 520)).map(q => ({ x: q.x + q.nx * 4, z: q.z + q.nz * 4, r: 11, soft: 13 })),
+    { x: 796, z: 56, hx: 111, hz: 52, soft: 13 }, { x: 750, z: -16, hx: 66, hz: 27, soft: 13 }, ...halts().filter(q => !q.own && !(q.z > -150 && q.x > -200 && q.x < 520)).map(q => ({ x: q.x + q.nx * 4, z: q.z + q.nz * 4, r: 11, soft: 13 })),
     ...I.PADS.filter(p => p.zero).map(p => ({ x: p.x, z: p.z, r: p.r, soft: p.soft })),
 ]
 const flat = (f, x, z) => { const d = f.r ? Math.hypot(x - f.x, z - f.z) - f.r : Math.hypot(Math.max(0, Math.abs(x - f.x) - f.hx), Math.max(0, Math.abs(z - f.z) - f.hz)); return 1 - step(0, f.soft, d) }
@@ -168,7 +168,7 @@ function cone(x, z)
 for(let j = 0; j < h; j++) for(let i = 0; i < w; i++)
 {
     const x = x0 + i * cell, z = z0 + j * cell, k = j * w + i, sd = lerp4(shore, x, z), dry = I.aridity(x, z), b1 = border(x, z), b2 = beyond(x, z)
-    if(sd <= 0) { const d = -sd; height[k] = -0.03 - Math.min(d, 26) * 0.062 - Math.max(0, d - 26) * 0.2 - fbm(n3, x * 0.03, z * 0.03, 2) * Math.min(1, d / 20) * 1.2; height[k] = Math.max(-19, height[k]); continue }
+    if(sd <= 0) { const d = -sd; height[k] = -0.03 - Math.min(d, 26) * 0.062 - Math.max(0, d - 26) * 0.2 - fbm(n3, x * 0.03, z * 0.03, 2) * Math.min(1, d / 20) * 1.2; height[k] = Math.max(-19, height[k]); if(x > I.QUAY.x0 && x < I.QUAY.x1 && z > I.QUAY.z && z < I.QUAY.z + 60) height[k] = Math.min(height[k], -4.6); continue }
     let y = up[k]
     // las lomas de fuera de los valles; cerca del mar bajan a la playa o acaban en cantil
     if(b1 > -14)
@@ -267,6 +267,8 @@ for(const t of trails)
     done.push(P); for(const [x, z, e] of P) around(x, z, 14, (k, X, Z) => { const d = Math.hypot(X - x, Z - z), g = 1 / (d * d * d * d + 0.6); if(d < nearest[k]) { nearest[k] = d; half[k] = t.r } sum[k] += e * g; mass[k] += g })
 }
 for(let k = 0; k < N; k++) { if(nearest[k] > 14 || !mass[k]) continue; const e = sum[k] / mass[k], gap = Math.abs(e - height[k]), a = half[k] + 0.7; height[k] = mix(e, height[k], step(a, Math.min(13.5, a + 2.4 + gap * 1.15), nearest[k])); trail[k] = 1 - step(half[k] * 0.55, half[k] + 1.25, nearest[k]) }
+// la ciudad entera es suelo pisado: ni hierba ni matas
+for(let k = 0; k < N; k++) { const x = x0 + (k % w) * cell, z = z0 + ((k / w) | 0) * cell; if(x > 689 && x < 908 && z > 3 && z < 109 && height[k] > -0.2 && height[k] < 0.6) trail[k] = Math.max(trail[k], step(689, 693, x) * (1 - step(903, 908, x))) }
 // caminos de las casas y plazas
 const mark = (x, z, r) => around(x, z, r + 3, (k, X, Z) => { trail[k] = Math.max(trail[k], 1 - step(r - 0.6, r + 1.6, Math.hypot(X - x, Z - z))) }), far = ([x, z]) => z < -330 || x < -205 || x > 575
 for(const p of buildPaths()) if(far(p.points[0])) for(const [x, z] of spline(p.points, 1.5)) mark(x, z, p.r)

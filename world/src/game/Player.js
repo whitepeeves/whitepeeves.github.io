@@ -71,7 +71,7 @@ export class Player
     // suelo sin contar los obstáculos: casas, tren, faro, calle, monte, puentes y cauce del río
     terrain(x, z, y = this.position.y)
     {
-        const home = this.interiors?.floorAt(x, z, y) ?? this.train?.floorAt(x, z, y) ?? this.lighthouse?.floorAt(x, z, y) ?? this.railway?.floorAt(x, z, y)
+        const home = this.city?.tram?.floorAt(x, z, y) ?? this.interiors?.floorAt(x, z, y) ?? this.train?.floorAt(x, z, y) ?? this.lighthouse?.floorAt(x, z, y) ?? this.railway?.floorAt(x, z, y)
         if(home != null) return home
         if(this.onJetty(x, z)) return 0.34
         const deck = this.lands?.deck(x, z); if(deck != null && y > -0.35) return deck
@@ -409,7 +409,7 @@ export class Player
     seatNear()
     {
         if(this.busy || !this.grounded) return null
-        const p = this.position, list = [...(this.train?.seats?.(p) ?? []), ...this.colliders.seats]
+        const p = this.position, list = [...(this.train?.seats?.(p) ?? []), ...(this.city?.tram?.seats(p) ?? []), ...this.colliders.seats]
         let best = null, bd = 1.25
         for(const s of list)
         {
@@ -451,7 +451,7 @@ export class Player
         const wx = -Math.sin(camYaw) * input.y + Math.cos(camYaw) * input.x, wz = -Math.cos(camYaw) * input.y - Math.sin(camYaw) * input.x
         const mag = Math.min(1, Math.hypot(wx, wz)), wish = mag > 0.001 ? { x: wx / Math.hypot(wx, wz), z: wz / Math.hypot(wx, wz), mag } : { x: 0, z: 0, mag: 0 }
         const state = { speed: 0, grounded: true, turnRate: 0, pose: null, hands: null, sitting: false, floor: null, slope: 0, accel: 0 }
-        this.aboard = this.train?.aboard(this.position) ?? false
+        this.aboard = this.train?.aboard(this.position) || (this.city?.tram?.aboard(this.position) ? 99 : 0)
         const before = this.speed
 
         if(this.seat)
@@ -606,7 +606,7 @@ export class Player
         const feet = p.y, step = this.grounded ? STEP - 0.04 : 0.14
         if(!this.aboard) for(let k = 0; k < 2; k++) this.colliders.resolve(p, radius, feet, step)
         if(!this.aboard) this.bore(p, from, radius)
-        this.train?.confine(p, radius, this.aboard, feet); this.lighthouse?.confine(p, radius)
+        this.train?.confine(p, radius, this.aboard, feet); this.city?.tram?.confine(p, feet); this.lighthouse?.confine(p, radius)
 
         const free = this.aboard || this.lighthouse?.floorAt(p.x, p.z, p.y) != null
         if(!free)

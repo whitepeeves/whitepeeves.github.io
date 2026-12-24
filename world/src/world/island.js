@@ -7,6 +7,7 @@ const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))
 export const GRID = { x0: -820, z0: -1310, cell: 2, w: 1041, h: 761 }
 
 // ── Costa: por el sur, la playa de siempre; el resto da la vuelta a la isla. En sentido antihorario visto en el mapa.
+export const QUAY = { x0: 700, x1: 836, z: 109 }
 const SOUTH = [-330, 640]
 const ROUND = [[752, 144], [866, 108], [966, 22], [1062, -120], [1112, -262], [1088, -400], [1150, -560], [1128, -722], [1060, -880], [950, -992], [800, -1052], [640, -1112], [470, -1200], [280, -1168], [110, -1222], [-80, -1172], [-260, -1202], [-430, -1132], [-572, -1012], [-682, -862], [-702, -702], [-642, -562], [-702, -422], [-732, -272], [-692, -112], [-642, 18], [-528, 106], [-424, 142]]
 export const COAST = (() =>
@@ -22,7 +23,8 @@ export const COAST = (() =>
         const o = (Math.sin(s * 0.021 + 1) * 15 + Math.sin(s * 0.047 + 4) * 9 + Math.sin(s * 0.093 + 2) * 4.5 + Math.sin(s * 0.19) * 1.6) * ends
         out.push([p[0] - (b[1] - a[1]) / l * o, p[1] + (b[0] - a[0]) / l * o])
     })
-    return [...key.slice(0, -1).map(p => [p[0], p[1]]), ...out]
+    // el muelle de Iron Bay corta la costa a cordel
+    return [...key.slice(0, -1).map(p => [p[0], p[1]]), ...out].map(p => p[0] > QUAY.x0 && p[0] < QUAY.x1 && p[1] > 60 ? [p[0], QUAY.z] : p)
 })()
 
 // ── Biomas, 0..1 (gemelos en wildnodes.js)
@@ -106,7 +108,7 @@ export const FOUND = [
     ['Al Faro del Norte', 1.0, [[150, -934], [200, -1030], [236, -1108]]],
     ['Camino de Levante', 1.5, [[429, 5], [430, -9], [502, -92], [616, -78], [742, -110]]],
     ['A Cala Azul', 1.3, [[742, -110], [820, -122], [910, -124], [994, -100]]],
-    ['A Iron Bay', 1.5, [[742, -110], [706, -58], [703, -38], [703, 2]]],
+    ['A Iron Bay', 1.5, [[742, -110], [704, -60], [699, -40], [698, 10]]],
     ['A Golden Wheat', 1.1, [[-404, 14], [-446, 88]]],
     ['A Old Harbor', 1.1, [[-520, -20], [-576, -29]]],
     ['A Sundown', 1.1, [[-520, -156], [-606, -201]]],

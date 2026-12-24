@@ -89,10 +89,11 @@ export class Vapour
         dt = Math.min(dt, 0.12)
         const cam = camera.position, night = day.night.value
         // solo humean las chimeneas más cercanas: de lejos no se distinguen
-        const lit = this.chimneys.map(c => ({ c, d: c.p.distanceToSquared(cam) })).filter(q => q.d < 8100).sort((a, b) => a.d - b.d).slice(0, Math.floor(this.count / 28))
+        const lit = this.chimneys.map(c => ({ c, d: c.p.distanceToSquared(cam) })).filter(q => q.d < (q.c.far ?? 90) ** 2).sort((a, b) => a.d - b.d).slice(0, Math.floor(this.count / 28))
         for(const { c } of lit) if((c.next -= dt) < 0)
         {
             c.next = 0.34 + Math.random() * 0.18
+            if(c.big) { const b = c.big; this.emit(c.p.x + (Math.random() - 0.5) * b * 0.4, c.p.y, c.p.z + (Math.random() - 0.5) * b * 0.4, 0, 2.4, 0, { life: 13, size: 0.9 * b, grow: 5, alpha: 0.72, tone: 0.42, fade: 1.2, drag: 0.35, rise: 1.5 }); continue }
             this.emit(c.p.x + (Math.random() - 0.5) * 0.15, c.p.y, c.p.z + (Math.random() - 0.5) * 0.15, 0, 1.5, 0, { life: 5.4, size: 0.55, grow: 4, alpha: 0.62, tone: 0.86, fade: 1.1, drag: 0.8, rise: 0.75 })
         }
         const e = camera.matrixWorld.elements, { right, up, to, m, q, q2, s } = this, sun = day.sun.value

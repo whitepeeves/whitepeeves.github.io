@@ -258,7 +258,7 @@ export class Interiors
     {
         for(const h of this.houses)
         {
-            if(Math.abs(x - h.e.x) > 9 || Math.abs(z - h.e.z) > 9) continue
+            const far = h.far ??= Math.max(9, Math.max(h.plan.W, h.plan.D) / 2 + 3); if(Math.abs(x - h.e.x) > far || Math.abs(z - h.e.z) > far) continue
             if(level !== null && (level - (h.e.y ?? 0) > 8 || level - (h.e.y ?? 0) < -3)) continue
             const [lx, lz] = h.local(x, z), { plan } = h, y = h.e.y ?? 0, D = plan.front ?? plan.D / 2, d = plan.door
             if(Math.abs(lx) < plan.W / 2 - 0.1 && Math.abs(lz) < plan.D / 2 - 0.02 && (!plan.round || Math.hypot(lx, lz) < plan.round + 0.1)) return y + plan.floor
@@ -522,7 +522,7 @@ export class Interiors
     {
         const l = h.levels[n], group = new THREE.Group(); if(!h.interior) h.home.add(h.interior = new THREE.Group()); h.interior.add(group)
         const room = new Estancia(this, h, l, group), look = room.look
-        for(const [part, geometry] of this.shell(l)) { const solid = part.endsWith('|'), role = solid ? part.slice(0, -1) : part, [name, repeat, tint] = look[role] ?? look.madera, m = new THREE.Mesh(geometry, this.inside(name, repeat ?? 1, tint)); m.receiveShadow = true; m.castShadow = false; group.add(m) }
+        for(const [part, geometry] of this.shell(l)) { const solid = part.endsWith('|'), role = solid ? part.slice(0, -1) : part, [name, repeat, tint] = look[role] ?? look.madera, m = new THREE.Mesh(tiled(geometry, repeat ?? 1), this.inside(name, 1, tint)); m.receiveShadow = true; m.castShadow = false; group.add(m) }
         room.fill(); room.finish()
         this.clearPockets(h, l)
     }
@@ -599,13 +599,20 @@ export class Interiors
     // ¿está en la escalera de su casa? (ahí no se trepa ni se salta solo)
     climbing(p) { const h = this.current; if(!h?.shaft) return false; const [x, z] = h.local(p.x, p.z), R = h.shaft.hole, m = 1.1; return x > R.x0 - m && x < R.x1 + m && z > R.z0 - m && z < R.z1 + m }
 
+    // a qué distancia queda una casa: de su puerta o, si está más cerca, de sus muros (las naves grandes tienen la puerta lejos)
+    away(h, p)
+    {
+        const door = Math.hypot(h.door.x - p.x, h.door.z - p.z); if(h.plan.W < 9.5 || door > 60) return door
+        const [x, z] = h.local(p.x, p.z), wall = Math.hypot(Math.max(0, Math.abs(x) - h.plan.W / 2), Math.max(0, Math.abs(z) - h.plan.D / 2)); return Math.min(door, wall ? wall + 5 : 0)
+    }
+
     // la cama en la que se está sentado, o null
     bedOf(seat) { return seat?.bed ?? null }
 
     update(dt, elapsed, player)
     {
         const p = player.position
-        const near = this.houses.map(h => ({ h, d: Math.hypot(h.door.x - p.x, h.door.z - p.z) + Math.max(0, Math.abs((h.e.y ?? 0) + 1.5 - p.y) - 3.4) * 2 })).sort((a, b) => a.d - b.d)
+        const near = this.houses.map(h => ({ h, d: this.away(h, p) + Math.max(0, Math.abs((h.e.y ?? 0) + 1.5 - p.y) - 3.4) * 2 })).sort((a, b) => a.d - b.d)
         let inside = null, building = false
         for(const { h, d } of near)
         {
@@ -614,7 +621,7 @@ export class Interiors
             const within = level && Math.abs(lx) < h.plan.W / 2 && Math.abs(lz) < h.plan.D / 2 && lz < front - 0.1
             if(within) { inside = h; h.storey = h.levels[1] && y > h.levels[1].floor - (h.storey ? 1.1 : 0.7) ? 1 : 0 }
             const low = y < 2
-            h.want = low && !!(this.items || this.failed) && (h.want ? d < 2.9 : d < 1.9) // cerrada hasta que estén los muebles
+            const gate = Math.hypot(h.door.x - p.x, h.door.z - p.z); h.want = low && !!(this.items || this.failed) && (h.want ? gate < 2.9 : gate < 1.9) // cerrada hasta que estén los muebles
             if(h.want || h.open > 0.001)
             {
                 h.open += ((h.want ? 1 : 0) - h.open) * (1 - Math.exp(-dt * 5))
@@ -653,6 +660,14 @@ export class Interiors
             fire.power.value = h?.fire ? 2.1 * flicker : 0; if(h?.fire) fire.position.value.copy(h.fire)
         }
     }
+}
+
+// la misma geometría con el dibujo más menudo: se cambian las UV, que clonar la textura gasta memoria
+function tiled(g, k)
+{
+    if(k === 1) return g; const made = g.userData.tiled ??= new Map(); if(made.has(k)) return made.get(k)
+    const out = new THREE.BufferGeometry(), u = g.attributes.uv, v = new Float32Array(u.count * 2); for(const [n, a] of Object.entries(g.attributes)) out.setAttribute(n, a)
+    for(let i = 0; i < u.count; i++) { v[i * 2] = u.getX(i) * k; v[i * 2 + 1] = u.getY(i) * k } out.setAttribute('uv', new THREE.BufferAttribute(v, 2)); out.setIndex(g.index); made.set(k, out); return out
 }
 
 // Cajas fundidas en una geometría, con UV en metros y color por vértice

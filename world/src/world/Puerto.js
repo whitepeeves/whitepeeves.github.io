@@ -123,7 +123,7 @@ export class Puerto
         // equipajes en los andenes y a la puerta de la estación
         const S0 = 0.56; for(const [x, z, a] of [[737, -5.0, 1.4], [759.5, -5.4, 1.75], [728, -18.6, 1.5], [765.5, -17.6, 1.6], [741, -33.0, 1.7], [754.5, 9.8, 0.4]]) list.push(['equipaje', x, z, a, z > 5 ? KERB : S0, 0.5, 0.9, 0.55])
         // mercancía delante de las tiendas
-        for(const [k, x, z, ry] of [[S, 722.4, 73.0, 0], [B, 742.3, 73.0, 0], [C, 802.2, 73.0, 0], [C, 827.6, 57.6, PI / 2], [B, 827.8, 47.6, PI / 2]]) put(k, x, z, ry, KERB)
+        for(const [k, x, z, ry] of [[S, 722.4, 73.0, 0], [B, 742.3, 73.0, 0], [C, 806.6, 73.0, 0], [C, 827.6, 57.6, PI / 2], [B, 827.8, 42.8, PI / 2]]) put(k, x, z, ry, KERB)
         this.lot(list)
     }
 
@@ -175,7 +175,7 @@ export class Puerto
     {
         const { city } = this, { items } = city.interiors, table = items.get('mesa_cafe'), chair = items.get('silla_thonet'); if(!table || !chair) return
         const T = [], C = [], at = (list, x, z, ry) => list.push(new THREE.Matrix4().makeRotationY(ry).setPosition(x, KERB, z))
-        for(const [x, z] of [[803.2, 22.9], [805.6, 23.1], [812.4, 22.9], [814.8, 23.1], [755, 73.2], [757.6, 73.1]]) { at(T, x, z, 0); city.colliders.circles.push({ x, z, r: 0.34, top: KERB + 0.75 }); for(const s of [-1, 1]) { const ry = -s * PI / 2 + (z % 1 - 0.5) * 0.4, X = x + s * 0.68; at(C, X, z, ry); city.colliders.boxes.push({ x: X, z, hw: 0.2, hd: 0.2, rot: ry, h: 0, top: KERB + 0.47 }); city.colliders.seats.push({ x: X, y: KERB + 0.475, z, rot: ry, ahead: 0.45 }) } }
+        for(const [x, z] of [[805.3, 22.9], [807.8, 23.1], [810.2, 22.9], [755, 73.2], [757.6, 73.1], [760, 73.2]]) { at(T, x, z, 0); city.colliders.circles.push({ x, z, r: 0.34, top: KERB + 0.75 }); for(const s of [-1, 1]) { const ry = -s * PI / 2 + (z % 1 - 0.5) * 0.4, X = x + s * 0.68; at(C, X, z, ry); city.colliders.boxes.push({ x: X, z, hw: 0.2, hd: 0.2, rot: ry, h: 0, top: KERB + 0.47 }); city.colliders.seats.push({ x: X, y: KERB + 0.475, z, rot: ry, ahead: 0.45 }) } }
         for(const [item, list] of [[table, T], [chair, C]]) for(const p of item.parts) { const m = new THREE.InstancedMesh(p.geometry, city.outdoor(p.material), list.length); list.forEach((q, i) => m.setMatrixAt(i, q.clone().multiply(p.matrix))); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; city.scene.add(m); cull([{ x: 809, z: 23 }, { x: 756, z: 73 }], [m], 90) }
     }
 

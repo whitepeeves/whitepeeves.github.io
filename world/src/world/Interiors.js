@@ -568,7 +568,13 @@ export class Interiors
         for(let round = 0; round < 16; round++)
         {
             const room = new Float32Array(spots.length).fill(9)
-            for(const b of boxes) if(!b.off) for(let k = 0; k < spots.length; k++) room[k] = Math.min(room[k], gap(b, spots[k]))
+            // cada caja solo toca las celdas que tiene alrededor
+            for(const b of boxes) if(!b.off)
+            {
+                const [bx, bz] = h.local(b.x, b.z), t = b.rot - h.e.rot, c = Math.abs(Math.cos(t)), n = Math.abs(Math.sin(t)), rx = b.hw * c + b.hd * n + 0.55, rz = b.hw * n + b.hd * c + 0.55
+                const i0 = Math.max(0, Math.floor((bx - rx + W) / S)), i1 = Math.min(nx, Math.ceil((bx + rx + W) / S)), j0 = Math.max(0, Math.floor((bz - rz + D) / S)), j1 = Math.min(nz, Math.ceil((bz + rz + D) / S))
+                for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++) { const k = j * (nx + 1) + i, v = gap(b, spots[k]); if(v < room[k]) room[k] = v }
+            }
             for(let k = 0; k < spots.length; k++) if(well(k)) room[k] = 0
             const seen = new Uint8Array(spots.length), queue = [], cols = nx + 1
             if(l.door) { const di = Math.round((l.door.u + W) / S); for(let j = nz; j >= 0 && !queue.length; j--) { const k = j * cols + di; if((nz - j) * S > 0.3 && room[k] > 0.41) { queue.push(k); seen[k] = 1 } } }

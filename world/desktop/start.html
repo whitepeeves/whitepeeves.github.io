@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>El bosque de las luciérnagas</title>
+<body style="background:#0b1512;color:#e8e2c8;font:20px Georgia,serif;display:grid;place-items:center;height:100vh;margin:0">Encendiendo las luciérnagas…
+<script>
+const url = 'http://127.0.0.1:47821/'
+;(async function go() { try { await fetch(url + 'listo', { mode: 'no-cors' }); location.replace(url) } catch { setTimeout(go, 150) } })()
+</script>

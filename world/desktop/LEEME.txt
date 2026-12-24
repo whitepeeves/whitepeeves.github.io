@@ -1,0 +1,10 @@
+El bosque de las luciérnagas (programa para Windows de 64 bits)
+
+1. Descomprime TODA la carpeta (clic derecho > Extraer todo).
+2. Abre "El bosque de las luciernagas.exe".
+   Si Windows avisa de que no conoce al editor: "Más información" > "Ejecutar de todas formas"
+   (pasa porque el programa no está firmado).
+
+F11: pantalla completa.   Alt+F4: cerrar.
+Tu cuenta y tu sitio guardado son los mismos que en la web (hace falta internet solo para eso).
+Motor: NW.js 0.123.0 (https://nwjs.io), basado en Chromium.

@@ -9,7 +9,7 @@ import { FIELDS, HOUSES, HAMLETS, CITY } from '../config.js'
 import { waterAt, coldness, aridity } from './wild.js'
 import { riverMargin } from './river.js'
 import { trackSamples } from './shapes.js'
-import { alMundo } from './minas.js'
+import { alMundo } from './bocaminas.js'
 import { GENERO, COSA } from '../game/Vida.js'
 
 const CROP = { wheat: 'trigo', corn: 'maiz', sunflower: 'pipas', lavender: 'lavanda', vine: 'uvas', orchard: 'manzana', garden: 'hortaliza' }

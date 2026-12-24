@@ -5,7 +5,7 @@ import { coastZ, SAND } from '../world/coast.js'
 import { sample, shore, valley, aridity, autumn, golden, coldness, ashes, TRAILS, PONDS, SUMMITS, MESAS, CANYON, gorgeX, VOLCANO, pad } from '../world/wild.js'
 import { AVENUE } from '../world/avenue.js'
 import { loopAt, LAP, LOTS } from '../world/City.js'
-import { MINAS } from '../world/minas.js'
+import { MINAS } from '../world/bocaminas.js'
 import { QUAY } from '../world/island.js'
 
 // Mapa dibujado como un plano antiguo: un recorte redondo que gira con la cámara y, con la tecla M, entero.

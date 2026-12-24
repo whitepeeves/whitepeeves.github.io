@@ -7,7 +7,7 @@ import { signTexture } from './textures.js'
 import { cull } from './Chunks.js'
 import { day } from './daylight.js'
 import { sample } from './wild.js'
-import { MINAS, alMundo, aLaMina, sueloMina } from './minas.js'
+import { MINAS, alMundo, aLaMina, sueloMina } from './bocaminas.js'
 import { Excavacion, cargarHueco, sinTocar, BOCADO, TOPE } from './Excavar.js'
 
 // Las minas: la entrada entibada, la galería y la sala por dentro, con faroles, vía y vagonetas. La roca de dentro la lleva Excavar.js, y

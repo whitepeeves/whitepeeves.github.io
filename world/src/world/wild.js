@@ -4,7 +4,7 @@ import { border } from './bounds.js'
 import { coastZ } from './coast.js'
 import { trackSamples } from './shapes.js'
 import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS } from '../config.js'
-import { esculpir, sueloMina, explanadas } from './minas.js'
+import { esculpir, sueloMina, explanadas } from './bocaminas.js'
 import { GRID, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST } from './island.js'
 export { GRID, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
 

@@ -32,7 +32,7 @@ big = fbm(2.6, 3, 1); cave += big*.17
 # relieve de la piedra según la cara
 g = np.gradient(cave, S); l = np.sqrt(sum(a*a for a in g))+1e-6; w = [np.abs(a/l)**3 for a in g]; ws = sum(w); k = .34
 rel = (w[0]*tile(Z, Y, k)+w[1]*tile(X, Z, k)+w[2]*tile(X, Y, k))/ws; cave += rel*.085*np.clip((Y-.05)/.35, 0, 1)
-# la ladera de fuera: el mismo perfil que excava el juego (minas.js), abultado junto a la boca para tapar el corte
+# la ladera de fuera: el mismo perfil que excava el juego (bocaminas.js), abultado junto a la boca para tapar el corte
 hill = np.where(Z >= 0, Y, np.where(Z > -2, (Y+Z*2.6)*.36, (Y-5.2)*.36+0*Z))
 wild = fbm(1.9, 4, 5); ragged = fbm(2.4, 3, 9); puff = np.clip((6.9-np.abs(X)+ragged*.9)/3.4, 0, 1); puff = puff*puff*(3-2*puff)
 face = (Y+(Z-.62)*2.6)*.36; lump = np.maximum(face+.95*(1-puff)+wild*.17+tile(X, Y, .22)*.075, Y-5.15-.3*ragged+np.clip(-Z-1.5, 0, None)*.6+(1-puff)*.9); hill = np.minimum(hill, lump); hill = np.maximum(hill, -1)

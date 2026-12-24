@@ -14,7 +14,7 @@ import { coastZ } from './coast.js'
 import { GRID, height, shore, VOLCANO } from './wild.js'
 import { ways } from './ways.js'
 import { TUNNELS } from '../config.js'
-import { MINAS, hueco } from './minas.js'
+import { MINAS, hueco } from './bocaminas.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 

@@ -78,8 +78,9 @@ export class UI
         this.toastTimer = setTimeout(() => { el.hidden = true }, 2600)
     }
 
-    showPrompt(text)
+    showPrompt(text, other = null)
     {
+        const second = $('#prompt-otro'), nap = $('#touch-ui [data-action="sleep"]'); second.hidden = !other; if(other) second.querySelector('.label').textContent = other; if(nap) nap.hidden = !other
         const el = $('#prompt')
         if(text) el.querySelector('.label').textContent = text
         el.hidden = !text

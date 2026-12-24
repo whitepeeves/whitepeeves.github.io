@@ -2,6 +2,7 @@
 //  top    cota de la cara de arriba; sin ella el obstáculo no se puede saltar, pisar ni escalar
 //  base   cota de la cara de abajo (por debajo se pasa)
 //  h      hasta qué cota tapa la cámara
+//  lid    cota a partir de la cual deja de estorbar aunque no se pueda pisar (muebles vistos desde el piso de arriba)
 //  ghost  solo para los animales: el jugador pisa la roca de verdad
 //  off    desactivado (una puerta abierta) · moving  se mueve cada fotograma · soft  matorral: frena pero no para
 const CELL = 8, STEP = 0.42
@@ -96,7 +97,7 @@ export class Colliders
         const visit = (o) =>
         {
             if(o.off || o.soft || o.relief || (o.ghost && feet !== null)) return
-            if(feet !== null && ((o.top ?? Infinity) <= feet + step || (o.base ?? -Infinity) > feet + 1.75)) return
+            if(feet !== null && ((o.top ?? o.lid ?? Infinity) <= feet + step || (o.base ?? -Infinity) > feet + (o.head ?? 1.75))) return
             if(o.hw === undefined)
             {
                 const dx = pos.x - o.x, dz = pos.z - o.z, min = o.r + radius, d2 = dx * dx + dz * dz
@@ -131,13 +132,14 @@ export class Colliders
     }
 
     // lo más alto que hay en ese punto (Infinity si no se puede subir encima)
-    column(x, z, margin = 0.02)
+    column(x, z, margin = 0.02, feet = -Infinity)
     {
         let best = -Infinity
         const visit = (o) =>
         {
             if(o.off || o.soft || o.ghost) return
             if(o.relief) { best = Math.max(best, this.rockHeight(o, x, z)); return }
+            if(o.base > feet + (o.head ?? 1.75) || o.lid <= feet) return // el piso de arriba, o los muebles de abajo
             const top = o.top ?? Infinity
             if(top > best && inside(o, x, z, margin)) best = top
         }

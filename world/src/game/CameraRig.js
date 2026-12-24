@@ -94,12 +94,24 @@ export class CameraRig
             const d = b[k] - a[k]
             if(d > 1e-6) t = Math.min(t, (max[k] - a[k]) / d); else if(d < -1e-6) t = Math.min(t, (min[k] - a[k]) / d)
         }
+        // el forjado entre pisos solo se cruza por el hueco de la escalera
+        if(r.slab && (a[1] - r.slab.y) * (b[1] - r.slab.y) < 0) { const k = (r.slab.y - a[1]) / (b[1] - a[1]), x = a[0] + (b[0] - a[0]) * k, z = a[2] + (b[2] - a[2]) * k; if(x < r.slab.x0 || x > r.slab.x1 || z < r.slab.z0 || z > r.slab.z1) t = Math.min(t, k - 0.04) }
+        // bajo cubierta manda la pendiente del tejado
+        if(r.under) for(let i = 1; i <= 24; i++) { const k = t * i / 24, w = r.axis === 'x' ? a[2] + (b[2] - a[2]) * k : a[0] + (b[0] - a[0]) * k; if(a[1] + (b[1] - a[1]) * k > r.under(w)) { t *= (i - 1) / 24; break } }
         to.lerpVectors(from, to.clone(), Math.max(0.05, t))
+    }
+
+    // punto al que mira: la cabeza, o algo más abajo donde el tejado no deja sitio detrás de ella
+    head(target, eyes)
+    {
+        const p = new THREE.Vector3(target.x, target.y + Math.max(0.7, eyes * 0.9), target.z), r = this.room
+        if(r?.under) { const dx = p.x - r.x, dz = p.z - r.z, c = Math.cos(r.rot), s = Math.sin(r.rot); p.y = Math.max(target.y + 0.75, Math.min(p.y, r.under(r.axis === 'x' ? dx * s + dz * c : dx * c - dz * s) - 0.12)) }
+        return p
     }
 
     update(dt, target, runAmount = 0, speed = 0, eyes = 1.62, floor = groundHeight)
     {
-        const wantLook = new THREE.Vector3(target.x, target.y + Math.max(0.7, eyes * 0.9), target.z)
+        const wantLook = this.head(target, eyes)
         let wantPos
         let wantFov = 62 + runAmount * 6
 
@@ -145,7 +157,7 @@ export class CameraRig
         this.snap = false
 
         // al cruzar una puerta la cámara no atraviesa la pared mientras se recoloca
-        if(this.room && !this.focus) { const from = new THREE.Vector3(target.x, target.y + Math.max(0.7, eyes * 0.9), target.z); this.confine(from, this.position) }
+        if(this.room && !this.focus) { const from = this.head(target, eyes); this.confine(from, this.position) }
         this.close = Math.hypot(this.position.x - target.x, this.position.y - target.y - eyes * 0.85, this.position.z - target.z)
         if(!this.focus) this.position.y = Math.max(this.position.y, floor(this.position.x, this.position.z, target.y) + 0.5)
         // primera persona: ojos del personaje, con un leve balanceo al andar

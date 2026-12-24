@@ -172,7 +172,7 @@ export class Character
         const free = base / total
         this.lean = damp(this.lean, clamp(-state.turnRate * 0.045 * Math.min(1.6, v / 2.2), -0.24, 0.24), 7, dt)
         this.pitch = damp(this.pitch, clamp((state.accel ?? 0) * 0.016 + (state.slope ?? 0) * 0.32 * clamp01(v), -0.16, 0.24) - (state.brace ?? 0) * 0.2 /* contra la ventisca, el cuerpo se echa hacia el viento */, 6, dt)
-        this.body.rotation.z = this.lean * free; this.body.rotation.x = this.pitch * free
+        this.body.rotation.z = this.lean * free * (1 - (state.lie ?? 0)); this.body.rotation.x = this.pitch * free * (1 - (state.lie ?? 0)) - (state.lie ?? 0) * Math.PI / 2
 
         // rodillas: muelle amortiguado
         this.squatV += (-this.squat * 130 - this.squatV * 17) * dt; this.squat = clamp(this.squat + this.squatV * dt, -0.02, 0.42)

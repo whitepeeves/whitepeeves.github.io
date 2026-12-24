@@ -193,11 +193,11 @@ async function main()
     buildSignpost({ scene, colliders })
     const village = new Village({ scene, colliders, assets, interiors, vapour })
     const railway = new Railway({ scene, colliders, assets })
-    const tunnels = new Tunnels({ scene, colliders, assets, noises }), highlands = new Highlands({ scene, colliders, assets, vegetation, vapour })
-    const prairie = new Prairie({ scene, wind, quality, sunDirection, environment: assets.environment }), desert = new Desert({ scene, colliders, assets, wind, vapour, skin: horizonte.material })
+    const tunnels = new Tunnels({ scene, colliders, assets, noises }), highlands = new Highlands({ scene, colliders, assets, vegetation, vapour, interiors })
+    const prairie = new Prairie({ scene, wind, quality, sunDirection, environment: assets.environment }), desert = new Desert({ scene, colliders, assets, wind, vapour, interiors, skin: horizonte.material })
     new Fields({ scene, colliders, wind, assets })
-    const lands = new Lands({ scene, colliders, assets, vapour, vegetation, noises })
-    const castle = new Castle({ scene, colliders, assets, noises })
+    const lands = new Lands({ scene, colliders, assets, vapour, vegetation, noises, interiors })
+    const castle = new Castle({ scene, colliders, assets, noises, interiors })
 
     // ── Personaje, cámara, controles
     setProgress(0.78, 'Despertando al personaje…')
@@ -258,7 +258,8 @@ async function main()
         onTime: () => { daylight.skip(3); ui.toast('Pasan las horas…') },
         onSound: () => ui.onSound(),
         onMap: () => map.toggle(),
-        onCloset: () => { if(state.mode === 'play') armario.toggle() },
+        onCloset: () => { if(state.mode === 'play' && !player.lying) armario.toggle() },
+        onSleep: () => sleep(),
         onWeather: () => { ui.toast(weather.next()); ui.setWeather(weather.kind) },
         onEscape: () => { if(state.mode === 'play') ui.escape() },
     })
@@ -268,6 +269,27 @@ async function main()
     {
         controls.enabled = !open && state.mode === 'play'
         if(open) { controls.releasePointer(); ui.showPrompt(null); account.save() }
+    }
+
+    // ── Dormir: se tumba, se cierran los ojos y pasan las horas; de noche, hasta las siete y media; de día, una siesta
+    const night = () => daylight.hour > 18.5 || daylight.hour < 6
+    let undressed = null
+    player.onRise = () => { if(undressed) { ropa.wear(undressed); undressed = null } document.getElementById('sueno').classList.remove('on'); if(!armario.isOpen) cameraRig.focus = null }
+    async function sleep()
+    {
+        if(ui.isOpen || state.mode !== 'play' || !player.seat?.bed || player.lying) return
+        const late = night(), veil = document.getElementById('sueno'), rest = ms => new Promise(r => setTimeout(r, ms)), was = ropa.puesto
+        player.lie(); undressed = was; ropa.wear({ ...was, cabeza: null, cuello: null, abrigo: null, mochila: null, zahones: null })
+        const bed = player.lying
+        {
+            // la cámara mira a la cama desde los pies, sin salirse del cuarto
+            const { x, y, z, rot } = bed.bed, side = Math.sign(Math.sin(bed.yaw - rot)) || 1, c = Math.cos(rot), n = Math.sin(rot), look = new THREE.Vector3(x - n * 0.25, y + 0.15, z - c * 0.25), from = look.clone().setY(y + 0.9), at = new THREE.Vector3(x + n * 1.7 + c * side * 1.5, y + 1.25, z + c * 1.7 - n * side * 1.5)
+            if(cameraRig.room) cameraRig.confine(from, at); cameraRig.focus = { position: at, lookAt: look, fov: 56, pace: 2.4 }
+        }
+        await rest(2400); if(player.lying !== bed) return
+        veil.classList.add('on'); await rest(1900); if(player.lying !== bed) return
+        daylight.target = null; daylight.hour = late ? 7.5 : (daylight.hour + 2.5) % 24; daylight.apply(); player.steady = 0
+        await rest(900); veil.classList.remove('on'); ui.toast(late ? 'Buenos días' : 'Una siesta de las buenas'); account.save()
     }
 
     function resetToStart()
@@ -434,8 +456,8 @@ async function main()
 
 
             account.update(dt)
-            const rest = player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : baules.near() ? 'Abrir el baúl' : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
-            ui.showPrompt(ui.isOpen ? null : rest)
+            const nap = player.seat?.bed && !player.lying && !player.action ? night() ? 'Dormir hasta mañana' : 'Echar la siesta' : null, rest = player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : baules.near() ? 'Abrir el baúl' : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
+            ui.showPrompt(ui.isOpen ? null : rest, ui.isOpen ? null : nap)
         }
 
         // en la cumbre el viento arrecia, y más si nieva

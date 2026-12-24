@@ -3,6 +3,7 @@ import { placeLamps } from './Farolas.js'
 import { Mason, stuff } from './mason.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
+import { PUERTO, ERMITA } from './houses.js'
 import { GRID, TRAILS, PADS, PONDS, pad, near, trail, sample, slope, shore, clear, aridity, coldness, autumn, golden, ashes } from './wild.js'
 import { leafFall } from './Horizon.js'
 import { TUNNELS } from '../config.js'
@@ -16,11 +17,11 @@ import { thinCanopy, shell } from './lod.js'
 // pasamanos, escalones de tronco, el refugio del puerto, el mirador, la acampada del ibón y la ermita del cerro.
 export class Highlands
 {
-    constructor({ scene, colliders, assets, vegetation, vapour })
+    constructor({ scene, colliders, assets, vegetation, vapour, interiors })
     {
-        Object.assign(this, { scene, colliders, assets, vegetation, vapour })
+        Object.assign(this, { scene, colliders, assets, vegetation, vapour, interiors })
         this.rand = mulberry32(3104); this.R = (a, b) => a + this.rand() * (b - a)
-        this.lamps = []; this.glow = new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6 })
+        this.lamps = []; this.glow = new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6, name: 'window_glow' })
         this.forest(); this.shrubs(); this.rocks(); this.trailside(); this.refuge(); this.lookout(); this.camp(); this.chapel(); this.signs()
     }
 
@@ -165,7 +166,7 @@ export class Highlands
         k.at(1.1, 0, D / 2 + 0.55, 0, () => this.bench(k)); this.seat(g, 0.75, D / 2 + 0.55); this.seat(g, 1.5, D / 2 + 0.55)
         for(let y = 0; y < 5; y++) for(let i = 0; i < 9 - y % 2; i++) k.log(stuff('log_side'), [W / 2 + 0.3, 0.12 + y * 0.2, -1.5 + i * 0.23 + (y % 2) * 0.11], [W / 2 + 1.0 + k.R(-0.05, 0.05), 0.12 + y * 0.2, -1.5 + i * 0.23 + (y % 2) * 0.11], k.R(0.085, 0.115), { sides: 9, taper: 1 })
         this.lantern(k, g, -W / 2 + 0.75, 2.05, D / 2 + 0.36)
-        k.build(g, { distance: 150 }); this.solid(g, 0, 0, W / 2 + 0.2, D / 2 + 0.2, { h: at.y + 4 }); this.solid(g, W / 2 + 0.65, -0.6, 0.4, 1.1, { top: at.y + 1.05 })
+        k.build(g, { distance: 150 }); this.interiors.enter(g, this.interiors.settle(g, PUERTO, ['monte'])); this.solid(g, W / 2 + 0.65, -0.6, 0.4, 1.1, { top: at.y + 1.05 })
     }
     place(x, y, z, ry) { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; this.scene.add(g); g.updateMatrixWorld(true); return g }
     world(g, x, z) { const v = new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld); return { x: v.x, z: v.z } }
@@ -247,7 +248,7 @@ export class Highlands
         k.at(-3.7, 0, D / 2 + 0.4, 0.5, () => this.bench(k)); this.seat(g, -3.7, D / 2 + 0.4, 0.5); this.lantern(k, g, 1.35, 2.5, D / 2 + 0.5)
         // tapia baja alrededor del cerro
         for(let i = 0; i < 30; i++) { const a = 1.95 + i / 30 * 4.6, X = Math.cos(a) * 8.3, Z = Math.sin(a) * 8.3; k.at(X, 0, Z, Math.PI / 2 - a, () => k.wall(stone, 1.8, 0.85 + 0.25 * Math.sin(i * 1.7), 0.42, { x: -0.9, y: -0.35, course: 0.2 })); this.colliders.boxes.push({ ...this.world(g, X, Z), hw: 0.9, hd: 0.24, rot: g.rotation.y + Math.PI / 2 - a, top: at.y + 0.6 }) }
-        k.build(g, { distance: 210 }); this.solid(g, 0, 0, W / 2 + 0.3, D / 2 + 0.3, { h: at.y + 5 }); this.colliders.circles.push({ ...this.world(g, 3.6, D / 2 + 3), r: 0.75, top: at.y + 0.6 })
+        k.build(g, { distance: 210 }); this.interiors.enter(g, this.interiors.settle(g, ERMITA, ['ermita'])); this.colliders.circles.push({ ...this.world(g, 3.6, D / 2 + 3), r: 0.75, top: at.y + 0.6 })
     }
 
     // ── Postes de dirección

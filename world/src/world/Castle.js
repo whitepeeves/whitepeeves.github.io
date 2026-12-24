@@ -4,13 +4,14 @@ import { texture, uv, positionWorld, normalWorld, mix, smoothstep, color, vec3 }
 import { CASTLE } from '../config.js'
 import { fromLibrary, albedo } from './materials.js'
 import { mulberry32 } from './shapes.js'
+import { TORRE } from './houses.js'
 import { cull } from './Chunks.js'
 
 // El castillo en ruinas del Lago Espejo: murallas almenadas, cuatro cubos (uno derrumbado), puerta con
 // rastrillo, torre del homenaje y pozo en el patio de armas. Todo es sillería con la textura en metros.
 export class Castle
 {
-    constructor({ scene, colliders, assets, noises, vapour })
+    constructor({ scene, colliders, assets, noises, vapour, interiors })
     {
         const g = new THREE.Group(); g.position.set(CASTLE.x, 0, CASTLE.z); scene.add(g)
         const rand = this.rand = mulberry32(1492), R = (a, b) => a + rand() * (b - a)
@@ -100,11 +101,10 @@ export class Castle
         for(const s of [-1, 1]) for(const e of [-1, 1]) box('cap', 0.7, KH - 0.4, 0.7, -3 + s * (KW / 2 - 0.2), KH / 2 - 0.3, kz + e * (KW * 0.43 - 0.2))
         for(let k = 0; k < 7; k++) for(const e of [-1, 1]) { const t = -KW / 2 + 0.55 + k * (KW - 1.1) / 6; if(k % 2 === 0) { box('wall', 0.95, 1.0, 0.5, -3 + t, KH + 0.3, kz + e * KW * 0.43); box('wall', 0.5, 1.0, 0.85, -3 + e * KW / 2, KH + 0.3, kz + t * 0.86) } }
         const front = kz + KW * 0.43
-        box('void', 1.5, 2.3, 0.1, -3, 1.35, front + 0.36); box('planks_dark', 1.3, 2.2, 0.12, -3, 1.3, front + 0.38)
+        box('planks_dark', 1.3, 2.2, 0.12, -3, 1.3, front + 0.38)
         for(let k = 0; k < 9; k++) { const a = Math.PI * (k + 0.5) / 9; box('cap', 0.42, 0.34, 0.5, -3 + Math.cos(a) * 0.98, 2.45 + Math.sin(a) * 0.98, front + 0.25, 0, 0, a) }
         for(const y of [5.4, 9.6]) for(const x of [-2, 2]) { box('glow', 0.62, 1.4, 0.06, -3 + x, y, front + 0.03); box('cap', 0.09, 1.4, 0.12, -3 + x, y, front + 0.05); box('cap', 1.0, 0.18, 0.4, -3 + x, y - 0.8, front + 0.1); box('cap', 1.0, 0.24, 0.3, -3 + x, y + 0.82, front + 0.07) }
         box('beam', 0.12, 4.4, 0.12, -3, KH + 1.6, kz)
-        colliders.boxes.push({ x: CASTLE.x - 3, z: CASTLE.z + kz, hw: KW / 2 + 0.35, hd: KW * 0.43 + 0.35, rot: 0, h: 14 })
 
         // pozo, banco corrido, armero y leña en el patio
         drum(7, 3, 1.0, () => 0.95, 0.28); for(const s of [-1, 1]) box('beam', 0.14, 2.6, 0.14, 7 + s * 0.95, 1.3, 3); box('beam', 2.3, 0.13, 0.13, 7, 2.3, 3); box('shingles', 2.7, 0.07, 1.1, 7, 2.85, 3.42, 0, 0.6); box('shingles', 2.7, 0.07, 1.1, 7, 2.85, 2.58, 0, -0.6)
@@ -129,7 +129,7 @@ export class Castle
         const materials = {
             wall: stained('wall_stone', '#e2d6c2'), cap: stained('stone', '#cfc6b6'), slate: fromLibrary('slate'), beam: fromLibrary('beam'), planks_dark: fromLibrary('planks_dark'), planks: fromLibrary('planks'), iron: fromLibrary('iron'), shingles: fromLibrary('shingles'), log_side: fromLibrary('log_side'), floor_stone: fromLibrary('floor_stone'),
             void: new THREE.MeshStandardNodeMaterial({ color: '#0b0a09', roughness: 1 }),
-            glow: this.glow = new THREE.MeshStandardNodeMaterial({ color: '#6a4a22', emissive: new THREE.Color('#ff9a3c'), emissiveIntensity: 0.3, roughness: 0.4 }),
+            glow: this.glow = new THREE.MeshStandardNodeMaterial({ color: '#6a4a22', emissive: new THREE.Color('#ff9a3c'), emissiveIntensity: 0.3, roughness: 0.4, name: 'window_glow' }),
         }
         materials.slate.side = THREE.DoubleSide; materials.wall.side = THREE.DoubleSide
         const meshes = []
@@ -137,6 +137,7 @@ export class Castle
         const green = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, side: THREE.DoubleSide }), tint = texture(noises.perlin, positionWorld.xy.add(positionWorld.zz).mul(0.8)).r, d = uv().sub(0.5)
         green.colorNode = mix(color('#2f5220'), color('#6d8f36'), tint); green.opacityNode = smoothstep(0.5, 0.46, d.length().add(d.x.abs().mul(d.y.add(0.5)).mul(0.5))); green.alphaTest = 0.5
         const cover = new THREE.Mesh(mergeGeometries(leaves), green); cover.receiveShadow = true; g.add(cover)
+        interiors.enter(g, interiors.settle(g, TORRE, ['torre', 'torre_alcoba'], [-3, -CASTLE.d / 2 + 6.6]))
         cull([{ x: CASTLE.x - 12, z: CASTLE.z }, { x: CASTLE.x + 12, z: CASTLE.z }], meshes, 330); cull([CASTLE], [cover], 90)
 
         // cascotes al pie de lo derrumbado

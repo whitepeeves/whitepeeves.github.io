@@ -5,6 +5,7 @@ import { Mason, stuff } from './mason.js'
 import { Geo } from './Flora.js'
 import { mulberry32, trackSamples } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
+import { adobe as adobePlan } from './houses.js'
 import { sample, slope, clear, aridity, trailGap, MESAS, PONDS, CANYON, canyonX } from './wild.js'
 import { beyond } from './bounds.js'
 import { day } from './daylight.js'
@@ -44,10 +45,10 @@ function ribbed(g, points, radius, { ribs = 12, depth = 0.16, sides = 4, rings =
 // de Las Dunas con pozo, aguada del tren y molino de viento, y bolas de paja que ruedan con el aire.
 export class Desert
 {
-    constructor({ scene, colliders, assets, wind, vapour, skin })
+    constructor({ scene, colliders, assets, wind, vapour, skin, interiors })
     {
-        Object.assign(this, { scene, colliders, assets, wind, vapour, skin }); this.rand = mulberry32(6021); this.R = (a, b) => a + this.rand() * (b - a)
-        this.lamps = []; this.glow = new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6 })
+        Object.assign(this, { scene, colliders, assets, wind, vapour, skin, interiors }); this.rand = mulberry32(6021); this.R = (a, b) => a + this.rand() * (b - a)
+        this.lamps = []; this.glow = new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6, name: 'window_glow' })
         // plantas: color por vértice, algo de luz a través y el viento del juego
         const home = attribute('instOffset', 'vec2'), push = wind.offsetNode(home)
         this.plant = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.78 }); this.plant.emissiveNode = attribute('color', 'vec3').mul(0.05).mul(day.ambient)
@@ -202,7 +203,7 @@ export class Desert
                 k.box(old, 0.17, 0.11, 0.62, X + W * 0.36, Y + H - 0.12, Z + D / 2 + 0.26)
             }
             mass(0, 0, w, d, -0.3, h + 0.3); if(upper) { const [ux, uz, uw, ud, uh] = upper; mass(ux, uz, uw, ud, h - 0.1, uh); // escalera de mano para subir
-                for(const s of [-0.22, 0.22]) k.log(wood, [w * 0.18 + s, 0, d / 2 + 0.95], [w * 0.18 + s, h + 1.25, d / 2 + 0.12], 0.04, { sides: 7 }); for(let y = 0.35; y < h + 1; y += 0.36) { const t = y / (h + 1.25); k.log(wood, [w * 0.18 - 0.3, y, d / 2 + 0.95 - t * 0.83], [w * 0.18 + 0.3, y, d / 2 + 0.95 - t * 0.83], 0.026, { sides: 6 }) } }
+                k.at(-w / 2, 0, -0.5, -Math.PI / 2, () => { for(const s of [-0.22, 0.22]) k.log(wood, [s, 0, 0.95], [s, h + 1.25, 0.12], 0.04, { sides: 7 }); for(let y = 0.35; y < h + 1; y += 0.36) { const t = y / (h + 1.25); k.log(wood, [-0.3, y, 0.95 - t * 0.83], [0.3, y, 0.95 - t * 0.83], 0.026, { sides: 6 }) } }) }
             // huecos: jambas hundidas, dintel de tronco, puerta de tablas y ventanas con reja o contraventana
             const opening = (X, Y, Z, W, H, turn, kind) => k.at(X, Y, Z, turn, () =>
             {
@@ -210,15 +211,15 @@ export class Desert
                 if(kind === 'door') { for(let i = 0; i < 5; i++) k.box(blue, W / 5 - 0.012, H - 0.03, 0.045, -W / 2 + (i + 0.5) * W / 5, H / 2, 0.055, { shade: 0.9 }); for(const y of [0.35, H - 0.4]) k.box(blue, W - 0.04, 0.13, 0.03, 0, y, 0.09, { shade: 0.75 }); k.put(iron, new THREE.TorusGeometry(0.05, 0.011, 6, 12), W * 0.32, H * 0.5, 0.1); k.stone(stuff('flag'), W + 0.4, 0.14, 0.55, 0, 0.0, 0.32) }
                 else { for(let i = 0; i < 4; i++) k.log(wood, [-W / 2 + (i + 0.5) * W / 4, 0, 0.06], [-W / 2 + (i + 0.5) * W / 4, H, 0.06], 0.022, { sides: 6 }); k.put(mat, lump(+(W + 0.4).toFixed(1), 0.2, 0.3), 0, -0.05, 0.06, { scale: 0.42 }) }
             })
-            opening(door, 0, d / 2 - 0.02, 0.95, 1.95, 0, 'door'); solid(g, 0, 0, w / 2 + 0.05, d / 2 + 0.05, { h: g.position.y + h + 0.5 })
+            opening(door, 0, d / 2 - 0.02, 0.95, 1.95, 0, 'door'); 
             for(const X of windows) { opening(X, 1.15, d / 2 - 0.03, 0.62, 0.72, 0); const p = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.7), this.glow); p.position.set(X, 1.5, d / 2 + 0.028); g.add(p) } for(const Z of side) opening(w / 2 - 0.04, 1.15, Z, 0.62, 0.72, Math.PI / 2)
             if(awning) { for(const s of [-1, 0, 1]) { k.log(wood, [s * (w / 2 - 0.3), -0.2, d / 2 + 2.3], [s * (w / 2 - 0.3), 2.35, d / 2 + 2.3], 0.08); if(s) colliders.circles.push({ ...spot(g, s * (w / 2 - 0.3), d / 2 + 2.3), r: 0.1 }) } k.log(wood, [-w / 2, 2.4, d / 2 + 2.3], [w / 2, 2.4, d / 2 + 2.3], 0.075); for(let q = -w / 2 + 0.1; q < w / 2; q += 0.17) k.log(wood, [q, 2.62, d / 2 - 0.1], [q + R(-0.05, 0.05), 2.5 + R(-0.03, 0.03), d / 2 + 2.7], R(0.022, 0.04), { sides: 5 }) }
-            k.build(g, { distance: 170 }); return g
+            k.build(g, { distance: 170 }); this.interiors.enter(g, this.interiors.settle(g, adobePlan(w, d, h, door, windows, side, upper && [upper[2], upper[3], upper[4]]), ['adobe', 'adobe_alcoba'])); return g
         }
-        house(333, -533, 0.25, 6.4, 4.6, 3.0, { upper: [-1.2, -0.5, 3.4, 3.2, 2.4], door: 0.9, windows: [-1.5], side: [0.2] })
+        house(333, -533, 0.25, 6.4, 4.6, 3.0, { upper: [0, 0, 5.3, 3.8, 2.85], door: 0.9, windows: [-1.5], side: [0.2] })
         house(348, -531, -0.15, 7.2, 4.8, 2.9, { door: -1.6, windows: [0.8, 2.5], awning: true, mat: cream })
         house(361.5, -514, -1.5, 5.4, 4.4, 2.8, { door: 0.4, windows: [-1.4], side: [0] })
-        house(355, -503.5, -2.35, 5.8, 4.4, 3.0, { upper: [1.0, -0.4, 3, 3, 2.3], door: -1.3, windows: [1.4] })
+        house(355, -503.5, -2.35, 5.8, 4.4, 3.0, { upper: [0, 0, 4.8, 3.7, 2.85], door: -1.3, windows: [1.4] })
         house(312.5, -518, 1.25, 4.8, 4.0, 2.7, { door: 0.5, windows: [-1.2] })
 
         // el pozo, con brocal, horcas y cubo

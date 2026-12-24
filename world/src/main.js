@@ -43,6 +43,7 @@ import { AVENUE_CIRCLES, avenueWorld } from './world/avenue.js'
 import { Convoy } from './world/Train.js'
 import { Animals } from './world/Animals.js'
 import { Toys } from './world/Toys.js'
+import { fitTextures } from './engine/Texturas.js'
 import { tread } from './engine/Tread.js'
 import { keepStill, placeVisible, refreshAll } from './engine/Still.js'
 import { Cloths } from './world/Cloth.js'
@@ -85,6 +86,7 @@ async function main()
     setProgress(0.05, 'Iniciando gráficos…')
     const renderer = new THREE.WebGPURenderer({ canvas, antialias: quality.id !== 'low', forceWebGL: params.has('webgl') })
     await renderer.init()
+    fitTextures(renderer, +(params.get('tex') ?? quality.textures)) // antes de subir ninguna
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.05
     renderer.shadowMap.enabled = true

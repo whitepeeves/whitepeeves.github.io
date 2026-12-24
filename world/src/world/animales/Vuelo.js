@@ -23,7 +23,7 @@ export class Vuelo
         {
             const c = a.sky, r = c.r * (1 + 0.45 * noise(t * 0.05 + a.seed * 20)), dx = a.x - c.x, dz = a.z - c.z, d = Math.hypot(dx, dz), ang = Math.atan2(dx, dz) + this.dir * (Math.PI / 2 + clamp((d - r) / r, -0.9, 0.9) * 0.9) + noise(t * 0.22 + a.seed * 7) * 0.5
             if(noise(t * 0.021 + a.seed * 60) > 0.88) this.dir = noise(t * 0.013) > 0 ? 1 : -1
-            this.steer(dt, ang, this.big ? 0.5 : 1.1)
+            this.steer(dt, ang, this.big ? 0.4 : 0.7)
             const goal = c.h + noise(t * 0.06 + a.seed * 33) * Math.min(c.h * 0.4, c.r * 0.4), up = goal - a.y; this.climb += (clamp(up * 0.25, -1.8, 1.2) - this.climb) * ease(dt, 0.9)
             // aletea a ratos para subir; en las bajadas, planea
             const beat = noise(t * (this.big ? 0.16 : 0.33) + a.seed * 90) + this.climb * (this.big ? 0.35 : 0.5); w.flap += ((beat > (this.big ? 0.5 : 0.12) ? 1 : 0) - w.flap) * ease(dt, 3); w.tuck = this.climb < -1.1 ? 0.55 : 0
@@ -45,8 +45,8 @@ export class Vuelo
             const near = 1.6 + this.v * 0.35; if(d < near && a.y - g.y < 3.5) { this.landing = { t: 0, x: a.x, y: a.y, z: a.z, to: g, yaw: want, time: clamp(d / this.v * 2 + (a.y - g.y) * 0.12, 0.6, 1.5) }; return false }
             this.close = (this.close ?? 0) + (d < 6 ? dt : 0); if(this.close > 4) { this.target = null; this.close = 0; this.t = this.stay + 0.01 } // no atina: vuelve a intentarlo
         }
-        else { const h = T.home, d = Math.hypot(a.x - h.x, a.z - h.z); if(d > (T.range ?? 26)) want = Math.atan2(h.x - a.x, h.z - a.z); else want = a.yaw + noise(t * 0.5 + a.seed * 9) * 1.2 + (a.seed > 0.5 ? 0.5 : -0.5); if(this.t < 1.6) want = a.aim }
-        this.steer(dt, want, T.sharp ?? 1.9); this.climb += (clamp((level - a.y) * 0.9, -2.6, 2.6) - this.climb) * ease(dt, 2.2); w.flap += ((this.climb > -0.5 && (this.climb > 0.4 || noise(t * 0.7 + a.seed * 5) > -0.1 || T.busy) ? 1 : 0) - w.flap) * ease(dt, 5)
+        else { const h = T.home, d = Math.hypot(a.x - h.x, a.z - h.z); if(d > (T.range ?? 42)) want = Math.atan2(h.x - a.x, h.z - a.z); else want = a.yaw + noise(t * 0.5 + a.seed * 9) * 0.7 + (a.seed > 0.5 ? 0.16 : -0.16); if(this.t < 1.6) want = a.aim }
+        this.steer(dt, want, T.sharp ?? (this.target ? 1.6 : 1.05)); this.climb += (clamp((level - a.y) * 0.9, -2.6, 2.6) - this.climb) * ease(dt, 2.2); w.flap += ((this.climb > -0.5 && (this.climb > 0.4 || noise(t * 0.7 + a.seed * 5) > -0.1 || T.busy) ? 1 : 0) - w.flap) * ease(dt, 5)
         this.move(dt); T.bound?.(a); return false
     }
 }

@@ -5,6 +5,7 @@ import { snow, MAP } from './snowcover.js'
 import { fromLibrary } from './materials.js'
 import { refreshAll } from '../engine/Still.js'
 import { aridity, ashes, tunnelOf } from './wild.js'
+import { CITY } from '../config.js'
 
 // La cuña quitanieves y lo que hace con la nieve de la vía.
 //  1. la cuña en V, atornillada al frente de la locomotora cuando hay nieve
@@ -74,7 +75,7 @@ export class Quitanieves
         this.from = []; this.after = new Int32Array(n); this.before = new Int32Array(n); let at = 0
         for(const t of tracks) { this.from.push(at); for(let i = 0; i < t.length; i++) { const next = at + (i + 1) % t.length; this.after[at + i] = next; this.before[next] = at + i } at += t.length }
         this.mark = new Float32Array(n); this.berm = new Float32Array(n); this.depth = 0; this.tick = 0; this.dirty = true
-        this.bare = Float32Array.from(track, p => tunnelOf(p.x, p.z) ? 0 : (1 - aridity(p.x, p.z)) * (1 - ashes(p.x, p.z))) // ni en los túneles ni en el desierto cuaja
+        this.bare = Float32Array.from(track, p => tunnelOf(p.x, p.z) || (Math.abs(p.x - CITY.x) < 52 && p.z < 0 && p.z > -44) ? 0 : (1 - aridity(p.x, p.z)) * (1 - ashes(p.x, p.z))) // ni en los túneles, ni bajo la nave de Iron Bay, ni en el desierto cuaja
         // casillero para saber qué metro de vía hay junto a un punto
         this.grid = new Map(); track.forEach((p, i) => { const k = Math.floor(p.x / 6) * 4096 + Math.floor(p.z / 6); if(!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(i) })
         this.normal = track.map((p, i) => { const a = track[this.before[i]], b = track[this.after[i]], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l] })

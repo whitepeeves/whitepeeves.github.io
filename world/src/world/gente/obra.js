@@ -1,15 +1,20 @@
 import * as THREE from 'three/webgpu'
-import { positionWorld, normalWorld, positionGeometry, normalGeometry, abs, smoothstep, texture, vec2, mix, float, vec3, luminance, step } from 'three/tsl'
+import { attribute, positionWorld, normalWorld, positionGeometry, normalGeometry, abs, smoothstep, texture, vec2, mix, float, vec3, luminance, step } from 'three/tsl'
 import { fromLibrary } from '../materials.js'
 import { mulberry32 } from '../shapes.js'
 import { SOLARES } from '../../config.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { cull } from '../Chunks.js'
+import { windowPane } from '../ventanas.js'
 import { day } from '../daylight.js'
 
 // Las casas que el pueblo va levantando: cada una son varios cientos de piezas (sillares, tablas, vigas, tejas) en el orden en que se
 // ponen de verdad, y la obra enseña las que ya están colocadas. El avance se guarda: al volver, sigue por donde iba.
 const W = 7, D = 5.4, H = 2.75, F = 0.36, RISE = 2.15
 const TONES = [{ wall: '#c9a06a', trim: '#6d4a2a', roof: '#6b4433', door: '#2f5d5a' }, { wall: '#d8cdb4', trim: '#7a4a35', roof: '#4d5560', door: '#7c2f28' }, { wall: '#a9b59c', trim: '#ece2c8', roof: '#7a4c38', door: '#5a3a22' }, { wall: '#b98a5c', trim: '#ece0c4', roof: '#55443c', door: '#2d4a6b' }]
+// la casa acabada, para entrar en ella (Interiors.js): una pieza con cama, mesa y lumbre
+const casa = door => ({ id: 'nueva', hoja: /puerta_nueva/, W, D, floor: F + 0.02, ceil: F + H - 0.12, inset: 0.24, cut: 0.12, door: { u: door.x, w: door.w, h: F + door.h }, wall: 'planks', theme: 'refugio', windows: {
+    front: (door.x ? [[1.6, 1.15]] : [[-2.2, 1], [2.2, 1]]).map(([u, w]) => [u, w, F + 0.85, F + 2]), back: [[-1.7, 1, F + 0.95, F + 2], [1.7, 1, F + 0.95, F + 2]], left: [[0, 1, F + 0.95, F + 2]], right: [[0, 1, F + 0.95, F + 2]] } })
 export const PHASES = [['cimientos', 0.14], ['suelo', 0.22], ['armazón', 0.36], ['paredes', 0.66], ['tejado', 0.92], ['remates', 1]]
 
 function pieces(seed)
@@ -54,16 +59,32 @@ function pieces(seed)
 
 export class Obra
 {
-    constructor({ scene, colliders, vapour })
+    constructor({ scene, colliders, vapour, interiors = null })
     {
-        Object.assign(this, { scene, colliders, vapour }); this.sites = []; this.total = 0 // casas acabadas + parte de la que está en marcha
+        Object.assign(this, { scene, colliders, vapour, interiors }); this.sites = []; this.total = 0 // casas acabadas + parte de la que está en marcha
         const wood = fromLibrary('drift').map ?? null, stone = fromLibrary('stone_chimney')?.map ?? null, wp = positionWorld, flat = step(0.7, normalWorld.y.abs()), st = mix(vec2(wp.x.add(wp.z), wp.y.mul(2.2)), wp.xz, flat)
         // la junta entre pieza y pieza, más oscura
-        const edge = mix(abs(positionGeometry.y), abs(positionGeometry.z), step(0.7, abs(normalGeometry.y))), joint = smoothstep(0.3, 0.5, edge).mul(-0.42).add(1.04)
+        const joint = (p, n) => smoothstep(0.3, 0.5, mix(abs(p.y), abs(p.z), step(0.7, abs(n.y)))).mul(-0.42).add(1.04)
         const grain = (map, k) => map ? luminance(texture(map, st.mul(k)).rgb).mul(1.5).add(0.42).clamp(0.45, 1.35) : float(1)
         this.materials = [new THREE.MeshStandardNodeMaterial({ roughness: 0.86 }), new THREE.MeshStandardNodeMaterial({ roughness: 0.94 }), new THREE.MeshStandardNodeMaterial({ color: '#2a3138', roughness: 0.15, metalness: 0.1, emissive: '#ffb765', emissiveIntensity: 0 })]
-        this.materials[0].colorNode = vec3(grain(wood, 0.55)).mul(joint); this.materials[1].colorNode = vec3(grain(stone ?? wood, 0.6)).mul(joint); this.box = new THREE.BoxGeometry(1, 1, 1)
+        ;[grain(wood, 0.55), grain(stone ?? wood, 0.6)].forEach((g, k) => { const look = (p, n) => vec3(g).mul(joint(p, n)); this.materials[k].userData.look = look; this.materials[k].colorNode = look(positionGeometry, normalGeometry) }); this.box = new THREE.BoxGeometry(1, 1, 1)
     }
+    // las piezas sueltas, fundidas en mallas corrientes: así Interiors puede abrir la puerta y las ventanas
+    finish(i)
+    {
+        const s = this.site(i), list = [[], [], [], []], box = this.box, plan = casa(s.P.door)
+        this.solid ??= this.materials.slice(0, 2).map(m => { const o = m.clone(); o.vertexColors = true; o.colorNode = m.userData.look(attribute('caja', 'vec3'), attribute('cara', 'vec3')); return o })
+        for(const p of s.P.all)
+        {
+            const g = box.clone(), n = g.attributes.position.count, c = new Float32Array(n * 3), e = p.m.elements; g.setAttribute('caja', g.attributes.position.clone()); g.setAttribute('cara', g.attributes.normal.clone()); for(let k = 0; k < n; k++) c.set([p.c.r, p.c.g, p.c.b], k * 3)
+            g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.applyMatrix4(p.m)
+            const leaf = p.kind < 2 && Math.abs(e[12] - s.P.door.x) < s.P.door.w / 2 && e[13] > F && e[13] < F + s.P.door.h && Math.abs(e[14] - D / 2) < 0.07; list[leaf ? 3 : p.kind].push(g)
+        }
+        const mats = [this.solid[0], this.solid[1], this.materials[2].clone(), this.solid[0].clone()]; windowPane(mats[2]); mats[2].name = 'window_glow'; mats[3].name = 'puerta_nueva'; s.meshes.forEach(m => { s.group.remove(m); m.visible = false })
+        const g = new THREE.Group(); s.group.add(g); list.forEach((l, k) => { if(!l.length) return; const m = new THREE.Mesh(mergeGeometries(l), mats[k]); m.castShadow = k !== 2; m.receiveShadow = true; g.add(m) }); s.glass = mats[2]
+        s.group.updateMatrixWorld(true); this.interiors.enter(s.group, this.interiors.settle(s.group, plan, [['lenador'], ['refugio'], ['monte']][i % 3]))
+    }
+
     get index() { return Math.min(SOLARES.length, Math.floor(this.total)) }
     get done() { return this.index >= SOLARES.length }
     get phase() { const p = this.total - this.index; return PHASES.findIndex(f => p < f[1]) }
@@ -101,7 +122,7 @@ export class Obra
             for(const b of s.solids) b.off = true
             const add = (x, z, hw, hd, top, tag) => { const b = { ...s.world(x, z), hw, hd, rot: s.lot.rot, top, h: top }; s.solids.push(b); this.colliders.boxes.push(b); return b }
             if(solid === 2) { add(0, 0, W / 2 + 0.2, D / 2 + 0.2, undefined) } if(solid < 3) { add(-5.3, 0.3, 0.5, 1.5, 0.42); add(5.4, -1.6, 0.85, 0.2, 0.65); add(4.9, 2.6, 1.1, 0.3, 0.86) }
-            if(solid === 3) { const b = add(0, 0, W / 2 + 0.05, D / 2 + 0.05, undefined); b.h = 5; add(s.P.door.x, D / 2 + 0.75, 0.85, 0.28, 0.26); for(const q of [-1, 1]) add(s.P.door.x + q * 0.95, D / 2 + 1.25, 0.07, 0.07, undefined); this.vapour?.chimney?.(s.group, W / 2 - 1.3, F + H + RISE + 0.95, -0.75) }
+            if(solid === 3) { if(this.interiors && !this.interiors.failed) this.finish(i); else add(0, 0, W / 2 + 0.05, D / 2 + 0.05, undefined).h = 5; add(s.P.door.x, D / 2 + 0.75, 0.85, 0.28, 0.26); for(const q of [-1, 1]) add(s.P.door.x + q * 0.95, D / 2 + 1.25, 0.07, 0.07, undefined); this.vapour?.chimney?.(s.group, W / 2 - 1.3, F + H + RISE + 0.95, -0.75) }
             s.solid = solid; this.changed = (this.changed ?? 0) + 1
         }
         return was >= 0
@@ -111,7 +132,7 @@ export class Obra
     {
         if(!this.done) this.total = Math.min(SOLARES.length, this.total + dt * work / SECONDS)
         const i = this.index, p = this.total - i; if(this.shownIndex !== i) { for(let k = 0; k < i; k++) this.show(k, 1); if(this.shownIndex !== undefined && i > this.shownIndex) this.onDone?.(i - 1); this.shownIndex = i } if(!this.done) this.show(i, p)
-        const glow = 0.1 + day.night.value * 1.3; for(const s of this.sites) if(s?.solid === 3) s.meshes[2].material.emissiveIntensity = glow
+        const glow = 0.1 + day.night.value * 1.3; for(const s of this.sites) if(s?.solid === 3) (s.glass ?? s.meshes[2].material).emissiveIntensity = glow
     }
 }
 export const SECONDS = 26 * 60 // lo que tarda una casa, con la cuadrilla trabajando

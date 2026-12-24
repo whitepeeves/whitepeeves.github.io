@@ -217,7 +217,7 @@ async function main()
     player.lands = lands; player.onDeep = () => { if(elapsed - (state.deep ?? -99) > 25) { state.deep = elapsed; ui.toast('El agua cubre: mejor dar la vuelta') } }
     player.train = train; player.camera = camera
     const toys = new Toys({ scene, colliders, assets, player })
-    const gente = new Gente({ scene, colliders, player, interiors, train, vapour, lamps: lampPosts })
+    const gente = new Gente({ scene, colliders, player, interiors, train, vapour, lamps: lampPosts }); gente.weather = weather
     train.onArrive = (name) => { if(train.rider) ui.toast(`Parada: ${name}`); sound.whistle(); train.whistle() }
     train.station.onDoor = () => sound.door()
     train.onDepart = (name) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${name}`) }

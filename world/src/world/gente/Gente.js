@@ -54,7 +54,7 @@ export class Gente
     // lo que un vecino puede preguntar sobre su comarca
     helper(p)
     {
-        const g = this.view ??= {}, a = p.area; g.box = a.box; g.hour = this.hour; g.sights = a.sights; g.lamps = a.lamps.length ? a.lamps : a.sights; g.obra = this.obra; g.music = this.people.find(q => q.music && q.area === a && !q.path) ?? null
+        const g = this.view ??= {}, a = p.area; g.box = a.box; g.hour = this.hour; g.storm = this.shut; g.sights = a.sights; g.lamps = a.lamps.length ? a.lamps : a.sights; g.obra = this.obra; g.music = this.people.find(q => q.music && q.area === a && !q.path) ?? null
         g.door = (k) => this.doorOf(k)
         g.seat = (q) => { const l = this.colliders.seats.filter(s => s.y < 1.6 && !s.taken && Math.hypot(s.x - q.x, s.z - q.z) < 60 && a.nav.reach(s.x + Math.sin(s.rot) * (s.ahead ?? 0.5), s.z + Math.cos(s.rot) * (s.ahead ?? 0.5)) && !this.interiors.houses.some(h => Math.hypot(h.e.x - s.x, h.e.z - s.z) < 3.6)), s = l.length ? pick(l) : null; if(!s) return null; const d = s.ahead ?? 0.5; return Object.assign(s, { stand: { x: s.x + Math.sin(s.rot) * d, z: s.z + Math.cos(s.rot) * d } }) }
         g.circle = (q) => { const l = a.groups.filter(c => c.who.length < 3 && !c.who.includes(q)); if(!l.length) return null; const busy = l.filter(c => c.who.length), c = busy.length && Math.random() < 0.75 ? pick(busy) : pick(l), t = [0, 1, 2].find(i => !c.who.some(w => w.slot === i)), ang = t * 2.1 + c.x, r = 0.78; q.slot = t; c.who.push(q); return { group: c, at: { x: c.x + Math.sin(ang) * r, z: c.z + Math.cos(ang) * r }, rot: ang + Math.PI } }
@@ -84,7 +84,7 @@ export class Gente
 
     update(dt, player)
     {
-        if(!this.ready) return; this.clock += dt; const eye = player.position, work = this.hour > 7 && this.hour < 19 ? 1 : 0.12; this.obra.update(dt, work)
+        if(!this.ready) return; this.clock += dt; const w = this.weather?.storm ?? 0, shut = this.shut ? w > 0.35 : w > 0.6; if(shut && !this.shut) for(const p of this.people) if(p.awake && !p.inside && !p.follow) p.hurry = 0.5 + p.seed * 7; this.shut = shut; const eye = player.position, work = this.hour > 7 && this.hour < 19 ? 1 : 0.12; this.obra.update(dt, work)
         this.crowd.begin(); this.tools.begin(); this.near = null; let nearest = 3, asked = 0; const seen = []
         for(const a of this.areas)
         {
@@ -132,11 +132,13 @@ export class Gente
     live(p, dt, eye, player)
     {
         const b = p.body, t = p.task, toYou = Math.atan2(eye.x - p.x, eye.z - p.z), turn = wrap(toYou - p.yaw), d = p.d
-        p.greet = Math.max(0, p.greet - dt); if(p.inside) { if(this.talking === p) this.onLeave?.(p); p.until -= dt; if(p.until <= 0) { p.until = 6; const h = this.hour, late = h > 21.6 || h < 6.4 + p.seed; if(!late || p.oficio === 'farolero') { p.inside = false; p.x = p.door.x + Math.sin(p.door.rot) * 0.6; p.z = p.door.z + Math.cos(p.door.rot) * 0.6; p.yaw = p.door.rot; p.y = this.floor(p); this.think(p) } } return }
+        p.greet = Math.max(0, p.greet - dt); if(p.inside) { if(this.talking === p) this.onLeave?.(p); p.until -= dt; if(p.until <= 0) { p.until = 6; const h = this.hour, late = h > 21.6 || h < 6.4 + p.seed; if(!this.shut && (!late || p.oficio === 'farolero')) { p.inside = false; p.x = p.door.x + Math.sin(p.door.rot) * 0.6; p.z = p.door.z + Math.cos(p.door.rot) * 0.6; p.yaw = p.door.rot; p.y = this.floor(p); this.think(p) } } return }
 
         // ── hablando contigo
         if(this.talking === p) { p.speed += (0 - p.speed) * ease(dt, 8); if(!p.sit && Math.abs(turn) > 0.08) p.yaw += turn * ease(dt, 4); if(!p.sit) { if(b.done || !/hablar|reir|asentir|negar|hombros|saludar|aplaudir|celebrar|pensar|escuchar|cara|mirar/.test(b.name ?? '')) b.play('escuchar', { fade: 0.4 }) } b.look.want = this.face(p, eye, 1.62); return }
         if(p.follow) return this.accompany(p, dt, eye, player, toYou)
+        // se echa encima la ventisca: cada cual deja lo que hace y corre a casa
+        if(p.hurry > 0 && (p.hurry -= dt) <= 0 && this.shut) this.think(p)
 
         // ── te ve pasar: la cabeza te sigue un rato, y si te conoce, saluda
         const calm = Math.abs(turn) < 1.9 && d < 6.5; if(calm && p.glance > -3) { p.glance -= dt; b.look.want = p.glance > 0 ? this.face(p, eye, 1.62) : null } else { b.look.want = null; if(d > 9) p.glance = 2.5 + p.seed * 3 }
@@ -147,7 +149,7 @@ export class Gente
             if(!p.path) { p.speed += (0 - p.speed) * ease(dt, 6); if(!b.clip) b.play('quieto'); this.ground(p, dt); return }
             const q = p.path[0], dx = q.x - p.x, dz = q.z - p.z, r = Math.hypot(dx, dz), last = p.path.length === 1
             if(r < (last ? 0.12 : 0.45)) { p.path.shift(); if(!p.path.length) { p.speed *= 0.5; this.arrive(p) } return }
-            let aim = Math.atan2(dx, dz), pace = (t.slow ? 0.95 : 1.28) * p.pace * (b.hold ? 0.88 : 1); if(last && r < 1) pace *= Math.max(0.35, r)
+            let aim = Math.atan2(dx, dz), pace = (this.shut ? 2.5 : t.slow ? 0.95 : 1.28) * p.pace * (b.hold ? 0.88 : 1); if(last && r < 1) pace *= Math.max(0.35, r)
             // se aparta de la gente y de ti
             for(const o of p.area.people) if(o !== p && !o.inside) { const ox = o.x - p.x, oz = o.z - p.z, od = Math.hypot(ox, oz); if(od < 1.5 && od > 0.01 && !(last && r < 1.6)) { const w = wrap(Math.atan2(ox, oz) - aim); if(Math.abs(w) < 1) { aim -= (w >= 0 ? 1 : -1) * (1.5 - od) * 0.8; if(od < 0.7) pace *= 0.45 } } }
             if(d < 1.7 && Math.abs(eye.y - p.y) < 1.5) { const w = wrap(toYou - aim); if(Math.abs(w) < 1.1) { aim -= (w >= 0 ? 1 : -1) * (1.7 - d) * 1.1; if(d < 0.75) pace = 0 } }

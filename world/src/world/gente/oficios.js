@@ -87,7 +87,7 @@ const TRABAJO = {
 export function siguiente(p, g)
 {
     const h = g.hour, late = { musico: 23.2, posadero: 23.6, farolero: 30, viajero: 22.8 }[p.oficio] ?? 21.6 + p.seed * 1.4, early = 6.2 + p.seed * 1.2
-    if(p.oficio === 'farolero' ? h > 7 && h < 12 : h > late || h < early) return { ...ahead(p.door, 0.75), rot: p.door.rot + Math.PI, clip: 'quieto', time: 1.2, in: true }
+    if(g.storm || (p.oficio === 'farolero' ? h > 7 && h < 12 : h > late || h < early)) return { ...ahead(p.door, 0.75), rot: p.door.rot + Math.PI, clip: 'quieto', time: 1.2, in: true }
     const meal = h > 13.2 + p.seed * 0.5 && h < 14.6 + p.seed * 0.5, rest = h > 18.4 + p.seed * 0.8
     if((meal || rest) && !/musico|farolero|posadero/.test(p.oficio))
     {

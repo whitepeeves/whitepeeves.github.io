@@ -402,7 +402,7 @@ async function main()
 
     // ── Bucle principal
     let last = performance.now()
-    let elapsed = 0, hintClock = 0, tick = 0
+    let elapsed = 0, hintClock = 0, boardClock = 0, tick = 0
     const sunOffset = new THREE.Vector3(), fromLight = new THREE.Quaternion(), toLight = new THREE.Quaternion(), aim = new THREE.Matrix4(), origin = new THREE.Vector3(), upward = new THREE.Vector3(0, 1, 0)
     let aimed = -1
     const aimSun = () =>
@@ -459,6 +459,12 @@ async function main()
             vegetation.motes.visible = quality.motes && player.position.y < 5
 
 
+            // en el andén, lo que falta para el próximo tren
+            if((boardClock += dt) > 0.5)
+            {
+                boardClock = 0; const p = player.position, list = !ui.isOpen && !train.aboard(p) && train.ready && train.platform(p.x, p.z) != null ? train.arrivals(p) : []
+                ui.board(list.length ? list : null)
+            }
             account.update(dt)
             const nap = player.seat?.bed && !player.lying && !player.action ? night() ? 'Dormir hasta mañana' : 'Echar la siesta' : null, rest = player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : baules.near() ? 'Abrir el baúl' : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
             ui.showPrompt(ui.isOpen ? null : rest, ui.isOpen ? null : nap)

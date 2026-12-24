@@ -527,17 +527,19 @@ export class Train
     }
 
     // minutos y segundos hasta el próximo tren en una parada, para quien espera
-    next(p)
+    next(p) { return this.arrivals(p).sort((a, b) => a.wait - b.wait)[0] ?? null }
+    // lo que falta en cada línea que para aquí
+    arrivals(p)
     {
-        let best = null
+        const all = new Map()
         for(const L of this.lines) L.stops.forEach((q, i) =>
         {
             const at = L.at(q.s - 33), d = Math.hypot(at.x - p.x, at.z - p.z); if(d > 48) return
             const n = L.book.length, find = (s, next, wait) => { let b = 0, e = Infinity; for(let k = 0; k < n; k++) { const r = L.book[k]; if(r[1] !== next) continue; const v = Math.abs(((r[0] - s) % L.length + L.length * 1.5) % L.length - L.length / 2) + Math.abs(r[3] - wait) * 0.5; if(v < e) { e = v; b = k } } return b }
             const mark = find(q.s, i, STOP - 0.4), wait = Math.min(...L.trains.map(m => m.next === i && m.wait > 1 ? 0 : ((mark - find(m.s, m.next, Math.max(0, m.wait))) % n + n) % n * 0.4))
-            if(!best || wait < best.wait) best = { name: q.name, line: L.name, wait }
+            if(!all.has(L.id) || wait < all.get(L.id).wait) all.set(L.id, { name: q.name, line: L.name, wait })
         })
-        return best
+        return [...all.values()]
     }
 
     // vuelve al punto `s` del recorrido (partida guardada)

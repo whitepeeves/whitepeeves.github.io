@@ -41,7 +41,7 @@ export const LAP = 2 * (LOOP.x1 - LOOP.x0 + LOOP.z1 - LOOP.z0 - 4 * LOOP.r) + 2 
 
 // solares: [modelo, x, z, giro, oficio de abajo, el de arriba, rótulo, colores del rótulo]
 const HOMES = ['alcoba_noble', 'salon_piso', 'alcoba', 'despacho_piso', 'alcoba_ninos', 'estudio', 'taller_costura']
-const LOTS = [
+export const LOTS = [
     // frente a la estación, al este de la plaza
     ['piso_piedra', 789, 29.6, PI, 'joyeria', 'salon_piso', 'RELOJERÍA'], ['piso_ladrillo', 799, 29.6, PI, 'botica', 'alcoba_noble', 'BOTICA'], ['piso_crema', 809, 29.6, PI, 'cafe', 'salon_piso', 'GRAN CAFÉ'], ['piso_alto', 819, 29.6, PI, 'libreria', 'estudio', 'LIBRERÍA'], ['piso_mirador', 829, 29.6, PI, 'sastreria', 'taller_costura', 'SASTRERÍA'],
     // calle de levante, frente a las fábricas
@@ -224,7 +224,7 @@ export class City
         for(let i = 0; i < 4; i++) { const a = i * PI / 2; clock(x - 12.6 + Math.sin(a) * 2.63, 22.1, S.z + 3.55 + Math.cos(a) * 2.63, a, 1.5) }
         for(const s of [-1, 1]) { clock(x, 16.3, S.z + s * 6.32, s > 0 ? 0 : PI, 0.62); clock(x + 5.5 + s * 44.18, 10.9, T, s * PI / 2, 1.05) }
 
-        const N = x + 5.5; place('nave', N, T, 0, { distance: 700 }); place('andenes', x, T, 0, { distance: 260 }); const bridge = place('pasarela', x + 33, T, 0, { distance: 330 })
+        const N = x + 5.5; place('nave', N, T, 0, { distance: 700 }).traverse(o => { if(o.isMesh) o.userData.shelter = true }); place('andenes', x, T, 0, { distance: 260 }); const bridge = place('pasarela', x + 33, T, 0, { distance: 330 })
         for(let i = 0; i < 9; i++) for(const s of [-1, 1]) colliders.boxes.push({ x: N - 44 + i * 11, z: T + s * 17.2, hw: 0.5, hd: 0.5, rot: 0, h: 7 })
         colliders.boxes.push({ x, z: T - 17.4, hw: 44, hd: 0.12, rot: 0, h: 0, base: 0 }) // valla del fondo
         // pasarela: peldaños, tablero y barandillas

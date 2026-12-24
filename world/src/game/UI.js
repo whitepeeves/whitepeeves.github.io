@@ -78,6 +78,13 @@ export class UI
         this.toastTimer = setTimeout(() => { el.hidden = true }, 2600)
     }
 
+    // tablero de llegadas
+    board(list)
+    {
+        const el = $('#llegadas'), text = list ? list.map(q => `<div><b>${q.line}</b><span>${q.wait < 3 ? 'en el andén' : `${Math.floor(q.wait / 60)}:${String(Math.floor(q.wait % 60)).padStart(2, '0')}`}</span></div>`).join('') : ''
+        el.hidden = !list; if(text !== this.boardText) { this.boardText = text; el.innerHTML = list ? `<i>${list[0].name}</i>${text}` : '' }
+    }
+
     showPrompt(text, other = null)
     {
         const second = $('#prompt-otro'), nap = $('#touch-ui [data-action="sleep"]'); second.hidden = !other; if(other) second.querySelector('.label').textContent = other; if(nap) nap.hidden = !other

@@ -40,10 +40,10 @@ export const landscape = (origin, ray, speck) => Fn(() =>
     Loop({ start: int(0), end: int(16), type: 'int', condition: '<' }, () =>
     {
         const p = origin.add(ray.mul(t)), at = p.xz.sub(vec2(GRID.x0, GRID.z0)).div(size).mul(texel.sub(1)).add(0.5).div(texel), r = texture(relief(), at).level(0)
-        const ground = r.x, crown = r.y.mul(speck.mul(0.7).add(0.62)), soft = t.mul(0.012).add(0.12)
+        const ground = r.x, crown = r.y.mul(speck.mul(0.7).add(0.62)), soft = t.mul(0.022).add(0.12)
         const land = smoothstep(soft.negate(), soft, ground.sub(p.y)), tree = smoothstep(soft.negate(), soft.mul(3), ground.max(-0.3).add(crown).sub(p.y)).mul(smoothstep(0.6, 2.5, r.y))
         const rock = smoothstep(14, 34, ground.add(speck.mul(14))), snowy = smoothstep(84, 100, ground.add(speck.mul(10)))
-        const hill = mix(mix(vec3(0.085, 0.13, 0.035), vec3(0.17, 0.155, 0.135), rock), vec3(0.72, 0.76, 0.84), snowy)
+        const hill = mix(mix(vec3(0.085, 0.13, 0.035), vec3(0.17, 0.155, 0.135), rock), vec3(0.5, 0.54, 0.62), snowy)
         const leaf = mix(mix(vec3(0.028, 0.062, 0.02), vec3(0.5, 0.25, 0.32), r.z), vec3(0.3, 0.13, 0.03), r.w)
         const body = mix(hill, leaf, tree.mul(land.oneMinus().mul(0.35).add(0.65))).mul(day.ambient.mul(0.7).add(day.shine.mul(0.55)))
         const hit = land.max(tree).mul(open), far = exp(t.mul(-0.0013)); sum.addAssign(mix(day.haze, body, far).mul(hit)); open.mulAssign(hit.div(open.max(1e-4)).oneMinus())

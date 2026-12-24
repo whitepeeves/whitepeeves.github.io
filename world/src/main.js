@@ -49,6 +49,7 @@ import { keepStill, placeVisible, refreshAll } from './engine/Still.js'
 import { Cloths } from './world/Cloth.js'
 import { installAir, updateAir } from './world/Aire.js'
 import { mirror } from './world/reflejos.js'
+import { fromLibrary } from './world/materials.js'
 import { Revelado } from './world/Revelado.js'
 import { Farm } from './world/Farm.js'
 import { Interiors } from './world/Interiors.js'
@@ -178,7 +179,7 @@ async function main()
     setProgress(0.65, 'Construyendo la cabaña…')
     const zone = CABIN
     const cabin = new Cabin({ scene, x: zone.x, z: zone.z, colliders, assets, interiors, vapour })
-    const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: assets.trees.oak.trunk.material })
+    const flora = new Flora({ scene, wind, shapes, quality, colliders, bark: fromLibrary('bark_oak') })
     const horizonte = new Horizon({ scene, map: assets.treeline, noises }), mountains = new Mountains({ scene, material: horizonte.material, cover: meadow.cover })
     const sea = new Sea({ scene, noises, colliders, sunDirection, assets })
     const lighthouse = new Lighthouse({ scene, colliders, assets })

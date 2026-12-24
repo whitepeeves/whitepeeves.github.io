@@ -132,7 +132,7 @@ export class River
         const lace = flowing(0.21, 1.85), small = flowing(0.52, 1.6)
         const streak = texture(perlin, vec2(along.x.mul(0.34).add(wob), along.y.sub(time.mul(1.5)).mul(0.035))).r
         const strip = smoothstep(0.56, 0.8, streak).mul(middle).mul(calm)
-        const quick = rock.mul(0.95).max(riffle.mul(0.62)).max(strip.mul(0.42)).max(smoothstep(0.13, 0.0, depth).mul(0.32))
+        const quick = rock.mul(0.95).max(riffle.mul(0.62)).max(strip.mul(0.3)).max(smoothstep(0.13, 0.0, depth).mul(0.32))
         const running = smoothstep(float(1.0).sub(quick), float(1.75).sub(quick.mul(0.8)), lace.r.mul(0.45).add(small.r.mul(0.35)).add(small.b.mul(0.3)).add(lace.b.mul(0.15)))
         // en la poza se abre en círculos desde donde golpea el agua
         const phase = (o) => { const p = fract(time.mul(0.75).add(o)); return { p, w: float(1).sub(p.mul(2).sub(1).abs()), at: positionWorld.xz.sub(radial.mul(p.mul(1.7))).add(vec2(o * 7.3, o * 3.1)) } }
@@ -143,7 +143,7 @@ export class River
         const foam = running.mul(calm).max(pool.mul(poolish)).max(lapping)
         // hebras largas y claras que delatan la corriente
         const threads = texture(perlin, vec2(along.x.mul(0.62).add(wob), along.y.sub(time.mul(2.0)).mul(0.055))).r.mul(0.6).add(texture(perlin, vec2(along.x.mul(1.5).sub(wob), along.y.sub(time.mul(1.75)).mul(0.13))).r.mul(0.4))
-        const froth = foam.max(smoothstep(0.52, 0.78, threads).mul(small.r.mul(0.55).add(0.2)).mul(middle.mul(0.75).add(0.25)).mul(smoothstep(9, 20, far)).mul(still.oneMinus()).mul(0.36))
+        const froth = foam.max(smoothstep(0.52, 0.78, threads).mul(small.r.mul(0.55).add(0.2)).mul(middle.mul(0.75).add(0.25)).mul(smoothstep(9, 20, far)).mul(still.oneMinus()).mul(0.17))
         const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
         material.colorNode = shadeWater({
             normal, depth, bed, absorb: [0.72, 0.31, 0.4], scatter: mix(color('#33503f'), color('#27474a'), still), foam: froth.mul(0.9),

@@ -23,3 +23,5 @@
   - «Rabbit», de Tiko — https://sketchfab.com/3d-models/caba07ca532947858ab66b65879cc105
   - «animated EAGLE», de Asim3d — https://sketchfab.com/3d-models/8fb150270adb45aa9653e857f3fa351b
   - «White Eagle Animation Fast Fly», de GremorySaiyan — https://sketchfab.com/3d-models/30203bf39e5145f19c79e83c550139d3
+
+Ramitas de hojas de los árboles (`blender/hojas/`): [ez-tree](https://github.com/dgreenheck/ez-tree), de Daniel Greenheck, licencia MIT (copia en `blender/hojas/LICENSE-ez-tree`). La corteza del abedul viene del mismo paquete (original de [TextureCan](https://www.texturecan.com/details/221/), CC0). Los árboles los genera `blender/arboles.py`.

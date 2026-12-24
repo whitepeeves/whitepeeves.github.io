@@ -15,14 +15,6 @@ import { thinCanopy, shell } from './lod.js'
 import { fromLibrary } from './materials.js'
 
 // Materiales de nodos a partir de los del .glb, para poder moverlos con el viento del juego
-function barkLike(src)
-{
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })
-    m.map = src.map; m.normalMap = src.normalMap; m.roughnessMap = src.roughnessMap
-    if(m.map) m.map.anisotropy = 8
-    return m
-}
-
 function leafMaterial(src, glow, geometry)
 {
     if(!geometry.boundingBox) geometry.computeBoundingBox()
@@ -152,7 +144,7 @@ export class Vegetation
         for(const kind of kinds)
         {
             const src = this.assets.trees[kind]
-            const trunkMat = kind === 'birch' ? barkLike(src.trunk.material) : fromLibrary('bark_' + kind)
+            const trunkMat = fromLibrary('bark_' + kind)
             trunkMat.positionNode = this.swayNode(2.0, 6.0, 0.1)
             const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : kind === 'pine' ? 0.12 : 0.2, src.canopy.geometry)
             canopyMat.positionNode = this.swayNode(2.2, kind === 'pine' ? 9.0 : 7.0, kind === 'pine' ? 0.28 : 0.5)

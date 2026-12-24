@@ -287,7 +287,7 @@ export class City
         const { place, colliders, vapour } = this
         for(const [x, z, k] of [[892, 28.5, 1], [879, 68, 0.86], [879, 79, 0.86]]) { const g = place('chimenea_fabrica', x, z, 0, { s: k, distance: 900 }); colliders.boxes.push({ x, z, hw: 2 * k, hd: 2 * k, rot: 0, h: 20 }); vapour.chimney(g, 0, 31.6, 0, { big: 2.6, far: 420 }) }
         place('gasometro', 897, 53, 0, { distance: 500 }); colliders.circles.push({ x: 897, z: 53, r: 7.5 })
-        const depot = place('cochera', 868, 17, -PI / 2, { distance: 420 }); for(const u of [-8.3, 0, 8.3]) this.solid(depot, u, 9.85, u ? 0.7 : 2.6, 0.18, { h: 8 }); for(const s of [-1, 1]) this.solid(depot, s * 8.85, 0, 0.2, 10, { h: 8 }); this.solid(depot, 0, -9.85, 9, 0.2, { h: 8 }); this.depot = depot
+        const depot = place('cochera', 866.4, 17, -PI / 2, { distance: 420 }); for(const u of [-8.3, 0, 8.3]) this.solid(depot, u, 9.85, u ? 0.7 : 2.6, 0.18, { h: 8 }); for(const s of [-1, 1]) this.solid(depot, s * 8.85, 0, 0.2, 10, { h: 8 }); this.solid(depot, 0, -9.85, 9, 0.2, { h: 8 }); this.depot = depot
         for(const [x, t] of [[733.5, 0], [785.5, 0]]) { const g = place('grua', x, 104.6, t, { distance: 420 }); colliders.boxes.push({ x, z: 104.6, hw: 1.75, hd: 1.75, rot: 0, h: 6 }); void g }
         for(let i = 0; i < 9; i++) { const x = QUAY.x0 + 8 + i * 15; place('noray', x, QUAY.z + 0.5, 0, { y: 0.27, distance: 120 }); colliders.circles.push({ x, z: QUAY.z + 0.5, r: 0.24, top: 0.94 }) }
         // carbón junto a la central y bultos por el muelle

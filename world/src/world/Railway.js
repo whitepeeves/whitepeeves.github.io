@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { texture, triplanarTexture, positionWorld, color, normalWorld, float, positionView, smoothstep } from 'three/tsl'
 import { day } from './daylight.js'
-import { TUNNELS, STATION, LINES } from '../config.js'
+import { TUNNELS, STATION, LINES, CITY } from '../config.js'
 import { batch } from './batch.js'
 import { TRAILS, TRESTLE } from './wild.js'
 import { mulberry32, lineSamples, buildPaths, halts } from './shapes.js'
@@ -180,7 +180,9 @@ export class Railway
 
         // telégrafo: postes con cruceta y aisladores, y cables que cuelgan entre ellos
         const stops = halts()
-        const spots = LINES.flatMap((_, k) => frames(9, k).slice(0, -1).map((f, i) => Object.assign(f, { line: k }))).filter(f => crossings.every(c => c.distanceTo(f.p) > 4.5)
+        // ni bajo la nave de Iron Bay, ni donde el poste caería sobre otra vía
+        const every = LINES.flatMap((_, k) => lineSamples(k, 1.5)), clear = f => { const x = f.p.x + f.n.x * 2.8, z = f.p.z + f.n.z * 2.8; return !(Math.abs(x - CITY.x) < 64 && z > -44 && z < 0) && every.every(q => Math.hypot(q.x - x, q.z - z) > 2.5) }
+        const spots = LINES.flatMap((_, k) => frames(9, k).slice(0, -1).map((f, i) => Object.assign(f, { line: k }))).filter(f => clear(f) && crossings.every(c => c.distanceTo(f.p) > 4.5)
             && stops.every(h => Math.hypot(h.x - f.x, h.z - f.z) > 12) && !(f.z > 30 && f.x > STATION.x - 38 && f.x < STATION.x + 40) && TUNNELS.every(t => Math.abs(f.x - t.x) > 30 || f.z > t.z0 + 24 || f.z < t.z1 - 24) && TRESTLE.points.every(p => Math.hypot(p.x - f.x, p.z - f.z) > 4) && riverMargin(f.x + f.n.x * 2.8, f.z + f.n.z * 2.8) > 0.4)
         const porcelain = new THREE.MeshStandardNodeMaterial({ color: '#dfe8e4', roughness: 0.25 })
         const post = new THREE.CylinderGeometry(0.07, 0.11, 4.6, 9), arm = new THREE.BoxGeometry(1.1, 0.08, 0.09)

@@ -51,7 +51,7 @@ export class Peones
     // dónde le toca trabajar a cada uno
     spot(p, site)
     {
-        if(site.tipo === 'mina') { const r = site.rocks[p.n % 4], a = [0.2, 1.5, -1.3, 3.1][p.n % 4] + (site.rocks.length ? 0 : 0); return { x: r.x + Math.sin(a) * (r.r + 0.75), z: r.z + Math.cos(a) * (r.r + 0.75), rot: a + Math.PI } }
+        if(site.tipo === 'mina') return site.puestos[[1, 2, 3, 0][p.n % 4]]
         const k = Math.floor(p.clock / 14), col = ((p.n * 2 + 1) / (MAX_POR_SITIO * 2) - 0.5), row = ((k * 0.37 + p.n * 0.21) % 1) - 0.5
         return { x: site.x + col * (site.w - 3), z: site.z + row * (site.d - 3), rot: p.n % 2 ? Math.PI / 2 : -Math.PI / 2 }
     }
@@ -89,8 +89,8 @@ export class Peones
             const building = this.vida.campos[site.id] !== undefined && this.vida.campos[site.id] < 1 && p.n === 0 && site.camp
             let goal, clip, tool = null
             if(!working && !camp) { p.placed = false; continue } // se ha ido al pueblo
-            if(!working) { const night = hour > 22 || hour < 6; if(night) { p.placed = false; continue } const k = p.n * 1.6 + 0.8; goal = { x: camp.x + Math.sin(k) * 1.35, z: camp.z + Math.cos(k) * 1.35, rot: k + Math.PI }; clip = 'esperar' }
-            else if(building) { goal = { x: site.camp.x + 1.4, z: site.camp.z + 1, rot: -2.2 }; clip = 'clavar'; tool = 'martillo' }
+            if(!working) { const night = hour > 22 || hour < 6; if(night) { p.placed = false; continue } const k = p.n * 1.6 + 0.8; goal = { x: camp.x + Math.sin(k) * 1.15, z: camp.z + Math.cos(k) * 1.15, rot: k + Math.PI }; clip = 'esperar' }
+            else if(building) { goal = { ...site.camp.at(-1.75, 1.8), rot: site.camp.rot - Math.PI / 2 }; clip = 'clavar'; tool = 'martillo' }
             else { goal = this.spot(p, site); clip = site.tipo === 'mina' ? 'cortar' : p.n % 2 ? 'cavar' : 'rastrillar'; tool = site.tipo === 'mina' ? 'pico' : p.n % 2 ? 'azada' : 'rastrillo' }
             if(!p.placed) { p.x = goal.x; p.z = goal.z; p.yaw = goal.rot; p.placed = true }
             const dx = goal.x - p.x, dz = goal.z - p.z, r = Math.hypot(dx, dz)

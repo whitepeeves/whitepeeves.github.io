@@ -108,6 +108,16 @@ export class Sound
         else if(kind === 'grass') this.puff({ f: 900 * r, q: 0.5, gain: 0.2 * g, attack: 0.015, decay: 0.16, out })
         else { this.puff({ f: 230 * r, q: 3, gain: 0.55 * g, decay: 0.1, out }); this.puff({ f: 780 * r, q: 2.5, gain: 0.2 * g, decay: 0.05, out }) }
     }
+    // picar piedra, cavar, vaciar en la vagoneta; y el tintineo de una pepita
+    strike(kind, vein = 0)
+    {
+        if(!this.ready) return; const r = 0.92 + Math.random() * 0.16, out = this.master
+        if(kind === 'mina') { for(const [f, g, d] of [[2350, 0.05, 0.16], [3870, 0.03, 0.1], [5200, 0.016, 0.07]]) this.tone({ f: f * r * (1 + vein * 0.12), gain: g, attack: 0.001, decay: d, out }); this.puff({ f: 1500 * r, q: 0.7, gain: 0.34, attack: 0.001, decay: 0.05, out }); this.puff({ f: 260 * r, q: 1.2, gain: 0.4, attack: 0.001, decay: 0.09, out }); for(let i = 0; i < 4; i++) this.puff({ f: 1800 + Math.random() * 2400, q: 3, gain: 0.05 + Math.random() * 0.04, attack: 0.001, decay: 0.03, delay: 0.16 + Math.random() * 0.4, out }) }
+        else if(kind === 'cart') for(let i = 0; i < 14; i++) { this.puff({ f: 500 + Math.random() * 1500, q: 1.6, gain: 0.16, attack: 0.002, decay: 0.07, delay: i * 0.055 + Math.random() * 0.04, out }); if(i % 3 === 0) this.tone({ f: 420 * r + Math.random() * 200, gain: 0.03, attack: 0.001, decay: 0.2, delay: i * 0.055, out }) }
+        else if(kind === 'pesca') this.puff({ f: 700 * r, q: 0.8, gain: 0.07, attack: 0.02, decay: 0.2, out })
+        else { this.puff({ f: 330 * r, q: 0.9, gain: 0.3, attack: 0.004, decay: 0.1, out }); this.puff({ f: 1300 * r, q: 0.6, gain: 0.08, attack: 0.02, decay: 0.18, out }) }
+    }
+    gleam() { if(this.ready) [1568, 2093, 2637].forEach((f, i) => this.tone({ f, gain: 0.035, attack: 0.003, decay: 0.6, delay: 0.1 + i * 0.07, out: this.master })) }
     // un baúl: el cierre, la bisagra y unas notas de caja de música
     chest() { if(!this.ready) return; const out = this.master; this.knock('metal', 0.5); for(let i = 0; i < 9; i++) this.tone({ f: 170 + i * 11 + Math.random() * 16, to: 185 + i * 12, type: 'sawtooth', gain: 0.008, attack: 0.02, decay: 0.06, delay: 0.12 + i * 0.075, out }); [523, 659, 784, 1047, 988, 1319].forEach((f, i) => { this.tone({ f, gain: 0.05, attack: 0.004, decay: 0.9, delay: 0.75 + i * 0.13, out }); this.tone({ f: f * 3.01, gain: 0.008, attack: 0.003, decay: 0.3, delay: 0.75 + i * 0.13, out }) }) }
     // roce de la ropa y de la mano al agarrarse, tomar impulso o sentarse

@@ -80,11 +80,16 @@ export class Daylight
         this.fill.intensity *= 1 - glare * 0.4; this.front.intensity *= 1 - glare * 0.35; this.hemi.intensity *= 1 - glare * 0.35; this.scene.environmentIntensity *= 1 - glare * 0.3
         this.renderer.toneMappingExposure = (1.05 + dark * 0.42 - THREE.MathUtils.smoothstep(y, 0.5, 0.92) * 0.3) * (1 - glare * (0.06 + 0.06 * THREE.MathUtils.smoothstep(y, 0.3, 0.9)))
         for(const g of this.glows) g.material.emissiveIntensity = g.dayLevel + (g.nightLevel - g.dayLevel) * dark
+        this.open = { hemi: this.hemi.intensity, fill: this.fill.intensity, front: this.front.intensity, env: this.scene.environmentIntensity, exposure: this.renderer.toneMappingExposure }; this.dim()
         this.version++
     }
 
+    // bajo tierra apenas llega el cielo (cave: 0 fuera, 1 dentro) y la vista se acostumbra
+    dim() { const o = this.open, k = 1 - (this.cave ?? 0) * 0.9; this.hemi.intensity = o.hemi * k; this.fill.intensity = o.fill * k; this.front.intensity = o.front * k; this.scene.environmentIntensity = o.env * k; this.renderer.toneMappingExposure = o.exposure * (1 + (this.cave ?? 0) * 0.35) }
+
     update(dt, focus)
     {
+        if(this.cave !== this.caved) { this.caved = this.cave; this.dim() }
         if(this.target !== null)
         {
             this.hour += Math.min(this.target - this.hour, dt * 1.6)
@@ -98,10 +103,10 @@ export class Daylight
             // las sombras avanzan a pasitos, para que sus bordes no hiervan
             if((this.clock += dt) > 0.7) { this.clock = 0; this.apply() }
         }
-        const dark = day.night.value
+        const under = (this.cave ?? 0) > 0.02, dark = under ? Math.min(1, this.cave * 1.2) * 0.42 : day.night.value
         if(dark > 0.02)
         {
-            const near = this.spots.map(p => ({ p, d: (p.x - focus.x) ** 2 + (p.z - focus.z) ** 2 })).sort((a, b) => a.d - b.d)
+            const near = (under ? this.caveSpots : this.spots).map(p => ({ p, d: (p.x - focus.x) ** 2 + (p.z - focus.z) ** 2 })).sort((a, b) => a.d - b.d)
             this.pool.forEach((l, i) =>
             {
                 const q = near[i]; if(!q || q.d > 3600) { l.intensity = 0; return }

@@ -18,12 +18,13 @@ const db = new DatabaseSync(join(DATA, 'cuentas.db'))
 db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 4000;
 CREATE TABLE IF NOT EXISTS cuentas (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL, llave TEXT NOT NULL UNIQUE, sal BLOB NOT NULL, clave BLOB NOT NULL, sitio TEXT, creada INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sesiones (ficha BLOB PRIMARY KEY, cuenta INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE, caduca INTEGER NOT NULL);`)
-if(!db.prepare("SELECT 1 FROM pragma_table_info('cuentas') WHERE name = 'gente'").get()) db.exec('ALTER TABLE cuentas ADD COLUMN gente TEXT')
+for(const k of ['gente', 'minas']) if(!db.prepare('SELECT 1 FROM pragma_table_info(\'cuentas\') WHERE name = ?').get(k)) db.exec(`ALTER TABLE cuentas ADD COLUMN ${k} TEXT`)
 const Q = {
     find: db.prepare('SELECT * FROM cuentas WHERE llave = ?'),
     add: db.prepare('INSERT INTO cuentas (nombre, llave, sal, clave, creada) VALUES (?, ?, ?, ?, ?)'),
     drop: db.prepare('DELETE FROM cuentas WHERE id = ?'),
     place: db.prepare('UPDATE cuentas SET sitio = ? WHERE id = ?'),
+    mines: db.prepare('UPDATE cuentas SET minas = ? WHERE id = ?'),
     people: db.prepare('UPDATE cuentas SET gente = ? WHERE id = ?'),
     open: db.prepare('INSERT INTO sesiones (ficha, cuenta, caduca) VALUES (?, ?, ?)'),
     who: db.prepare('SELECT c.*, s.caduca FROM sesiones s JOIN cuentas c ON c.id = s.cuenta WHERE s.ficha = ? AND s.caduca > ?'),
@@ -114,7 +115,15 @@ function living(d)
     for(const [k, v] of Object.entries(d.campos ?? {}).slice(0, 40)) out.campos[word(k)] = num(v, 1)
     return out
 }
-const profile = (row) => ({ nombre: row.nombre, sitio: row.sitio ? JSON.parse(row.sitio) : null, gente: row.gente ? JSON.parse(row.gente) : null })
+// lo excavado en cada mina (tres bytes por golpe, en base64) y los faroles que ha dejado
+function works(d)
+{
+    const bad = () => new Fail(400, 'Datos no válidos.'), out = { minas: {}, faroles: {} }, each = (o, f) => { if(o && (typeof o !== 'object' || Array.isArray(o))) throw bad(); for(const [k, v] of Object.entries(o ?? {}).slice(0, 8)) { if(!/^[a-z]{1,16}$/.test(k)) throw bad(); f(k, v) } }
+    each(d.minas, (k, v) => { if(typeof v !== 'string' || v.length > 10500 || !/^[A-Za-z0-9+/]*={0,2}$/.test(v)) throw bad(); out.minas[k] = v })
+    each(d.faroles, (k, v) => { if(!Array.isArray(v) || v.length > 24) throw bad(); out.faroles[k] = v.map(q => { if(!Array.isArray(q) || q.length !== 2 || !q.every(n => typeof n === 'number' && Math.abs(n) < 60)) throw bad(); return q.map(n => Math.round(n * 100) / 100) }) })
+    return JSON.stringify(out)
+}
+const profile = (row) => ({ nombre: row.nombre, minas: row.minas ? JSON.parse(row.minas) : null, sitio: row.sitio ? JSON.parse(row.sitio) : null, gente: row.gente ? JSON.parse(row.gente) : null })
 // la ropa: qué lleva en cada parte [prenda, tela] y qué ha encontrado
 function clothes(d)
 {
@@ -156,6 +165,11 @@ const API = {
     {
         const data = await body(req, 16384), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
         spend('gente ' + me.id, 60, 60e3); Q.people.run(people(data), me.id); return { bien: true }
+    },
+    'POST /api/minas': async (req, res) =>
+    {
+        const data = await body(req, 65536), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
+        spend('minas ' + me.id, 30, 60e3); Q.mines.run(works(data), me.id); return { bien: true }
     },
     'POST /api/borrar': async (req, res, ip) =>
     {

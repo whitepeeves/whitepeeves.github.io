@@ -4,6 +4,7 @@ import { border } from './bounds.js'
 import { coastZ } from './coast.js'
 import { trackSamples } from './shapes.js'
 import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS } from '../config.js'
+import { esculpir, sueloMina, explanadas } from './minas.js'
 import { GRID, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST } from './island.js'
 export { GRID, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
 
@@ -27,6 +28,7 @@ export async function loadIsland(url)
         q[k] = left + top - both + d; height[k] = q[k] / 240 - 24; trail[k] = t8[k] / 255; rail[k] = r8[k] === 255 ? 99 : r8[k] / 8
     }
     for(let k = 0; k < W * H; k++) coast[k] = s8[k]
+    esculpir(height, GRID, valley); flats.push(...explanadas())
     const pts = TRAILS.flatMap(t => t.points.filter((_, i) => i % 3 === 0)), M = 7
     gaps.fill(999); for(const p of pts) { const ci = Math.floor((p[0] - x0) / 8), cj = Math.floor((p[1] - z0) / 8); for(let b = -M * 2; b <= M * 2; b++) for(let a = -M * 2; a <= M * 2; a++) { const i = ci + a, j = cj + b; if(i < 0 || j < 0 || i >= gapW || j >= gapH) continue; const d = Math.hypot(p[0] - x0 - (i + 0.5) * 8, p[1] - z0 - (j + 0.5) * 8), k = j * gapW + i; if(d < gaps[k]) gaps[k] = d } }
 }
@@ -67,6 +69,7 @@ export function wildGround(x, z, y = 0)
 {
     if(valley(x, z)) return null
     if(tunnelOf(x, z, y)) return 0.02
+    const mine = sueloMina(x, z, y); if(mine !== null) return mine
     if(y > -1.4 && Math.abs(x - CANYON.x) < 30 && z < -580 && z > -620 && onTrestle(x, z)) return 0.26
     return sample(x, z)
 }

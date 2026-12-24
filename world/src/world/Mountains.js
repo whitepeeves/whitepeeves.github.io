@@ -14,6 +14,7 @@ import { coastZ } from './coast.js'
 import { GRID, height, shore, VOLCANO } from './wild.js'
 import { ways } from './ways.js'
 import { TUNNELS } from '../config.js'
+import { MINAS, hueco } from './minas.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 
@@ -139,7 +140,7 @@ export class Mountains
         const { x0, z0, cell, w, h } = GRID
         for(let j = 0; j < h - 1; j += TILE) for(let i = 0; i < w - 1; i += TILE)
         {
-            const x = x0 + (i + TILE / 2) * cell, z = z0 + (j + TILE / 2) * cell, t = { i, j, x, z, meshes: [], used: [0, 0, 0], mouth: TUNNELS.some(q => Math.abs(q.x - x) < 48 && (Math.abs(q.z0 - z) < 46 || Math.abs(q.z1 - z) < 46)) }
+            const x = x0 + (i + TILE / 2) * cell, z = z0 + (j + TILE / 2) * cell, t = { i, j, x, z, meshes: [], used: [0, 0, 0], mouth: TUNNELS.some(q => Math.abs(q.x - x) < 48 && (Math.abs(q.z0 - z) < 46 || Math.abs(q.z1 - z) < 46)) || MINAS.some(q => Math.abs(q.x - x) < 48 && Math.abs(q.z - z) < 48) }
             t.meshes[2] = this.build(t, 4); if(t.meshes[2]) this.tiles.push(t)
         }
         // lo lejano, en paños de 4×4 teselas: un solo dibujo mientras ninguna de las suyas esté cerca
@@ -180,7 +181,7 @@ export class Mountains
         const raised = [], raisedNor = [], raisedLand = [], raisedWay = [], raisedScarp = []
         for(let j = 0; j < n; j++) for(let i = 0; i < n; i++)
         {
-            const [x, z] = at(i + 0.5, j + 0.5); if(home(x, z)) continue
+            const [x, z] = at(i + 0.5, j + 0.5); if(home(x, z) || (k === 1 && t.mouth && hueco(x, z))) continue
             let a = j * row + i, b = a + 1, c = a + row, d = c + 1
             const mouth = cut(x, z)
             if(mouth)

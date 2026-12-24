@@ -4,6 +4,7 @@
 - Vecinos: 26 avatares adultos y sus gestos de Microsoft Rocketbox (MIT), reducidos y con un solo atlas cada uno. Los oficios (cavar, serrar, martillear, rastrillar, pescar, violín…) son capturas de la base de CMU.
 - Animaciones de saltar, trepar, rodar y sentarse: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 - Letra de los carteles del tren: Rye, de Sorkin Type (SIL Open Font License 1.1).
+- Panes escaneados: [ambientCG](https://ambientcg.com) (CC0). La roca de las minas, las piedras y la fruta: Poly Haven (CC0). Minas, vagonetas, herramientas, puestos, campamento y demás alimentos: modelos propios (`blender/cueva.py`, `blender/build_mina.py`, `blender/build_mercado.py`).
 - Física de objetos: Rapier (Apache 2.0), https://rapier.rs
 - Texturas escaneadas, cielo HDRI, muebles y rocas: [Poly Haven](https://polyhaven.com) (CC0).
 - Animales: modelos de Sketchfab con licencia CC BY 4.0 (reducidos, reescalados y animados para este juego):

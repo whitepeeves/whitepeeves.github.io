@@ -1,7 +1,7 @@
 // Entrada: teclado (WASD y flechas), ratón (arrastrar o bloqueo de puntero) y táctil (joystick + arrastre).
 export class Controls
 {
-    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap, onWeather, onCloset, onSleep, onBag, onEat })
+    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap, onWeather, onCloset, onSleep, onBag, onEat, onLantern })
     {
         this.canvas = canvas
         this.cameraRig = cameraRig
@@ -29,6 +29,7 @@ export class Controls
             else if(e.code === 'KeyV' || e.code === 'KeyC') cameraRig.toggle()
             else if(e.code === 'KeyR') onCloset?.()
             else if(e.code === 'KeyQ') onEat?.()
+            else if(e.code === 'KeyG') onLantern?.()
             else if(e.code === 'KeyF') onSleep?.()
             else if(e.code === 'KeyN') onSound?.()
             else if(e.code === 'KeyT') onTime?.()

@@ -1,15 +1,20 @@
 // La vida del jugador: dinero, mochila, salud, hambre, energía, frío y calor. Aquí van las reglas y los números;
 // lo que se ve está en Paneles.js y los sitios del mundo en world/Trabajos.js.
 export const GENERO = {
-    piedra: { nombre: 'Piedra', precio: 1 }, cuarzo: { nombre: 'Cuarzo', precio: 3 }, oro: { nombre: 'Pepita de oro', precio: 7 },
-    trigo: { nombre: 'Trigo', precio: 2 }, maiz: { nombre: 'Maíz', precio: 2 }, pipas: { nombre: 'Girasol', precio: 2 }, lavanda: { nombre: 'Lavanda', precio: 3 },
-    pescado: { nombre: 'Pescado', precio: 5, come: 22 }, hortaliza: { nombre: 'Hortalizas', precio: 2, come: 12 }, uvas: { nombre: 'Uvas', precio: 3, come: 10 }, manzana: { nombre: 'Manzana', precio: 2, come: 12 },
+    piedra: { nombre: 'Piedra', precio: 1, peso: 1, clase: 'mineral', texto: 'Buena para muros y caminos. Pesa lo suyo.' }, cuarzo: { nombre: 'Cuarzo', precio: 3, peso: 0.6, clase: 'mineral', texto: 'Cristales lechosos. Donde hay cuarzo suele haber oro.' }, oro: { nombre: 'Pepita de oro', precio: 9, peso: 0.2, clase: 'mineral', texto: 'Brilla hasta en lo oscuro.' },
+    trigo: { nombre: 'Trigo', precio: 2, peso: 0.4, clase: 'campo', texto: 'Una gavilla atada con su propia paja.' }, maiz: { nombre: 'Maíz', precio: 2, peso: 0.3, clase: 'campo', texto: 'Mazorcas recién cortadas.' }, pipas: { nombre: 'Girasol', precio: 2, peso: 0.3, clase: 'campo', texto: 'La cabeza entera, cargada de pipas.' }, lavanda: { nombre: 'Lavanda', precio: 3, peso: 0.1, clase: 'campo', texto: 'Un manojo que perfuma toda la mochila.' },
+    pescado: { nombre: 'Pescado', precio: 5, peso: 0.7, come: 22, clase: 'comida', texto: 'Del día. Mejor no guardarlo mucho.' }, hortaliza: { nombre: 'Hortalizas', precio: 2, peso: 0.5, come: 12, clase: 'comida', texto: 'Zanahorias, cebolla y boniato.' }, uvas: { nombre: 'Uvas', precio: 3, peso: 0.3, come: 10, clase: 'comida', texto: 'Un racimo de la viña.' }, manzana: { nombre: 'Manzana', precio: 2, peso: 0.2, come: 12, clase: 'comida', texto: 'Roja y crujiente.' },
 }
 export const COMIDA = {
-    pan: { nombre: 'Pan', precio: 4, come: 28 }, queso: { nombre: 'Queso', precio: 7, come: 40 }, estofado: { nombre: 'Estofado caliente', precio: 14, come: 75, calienta: 40 },
-    cantimplora: { nombre: 'Agua fresca', precio: 2, come: 0, refresca: 50 },
+    pan: { nombre: 'Pan', precio: 4, peso: 0.5, come: 28, clase: 'comida', texto: 'Hogaza de corteza dura.' }, queso: { nombre: 'Queso', precio: 7, peso: 0.8, come: 40, clase: 'comida', texto: 'Curado. Aguanta semanas.' }, estofado: { nombre: 'Estofado caliente', precio: 14, peso: 0.7, come: 75, calienta: 40, clase: 'comida', texto: 'Llena la tripa y quita el frío.' },
+    cantimplora: { nombre: 'Cantimplora', precio: 2, peso: 0.6, come: 0, refresca: 50, clase: 'comida', texto: 'Agua fresca para el calor.' },
 }
-export const COSA = { ...GENERO, ...COMIDA }
+export const UTIL = { farol: { nombre: 'Farol', precio: 8, peso: 0.8, clase: 'util', texto: 'Llevándolo encima ves más en la mina. Con G lo dejas puesto en el suelo.' } }
+export const APEROS = { pico: { nombre: 'Pico', texto: 'Acero forjado y mango de fresno. Para las minas.' }, azada: { nombre: 'Azada', texto: 'Para el campo.' }, cana: { nombre: 'Caña de pescar', texto: 'De bambú, con carrete de latón.' } }
+export const COSA = { ...GENERO, ...COMIDA, ...UTIL }
+// orden de los dibujos en tex/vida_iconos.webp (blender/iconos_vida.py)
+export const ICONOS = 'piedra cuarzo oro trigo maiz pipas lavanda pescado hortaliza uvas manzana pan queso estofado cantimplora farol pico azada cana'.split(' ')
+export const AGUANTE = 40 // kilos que caben en la mochila
 export const PRECIO_ROPA = { cabeza: 25, cuello: 10, camisa: 20, chaleco: 30, abrigo: 70, manos: 18, cinto: 25, pantalon: 30, zahones: 45, botas: 40, mochila: 50 }
 // peones: cobran JORNAL por cada turno de trabajo (TURNO horas de juego) y lo que sacan vale siempre algo más
 export const JORNAL = 10, TURNO = 2, MAX_POR_SITIO = 4, MAX_PEONES = 12, COSTE_CAMPO = 60
@@ -22,12 +27,12 @@ export class Vida
     constructor()
     {
         this.reset()
-        try { this.restore(JSON.parse(localStorage.getItem(KEY) ?? 'null')) } catch { /* sin almacenamiento */ }
+        try { this.restore(JSON.parse(localStorage.getItem(KEY) ?? 'null')); this.mine(JSON.parse(localStorage.getItem(KEY + '.minas') ?? 'null')) } catch { /* sin almacenamiento */ }
     }
     reset()
     {
         this.dinero = 20; this.salud = 100; this.comida = 80; this.energia = 100; this.frio = 0; this.calor = 0
-        this.bolsa = { pan: 2 }; this.peones = []; this.campos = {}; this.aviso = {}
+        this.bolsa = { pan: 2, farol: 1 }; this.peones = []; this.campos = {}; this.aviso = {}; this.minas = {}; this.faroles = {}
     }
     data()
     {
@@ -44,19 +49,25 @@ export class Vida
         if(d.campos) { this.campos = {}; for(const [k, v] of Object.entries(d.campos)) this.campos[k] = clamp(+v || 0, 0, 1) }
         this.changed?.()
     }
-    save() { try { localStorage.setItem(KEY, JSON.stringify(this.data())) } catch { /* sin almacenamiento */ } }
+    // lo excavado va aparte: ocupa más y cambia menos
+    works() { return { minas: { ...this.minas }, faroles: { ...this.faroles } } }
+    mine(d) { if(!d || typeof d !== 'object') return; for(const [k, v] of Object.entries(d.minas ?? {})) if(typeof v === 'string' && v.length >= (this.minas[k]?.length ?? 0)) this.minas[k] = v; for(const [k, v] of Object.entries(d.faroles ?? {})) if(Array.isArray(v) && v.length >= (this.faroles[k]?.length ?? 0)) this.faroles[k] = v.filter(q => Array.isArray(q) && q.every(Number.isFinite)).slice(0, 24) }
+    save() { try { localStorage.setItem(KEY, JSON.stringify(this.data())); if(this.dug !== false) { localStorage.setItem(KEY + '.minas', JSON.stringify(this.works())); this.unsent ||= this.dug; this.dug = false } } catch { /* sin almacenamiento */ } }
 
     // ── mochila y dinero
-    add(id, n = 1) { this.bolsa[id] = Math.min(9999, (this.bolsa[id] ?? 0) + n); this.changed?.() }
+    get peso() { let k = 0; for(const [id, n] of Object.entries(this.bolsa)) k += COSA[id].peso * n; return k }
+    // vaciar el mineral en una vagoneta: se vende solo, un poco más barato
+    cart() { let got = 0; for(const id of ['piedra', 'cuarzo', 'oro']) got += this.sell(id); const fee = Math.floor(got * 0.1); this.dinero -= fee; this.changed?.(); return got - fee }
+    add(id, n = 1) { if(this.peso + COSA[id].peso * n > AGUANTE) return false; this.bolsa[id] = Math.min(9999, (this.bolsa[id] ?? 0) + n); this.changed?.(); return true }
     take(id, n = 1) { if((this.bolsa[id] ?? 0) < n) return false; this.bolsa[id] -= n; if(!this.bolsa[id]) delete this.bolsa[id]; this.changed?.(); return true }
     pay(n) { if(this.dinero < n) return false; this.dinero -= n; this.changed?.(); return true }
-    buy(id) { if(!this.pay(COSA[id].precio)) return false; this.add(id); return true }
+    buy(id) { if(this.dinero < COSA[id].precio || !this.add(id)) return false; return this.pay(COSA[id].precio) }
     sell(id, n = this.bolsa[id] ?? 0) { if(!GENERO[id] || !n || !this.take(id, n)) return 0; const got = GENERO[id].precio * n; this.dinero += got; this.changed?.(); return got }
     // vende todo lo que no sirve para comer
     sellAll() { let got = 0; for(const id of Object.keys(this.bolsa)) if(GENERO[id] && !GENERO[id].come) got += this.sell(id); return got }
     eat(id)
     {
-        const c = COSA[id]; if(!c || c.come === undefined || !this.take(id)) return false
+        const c = COSA[id]; if(!c || c.come === undefined || !this.take(id)) return false; this.onEat?.(id)
         this.comida = clamp(this.comida + c.come); this.salud = clamp(this.salud + c.come * 0.12); if(c.calienta) this.frio = clamp(this.frio - c.calienta); if(c.refresca) this.calor = clamp(this.calor - c.refresca); this.changed?.(); return true
     }
     // lo mejor que llevas encima para lo que te pasa
@@ -65,7 +76,7 @@ export class Vida
         const food = Object.keys(this.bolsa).filter(id => COSA[id].come !== undefined)
         if(!food.length) return null
         const want = this.calor > 45 && food.includes('cantimplora') ? 'cantimplora' : food.filter(id => id !== 'cantimplora').sort((a, b) => COSA[a].precio - COSA[b].precio)[0] ?? food[0]
-        return this.eat(want) ? COSA[want].nombre : null
+        return this.eat(want) ? want : null
     }
 
     // ── el paso del tiempo. env: { frio, calor } a lo que tiende el cuerpo · rest: 'sentado' | 'fuego' | null

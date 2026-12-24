@@ -1,9 +1,13 @@
 // Lo que se ve de la vida: barras y dinero arriba a la izquierda, y las ventanas de mochila, tienda y capataz.
-import { COSA, COMIDA, GENERO, PRECIO_ROPA, JORNAL, TURNO, COSTE_CAMPO, MAX_POR_SITIO, MAX_PEONES } from './Vida.js'
+import { COSA, COMIDA, UTIL, APEROS, GENERO, ICONOS, AGUANTE, PRECIO_ROPA, JORNAL, TURNO, COSTE_CAMPO, MAX_POR_SITIO, MAX_PEONES } from './Vida.js'
 import { PRENDAS } from './ropero.js'
 
 const BARS = [['salud', 'Salud', '#c0392b', false], ['comida', 'Comida', '#d68a2d', false], ['energia', 'Energía', '#5f8f3e', false], ['frio', 'Frío', '#4a86c5', true], ['calor', 'Calor', '#e0632c', true]]
 const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e }
+
+// el dibujo de cada cosa, sacado de su modelo
+export function icono(id, size = '') { const k = ICONOS.indexOf(id), i = el('i', 'cosa ' + size); if(k >= 0) { i.style.backgroundImage = `url(${import.meta.env.BASE_URL}tex/vida_iconos.webp)`; i.style.backgroundPosition = `${(k % 6) / 5 * 100}% ${Math.floor(k / 6) / 3 * 100}%` } return i }
+const CLASES = [['todo', 'Todo'], ['mineral', 'Mineral'], ['campo', 'Cosecha'], ['comida', 'Comida'], ['util', 'Útiles']]
 
 export class Paneles
 {
@@ -14,6 +18,7 @@ export class Paneles
         for(const [id, name, color, bad] of BARS) { const row = el('div', 'fila'), bar = el('span', 'barra'), fill = el('i'); fill.style.background = color; bar.append(fill); row.append(el('small', '', name), bar); this.hud.append(row); this.bars[id] = { row, fill, bad, last: -1 } }
         this.root = document.getElementById('ventana'); this.title = this.root.querySelector('h2'); this.sub = this.root.querySelector('header small'); this.body = this.root.querySelector('.cuerpo')
         this.root.querySelector('header button').addEventListener('click', () => this.close())
+        this.gains = document.getElementById('ganado'); this.tab = 'todo'; this.pick = null; this.page = 'cosas'
         this.root.addEventListener('pointerdown', (e) => { if(e.target === this.root) this.close() })
     }
     draw()
@@ -35,7 +40,7 @@ export class Paneles
     note(text) { this.body.append(el('p', 'nota', text)) }
     row(name, info, ...buttons)
     {
-        const r = el('div', 'linea'), t = el('div'); t.append(el('b', '', name), el('span', '', info)); r.append(t)
+        const id = typeof buttons[0] === 'string' ? buttons.shift() : null, r = el('div', 'linea'), t = el('div'); if(id) r.append(icono(id)); t.append(el('b', '', name), el('span', '', info)); r.append(t)
         for(const [label, act, off] of buttons) { const b = el('button', '', label); b.type = 'button'; b.disabled = !!off; b.addEventListener('click', () => { const msg = act(); if(msg) this.ui.toast(msg); this.render() }); r.append(b) }
         this.body.append(r)
     }
@@ -45,17 +50,50 @@ export class Paneles
         const top = this.body.scrollTop; this.body.replaceChildren(); this.sub.textContent = `Tienes ${Math.floor(this.vida.dinero)} $`; this[this.view.kind](this.view); this.body.scrollTop = top
     }
 
-    // ── mochila: comer, y cómo va el negocio
+    // lo que se va ganando, a un lado, con su dibujo
+    gain(id, n = 1)
+    {
+        let q = [...this.gains.children].find(c => c.dataset.id === id && !c.classList.contains('ido')); if(!q) { q = el('div'); q.dataset.id = id; q.dataset.n = 0; q.append(icono(id), el('span')); this.gains.prepend(q); if(this.gains.children.length > 5) this.gains.lastChild.remove() }
+        q.dataset.n = +q.dataset.n + n; q.querySelector('span').textContent = `+${q.dataset.n} ${COSA[id].nombre}`; q.classList.toggle('oro', id === 'oro'); q.style.animation = 'none'; void q.offsetWidth; q.style.animation = ''; clearTimeout(q.timer); q.timer = setTimeout(() => { q.classList.add('ido'); setTimeout(() => q.remove(), 400) }, 3200)
+    }
+    tabs(list, now, set) { const n = el('nav', 'pestanas'); for(const [id, label] of list) { const b = el('button', id === now ? 'on' : '', label); b.type = 'button'; b.addEventListener('click', () => { set(id); this.render() }); n.append(b) } this.body.append(n) }
+
+    // ── mochila: el inventario, los aperos y la gente que trabaja para ti
     mochila()
     {
         const v = this.vida; this.title.textContent = 'Mochila'
-        const items = Object.entries(v.bolsa)
-        if(!items.length) this.note('No llevas nada. Pica en una veta, cosecha en un campo o compra en una tienda.')
-        for(const [id, n] of items) { const c = COSA[id]; this.row(`${c.nombre} × ${n}`, GENERO[id] ? `Se vende por ${c.precio} $` : 'Para ti', ...c.come !== undefined ? [[c.refresca ? 'Beber' : 'Comer', () => { v.eat(id) }]] : []) }
-        this.head('Tu gente')
+        this.tabs([['cosas', 'Inventario'], ['aperos', 'Aperos'], ['gente', 'Tu gente'], ['minas', 'Minas']], this.page, p => { this.page = p }); this[this.page](v)
+    }
+    cosas(v)
+    {
+        const kilos = v.peso, w = el('div', 'carga'), bar = el('span'), fill = el('i'); fill.style.width = Math.min(100, kilos / AGUANTE * 100) + '%'; w.classList.toggle('llena', kilos > AGUANTE * 0.85); bar.append(fill); w.append(el('small', '', 'Peso'), bar, el('small', '', `${kilos.toFixed(1).replace('.', ',')} / ${AGUANTE} kg`)); this.body.append(w)
+        this.tabs(CLASES, this.tab, t => { this.tab = t })
+        const items = ICONOS.filter(id => v.bolsa[id] && (this.tab === 'todo' || COSA[id].clase === this.tab)), grid = el('div', 'rejilla'); if(!items.includes(this.pick)) this.pick = items[0] ?? null
+        for(let k = 0; k < Math.max(10, Math.ceil(items.length / 5) * 5); k++)
+        {
+            const id = items[k], b = el('button', 'hueco' + (id ? '' : ' vacio') + (id && id === this.pick ? ' on' : '')); b.type = 'button'; if(!id) b.disabled = true; else { b.title = COSA[id].nombre; b.append(icono(id), el('b', '', String(v.bolsa[id]))); b.addEventListener('click', () => { this.pick = id; this.render() }) } grid.append(b)
+        }
+        this.body.append(grid); if(!this.pick) return this.note(this.tab === 'todo' ? 'No llevas nada. Pica en una mina, cosecha en un campo o compra en una tienda.' : 'Nada de esto por ahora.')
+        const id = this.pick, c = COSA[id], card = el('div', 'ficha'), t = el('div'); t.append(el('b', '', `${c.nombre} × ${v.bolsa[id]}`), el('p', '', c.texto)); const facts = el('span', 'datos', [GENERO[id] ? `Vale ${c.precio} $` : null, `${String(c.peso).replace('.', ',')} kg`, c.come ? `Comida +${c.come}` : null, c.refresca ? 'Quita el calor' : null, c.calienta ? 'Quita el frío' : null].filter(Boolean).join(' · ')); t.append(facts); card.append(icono(id, 'grande'), t)
+        const act = el('div', 'botones'), add = (label, run) => { const b = el('button', '', label); b.type = 'button'; b.addEventListener('click', () => { const m = run(); if(m) this.ui.toast(m); this.render() }); act.append(b) }
+        if(c.come !== undefined) add(c.refresca ? 'Beber' : 'Comer', () => { this.close(); v.eat(id) }); if(id === 'farol') add('Colocar', () => { this.close(); return this.onPlant?.() }); add('Tirar uno', () => { v.take(id) }); if(v.bolsa[id] > 1) add('Tirar todo', () => { v.take(id, v.bolsa[id]) }); card.append(act); this.body.append(card)
+    }
+    aperos()
+    {
+        this.note('Siempre los llevas contigo. Salen solos cuando te pones a trabajar.')
+        for(const [id, a] of Object.entries(APEROS)) this.row(a.nombre, a.texto, id)
+        this.head('Ropa puesta'); const on = Object.values(this.armario.puesto).filter(Boolean).map(([id]) => PRENDAS.find(p => p.id === id)?.nombre).filter(Boolean); this.note(on.join(' · ')); this.note('Pulsa R para cambiarte.')
+    }
+    gente(v)
+    {
         const sites = [...new Set(v.peones)]
-        if(!sites.length) this.note(`Nadie trabaja para ti todavía. Ve a una veta (⛏ en el mapa) o a un campo y pulsa F para contratar.`)
+        if(!sites.length) this.note('Nadie trabaja para ti todavía. Ve a una mina o a un campo y pulsa F para contratar.')
         for(const id of sites) { const s = this.peones.site(id); if(!s) continue; const [lo, hi] = this.peones.yields(s); this.row(`${s.nombre}: ${this.peones.at(id)}`, `Cada ${TURNO} h cada uno cobra ${JORNAL} $ y trae ${lo}–${hi} $${this.peones.camped(id) ? ' · con campamento' : ''}`, ['Despedir a uno', () => this.peones.fire(id)]) }
+    }
+    minas(v)
+    {
+        this.note('Cada golpe de pico se lleva un trozo de roca. Sigue el cuarzo blanco: ahí está el oro. Con G dejas un farol en el suelo.')
+        for(const s of this.peones.trabajos.sites.filter(q => q.tipo === 'mina')) { const n = (v.minas[s.id]?.length ?? 0) / 4; this.row(s.nombre, n ? `Has excavado ${(n * 0.12).toFixed(1).replace('.', ',')} m³ · ${(v.faroles[s.id] ?? []).length} faroles puestos` : 'Sin tocar todavía') }
     }
 
     // ── tienda: vender lo sacado, comprar comida y ropa
@@ -65,10 +103,10 @@ export class Paneles
         this.head('Vender')
         const sale = Object.entries(v.bolsa).filter(([id]) => GENERO[id])
         if(!sale.length) this.note('Nada que vender. Trae piedra, oro, cosecha o pescado.')
-        for(const [id, n] of sale) { const c = GENERO[id]; this.row(`${c.nombre} × ${n}`, `${c.precio} $ cada uno`, ['Vender', () => { v.sell(id) }]) }
+        for(const [id, n] of sale) { const c = GENERO[id]; this.row(`${c.nombre} × ${n}`, `${c.precio} $ cada uno`, id, ['Vender', () => { v.sell(id) }]) }
         if(sale.some(([id]) => !GENERO[id].come)) this.row('Todo lo que no se come', '', ['Vender todo', () => `Has ganado ${v.sellAll()} $`])
-        this.head('Comida')
-        for(const [id, c] of Object.entries(COMIDA)) this.row(c.nombre, `${c.precio} $ · llevas ${v.bolsa[id] ?? 0}`, ['Comprar', () => { v.buy(id) }, v.dinero < c.precio])
+        this.head('Comida y útiles')
+        for(const [id, c] of Object.entries({ ...COMIDA, ...UTIL })) this.row(c.nombre, `${c.precio} $ · llevas ${v.bolsa[id] ?? 0}`, id, ['Comprar', () => v.buy(id) ? null : 'No te cabe en la mochila', v.dinero < c.precio])
         this.head('Ropa')
         let left = 0
         for(const p of PRENDAS)

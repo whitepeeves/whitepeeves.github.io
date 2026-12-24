@@ -71,6 +71,7 @@ export class Player
     // suelo sin contar los obstáculos: casas, tren, faro, calle, monte, puentes y cauce del río
     terrain(x, z, y = this.position.y)
     {
+        const mine = this.minas?.floorAt(x, z, y); if(mine != null) return mine
         const home = this.city?.tram?.floorAt(x, z, y) ?? this.city?.port?.floorAt(x, z, y) ?? this.interiors?.floorAt(x, z, y) ?? this.train?.floorAt(x, z, y) ?? this.lighthouse?.floorAt(x, z, y) ?? this.railway?.floorAt(x, z, y)
         if(home != null) return home
         if(this.onJetty(x, z)) return 0.34
@@ -570,7 +571,7 @@ export class Player
         }
 
         // empujar con las dos manos, o llevar algo en ellas
-        if(this.working) { state.hands = this.working.hands; state.bow = this.working.bow }
+        if(this.working && this.windup < 0) state.pose = this.working.pose
         else if(this.holding) state.hands = this.holding
         else if(this.pushing && this.grounded && mag > 0.3 && this.pushing.high > 0.5)
         {
@@ -606,7 +607,7 @@ export class Player
         const tried = { x: p.x, z: p.z }
         const feet = p.y, step = this.grounded ? STEP - 0.04 : 0.14
         if(!this.aboard) for(let k = 0; k < 2; k++) this.colliders.resolve(p, radius, feet, step)
-        if(!this.aboard) this.bore(p, from, radius)
+        if(!this.aboard) { this.bore(p, from, radius); this.minas?.confine(p, from, radius) }
         this.train?.confine(p, radius, this.aboard, feet); this.city?.tram?.confine(p, feet); this.lighthouse?.confine(p, radius)
 
         const free = this.aboard || this.lighthouse?.floorAt(p.x, p.z, p.y) != null

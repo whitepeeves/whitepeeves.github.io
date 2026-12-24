@@ -1,0 +1,33 @@
+import * as THREE from 'three/webgpu'
+
+// Lo que el jugador lleva en las manos mientras trabaja: herramientas agarradas con las dos, o un alimento en una. Se coloca con las manos
+// ya puestas por la animación, y los dedos se cierran alrededor.
+const A = new THREE.Vector3(), B = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), K = new THREE.Vector3(), F = new THREE.Vector3()
+export class Manos
+{
+    constructor({ scene, character })
+    {
+        this.scene = scene; this.character = character; this.tool = null; this.axis = new THREE.Vector3(0, 1, 0); this.fist = 0; const get = n => character.model.getObjectByName('Bip01_' + n)
+        this.side = ['L', 'R'].map(s => ({ hand: get(s + '_Hand'), arm: get(s + '_Forearm'), knuckle: get(s + '_Finger2'), little: get(s + '_Finger4') ?? get(s + '_Finger3'), index: get(s + '_Finger1'), fingers: ['1', '2', '3', '4'].flatMap(f => ['', '1', '2'].map(k => get(`${s}_Finger${f}${k}`))).filter(Boolean) }))
+    }
+    // hueco del puño, en el mundo
+    grip(i, out) { const s = this.side[i]; s.hand.getWorldPosition(A); s.knuckle.getWorldPosition(B); s.index.getWorldPosition(X); s.little.getWorldPosition(Y); Y.subVectors(X, Y).normalize(); Z.subVectors(B, A).normalize(); X.crossVectors(Z, Y).normalize().multiplyScalar(i ? -1 : 1); out.lerpVectors(A, B, 0.86).addScaledVector(X, -0.035); return out }
+    hold(mesh, how) { if(this.tool === mesh) return; this.drop(); this.tool = mesh; this.how = how; this.fresh = true; if(mesh) { mesh.visible = false; this.scene.add(mesh) } }
+    drop() { if(this.tool) this.tool.removeFromParent(); this.tool = null }
+
+    height() { return (this.side[0].hand.getWorldPosition(A).y + this.side[1].hand.getWorldPosition(B).y) / 2 - this.character.group.position.y }
+
+    update(dt)
+    {
+        const want = this.tool ? 1 : 0; this.fist += (want - this.fist) * Math.min(1, dt * 9)
+        if(this.fist > 0.02) for(const i of this.how === 'mano' ? [1] : [0, 1]) this.side[i].fingers.forEach((f, k) => { const u = f.userData; if(u.curl && u.curl.equals(f.quaternion)) f.quaternion.copy(u.flat); (u.flat ??= new THREE.Quaternion()).copy(f.quaternion); f.quaternion.multiply(Q.setFromAxisAngle(K.set(0, 0, 1), -(k % 3 ? 1.15 : 0.95) * this.fist)); (u.curl ??= new THREE.Quaternion()).copy(f.quaternion); f.updateMatrixWorld(true) })
+        const t = this.tool; if(!t) return; const L = this.grip(0, new THREE.Vector3()), R = this.grip(1, new THREE.Vector3()), g = this.character.group; F.set(0, 0, 1).applyQuaternion(g.quaternion); t.visible = true
+        if(this.how === 'mano') { t.position.copy(R); t.quaternion.copy(g.quaternion); return }
+        // el mango pasa por las dos manos; `cabeza`: la mano que queda del lado del hierro
+        const head = this.how === 'caña' ? null : this.lead ?? 1, near = head === 1 ? R : L, end = head === 1 ? L : R
+        if(this.how === 'caña') { Y.set(0, 0.42, 0).addScaledVector(F, 1).normalize(); t.position.copy(R) } else { Y.subVectors(end, near); if(Y.length() < 0.07) Y.copy(this.axis); Y.normalize(); t.position.copy(end) }
+        if(this.fresh) { this.axis.copy(Y); this.fresh = false } else this.axis.lerp(Y, Math.min(1, dt * 26)).normalize(); Y.copy(this.axis)
+        // el filo mira hacia delante y hacia abajo
+        Z.copy(F).multiplyScalar(0.8).setY(-0.6).addScaledVector(Y, -Y.dot(Z)); if(this.how === 'caña') Z.set(0, 1, 0).addScaledVector(Y, -Y.y); Z.normalize(); X.crossVectors(Y, Z).normalize(); t.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z))
+    }
+}

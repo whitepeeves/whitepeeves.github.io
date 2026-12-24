@@ -180,3 +180,9 @@ for(const [x, z, hw, hd, rot] of boxes) colliders.boxes.push({ x: X + x, z: Z + 
 ```
 
 `build_avenue.py` vuelve a generar esta lista en `out/avenue_colliders.json`.
+
+## Minas, mercado e inventario
+1. `RES=2k python3 fetch_ph.py tex rock_face_03 dark_rock_02 rocks_ground_09 gray_rocks` y `tex_mina.py` → texturas `mina`, `mina_suelo` y `escombro`.
+2. `cueva.py` excava el volumen (public/models/mina.bin y mina.json) y deja la malla fina de la boca; `build_mina.py` monta entibado, vía, vagoneta y entrada.
+3. `build_mercado.py` hace herramientas, alimentos, puesto y campamento; `iconos_vida.py` dibuja con ellos los iconos del inventario.
+4. `empaqueta.mjs entrada.glb salida.glz`.

@@ -66,8 +66,14 @@ export class Herramientas
         const g = mergeGeometries(MAKE[name]().map(q => { for(const a of Object.keys(q.attributes)) if(!/^(position|normal|color)$/.test(a)) q.deleteAttribute(a); return q })), mesh = new THREE.InstancedMesh(g, this.material, CAP)
         mesh.castShadow = this.shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.userData.noShelter = true; this.scene.add(mesh); this.kinds.set(name, k = { mesh, n: 0 }); return k
     }
+    // cambia un apero por su modelo bueno (una malla por material)
+    adopt(name, group)
+    {
+        const old = this.kinds.get(name); old?.all?.forEach(m => m.removeFromParent()) ?? old?.mesh.removeFromParent(); const all = group.children.filter(o => o.isMesh).map(o => { const m = new THREE.InstancedMesh(o.geometry, o.material, CAP); m.castShadow = this.shadow; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.visible = false; m.userData.noShelter = true; this.scene.add(m); return m })
+        this.kinds.set(name, { mesh: all[0], all, n: 0 })
+    }
     begin() { for(const k of this.kinds.values()) k.n = 0 }
-    end() { for(const k of this.kinds.values()) { k.mesh.visible = k.n > 0; if(k.n) { k.mesh.count = k.n; k.mesh.instanceMatrix.needsUpdate = true } } }
+    end() { for(const k of this.kinds.values()) for(const m of k.all ?? [k.mesh]) { m.visible = k.n > 0; if(k.n) { m.count = k.n; m.instanceMatrix.needsUpdate = true } } }
 
     // body: el Cuerpo ya movido; las cotas van en su espacio y se llevan al mundo con (x, y, z, yaw, size)
     add(name, body, x, y, z, yaw, size)
@@ -88,6 +94,6 @@ export class Herramientas
             else if('bow' in how) { Y.subVectors(L, R).setY(0.05).normalize(); Z.set(0, -1, 0); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y) }
             else { Y.copy(up); Z.copy(along); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y) }
         }
-        M.makeBasis(X, Y, Z).setPosition(at); N.makeRotationY(yaw).scale(S.setScalar(size)).setPosition(x, y, z); k.mesh.setMatrixAt(k.n++, N.multiply(M))
+        M.makeBasis(X, Y, Z).setPosition(at); N.makeRotationY(yaw).scale(S.setScalar(size)).setPosition(x, y, z); N.multiply(M); for(const m of k.all ?? [k.mesh]) m.setMatrixAt(k.n, N); k.n++
     }
 }

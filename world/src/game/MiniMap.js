@@ -7,7 +7,7 @@ import { AVENUE } from '../world/avenue.js'
 import { loopAt, LAP, LOTS } from '../world/City.js'
 import { QUAY } from '../world/island.js'
 
-// Mapa dibujado como un plano antiguo: un recorte redondo que gira con la cámara y, con la tecla G, entero.
+// Mapa dibujado como un plano antiguo: un recorte redondo que gira con la cámara y, con la tecla M, entero.
 const X0 = -790, Z0 = -1290, WIDE = 2010, HIGH = 1490, K = 1.4 // píxeles por metro
 const CROPS = { wheat: '#d9b75a', corn: '#a9b04a', sunflower: '#e2b32e', garden: '#7f9b4a', lavender: '#9a83c9', vine: '#7d9a4c', orchard: '#a7bf73' }
 const $ = (s) => document.querySelector(s)
@@ -72,11 +72,13 @@ export class MiniMap
     toggle() { this.open = !this.open; $('#map').hidden = !this.open; this.clock = 9 }
 
     // el marcador de cada cosa que se mueve
-    marks(g, scale, turn, { player, train, baules })
+    marks(g, scale, turn, { player, train, baules, trabajos, vida })
     {
         const dot = (x, z, r, fill, ring = '#2b2118') => { g.beginPath(); g.arc((x - X0) * K * scale, (z - Z0) * K * scale, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = ring; g.stroke() }
         // baúles: los abiertos quedan apuntados; los cerrados solo se adivinan de cerca
         for(const b of baules?.list ?? []) if(b.done) dot(b.x, b.z, 3, '#d9a63c'); else if(Math.hypot(b.x - player.position.x, b.z - player.position.z) < 130) { dot(b.x, b.z, 6.5, '#ffe08a', '#7a4a12'); g.save(); g.translate((b.x - X0) * K * scale, (b.z - Z0) * K * scale); g.rotate(-turn); g.fillStyle = '#7a4a12'; g.font = '800 10px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 0, 0.5); g.restore() }
+        for(const s of trabajos?.sites ?? []) { if(s.tipo === 'mina') dot(s.x, s.z, 4.5, '#f0c030', '#5a3d00'); if(vida?.peones.includes(s.id)) dot(s.x, s.z, 3, '#3f8f4a', '#fff8e6') }
+        for(const s of trabajos?.shops ?? []) dot(s.x, s.z, 3.5, '#b5402c', '#fff8e6')
         for(const m of train.trains ?? []) for(let i = 4; i >= 0; i--) { const q = m.line.at(m.s - i * 15); dot(q.x, q.z, i ? 2.2 : 4, i ? '#7a1f1a' : '#1d1b1a', '#f5ecd6') }
         g.save(); g.translate((player.position.x - X0) * K * scale, (player.position.z - Z0) * K * scale); g.rotate(-player.heading + Math.PI)
         g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7); g.lineTo(0, 3.5); g.lineTo(-6.5, 7); g.closePath(); g.fillStyle = '#e8432c'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff8e6'; g.stroke(); g.restore()

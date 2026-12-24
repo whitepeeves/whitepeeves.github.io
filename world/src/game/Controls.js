@@ -1,7 +1,7 @@
 // Entrada: teclado (WASD y flechas), ratón (arrastrar o bloqueo de puntero) y táctil (joystick + arrastre).
 export class Controls
 {
-    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap, onWeather, onCloset, onSleep })
+    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap, onWeather, onCloset, onSleep, onBag, onEat })
     {
         this.canvas = canvas
         this.cameraRig = cameraRig
@@ -24,15 +24,15 @@ export class Controls
             else if(e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.keys.add('run')
             else if(e.code === 'Space') { this.jumpPressed = true; this.keys.add('jump'); e.preventDefault() }
             else if(e.code === 'KeyE' || e.code === 'Enter') onInteract?.()
-            else if(e.code === 'KeyM' || e.code === 'Tab') { onMenu?.(); e.preventDefault() }
+            else if(e.code === 'KeyM') onMap?.()
+            else if(e.code === 'KeyI' || e.code === 'Tab') { onBag?.(); e.preventDefault() }
             else if(e.code === 'KeyV' || e.code === 'KeyC') cameraRig.toggle()
-            else if(e.code === 'KeyG') onMap?.()
-            else if(e.code === 'KeyB') onCloset?.()
+            else if(e.code === 'KeyR') onCloset?.()
+            else if(e.code === 'KeyQ') onEat?.()
             else if(e.code === 'KeyF') onSleep?.()
             else if(e.code === 'KeyN') onSound?.()
             else if(e.code === 'KeyT') onTime?.()
             else if(e.code === 'KeyH') onWeather?.()
-            else if(e.code === 'KeyR' || e.code === 'Home') onReset?.()
         })
         addEventListener('keyup', (e) =>
         {
@@ -64,7 +64,7 @@ export class Controls
             cameraRig.zoom(Math.sign(e.deltaY) * 0.7)
         }, { passive: false })
 
-        this.setupTouch(onInteract, onSleep)
+        this.setupTouch(onInteract, onSleep, onMap, onBag)
     }
 
     releasePointer()
@@ -73,7 +73,7 @@ export class Controls
         if(document.pointerLockElement) document.exitPointerLock?.()
     }
 
-    setupTouch(onInteract, onSleep)
+    setupTouch(onInteract, onSleep, onMap, onBag)
     {
         const root = document.getElementById('touch-ui')
         if(!root) return
@@ -138,6 +138,8 @@ export class Controls
             t.run = !t.run
             e.currentTarget.classList.toggle('on', t.run)
         })
+        root.querySelector('[data-action="map"]')?.addEventListener('click', () => onMap?.())
+        root.querySelector('[data-action="bag"]')?.addEventListener('click', () => onBag?.())
         root.querySelector('[data-action="view"]')?.addEventListener('pointerdown', () => this.cameraRig.toggle())
         root.querySelector('[data-action="interact"]')?.addEventListener('pointerdown', () => onInteract?.())
         root.querySelector('[data-action="sleep"]')?.addEventListener('pointerdown', () => onSleep?.())

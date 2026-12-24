@@ -93,6 +93,7 @@ function place(d)
     const s = { x: num(d.x, -2000, 2000), y: num(d.y, -50, 500), z: num(d.z, -2000, 2000), giro: num(d.giro, -1e4, 1e4), camara: num(d.camara, -1e4, 1e4) }
     if(d.tren) s.tren = { s: num(d.tren.s, 0, 1e5), coche: Math.round(num(d.tren.coche, 2, 4)), x: num(d.tren.x, -12, 12), z: num(d.tren.z, -4, 4), giro: num(d.tren.giro, -1e4, 1e4) }
     if(d.ropa) s.ropa = clothes(d.ropa)
+    if(d.vida) s.vida = living(d.vida)
     return JSON.stringify(s)
 }
 // lo que recuerda cada vecino: { v: { id: [amistad, chispa, veces, día, juntos] }, obra, t }
@@ -102,6 +103,16 @@ function people(d)
     if(!d.v || typeof d.v !== 'object' || Array.isArray(d.v)) throw new Fail(400, 'Datos no válidos.'); const list = Object.entries(d.v); if(list.length > 200) throw new Fail(400, 'Datos no válidos.')
     for(const [id, r] of list) { if(!/^[\p{Ll}\d_]{1,24}$/u.test(id) || !Array.isArray(r) || r.length !== 5) throw new Fail(400, 'Datos no válidos.'); out.v[id] = [int(r[0], 100), int(r[1], 100), int(r[2], 1e6), int(r[3], 1e6), int(r[4], 1)] }
     if(typeof d.obra !== 'number' || !(d.obra >= 0 && d.obra <= 50)) throw new Fail(400, 'Datos no válidos.'); out.obra = d.obra; return JSON.stringify(out)
+}
+// cómo le va: dinero, barras, mochila, peones y campamentos
+function living(d)
+{
+    const bad = () => new Fail(400, 'Datos no válidos.'), num = (v, hi) => { if(typeof v !== 'number' || !(v >= 0 && v <= hi)) throw bad(); return v }, word = (v) => { if(typeof v !== 'string' || !/^[a-z0-9_]{1,24}$/.test(v)) throw bad(); return v }
+    if(!d || typeof d !== 'object' || (d.peones && !Array.isArray(d.peones))) throw bad()
+    const out = { d: num(d.d, 1e7), s: num(d.s, 100), h: num(d.h, 100), e: num(d.e, 100), f: num(d.f, 100), c: num(d.c, 100), bolsa: {}, peones: (d.peones ?? []).slice(0, 12).map(word), campos: {} }
+    for(const [k, v] of Object.entries(d.bolsa ?? {}).slice(0, 20)) out.bolsa[word(k)] = num(v, 9999)
+    for(const [k, v] of Object.entries(d.campos ?? {}).slice(0, 40)) out.campos[word(k)] = num(v, 1)
+    return out
 }
 const profile = (row) => ({ nombre: row.nombre, sitio: row.sitio ? JSON.parse(row.sitio) : null, gente: row.gente ? JSON.parse(row.gente) : null })
 // la ropa: qué lleva en cada parte [prenda, tela] y qué ha encontrado

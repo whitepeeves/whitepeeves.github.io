@@ -509,7 +509,7 @@ export class Player
         this.brushing = brush && now > 0.5
         // la nieve honda frena, y contra la ventisca se avanza peor que a favor
         const snow = this.snow, push = snow?.gust() ?? { x: 0, z: 0 }
-        const max = pace * (this.load ?? 1) * mag * (1 - clamp(this.slope, -0.3, 0.55) * 0.75) * (brush ? 0.55 : 1) * (1 - clamp(depth - 0.15, 0, 1.2) * 0.45) * (this.windup > 0 ? 0.8 : 1)
+        const max = pace * (this.load ?? 1) * (this.weary ?? 1) * mag * (1 - clamp(this.slope, -0.3, 0.55) * 0.75) * (brush ? 0.55 : 1) * (1 - clamp(depth - 0.15, 0, 1.2) * 0.45) * (this.windup > 0 ? 0.8 : 1)
             * (snow && this.grounded ? snow.drag(p.x, p.z, p.y) : 1) * (1 - Math.max(-0.12, -(wish.x * push.x + wish.z * push.z)) * 0.42)
 
         // inercia: acelerar, frenar y girar llevan su tiempo; en el aire apenas se corrige
@@ -570,7 +570,8 @@ export class Player
         }
 
         // empujar con las dos manos, o llevar algo en ellas
-        if(this.holding) state.hands = this.holding
+        if(this.working) { state.hands = this.working.hands; state.bow = this.working.bow }
+        else if(this.holding) state.hands = this.holding
         else if(this.pushing && this.grounded && mag > 0.3 && this.pushing.high > 0.5)
         {
             const o = this.pushing, dx = o.x - p.x, dz = o.z - p.z, l = Math.hypot(dx, dz) || 1, at = Math.max(0.24, l - o.r)

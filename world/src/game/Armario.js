@@ -15,7 +15,7 @@ export class Armario
         this.tengo = new Set(DE_SERIE); this.puesto = structuredClone(PUESTO); this.nuevas = new Set(); this.sitio = 'cabeza'
         this.root = $('#armario'); this.yaw = 0; this.pitch = 0.06; this.zoom = 1; this.shift = 0
         try { this.restore(JSON.parse(localStorage.getItem(KEY) ?? 'null')) } catch(e) { /* sin almacenamiento */ }
-        $('#btn-ropa').addEventListener('click', () => this.toggle()); $('#armario-cerrar').addEventListener('click', () => this.close()); $('#menu-ropa').addEventListener('click', () => { ui.closeMenu(); this.open() })
+        $('#armario-cerrar').addEventListener('click', () => this.close())
         $('#armario-azar').addEventListener('click', () => this.random())
         const tabs = $('#armario-sitios')
         for(const s of SITIOS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = s.nombre; b.dataset.s = s.id; b.addEventListener('click', () => this.show(s.id)); tabs.append(b) }
@@ -25,13 +25,13 @@ export class Armario
         canvas.addEventListener('pointermove', e => { if(!from || !this.isOpen || e.pointerId !== from.pointerId) return; this.yaw -= (e.clientX - from.clientX) * 0.009; this.pitch = THREE.MathUtils.clamp(this.pitch + (e.clientY - from.clientY) * 0.005, -0.12, 0.7); from = e })
         for(const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => { from = null })
         canvas.addEventListener('wheel', e => { if(!this.isOpen) return; e.preventDefault(); this.zoom = THREE.MathUtils.clamp(this.zoom + Math.sign(e.deltaY) * 0.1, 0.6, 1.6) }, { passive: false })
-        addEventListener('keydown', e => { if(e.code === 'KeyB' && !e.repeat && this.isOpen && !/INPUT/.test(e.target.tagName)) { e.stopImmediatePropagation(); this.close() } }, true)
+        addEventListener('keydown', e => { if(e.code === 'KeyR' && !e.repeat && this.isOpen && !/INPUT/.test(e.target.tagName)) { e.stopImmediatePropagation(); this.close() } }, true)
     }
 
     get isOpen() { return this.ui.overlay === 'ropa' }
 
     // ── lo guardado
-    data() { return { puesto: this.puesto, tengo: BAULES.filter(b => this.tengo.has(b.da)).map(b => b.da) } }
+    data() { return { puesto: this.puesto, tengo: PRENDAS.filter(p => this.tengo.has(p.id) && !DE_SERIE.includes(p.id)).map(p => p.id) } }
     restore(d)
     {
         if(!d || typeof d !== 'object') return
@@ -47,7 +47,7 @@ export class Armario
         this.tengo.add(id); this.nuevas.add(id); this.save(); const p = prenda(id), card = $('#hallazgo')
         card.querySelector('b').textContent = p.nombre; card.querySelector('p').textContent = p.texto; icon(card.querySelector('i'), id)
         const left = BAULES.filter(b => !this.tengo.has(b.da)).length; card.querySelector('small').textContent = left ? `Quedan ${left} baúles por encontrar` : '¡Has encontrado todos los baúles!'
-        card.hidden = false; clearTimeout(this.timer); this.timer = setTimeout(() => { card.hidden = true }, 6500); this.sitio = p.sitio; $('#btn-ropa').classList.add('nueva')
+        card.hidden = false; clearTimeout(this.timer); this.timer = setTimeout(() => { card.hidden = true }, 6500); this.sitio = p.sitio
     }
 
     // ── abrir y cerrar
@@ -56,7 +56,7 @@ export class Armario
     {
         const p = this.player; if(this.ui.overlay) return
         if(p.busy || p.seat || !p.grounded) { this.ui.toast(p.seat ? 'Levántate para cambiarte de ropa' : 'Para un momento para cambiarte'); return }
-        this.ui.overlay = 'ropa'; this.root.hidden = false; $('#hallazgo').hidden = true; $('#btn-ropa').classList.remove('nueva'); document.body.classList.add('probador'); this.ui.onOverlay?.(true)
+        this.ui.overlay = 'ropa'; this.root.hidden = false; $('#hallazgo').hidden = true; document.body.classList.add('probador'); this.ui.onOverlay?.(true)
         this.zoom = 1; this.pitch = 0.06; this.show(this.sitio); this.turn = this.yaw; this.frame ??= { position: new THREE.Vector3(), lookAt: new THREE.Vector3(0, 1, 0), fov: FOV, pace: 6 }; this.high = VISTAS.cuerpo[0]; this.far = VISTAS.cuerpo[1]
         this.root.querySelector('.on')?.focus({ preventScroll: true })
     }

@@ -130,7 +130,7 @@ export class Character
         idle.action.time = (idle.action.time + dt) % idle.duration
 
         // gestos sueltos cuando lleva un rato parado
-        if(v < 0.15 && !state.pose) this.still += dt; else { this.still = 0; this.nextGesture = 6 + Math.random() * 5 }
+        if(v < 0.15 && !state.pose && !state.hands) this.still += dt; else { this.still = 0; this.nextGesture = 6 + Math.random() * 5 }
         let gesture = null
         if(this.still > this.nextGesture)
         {

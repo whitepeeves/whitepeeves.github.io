@@ -101,7 +101,7 @@ export class Gente
             }
         }
         for(const p of this.guests ?? []) { p.d = Math.hypot(p.x - eye.x, p.z - eye.z); this.live(p, dt, eye, player); seen.push(p) }
-        this.viajes?.update(dt, eye, seen); this.walkers = seen.filter(p => p.speed > 0.08 && !p.sit && !p.trip?.at)
+        this.viajes?.update(dt, eye, seen); this.hired?.update(dt, eye, seen, this.hour); this.walkers = seen.filter(p => p.speed > 0.08 && !p.sit && !p.trip?.at)
         seen.sort((q, w) => q.d - w.d); const cam = player.camera; let fx = 0, fz = 0; if(cam) { const e = cam.matrixWorld.elements; fx = -e[8]; fz = -e[10] }
         seen.slice(0, this.most).forEach((p, i) =>
         {
@@ -111,7 +111,7 @@ export class Gente
             p.lag = (p.lag ?? 0) + dt; if(p.d < 24 || (this.beat = (this.beat ?? 0) + 1) % 2) { p.body.want[0] = p.body.want[1] = p.tool ? 1 : p.speed > 0.2 ? 0.38 : p.body.name?.startsWith('salud') || p.body.top ? 0.06 : 0.26; p.body.update(Math.min(p.lag, 0.12), p.speed); p.lag = 0 }
             const y = p.sit ? p.sit.y + 0.1 - (p.body.pose[89] * model.P[1]) * p.size : p.y; this.crowd.add(p.avatar, p.body, p.x, y, p.z, p.yaw, p.size, p.dye, p.d)
             if(p.tool && p.d < 45) for(const t of p.tool.split('+')) this.tools.add(t, p.body, p.x, y, p.z, p.yaw, p.size)
-            if(p.d < nearest && !p.sleeping) { const front = Math.sin(player.heading) * (p.x - eye.x) + Math.cos(player.heading) * (p.z - eye.z); if(front > -0.3 || p.d < 1.2) { nearest = p.d; this.near = p } }
+            if(p.d < nearest && !p.sleeping && !p.sitio) { const front = Math.sin(player.heading) * (p.x - eye.x) + Math.cos(player.heading) * (p.z - eye.z); if(front > -0.3 || p.d < 1.2) { nearest = p.d; this.near = p } }
         })
         this.crowd.end(); this.tools.end()
     }

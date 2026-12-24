@@ -249,3 +249,38 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
     .hud-top button { padding: 9px 11px; }
 }
 @media (prefers-reduced-motion: reduce) { #armario .hoja, #hallazgo { animation: none; } }
+
+/* la vida: barras, dinero y ventanas */
+#estado { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 12px; width: 190px; padding: 9px 11px; border-radius: 14px; background: rgba(30, 24, 16, .68); color: #fff6e0; backdrop-filter: blur(6px); z-index: 5; pointer-events: none; font-family: var(--sans); }
+#estado .bolsillo { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+#estado .bolsillo b { font: 700 1.25rem var(--serif); color: #ffd978; }
+#estado .bolsillo span { font-size: .68rem; opacity: .8; }
+#estado .fila { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; height: 15px; }
+#estado .fila[hidden] { display: none; }
+#estado small { font-size: .68rem; }
+#estado .barra { display: block; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+#estado .barra i { display: block; height: 100%; width: 0; transition: width .4s; }
+#estado .fila.mal small { color: #ffb0a0; font-weight: 700; }
+#estado .fila.mal .barra { animation: late 1s ease-in-out infinite alternate; }
+@keyframes late { to { box-shadow: 0 0 0 2px rgba(255, 120, 90, .8); } }
+#llegadas { top: auto; }
+#ventana { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 14px; background: rgba(20, 28, 12, .45); backdrop-filter: blur(3px); z-index: 13; }
+#ventana[hidden] { display: none; }
+#ventana .hoja { width: min(560px, 100%); max-height: min(82vh, 720px); display: flex; flex-direction: column; border-radius: 18px; background: linear-gradient(160deg, #f7eed9, #e6d8b6); color: var(--ink); box-shadow: var(--shadow); overflow: hidden; }
+#ventana header { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px 8px; }
+#ventana h2 { margin: 0; font: 700 1.25rem var(--serif); }
+#ventana header small { font-weight: 700; }
+#ventana header button { border: 0; background: none; font-size: 1.2rem; cursor: pointer; color: var(--ink); }
+#ventana .cuerpo { overflow-y: auto; padding: 0 18px 16px; }
+#ventana h3 { margin: 14px 0 4px; font: 700 .8rem var(--sans); text-transform: uppercase; letter-spacing: .08em; color: #7a5a36; }
+#ventana .nota { margin: 6px 0; font-size: .85rem; }
+#ventana .linea { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid rgba(90, 60, 30, .18); }
+#ventana .linea div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#ventana .linea b { font-size: .92rem; }
+#ventana .linea span { font-size: .76rem; color: #6a5a44; }
+#ventana .linea button { border: 0; border-radius: 10px; padding: 7px 12px; background: #3d2c1a; color: #fff6e0; font: 700 .8rem var(--sans); cursor: pointer; }
+#ventana .linea button:disabled { opacity: .35; cursor: default; }
+#map .k3 { background: #f0c030; }
+#map .k4 { background: #b5402c; }
+.probador #estado { visibility: hidden; }
+@media (pointer: coarse) { #estado { width: 150px; } #estado .bolsillo span { display: none; } }

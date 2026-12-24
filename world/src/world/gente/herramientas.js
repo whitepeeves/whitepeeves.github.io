@@ -12,6 +12,7 @@ const bent = (pts, r, hex, n = 14, k = 6) => paint(new THREE.TubeGeometry(new TH
 
 const MAKE = {
     // de dos manos: el mango pasa por las dos; la cabeza queda hacia -y
+    pico: () => [cyl(0.02, 0.017, 1.3, -0.3, WOOD), box(0.055, 0.075, 0.09, 0, -0.93, 0, IRON), bent([[0, -0.86, -0.3], [0, -0.94, -0.14], [0, -0.955, 0], [0, -0.94, 0.14], [0, -0.86, 0.3]], 0.022, IRON, 16, 6), box(0.02, 0.02, 0.06, 0, -0.865, 0.315, EDGE, -0.6), box(0.02, 0.02, 0.06, 0, -0.865, -0.315, EDGE, 0.6)],
     azada: () => [cyl(0.017, 0.014, 1.45, -0.35, WOOD), box(0.17, 0.2, 0.012, 0, -1.1, 0.1, IRON, 1.15), box(0.03, 0.06, 0.09, 0, -1.05, 0.03, IRON)],
     pala: () => [cyl(0.018, 0.016, 1.15, -0.3, WOOD), shaped([[-0.1, 0.13], [0.1, 0.13], [0.105, -0.08], [0, -0.2], [-0.105, -0.08]], 0.006, IRON, g => { g.rotateX(-0.12); g.translate(0, -0.98, 0) }), box(0.12, 0.025, 0.03, 0, 0.28, 0, WOOD), cyl(0.012, 0.012, 0.1, 0.24, WOOD)],
     hacha: () => [cyl(0.016, 0.019, 0.82, -0.28, WOOD), shaped([[-0.03, 0.045], [0.05, 0.05], [0.15, 0.1], [0.165, 0], [0.15, -0.1], [0.05, -0.04], [-0.03, -0.045]], 0.02, IRON, g => { g.rotateY(-Math.PI / 2); g.translate(0, -0.64, 0) }), box(0.024, 0.2, 0.008, 0, -0.64, 0.158, EDGE)],
@@ -41,9 +42,15 @@ const MAKE = {
 }
 // cómo se cologe: two = mango por las dos manos (lead: la mano de arriba); hand = en un puño (along: hacia dónde apunta); arms = entre las dos manos
 const HOW = {
-    azada: { two: 0 }, pala: { two: 0 }, hacha: { two: 0 }, rastrillo: { two: 0 }, escoba: { two: 0 }, horca: { two: 0 }, caña: { rod: 1 },
+    pico: { two: 0 }, azada: { two: 0 }, pala: { two: 0 }, hacha: { two: 0 }, rastrillo: { two: 0 }, escoba: { two: 0 }, horca: { two: 0 }, caña: { rod: 1 },
     martillo: { hand: 1 }, sierra: { blade: 1 }, brocha: { hand: 1 }, trapo: { palm: 1 }, cuchillo: { blade: 1 }, taza: { level: 1 }, tiza: { hand: 1 }, carta: { hand: 1 }, libreta: { hand: 0 }, farol: { hang: 1 }, cubo: { hang: 1 },
     violin: { chin: 0 }, arco: { bow: 1 }, cajon: { arms: 1 }, tablon: { arms: 1 }, paja: { arms: 1 }, cesta: { arms: 1 },
+}
+// un apero suelto, como malla, para ponérselo en las manos al jugador
+export function apero(name, material)
+{
+    const g = mergeGeometries(MAKE[name]().map(q => { for(const a of Object.keys(q.attributes)) if(!/^(position|normal|color)$/.test(a)) q.deleteAttribute(a); return q })), m = new THREE.Mesh(g, material)
+    m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.noShelter = true; m.userData.live = true; return m
 }
 const CAP = 12, A = new THREE.Vector3(), B = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4(), N = new THREE.Matrix4(), S = new THREE.Vector3(1, 1, 1), t0 = [0, 0, 0], t1 = [0, 0, 0]
 

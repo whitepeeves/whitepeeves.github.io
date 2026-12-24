@@ -5,7 +5,7 @@ const $ = (sel) => document.querySelector(sel)
 // Interfaz HTML sobre el canvas: bienvenida, avisos, pausa y calidad.
 export class UI
 {
-    constructor({ quality, onEnter, onQuality, onReset })
+    constructor({ quality, onEnter, onQuality })
     {
         this.onEnter = onEnter
         this.onQuality = onQuality
@@ -25,10 +25,7 @@ export class UI
         })
         this.setQuality(quality.id)
 
-        $('#btn-menu').addEventListener('click', () => this.toggleMenu())
-        $('#btn-home').addEventListener('click', () => onReset())
         $('#menu-close').addEventListener('click', () => this.closeMenu())
-        $('#menu-home').addEventListener('click', () => { this.closeMenu(); onReset() })
         $('#menu-sound').addEventListener('click', () => this.onSound?.())
         for(const [id, label] of [['auto', 'Automático'], ['clear', 'Despejado'], ['snow', 'Nevada'], ['heavy', 'Intensa'], ['blizzard', 'Ventisca']])
         {
@@ -100,7 +97,7 @@ export class UI
     toggleMenu() { if(this.overlay === 'menu') this.closeMenu(); else if(!this.overlay) this.openMenu() }
     openMenu() { this.overlay = 'menu'; $('#menu').hidden = false; this.onOverlay?.(true) }
     closeMenu() { if(this.overlay !== 'menu') return; this.overlay = null; $('#menu').hidden = true; this.onOverlay?.(false) }
-    escape() { if(this.overlay === 'charla') this.onHush?.(); else if(this.overlay === 'ropa') this.onCloset?.(); else this.toggleMenu() }
+    escape() { if(this.overlay === 'panel') this.onPanel?.(); else if(this.overlay === 'charla') this.onHush?.(); else if(this.overlay === 'ropa') this.onCloset?.(); else this.toggleMenu() }
     openTalk() { if(this.overlay) return false; this.overlay = 'charla'; this.onOverlay?.(true); return true }
     closeTalk() { if(this.overlay !== 'charla') return; this.overlay = null; this.onOverlay?.(false) }
 }

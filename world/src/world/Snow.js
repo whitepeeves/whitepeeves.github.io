@@ -369,7 +369,7 @@ export class Snow
             this.feet(player, dt)
             const half = this.size / 2 - 1
             // la quitanieves de la locomotora y las ruedas de los vagones dejan la vía limpia
-            for(const b of train.boxes) if(Math.abs(b.x - p.x) < half + 9 && Math.abs(b.z - p.z) < half + 9) this.stamp(b.x, b.z, Math.cos(b.rot) * (b.hw - 0.4), -Math.sin(b.rot) * (b.hw - 0.4), 1.85, 0.015, 1.8)
+            for(const v of train.convoys) if(v.m) for(const b of v.boxes) if(Math.abs(b.x - p.x) < half + 9 && Math.abs(b.z - p.z) < half + 9) this.stamp(b.x, b.z, Math.cos(b.rot) * (b.hw - 0.4), -Math.sin(b.rot) * (b.hw - 0.4), 1.85, 0.015, 1.8)
             // los animales también dejan rastro
             for(const h of animals.herds) if(h.kind.gait === 'walk' || h.kind.gait === 'hop' || h.kind.gait === 'bird') for(const a of h.items)
             {

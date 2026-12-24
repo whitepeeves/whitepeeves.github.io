@@ -306,7 +306,7 @@ async function main()
         const seat = player.seat && (train.follow(player.seat) ?? player.seat), k = seat ? seat.ahead ?? 0.5 : 0
         const p = seat ? { ...(seat.exit ?? { x: seat.x + Math.sin(seat.rot) * k, z: seat.z + Math.cos(seat.rot) * k }), y: player.position.y } : player.position, c = train.aboard(player.position)
         const place = { x: p.x, y: p.y, z: p.z, giro: player.heading % (Math.PI * 2), camara: cameraRig.yaw % (Math.PI * 2) }
-        if(c) { const [x, z] = train.local(c, p.x, p.z); place.tren = { s: train.s, coche: c, x, z, giro: (player.heading - train.boxes[c].rot) % (Math.PI * 2) } }
+        if(c) { const [x, z] = train.local(c, p.x, p.z); place.tren = { linea: train.line.id, s: train.s, coche: c, x, z, giro: (player.heading - train.boxes[c].rot) % (Math.PI * 2) } }
         place.ropa = armario.data(); return place
     }
     function goTo({ x, y, z, giro, camara, tren, ropa: worn })
@@ -315,7 +315,7 @@ async function main()
         if(tren)
         {
             // el tren vuelve a donde iba y el jugador, a su coche
-            train.resume(tren.s)
+            train.resume(tren.s, tren.linea)
             const w = train.world(tren.coche, THREE.MathUtils.clamp(tren.x, -8, 8), THREE.MathUtils.clamp(tren.z, -1.1, 1.1)), turn = train.boxes[tren.coche].rot + tren.giro
             camara += turn - giro; giro = turn; x = w.x; z = w.z; y = 1.5
         }

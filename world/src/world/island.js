@@ -8,7 +8,7 @@ export const GRID = { x0: -820, z0: -1310, cell: 2, w: 1041, h: 761 }
 
 // ── Costa: por el sur, la playa de siempre; el resto da la vuelta a la isla. En sentido antihorario visto en el mapa.
 const SOUTH = [-330, 640]
-const ROUND = [[740, 128], [850, 72], [950, -12], [1062, -120], [1112, -262], [1088, -400], [1150, -560], [1128, -722], [1060, -880], [950, -992], [800, -1052], [640, -1112], [470, -1200], [280, -1168], [110, -1222], [-80, -1172], [-260, -1202], [-430, -1132], [-572, -1012], [-682, -862], [-702, -702], [-642, -562], [-702, -422], [-732, -272], [-692, -112], [-642, 18], [-528, 106], [-424, 142]]
+const ROUND = [[752, 144], [866, 108], [966, 22], [1062, -120], [1112, -262], [1088, -400], [1150, -560], [1128, -722], [1060, -880], [950, -992], [800, -1052], [640, -1112], [470, -1200], [280, -1168], [110, -1222], [-80, -1172], [-260, -1202], [-430, -1132], [-572, -1012], [-682, -862], [-702, -702], [-642, -562], [-702, -422], [-732, -272], [-692, -112], [-642, 18], [-528, 106], [-424, 142]]
 export const COAST = (() =>
 {
     const key = []; for(let x = SOUTH[0]; x <= SOUTH[1]; x += 5) key.push([x, coastZ(x), 0])
@@ -71,7 +71,7 @@ export const PONDS = [
 // ── Rellanos. Los de cumbre se colocan solos en lo más alto de su entorno
 export const PADS = [
     { name: 'refugio', x: 15, z: -291, r: 5.5, soft: 7, bare: true }, { name: 'mirador', x: 130, z: -275.4, r: 4.8, soft: 6, bare: true }, { name: 'ermita', x: -108, z: -705, r: 9, soft: 10, bare: true }, { name: 'acampada', x: 38.5, z: -295, r: 4.6, soft: 5, bare: true },
-    { name: 'menhires', x: 430, z: -960, r: 15, soft: 14 }, { name: 'faro del norte', x: 236, z: -1118, r: 9, soft: 12 }, { name: 'molino alto', x: -470, z: -178, r: 9, soft: 14 },
+    { name: 'menhires', x: 430, z: -960, r: 15, soft: 14 }, { name: 'faro del norte', x: 236, z: -1118, r: 9, soft: 12 }, { name: 'molino alto', x: -470, z: -178, r: 4.5, soft: 12, bare: true }, { name: 'molino de en medio', x: -496, z: -168, r: 4.5, soft: 9, bare: true }, { name: 'molino chico', x: -449, z: -195, r: 4.5, soft: 9, bare: true },
     { name: 'puerto oeste', x: -646, z: -52, r: 12, soft: 14, zero: true }, { name: 'cala', x: 1000, z: -90, r: 17, soft: 46, zero: true }, { name: 'leñador', x: -398, z: -690, r: 13, soft: 12, zero: true },
 ]
 export const SUMMITS = [
@@ -104,8 +104,18 @@ export const FOUND = [
     ['A las Termas', 1.0, [[150, -934], [38, -950]]],
     ['A los Menhires', 1.0, [[150, -934], [300, -960], [414, -960]]],
     ['Al Faro del Norte', 1.0, [[150, -934], [200, -1030], [236, -1108]]],
-    ['Camino de Levante', 1.5, [[429, 5], [430, -9], [540, -20], [616, -46], [742, -110]]],
-    ['A Cala Azul', 1.3, [[742, -110], [880, -90], [994, -100]]],
+    ['Camino de Levante', 1.5, [[429, 5], [430, -9], [502, -92], [616, -78], [742, -110]]],
+    ['A Cala Azul', 1.3, [[742, -110], [820, -122], [910, -124], [994, -100]]],
+    ['A Iron Bay', 1.5, [[742, -110], [706, -58], [703, -38], [703, 2]]],
+    ['A Golden Wheat', 1.1, [[-404, 14], [-446, 88]]],
+    ['A Old Harbor', 1.1, [[-520, -20], [-576, -29]]],
+    ['A Sundown', 1.1, [[-520, -156], [-606, -201]]],
+    ['A Red Maple', 1.1, [[-500, -564], [-614, -605]]],
+    ['A Crimson Lake', 1.0, [[-539, -752], [-594, -775]]],
+    ['A White Hollow', 1.1, [[150, -934], [162, -987]]],
+    ['A Standing Stones', 1.0, [[424, -972], [434, -1020]]],
+    ['Ladera de Fuego', 1.0, [[1030, -838], [980, -640], [860, -590], [730, -660]]],
+    ['A Olive Ridge', 1.1, [[792, -330], [1046, -310]]],
     ['Entre viñas', 1.2, [[742, -110], [800, -210], [792, -330]]],
     ['Puerto de Ceniza', 1.2, [[792, -330], [702, -492], [690, -600], [730, -660]]],
     ['Paso del Fuego', 1.2, [[405, -500], [560, -580], [634, -610], [690, -600]]],

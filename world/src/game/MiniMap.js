@@ -1,5 +1,5 @@
-import { FIELDS, HOUSES, HAMLETS, STATION, CABIN, CASTLE, PENS, LAKE_JETTY, TUNNELS } from '../config.js'
-import { buildPaths, trackSamples } from '../world/shapes.js'
+import { FIELDS, HOUSES, HAMLETS, STATION, CABIN, CASTLE, PENS, LAKE_JETTY, TUNNELS, LINES, CITY } from '../config.js'
+import { buildPaths, lineSamples, halts } from '../world/shapes.js'
 import { RIVERS } from '../world/river.js'
 import { coastZ, SAND } from '../world/coast.js'
 import { sample, shore, valley, aridity, autumn, golden, coldness, ashes, TRAILS, PONDS, SUMMITS, MESAS, CANYON, gorgeX, VOLCANO, pad } from '../world/wild.js'
@@ -51,7 +51,7 @@ export class MiniMap
         for(const p of roads) line(p.points, p.r * 2 + 1.6, '#9a7b4c')
         for(const p of roads) line(p.points, p.r * 2, '#efdcae')
         line([[AVENUE.x - 27, AVENUE.z], [AVENUE.x + 27, AVENUE.z]], 7, '#d8cdb8')
-        const track = trackSamples(4).map(p => [p.x, p.z]); line(track, 2.6, '#3d3128'); line(track, 1.5, '#f3ead2', [7, 7])
+        LINES.forEach((_, k) => { const track = lineSamples(k, 4).map(p => [p.x, p.z]); line(track, 2.6, k ? '#6b2f22' : '#3d3128'); line(track, 1.5, '#f3ead2', [7, 7]) })
         // por dentro del monte, la vía va punteada
         for(const t of TUNNELS) { const cut = [[t.x, t.z0], [t.x, t.z1]]; line(cut, 3.4, '#a3a37c'); line(cut, 2.2, '#4a3d30', [5, 9]); for(const z of [t.z0, t.z1]) line([[t.x - 5, z], [t.x + 5, z]], 2, '#4a3d30') }
         line([[LAKE_JETTY.x, LAKE_JETTY.z], [LAKE_JETTY.x + LAKE_JETTY.length, LAKE_JETTY.z]], 2.4, '#7a5a36')
@@ -59,7 +59,7 @@ export class MiniMap
         for(const q of HOUSES) roof(q.x, q.z, 9, 7, q.rot, '#b5563a')
         for(let k = 0; k < 4; k++) for(const e of [-1, 1]) roof(AVENUE.x - 22 + k * 14.8, AVENUE.z + e * 12.5, 9, 8, 0, '#b5563a')
         roof(CABIN.x, CABIN.z, 9, 8, 0, '#d0462c'); roof(STATION.x, STATION.z + 10.8, 56, 19, 0, '#6f7f86'); roof(STATION.x, STATION.z - 4, 41, 8, 0, '#b5563a'); roof(CASTLE.x, CASTLE.z, CASTLE.w, CASTLE.d, 0, '#8f8a80'); g.fillStyle = '#c9bfa8'; g.fillRect(X(CASTLE.x - 12), Z(CASTLE.z - 9), 24 * K, 18 * K)
-        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Coyote Junction', STATION.x, STATION.z + 27], ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Lago Espejo', 337, -46], ['Las Dunas', 342, -533], ...PONDS.map(q => [q.name, q.x, q.z + 4]), ['Refugio del Puerto', pad('refugio').x - 34, pad('refugio').z - 6], ['Mirador', pad('mirador').x, pad('mirador').z - 10], ['Ermita', pad('ermita').x, pad('ermita').z - 14], ['Menhires', pad('menhires').x, pad('menhires').z - 20], ['Faro del Norte', pad('faro del norte').x + 60, pad('faro del norte').z], ['Puerto Viejo', pad('puerto oeste').x, pad('puerto oeste').z + 26], ['Cala Azul', pad('cala').x, pad('cala').z - 20], ['El Volcán', VOLCANO.x, VOLCANO.z - 50], ['Bosque Rojo', -560, -660], ...SUMMITS.map(q => [q.name + ' ▲', q.x, q.z - 8]), ['Barranco Rojo', CANYON.x - 40, -640], ['La Cañada', gorgeX(-290) + 26, -300], ['El Arco', 372, -626], ['Mesetas Rojas', MESAS[0].x, MESAS[0].z], ...TUNNELS.map(t => [t.name, t.x, -330]), ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
+        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Coyote Junction', STATION.x, STATION.z + 27], [CITY.name, CITY.x + 20, CITY.z + 40], ...halts().filter(h => h.line === 1 && !h.own).map(h => [h.name, h.x + h.nx * 12, h.z + h.nz * 12]), ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Lago Espejo', 337, -46], ['Las Dunas', 342, -533], ...PONDS.map(q => [q.name, q.x, q.z + 4]), ['Refugio del Puerto', pad('refugio').x - 34, pad('refugio').z - 6], ['Mirador', pad('mirador').x, pad('mirador').z - 10], ['Ermita', pad('ermita').x, pad('ermita').z - 14], ['Menhires', pad('menhires').x, pad('menhires').z - 20], ['Faro del Norte', pad('faro del norte').x + 60, pad('faro del norte').z], ['Puerto Viejo', pad('puerto oeste').x, pad('puerto oeste').z + 26], ['Cala Azul', pad('cala').x, pad('cala').z - 20], ['El Volcán', VOLCANO.x, VOLCANO.z - 50], ['Bosque Rojo', -560, -660], ...SUMMITS.map(q => [q.name + ' ▲', q.x, q.z - 8]), ['Barranco Rojo', CANYON.x - 40, -640], ['La Cañada', gorgeX(-290) + 26, -300], ['El Arco', 372, -626], ['Mesetas Rojas', MESAS[0].x, MESAS[0].z], ...TUNNELS.map(t => [t.name, t.x, -330]), ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
         return c
     }
 
@@ -71,7 +71,7 @@ export class MiniMap
         const dot = (x, z, r, fill, ring = '#2b2118') => { g.beginPath(); g.arc((x - X0) * K * scale, (z - Z0) * K * scale, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = ring; g.stroke() }
         // baúles: los abiertos quedan apuntados; los cerrados solo se adivinan de cerca
         for(const b of baules?.list ?? []) if(b.done) dot(b.x, b.z, 3, '#d9a63c'); else if(Math.hypot(b.x - player.position.x, b.z - player.position.z) < 130) { dot(b.x, b.z, 6.5, '#ffe08a', '#7a4a12'); g.save(); g.translate((b.x - X0) * K * scale, (b.z - Z0) * K * scale); g.rotate(-turn); g.fillStyle = '#7a4a12'; g.font = '800 10px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 0, 0.5); g.restore() }
-        if(train.boxes) for(let i = train.boxes.length - 1; i >= 0; i--) dot(train.boxes[i].x, train.boxes[i].z, i ? 2.6 : 4.4, i ? '#7a1f1a' : '#1d1b1a', '#f5ecd6')
+        for(const m of train.trains ?? []) for(let i = 4; i >= 0; i--) { const q = m.line.at(m.s - i * 15); dot(q.x, q.z, i ? 2.2 : 4, i ? '#7a1f1a' : '#1d1b1a', '#f5ecd6') }
         g.save(); g.translate((player.position.x - X0) * K * scale, (player.position.z - Z0) * K * scale); g.rotate(-player.heading + Math.PI)
         g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7); g.lineTo(0, 3.5); g.lineTo(-6.5, 7); g.closePath(); g.fillStyle = '#e8432c'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff8e6'; g.stroke(); g.restore()
     }

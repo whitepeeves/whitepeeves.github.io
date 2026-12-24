@@ -10,7 +10,7 @@ import * as I from '../src/world/island.js'
 import { valueNoise, fbm } from '../src/world/noise.js'
 import { border, beyond } from '../src/world/bounds.js'
 import { FALLS } from '../src/world/river.js'
-import { trackSamples, buildPaths } from '../src/world/shapes.js'
+import { trackSamples, buildPaths, halts } from '../src/world/shapes.js'
 import { spline } from '../src/world/path.js'
 import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS } from '../src/config.js'
 
@@ -51,6 +51,8 @@ const flats = [
     { x: -10, z: -515, r: 19, soft: 12 }, { x: 341, z: -513, r: 24, soft: 11 }, ...HAMLETS.filter(q => q.x < -200 || q.x > 570 || q.z < -700).map(q => ({ x: q.x, z: q.z, r: 18, soft: 18 })),
     ...[...FIELDS, ...PENS].filter(f => f.z < -330 || f.x < -200 || f.x > 570).map(f => ({ x: f.x, z: f.z, hx: f.w / 2 + 1, hz: f.d / 2 + 1, soft: 14 })),
     { x: -470, z: -742, r: 74, soft: 40 },
+    // la ciudad con su estación, y el llano de cada apeadero de fuera
+    { x: 776, z: 44, hx: 90, hz: 44, soft: 15 }, { x: 750, z: -16, hx: 66, hz: 27, soft: 13 }, ...halts().filter(q => !q.own && !(q.z > -150 && q.x > -200 && q.x < 520)).map(q => ({ x: q.x + q.nx * 4, z: q.z + q.nz * 4, r: 11, soft: 13 })),
     ...I.PADS.filter(p => p.zero).map(p => ({ x: p.x, z: p.z, r: p.r, soft: p.soft })),
 ]
 const flat = (f, x, z) => { const d = f.r ? Math.hypot(x - f.x, z - f.z) - f.r : Math.hypot(Math.max(0, Math.abs(x - f.x) - f.hx), Math.max(0, Math.abs(z - f.z) - f.hz)); return 1 - step(0, f.soft, d) }
@@ -254,7 +256,7 @@ for(const t of trails)
 {
     const P = t.points, n = P.length, L = P.map(([x, z]) => sample(x, z)), y = L.map((_, i) => { let s = 0, m = 0; for(let k = -8; k <= 8; k++) { const g = Math.exp(-k * k / 26); s += L[Math.min(n - 1, Math.max(0, i + k))] * g; m += g } return s / m }), up2 = /Subida/.test(t.name) ? 0.44 : 0.36
     // puntos con la altura obligada: las puntas y donde pisa otra senda ya hecha
-    const loose = /Ermita|Subida/.test(t.name), fixed = P.map((p, i) => { let best = 3.2, y0 = null; for(const o of done) for(const q of o) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if(d < best) { best = d; y0 = q[2] } } if(border(p[0], p[1]) < -9) return 0; return y0 ?? (i === 0 || (i === n - 1 && !loose) ? L[i] : null) }), run = [0]
+    const loose = /Ermita|Subida/.test(t.name), fixed = P.map((p, i) => { let best = 3.2, y0 = null; for(const o of done) for(const q of o) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if(d < best) { best = d; y0 = q[2] } } if(border(p[0], p[1]) < -9) return 0; { const k = Math.round((p[1] - z0) / cell) * w + Math.round((p[0] - x0) / cell); if(rail[k] < 3.2 && !over(p[0], p[1]) && !(p[1] < I.CANYON.z1 && p[1] > I.CANYON.z0 && Math.abs(p[0] - I.canyonX(p[1])) < 14)) return 0 } return y0 ?? (i === 0 || (i === n - 1 && !loose) ? L[i] : null) }), run = [0]
     for(let i = 1; i < n; i++) run[i] = run[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) * up2
     // entre ellos, ninguna cuesta de más: se recorta al cono de cada extremo y se promedian las envolventes de arriba y de abajo
     const set = fixed.map((v, i) => v == null ? -1 : i).filter(i => i >= 0); for(const i of set) y[i] = fixed[i]
@@ -268,7 +270,7 @@ for(let k = 0; k < N; k++) { if(nearest[k] > 14 || !mass[k]) continue; const e =
 // caminos de las casas y plazas
 const mark = (x, z, r) => around(x, z, r + 3, (k, X, Z) => { trail[k] = Math.max(trail[k], 1 - step(r - 0.6, r + 1.6, Math.hypot(X - x, Z - z))) }), far = ([x, z]) => z < -330 || x < -205 || x > 575
 for(const p of buildPaths()) if(far(p.points[0])) for(const [x, z] of spline(p.points, 1.5)) mark(x, z, p.r)
-for(const q of HAMLETS) if(far([q.x, q.z])) mark(q.x, q.z, 6); mark(341, -512, 9)
+for(const q of HAMLETS) if(far([q.x, q.z])) mark(q.x, q.z, 6); mark(341, -512, 9); for(const [x, z] of [[333, -533], [348, -531], [361.5, -514], [355, -503.5], [312.5, -518]]) mark(x, z, 4.4); for(const q of halts()) if(!q.own) mark(q.x + q.nx * 3.5, q.z + q.nz * 3.5, 5)
 const pads = [...I.PADS, ...summits.map(s => ({ name: s.name, x: s.x, z: s.z, r: 3.2, soft: 5, bare: true, summit: true }))].map(q => { const y = q.zero ? 0 : +sample(q.x, q.z).toFixed(3); around(q.x, q.z, q.r + q.soft, (k, X, Z) => { const d = Math.hypot(X - q.x, Z - q.z); height[k] = mix(q.zero ? Math.min(y, height[k]) : y, height[k], step(q.r, q.r + q.soft, d)); if(q.bare) trail[k] = Math.max(trail[k], 1 - step(q.r * 0.6, q.r + 0.5, d)) }); return { ...q, y } })
 for(const q of ponds) around(q.x, q.z, q.r * 2, (k, x, z) =>
 {

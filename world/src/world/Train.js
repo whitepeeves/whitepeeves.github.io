@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { smoothstep, positionLocal } from 'three/tsl'
-import { STATION } from '../config.js'
-import { trackSamples, halts } from './shapes.js'
+import { STATION, LINES } from '../config.js'
+import { lineSamples, halts } from './shapes.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { loadModel } from './glb.js'
 import { Estacion } from './Estacion.js'
@@ -14,9 +14,11 @@ import { pushOut } from '../game/Colliders.js'
 
 // La estación de Coyote Junction y su tren: la Mikado RENFE 141F-2111 «Galicia», ténder de fuel y tres coches de 17 m,
 // todo a tamaño real (blender/build_estacion.py, build_train.py y build_coches.py; medidas en estacion/README.md).
-// Da la vuelta a los dos valles y para en cada andén: los portillos que dan al andén se abren solos, se sube andando,
-// se recorren los tres coches por dentro (también en marcha) y se puede uno sentar en cualquier banco.
-const CRUISE = 10.5, STOP = 20
+// Hay dos líneas (LINES, en config.js) y en cada una varios trenes repartidos para que ninguna espera pase de dos minutos.
+// Paran en cada andén: los portillos que dan al andén se abren solos, se sube andando, se recorren los tres coches por
+// dentro (también en marcha) y se puede uno sentar en cualquier banco. Los trenes son pura cuenta (Marcha); solo los
+// cuatro más cercanos tienen máquina y coches de verdad (Convoy).
+const STOP = 20, POOL = 4, SIGHT = 330
 // cada vehículo: modelo, distancia al centro de la locomotora, medio empate, media caja y ruedas [nombre, radio]
 const S = 1.2 / 1.668, K = GAUGE / 1.2 // locomotora y ténder se modelaron a vía de 1,2 m: K los devuelve a su tamaño
 const DROP = RAIL_TOP - 0.2 * K // y apoya sus ruedas en el carril
@@ -60,60 +62,101 @@ function motion(t)
     return { px, py, phi, hx, ex, ey, er, lk, v, lv: Math.asin((hx + 0.45 - 2.95 - v) / 0.97) }
 }
 
-export class Train
+// ── Una línea: su trazado, sus paradas y el horario de sus trenes ──
+class Linea
 {
-    constructor({ scene, colliders, vapour, railway })
+    constructor(spec, k)
     {
-        this.scene = scene; this.colliders = colliders; this.vapour = vapour; this.railway = railway
-        this.station = new Estacion({ scene, colliders, x: STATION.x, z: STATION.z, loadModel, loadTexture: railway.loadTexture, luz: railway.luz, simplify: farGeometry, detail: reach.near,
-            loadJson: name => fetch(`${import.meta.env.BASE_URL}models/${name}.json`).then(r => r.json()) })
-
-        // la vía, cada metro, con su longitud
-        this.track = trackSamples(1); this.track.pop()
-        this.length = this.track.length
+        this.id = spec.id; this.name = spec.name; this.cruise = spec.cruise
+        this.track = lineSamples(k, 1).slice(0, -1); this.length = this.track.length
         // paradas: en cada andén, con el vagón delante de él
-        this.stops = halts().map(h =>
+        this.stops = halts().filter(h => h.line === k).map(h =>
         {
             let best = 0, d = Infinity
             this.track.forEach((p, i) => { const e = Math.hypot(p.x - h.x, p.z - h.z); if(e < d) { d = e; best = i } })
-            // en el pueblo, la locomotora asoma por la nave; en los apeaderos, el hueco entre los dos primeros coches queda en medio del andén
-            return { s: (best + (h.main ? 23.5 : 33.17)) % this.length, name: h.name, main: h.main }
+            // en el pueblo, la locomotora asoma por la nave; en los apeaderos, el hueco entre los dos primeros coches queda en medio del andén; en la ciudad cabe el tren entero
+            return { s: (best + (h.main ? 23.5 : h.city ? 30 : 33.17)) % this.length, name: h.name, main: h.main, city: h.city, nx: h.nx, nz: h.nz }
         }).sort((a, b) => a.s - b.s)
-        const home = this.stops.findIndex(q => q.main)
-        this.s = this.stops[home].s; this.next = home; this.speed = 0; this.wait = STOP; this.travelled = 0
-        this.boxes = CARS.map(({ hw }) => { const b = { x: 0, z: -900, hw, hd: 1.5, rot: 0, h: 4.3, moving: true }; colliders.boxes.push(b); return b })
-        this.rider = null
+        // horario: un tren de prueba da una vuelta entera y los demás salen en la misma vuelta, a intervalos iguales
+        const home = Math.max(0, this.stops.findIndex(q => q.main || q.city)), test = new Marcha(this, 0); Object.assign(test, { s: this.stops[home].s, next: home, wait: STOP }); this.trains = []
+        this.book = []; let laps = 0; for(let t = 0; t < 40000; t++) { if(t % 4 === 0) this.book.push([test.s, test.next, test.speed, test.wait]); const was = test.wait; test.advance(0.1); if(test.next === home && test.wait > 0 && was <= 0) { laps = 1; break } }
+        this.lap = this.book.length * 0.4; this.trains = Array.from({ length: spec.trains }, (_, i) => new Marcha(this, i)); this.phase(0)
+    }
+    phase(at) { const n = this.book.length; this.trains.forEach((m, i) => m.set(this.book[Math.round(at + i / this.trains.length * n) % n])) }
+    // coloca un tren en el punto s (partida guardada) y los demás, a su distancia de siempre
+    resume(s)
+    {
+        let best = 0, d = Infinity; this.book.forEach((b, i) => { const e = Math.abs(((b[0] - s) % this.length + this.length * 1.5) % this.length - this.length / 2); if(e < d - 1e-6) { d = e; best = i } })
+        this.phase(best); return this.trains[0]
+    }
+    at(s)
+    {
+        const n = this.length, k = ((s % n) + n) % n, i = Math.floor(k), a = this.track[i], b = this.track[(i + 1) % n], t = k - i
+        return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }
+    }
+}
+
+// Un tren en su línea: por dónde va, a qué velocidad y a qué parada
+class Marcha
+{
+    constructor(line, i) { this.line = line; this.i = i; this.s = 0; this.next = 0; this.speed = 0; this.wait = 0; this.travelled = 0; this.convoy = null }
+    set([s, next, speed, wait]) { this.s = s; this.next = next; this.speed = speed; this.wait = wait }
+    get stop() { return this.line.stops[this.next] }
+    // conducción: frena para parar justo en la marca, arranca despacio y no se echa encima del tren de delante
+    advance(dt)
+    {
+        const L = this.line, stop = this.stop, left = ((stop.s - this.s) % L.length + L.length) % L.length; this.event = null
+        if(this.wait > 0)
+        {
+            this.wait -= dt; this.speed = 0
+            if(this.wait <= 0) { this.next = (this.next + 1) % L.stops.length; this.event = 'depart' }
+        }
+        else
+        {
+            let want = Math.min(L.cruise, Math.sqrt(2 * 0.7 * Math.max(0, left - 0.02)) + 0.05); const ahead = L.trains[(this.i + 1) % L.trains.length]
+            if(ahead && ahead !== this) { const gap = ((ahead.s - this.s) % L.length + L.length) % L.length; if(gap > 1) want = Math.min(want, Math.sqrt(2 * 0.6 * Math.max(0, gap - 92))) }
+            this.speed += THREE.MathUtils.clamp(want - this.speed, -1.6 * dt, 0.55 * dt)
+            if(left < 0.12 || left > L.length - 1) { if(this.speed < 1.2) { this.s = stop.s; this.speed = 0; this.wait = STOP; this.event = 'arrive' } }
+        }
+        const step = this.speed * dt; this.s = (this.s + step) % L.length; this.travelled += step; return step
+    }
+}
+
+// ── La máquina, el ténder y los tres coches de uno de los trenes ──
+class Convoy
+{
+    constructor({ scene, colliders, vapour, owner })
+    {
+        this.scene = scene; this.colliders = colliders; this.vapour = vapour; this.owner = owner; this.m = null
+        this.boxes = CARS.map(({ hw }) => { const b = { x: 0, z: -900, hw, hd: 1.5, rot: 0, h: 4.3, moving: true, off: true }; colliders.boxes.push(b); return b })
         this.side = 1                                  // lado del andén, en el eje z de los coches
         this.gates = CARS.map(() => [0, 0]); this.landing = CARS.map(() => [false, false]); this.doors = CARS.map(() => [0, 0])
-        this.place(0); this.face()
     }
 
-    async load()
+    // el tren al que da cuerpo, o ninguno
+    bind(m)
     {
-        const [models, light] = await Promise.all([Promise.all(['locomotive', 'tender', 'coche'].map(loadModel)), this.railway.luz.bake('estacion_coche'), this.station.load(), this.railway.ready])
-        const dress = (root) => root.traverse(o =>
-        {
-            if(!o.isMesh) return
-            const flat = /glow|dirt/.test(o.material.name)
-            o.castShadow = !flat; o.receiveShadow = true
-            if(o.material.name === 'dirt') Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false })
-            if(o.material.map) o.material.map.anisotropy = 8
-        })
-        for(const [x, y, z] of this.station.data.smoke) this.vapour?.chimney(this.station.group, x, y, z)
-        await this.station.yard(this.railway.via)
-        const byName = Object.fromEntries(['locomotive', 'tender', 'coche'].map((n, i) => [n, models[i].scene]))
-        dress(byName.locomotive); dress(byName.tender); this.railway.luz.dress(byName.coche, light, false)
-        byName.coche.traverse(o => { if(o.material && !o.material.transparent) o.material.userData.snow = 'coach' }) // bajo techo no se nieva
-        const used = new Set()
+        if(this.m) this.m.convoy = null
+        this.m = m; for(const b of this.boxes) { b.off = !m; if(!m) { b.x = 0; b.z = 9000 } } if(this.cars) for(const c of this.cars) c.group.visible = false
+        if(!m) return
+        m.convoy = this; this.ready = undefined; this.last = null; for(const c of COACHES) { this.gates[c].fill(0); this.doors[c].fill(0) }
+        this.place(); this.face()
+    }
+    get s() { return this.m.s } get speed() { return this.m.speed } get wait() { return this.m.wait } set wait(v) { this.m.wait = v } get travelled() { return this.m.travelled }
+    get track() { return this.m.line.track } get length() { return this.m.line.length }
+    at(s) { return this.m.line.at(s) }
+
+    build(byName, slim)
+    {
         this.cars = CARS.map(spec =>
         {
-            const model = used.has(spec.model) ? byName[spec.model].clone(true) : byName[spec.model]; used.add(spec.model)
+            const model = byName[spec.model].clone(true)
             const group = new THREE.Group(), coach = spec.model === 'coche'; group.add(model); group.userData.noShelter = true; this.scene.add(group)
             if(coach) model.position.y = RAIL_TOP; else { model.scale.setScalar(K); model.position.y = DROP }
             // los bojes giran con la curva y arrastran sus ejes
             model.updateMatrixWorld(true); const bogies = coach ? [1, 2].map(i => { const o = model.getObjectByName('bogie_' + i); for(const e of [2 * i - 1, 2 * i]) o.attach(model.getObjectByName('eje_' + e)); return { o, at: o.position.x } }) : []
             const wheels = spec.wheels.map(([name, r]) => ({ o: model.getObjectByName(name), r: coach ? r : r * K })).filter(w => w.o), detail = [], small = []
-            model.traverse(o => { if(o.isMesh) { const low = farGeometry(o.geometry); if(low) detail.push({ o, high: o.geometry, low }); if(/dirt/.test(o.material.name)) small.push(o) } })
+            model.traverse(o => { if(o.isMesh) { const low = slim(o.geometry); if(low) detail.push({ o, high: o.geometry, low }); if(/dirt/.test(o.material.name)) small.push(o) } })
             const find = (n) => coach ? ['detras', 'delante'].map(e => model.getObjectByName(`${n}_${e}`)) : null
             return { group, model, wheels, bogies, detail, small, simple: false, leaves: find('puerta'), chains: find('cadena') }
         })
@@ -125,13 +168,7 @@ export class Train
         const ray = new THREE.MeshBasicNodeMaterial({ color: '#fff0c8', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
         ray.opacityNode = day.night.mul(0.16).mul(smoothstep(30, 1, positionLocal.x))
         this.beam = new THREE.Mesh(beam, ray); this.beam.position.set(4.3, 3.19, 0); this.beam.rotation.z = -0.07; this.beam.renderOrder = 8; loco.add(this.beam)
-        this.place(0)
-    }
-
-    at(s)
-    {
-        const n = this.length, k = ((s % n) + n) % n, i = Math.floor(k), a = this.track[i], b = this.track[(i + 1) % n], t = k - i
-        return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }
+        for(const c of this.cars) c.group.visible = false
     }
 
     place()
@@ -190,16 +227,6 @@ export class Train
         }
     }
 
-    // vuelve al punto `s` del recorrido (partida guardada) y sigue hacia la primera parada que tenga por delante
-    resume(s)
-    {
-        const n = this.length, ahead = (q) => ((q.s - s + 0.2) % n + n) % n
-        this.s = s % n; this.speed = 0; this.wait = 0
-        this.next = this.stops.reduce((best, q, i) => ahead(q) < ahead(this.stops[best]) ? i : best, 0)
-        if(ahead(this.stops[this.next]) < 0.4) { this.s = this.stops[this.next].s; this.wait = STOP }
-        this.place(); this.face()
-    }
-
     // coordenadas del coche y del mundo
     local(c, x, z) { const b = this.boxes[c], dx = x - b.x, dz = z - b.z, k = Math.cos(b.rot), n = Math.sin(b.rot); return [dx * k - dz * n, dx * n + dz * k] }
     world(c, lx, lz) { const b = this.boxes[c], k = Math.cos(b.rot), n = Math.sin(b.rot); return { x: b.x + lx * k + lz * n, z: b.z - lx * n + lz * k } }
@@ -207,7 +234,7 @@ export class Train
     // coche en el que va el jugador (0 si no va en ninguno)
     aboard(p)
     {
-        if(!this.cars || p.y < 0.74 || p.y > 3.6) return 0
+        if(!this.cars || !this.m || p.y < 0.74 || p.y > 3.6) return 0
         for(const c of COACHES)
         {
             if(Math.abs(p.x - this.boxes[c].x) > 10 || Math.abs(p.z - this.boxes[c].z) > 10) continue
@@ -220,10 +247,10 @@ export class Train
     // ¿está abierto el portillo de esa esquina?
     way(c, lx, lz) { return this.stopped && Math.sign(lz) === this.side && this.gates[c][lx > 0 ? 1 : 0] > 0.5 }
 
-    // a pie: coches, andenes y salas, playa de vías entre los andenes, y balasto o pasos a nivel en el resto del trazado
-    floorAt(x, z, y = 0)
+    // piso de los coches y de sus estribos
+    floorAt(x, z, y)
     {
-        if(this.cars && y > -0.5) for(const c of COACHES)
+        if(this.m && y > -0.5) for(const c of COACHES)
         {
             if(Math.abs(x - this.boxes[c].x) > 10 || Math.abs(z - this.boxes[c].z) > 10) continue
             const [lx, lz] = this.local(c, x, z), ax = Math.abs(lx), az = Math.abs(lz)
@@ -231,13 +258,7 @@ export class Train
             // los tres peldaños del estribo (0,56 · 0,88 · 1,20); entre ellos y el andén queda el hueco, que se salva de una zancada
             if(ax > WALL - 0.02 && ax < 8.22 && az >= SIDE - 0.1 && az < 2.2 && this.way(c, lx, lz)) { if(az > 1.66) return y > 0.7 ? 0.9 : 0.56; return y > 0.8 ? 1.2 : y > 0.5 ? 0.88 : 0.56 }
         }
-        const inside = this.station.floorAt(x, z), lx = x - STATION.x, lz = z - STATION.z
-        if(inside != null) return inside
-        const halt = this.railway.floorAt(x, z); if(halt != null) return halt
-        if(lx > 33.5 && lx < 36.3 && lz > 7.5 && lz < 15.9) return 0.29 // paso de tablones entre andenes
-        if(Math.abs(lx) < 33.5 && lz > 7.5 && lz < 15.9) return 0.12
-        // ni por debajo del puente del barranco ni en el monte que hay sobre los túneles
-        return y < -1.3 || (y > 6.5 && z < -200) ? null : this.railway.heightAt(x, z)
+        return null
     }
 
     get stopped() { return this.speed < 0.15 }
@@ -246,7 +267,7 @@ export class Train
     // paredes, bancos, barandillas y puertas; ayuda a enfilar los huecos estrechos
     confine(p, radius, aboard, feet)
     {
-        if(!this.cars) return
+        if(!this.cars || !this.m) return
         const r = 0.2
         for(const c of COACHES)
         {
@@ -277,7 +298,7 @@ export class Train
     {
         const c = this.aboard(p); if(!c) return []
         const [lx] = this.local(c, p.x, p.z)
-        return SEATS.filter(s => Math.abs(s.lx - lx) < 1.6).map(s => this.follow({ ...s, coach: c }))
+        return SEATS.filter(s => Math.abs(s.lx - lx) < 1.6).map(s => this.follow({ ...s, coach: c, convoy: this }))
     }
     follow(seat)
     {
@@ -308,7 +329,7 @@ export class Train
         const jet = (x, y, z, vx, vy, vz, o) => { x *= K; z *= K; y = y * K + DROP; o.size *= 1.3; return V.emit(loco.position.x + x * c + z * n, y, loco.position.z - x * n + z * c, (vx + v * 0.6) * c + vz * n, vy, -(vx + v * 0.6) * n + vz * c, o) }
         const every = (name, gap) => { const k = this.timers ??= {}; k[name] = (k[name] ?? 0) - dt; if(k[name] > 0) return false; k[name] = gap; return true }
 
-        const working = this.wait <= 0 && v > 0.05, climb = working && v < CRUISE * 0.92 // cuando tira, humo más denso
+        const working = this.wait <= 0 && v > 0.05, climb = working && v < this.m.line.cruise * 0.92 // cuando tira, humo más denso
         this.beat = (this.beat ?? 0) + dt * (1.1 + v * 0.56)
         if(working && this.beat > 1)
         {
@@ -331,16 +352,16 @@ export class Train
     // a qué lado queda el andén de la parada y qué puertas caen delante de él
     face()
     {
-        const b = this.boxes[3], h = halts().reduce((p, q) => Math.hypot(p.x - b.x, p.z - b.z) < Math.hypot(q.x - b.x, q.z - b.z) ? p : q)
-        this.side = Math.sign((h.x + h.nx * 3 - b.x) * Math.sin(b.rot) + (h.z + h.nz * 3 - b.z) * Math.cos(b.rot)) || 1
-        for(const c of COACHES) ENDS.forEach((e, i) => { const w = this.world(c, e * DOORWAY, this.side * 2.6); this.landing[c][i] = (this.station.floorAt(w.x, w.z) ?? this.railway.floorAt(w.x, w.z)) != null })
+        const b = this.boxes[3], h = this.m.stop
+        this.side = Math.sign(h.nx * Math.sin(b.rot) + h.nz * Math.cos(b.rot)) || 1
+        for(const c of COACHES) ENDS.forEach((e, i) => { const w = this.world(c, e * DOORWAY, this.side * 2.6); this.landing[c][i] = this.owner.platform(w.x, w.z) != null })
     }
 
     // portillos y puertas: se abren al parar, y las del salón también cuando uno se acerca
     swing(dt, player, c)
     {
         const ready = this.stopped && this.wait > 1.4, p = player.position
-        if(ready !== this.ready) { this.ready = ready; if(ready) this.face(); if(this.near) this.onDoor?.() }
+        if(ready !== this.ready) { this.ready = ready; if(ready) this.face(); if(this.near) this.owner.onDoor?.() }
         this.near = COACHES.some(k => Math.abs(p.x - this.boxes[k].x) < 26 && Math.abs(p.z - this.boxes[k].z) < 26)
         // no arranca con nadie en el estribo
         if(c && this.wait > 0 && this.wait < 2 && Math.abs(this.local(c, p.x, p.z)[1]) > 1.2 && Math.abs(this.local(c, p.x, p.z)[0]) > WALL) this.wait = 2
@@ -361,27 +382,13 @@ export class Train
         for(const k of COACHES) { const box = this.boxes[k]; box.hw = this.stopped ? 7.2 : 8.3; box.h = c ? 0 : 4.3 }
     }
 
-    update(dt, elapsed, player, wind, rig)
+    update(dt, elapsed, player, rig)
     {
-        this.railway.via?.update(player.position); this.station.update(dt, player, { night: day.night.value, hour: this.hour, sun: day.sun.value, sunColor: day.shine.value })
-        if(!this.cars) return
-        // conducción: frena para parar justo en la marca y arranca despacio
-        const stop = this.stops[this.next], left = ((stop.s - this.s) % this.length + this.length) % this.length
-        if(this.wait > 0)
-        {
-            this.wait -= dt; this.speed = 0
-            if(this.wait <= 0) { this.next = (this.next + 1) % this.stops.length; this.onDepart?.(this.stops[this.next].name) }
-        }
-        else
-        {
-            const want = Math.min(CRUISE, Math.sqrt(2 * 0.7 * Math.max(0, left - 0.02)) + 0.05)
-            this.speed += THREE.MathUtils.clamp(want - this.speed, -1.6 * dt, 0.55 * dt)
-            if(left < 0.12 || left > this.length - 1) { if(this.speed < 1.2) { this.s = stop.s; this.speed = 0; this.wait = STOP; this.place(); this.face(); this.onArrive?.(stop.name) } }
-        }
-        const step = this.speed * dt
+        const m = this.m; if(!m || !this.cars) return
         const c = this.aboard(player.position), old = c ? { ...this.boxes[c] } : null
-        this.s = (this.s + step) % this.length; this.travelled += step
+        const step = m.advance(dt)
         this.place()
+        if(m.event === 'arrive') { this.face(); this.owner.arrive(this, m.stop.name) } else if(m.event === 'depart') this.owner.depart(this, m.stop.name)
         // el coche se lleva consigo a quien va dentro (y a su cámara)
         if(c && step > 0)
         {
@@ -402,7 +409,7 @@ export class Train
             put('coupling', m.px, m.py, 0); put('connecting', m.px, m.py, m.phi); put('piston', m.hx, WR, 0); put('eccentric', m.ex, m.ey, m.er)
             put('link', LX, LY, m.lk); put('radius', 2.95 + m.v, 1.47, 0); put('lever', 2.95 + m.v, 1.47, m.lv)
         }
-        COACHES.forEach((c, i) => { const b = this.boxes[c]; snow.coaches[i].value.set(b.x, b.z, Math.cos(b.rot), Math.sin(b.rot)) })
+        if(this.owner.cur === this) COACHES.forEach((c, i) => { const b = this.boxes[c]; snow.coaches[i].value.set(b.x, b.z, Math.cos(b.rot), Math.sin(b.rot)) })
         this.beam.visible = day.night.value > 0.03
 
         // detalle y sombra según la distancia
@@ -415,5 +422,111 @@ export class Train
         }
 
         this.steam(dt, player)
+    }
+}
+
+// ── Todos los trenes de la isla, y la estación del pueblo. De puertas afuera se comporta como «el tren»: el que lleva al jugador o el que tiene más cerca ──
+export class Train
+{
+    constructor({ scene, colliders, vapour, railway })
+    {
+        this.scene = scene; this.colliders = colliders; this.vapour = vapour; this.railway = railway
+        this.station = new Estacion({ scene, colliders, x: STATION.x, z: STATION.z, loadModel, loadTexture: railway.loadTexture, luz: railway.luz, simplify: farGeometry, detail: reach.near,
+            loadJson: name => fetch(`${import.meta.env.BASE_URL}models/${name}.json`).then(r => r.json()) })
+        this.lines = LINES.map((l, k) => new Linea(l, k)); this.trains = this.lines.flatMap(l => l.trains)
+        this.convoys = Array.from({ length: POOL }, () => new Convoy({ scene, colliders, vapour, owner: this })); this.cur = this.convoys[0]; this.cur.bind(this.trains[0]); this.clock = 9
+    }
+
+    async load()
+    {
+        const [models, light] = await Promise.all([Promise.all(['locomotive', 'tender', 'coche'].map(loadModel)), this.railway.luz.bake('estacion_coche'), this.station.load(), this.railway.ready])
+        const dress = (root) => root.traverse(o =>
+        {
+            if(!o.isMesh) return
+            const flat = /glow|dirt/.test(o.material.name)
+            o.castShadow = !flat; o.receiveShadow = true
+            if(o.material.name === 'dirt') Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false })
+            if(o.material.map) o.material.map.anisotropy = 8
+        })
+        for(const [x, y, z] of this.station.data.smoke) this.vapour?.chimney(this.station.group, x, y, z)
+        await this.station.yard(this.railway.via)
+        const byName = Object.fromEntries(['locomotive', 'tender', 'coche'].map((n, i) => [n, models[i].scene]))
+        dress(byName.locomotive); dress(byName.tender); this.railway.luz.dress(byName.coche, light, false)
+        byName.coche.traverse(o => { if(o.material && !o.material.transparent) o.material.userData.snow = 'coach' }) // bajo techo no se nieva
+        const made = new Map(), slim = g => { if(!made.has(g)) made.set(g, farGeometry(g)); return made.get(g) }
+        for(const c of this.convoys) c.build(byName, slim)
+        this.ready = true
+    }
+
+    // ── el tren de ahora
+    get cars() { return this.ready ? this.cur.cars : null }
+    get boxes() { return this.cur.boxes }
+    get speed() { return this.cur.m.speed } get s() { return this.cur.m.s } get track() { return this.cur.track } get length() { return this.cur.length } get line() { return this.cur.m.line }
+    get stopped() { return this.cur.stopped } get open() { return this.cur.open }
+    get rider() { return this.cur.rider ?? null }
+    local(c, x, z) { return this.cur.local(c, x, z) } world(c, x, z) { return this.cur.world(c, x, z) }
+    whistle() { this.cur.whistle() }
+    aboard(p) { for(const v of [this.cur, ...this.convoys]) { const c = v.m && v.aboard(p); if(c) { this.cur = v; return c } } return 0 }
+    seats(p) { return this.aboard(p) ? this.cur.seats(p) : [] }
+    follow(seat) { return seat.convoy ? seat.convoy.follow(seat) : seat }
+    room(p) { return this.aboard(p) ? this.cur.room(p) : null }
+    confine(p, radius, aboard, feet) { if(aboard) this.cur.confine(p, radius, aboard, feet); else for(const v of this.convoys) v.confine(p, radius, 0, feet) }
+    // andenes: los de la estación del pueblo, los de la ciudad y los apeaderos
+    platform(x, z) { return this.station.floorAt(x, z) ?? this.central?.floorAt(x, z) ?? this.railway.floorAt(x, z) }
+    arrive(v, name) { if(v === this.cur) this.onArrive?.(name); else v.whistle() }
+    depart(v, name) { if(v === this.cur) this.onDepart?.(name); else v.whistle() }
+
+    // a pie: coches, andenes y salas, playa de vías entre los andenes, y balasto o pasos a nivel en el resto del trazado
+    floorAt(x, z, y = 0)
+    {
+        for(const v of this.convoys) { const f = v.floorAt(x, z, y); if(f != null) return f }
+        const inside = this.platform(x, z), lx = x - STATION.x, lz = z - STATION.z
+        if(inside != null) return inside
+        if(lx > 33.5 && lx < 36.3 && lz > 7.5 && lz < 15.9) return 0.29 // paso de tablones entre andenes
+        if(Math.abs(lx) < 33.5 && lz > 7.5 && lz < 15.9) return 0.12
+        // ni por debajo del puente del barranco ni en el monte que hay sobre los túneles
+        return y < -1.3 || (y > 6.5 && z < -200) ? null : this.railway.heightAt(x, z)
+    }
+
+    // minutos y segundos hasta el próximo tren en una parada, para quien espera
+    next(p)
+    {
+        let best = null
+        for(const L of this.lines) L.stops.forEach((q, i) =>
+        {
+            const at = L.at(q.s - 33), d = Math.hypot(at.x - p.x, at.z - p.z); if(d > 48) return
+            const n = L.book.length, find = (s, next, wait) => { let b = 0, e = Infinity; for(let k = 0; k < n; k++) { const r = L.book[k]; if(r[1] !== next) continue; const v = Math.abs(((r[0] - s) % L.length + L.length * 1.5) % L.length - L.length / 2) + Math.abs(r[3] - wait) * 0.5; if(v < e) { e = v; b = k } } return b }
+            const mark = find(q.s, i, STOP - 0.4), wait = Math.min(...L.trains.map(m => m.next === i && m.wait > 1 ? 0 : ((mark - find(m.s, m.next, Math.max(0, m.wait))) % n + n) % n * 0.4))
+            if(!best || wait < best.wait) best = { name: q.name, line: L.name, wait }
+        })
+        return best
+    }
+
+    // vuelve al punto `s` del recorrido (partida guardada)
+    resume(s, id = LINES[0].id)
+    {
+        const L = this.lines.find(l => l.id === id) ?? this.lines[0], m = L.resume(s)
+        for(const v of this.convoys) if(v.m?.line === L) { v.place(); v.face() }
+        this.cur = m.convoy ?? this.cur; if(!m.convoy) this.cur.bind(m)
+    }
+
+    // las máquinas y coches de verdad van a los trenes que se ven
+    assign(p)
+    {
+        const list = this.trains.map(m => { const a = m.line.at(m.s), b = m.line.at(m.s - 60); return { m, d: Math.min(Math.hypot(a.x - p.x, a.z - p.z), Math.hypot(b.x - p.x, b.z - p.z)) } }).sort((a, b) => a.d - b.d)
+        const want = list.slice(0, POOL).filter((q, i) => q.d < SIGHT || !i).map(q => q.m), free = this.convoys.filter(v => !want.includes(v.m))
+        for(const m of want) if(!m.convoy) free.pop()?.bind(m)
+        for(const v of free) if(v.m) v.bind(null)
+        // el de ahora: en el que se va, o el más próximo
+        if(!this.cur.rider || !this.cur.m) this.cur = list[0].m.convoy
+    }
+
+    update(dt, elapsed, player, wind, rig)
+    {
+        this.railway.via?.update(player.position); this.station.update(dt, player, { night: day.night.value, hour: this.hour, sun: day.sun.value, sunColor: day.shine.value }); this.central?.update(dt, elapsed, player)
+        if(!this.ready) return
+        if((this.clock += dt) > 0.4) { this.clock = 0; this.assign(player.position) }
+        for(const m of this.trains) if(!m.convoy) m.advance(dt)
+        for(const v of this.convoys) v.update(dt, elapsed, player, rig)
     }
 }

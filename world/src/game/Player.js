@@ -71,7 +71,7 @@ export class Player
     // suelo sin contar los obstáculos: casas, tren, faro, calle, monte, puentes y cauce del río
     terrain(x, z, y = this.position.y)
     {
-        const home = this.city?.tram?.floorAt(x, z, y) ?? this.interiors?.floorAt(x, z, y) ?? this.train?.floorAt(x, z, y) ?? this.lighthouse?.floorAt(x, z, y) ?? this.railway?.floorAt(x, z, y)
+        const home = this.city?.tram?.floorAt(x, z, y) ?? this.city?.port?.floorAt(x, z, y) ?? this.interiors?.floorAt(x, z, y) ?? this.train?.floorAt(x, z, y) ?? this.lighthouse?.floorAt(x, z, y) ?? this.railway?.floorAt(x, z, y)
         if(home != null) return home
         if(this.onJetty(x, z)) return 0.34
         const deck = this.lands?.deck(x, z); if(deck != null && y > -0.35) return deck
@@ -118,7 +118,7 @@ export class Player
     {
         const p = { x, z }
         this.colliders.resolve(p, 0.2, y, 0.2)
-        return Math.hypot(p.x - x, p.z - z) < 0.12 && !deep(x, z)
+        return Math.hypot(p.x - x, p.z - z) < 0.12 && (!deep(x, z) || !!this.city?.port?.dry(x, z))
     }
 
     // sitio donde quedarse encima de algo, apartándose un poco si al lado hay algo más alto
@@ -126,7 +126,7 @@ export class Player
     {
         const p = { x, z }
         for(let k = 0; k < 3; k++) this.colliders.resolve(p, 0.2, y, 0.3)
-        if(Math.hypot(p.x - x, p.z - z) > 0.6 || deep(p.x, p.z)) return null
+        if(Math.hypot(p.x - x, p.z - z) > 0.6 || (deep(p.x, p.z) && !this.city?.port?.dry(p.x, p.z))) return null
         const top = Math.max(this.colliders.support(p.x, p.z, y + 0.3), this.terrain(p.x, p.z, y + 0.3))
         return top > y - 0.4 ? { ...p, y: top } : null
     }
@@ -612,7 +612,7 @@ export class Player
         if(!free)
         {
             // el único límite es el agua: se entra hasta el pecho, y más adentro no (mar, charcas y lago)
-            const sunk = (x, z) => this.river?.deck(x, z) == null && !this.onJetty(x, z) && this.lands?.deck(x, z) == null && (deep(x, z) || (valley(x, z) && riverGround(x, z) < -1.75))
+            const sunk = (x, z) => !this.city?.port?.dry(x, z) && this.river?.deck(x, z) == null && !this.onJetty(x, z) && this.lands?.deck(x, z) == null && (deep(x, z) || (valley(x, z) && riverGround(x, z) < -1.75))
             if(sunk(p.x, p.z) && !sunk(from.x, from.z))
             {
                 if(!sunk(from.x, p.z)) p.x = from.x; else if(!sunk(p.x, from.z)) p.z = from.z; else { p.x = from.x; p.z = from.z }

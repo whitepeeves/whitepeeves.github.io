@@ -73,7 +73,7 @@ export class Animals
             box.translate(new THREE.Vector3(-c.x, -box.min.y, -c.z))
             this.models[child.name] = { parts, box }
         }
-        this.populate()
+        this.populate(); if(this.waiting) this.tether(this.waiting)
     }
 
     // material con la animación de la especie
@@ -159,6 +159,7 @@ export class Animals
         this.herds.push({ name, kind, items, meshes, life, beat, pose, distance, simple: false })
     }
 
+    tether(list) { if(this.models?.horse) this.herd('horse', list, { distance: 110 }); else this.waiting = list }
     populate()
     {
         const pen = (p, n) => Array.from({ length: n }, () => ({ x: p.x + this.R(-p.w / 2 + 1.6, p.w / 2 - 1.6), z: p.z + this.R(-p.d / 2 + 1.6, p.d / 2 - 1.6), area: { x: p.x, z: p.z, hx: p.w / 2 - 1.2, hz: p.d / 2 - 1.2 } }))
@@ -219,6 +220,8 @@ export class Animals
 
     live(a, k, dt, t, eye, d, player)
     {
+        // enganchado a un coche o atado: cabecea, cambia el peso de pata y mira alrededor
+        if(a.tied) { const w = Math.sin(t * 0.13 + a.seed * 40); a.graze = a.drink ? 0.62 + Math.sin(t * 0.5) * 0.2 : Math.max(0, w) * 0.22 + 0.05 + Math.sin(t * 1.3 + a.seed * 9) * 0.02; a.stride = 0; return }
         if(a.still) { a.graze = 0.5 + Math.sin(t * 0.4 + a.seed * 9) * 0.5; return }
         a.until -= dt
         const scared = k.shy && d < k.shy && player.speed > 0.3

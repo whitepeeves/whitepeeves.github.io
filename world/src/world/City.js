@@ -13,6 +13,7 @@ import { signTexture } from './textures.js'
 import { mulberry32 } from './shapes.js'
 import { day } from './daylight.js'
 import { Tranvia } from './Tranvia.js'
+import { Puerto } from './Puerto.js'
 
 // Iron Bay: la ciudad industrial del este (modelos en blender/build_ciudad.py). Una vuelta de calles adoquinadas por la que da
 // vueltas el tranvía; dentro, la plaza, el mercado y las casas de pisos; al norte, la gran estación, donde se cruzan las dos
@@ -149,18 +150,23 @@ export class City
         const pause = () => new Promise(r => setTimeout(r, 0))
         for(const lot of LOTS) { this.build(lot); await pause() }
         this.station(); await pause(); this.square(); this.works(); this.catenary(); await pause()
-        this.daylight.spots.push(...this.lamps.slice(this.posted)); this.tram = new Tranvia({ city: this, scene, colliders: this.colliders }); this.ready = true
+        this.daylight.spots.push(...this.lamps.slice(this.posted)); this.tram = new Tranvia({ city: this, scene, colliders: this.colliders }); await pause(); this.fromLibrary = fromLibrary; this.merge = mergeGeometries; const port = new Puerto(this); await port.load().catch(e => console.warn('puerto', e)); this.port = port; this.animals?.tether(port.horses ?? []); this.ready = true
     }
 
     materials(root)
     {
         // cristales: de día, oscuros y con reflejo; de noche se encienden unas ventanas sí y otras no
+        if(this.swap) return this.dress(root)
         const lit = this.lit = uniform(0), glass = new THREE.MeshStandardNodeMaterial({ color: '#2a333c', roughness: 0.12, metalness: 0.25, name: 'window_glow' })
         const cell = floor(positionWorld.mul(vec3(0.36, 0.33, 0.36))), luck = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))).mul(43758.5453))
         glass.emissiveNode = color('#ffb562').mul(step(0.42, luck)).mul(luck.mul(0.7).add(0.35)).mul(lit).mul(1.25)
         const pane = new THREE.MeshStandardNodeMaterial({ color: '#cfdadb', roughness: 0.08, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide, name: 'vidrio' })
         const flame = new THREE.MeshStandardNodeMaterial({ color: '#fff0cc', emissive: new THREE.Color('#ffb45a'), emissiveIntensity: 0.4, name: 'llama' }); this.daylight.glow(flame, 0.35, 3.2)
-        const loza = new THREE.MeshStandardNodeMaterial({ color: '#f3efe4', roughness: 0.25, vertexColors: true, name: 'loza' }), swap = { window_glow: glass, vidrio: pane, llama: flame, loza }, seen = new Map()
+        const loza = new THREE.MeshStandardNodeMaterial({ color: '#f3efe4', roughness: 0.25, vertexColors: true, name: 'loza' }); this.swap = { window_glow: glass, vidrio: pane, llama: flame, loza }; this.seen = new Map(); this.dress(root)
+    }
+    dress(root)
+    {
+        const { swap, seen } = this
         const owner = o => { while(o.parent && o.parent !== root) o = o.parent; return o.name }
         root.traverse(o =>
         {
@@ -173,6 +179,9 @@ export class City
             o.material = seen.get(name); o.castShadow = !swap[name] || name === 'loza'; o.receiveShadow = name !== 'llama'; if(name === 'vidrio') o.renderOrder = 4
         })
     }
+
+    // el mismo material de un mueble, pero al aire libre
+    outdoor(m) { const name = m.name; if(this.swap[name]) return this.swap[name]; if(!this.seen.has(name)) { const o = fromLibrary(name); o.name = name; o.vertexColors = true; this.seen.set(name, o) } return this.seen.get(name) }
 
     solid(g, x, z, hw, hd, extra = {}) { const v = new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld), b = { x: v.x, z: v.z, hw, hd, rot: g.rotation.y, h: 12, ...extra }; this.colliders.boxes.push(b); return b }
 
@@ -213,10 +222,10 @@ export class City
         this.solid(g, -12.6, 3.55, 2.55, 2.55, { h: 26 })
         const clock = (gx, y, gz, ry, r) => { const h = new THREE.Group(); h.position.set(gx, y, gz); h.rotation.y = ry; const ink = this.ink ??= new THREE.MeshStandardNodeMaterial({ color: '#15110d', roughness: 0.5 }), hand = (w, l) => { const b = new THREE.BoxGeometry(w, l * 1.18, 0.02); b.translate(0, l * 0.41, 0); return new THREE.Mesh(b, ink) }, a = hand(r * 0.09, r * 0.52), b = hand(r * 0.055, r * 0.82); b.position.z = 0.025; h.add(a, b); this.scene.add(h); (this.clocks ??= []).push({ h, a, b, x: gx, z: gz }) }
         for(let i = 0; i < 4; i++) { const a = i * PI / 2; clock(x - 12.6 + Math.sin(a) * 2.63, 22.1, S.z + 3.55 + Math.cos(a) * 2.63, a, 1.5) }
-        for(const s of [-1, 1]) { clock(x, 16.3, S.z + s * 6.32, s > 0 ? 0 : PI, 0.62); clock(x + s * 44.18, 10.9, T, s * PI / 2, 1.05) }
+        for(const s of [-1, 1]) { clock(x, 16.3, S.z + s * 6.32, s > 0 ? 0 : PI, 0.62); clock(x + 5.5 + s * 44.18, 10.9, T, s * PI / 2, 1.05) }
 
-        place('nave', x, T, 0, { distance: 700 }); place('andenes', x, T, 0, { distance: 260 }); const bridge = place('pasarela', x + 33, T, 0, { distance: 330 })
-        for(let i = 0; i < 9; i++) for(const s of [-1, 1]) colliders.boxes.push({ x: x - 44 + i * 11, z: T + s * 17.2, hw: 0.5, hd: 0.5, rot: 0, h: 7 })
+        const N = x + 5.5; place('nave', N, T, 0, { distance: 700 }); place('andenes', x, T, 0, { distance: 260 }); const bridge = place('pasarela', x + 33, T, 0, { distance: 330 })
+        for(let i = 0; i < 9; i++) for(const s of [-1, 1]) colliders.boxes.push({ x: N - 44 + i * 11, z: T + s * 17.2, hw: 0.5, hd: 0.5, rot: 0, h: 7 })
         colliders.boxes.push({ x, z: T - 17.4, hw: 44, hd: 0.12, rot: 0, h: 0, base: 0 }) // valla del fondo
         // pasarela: peldaños, tablero y barandillas
         const Y = 5.6, n = 24, run = 6.6, steps = [14.2, 2.2, -13.6]
@@ -311,7 +320,7 @@ export class City
         const p = player.position, near = Math.abs(p.x - 790) < 330 && Math.abs(p.z - 40) < 330
         if(near) for(const c of this.clocks) { const h = this.hour ?? 12, on = Math.hypot(c.x - p.x, c.z - p.z) < 220; c.h.visible = on; if(on) { const m = h % 1; c.b.rotation.z = -Math.floor(m * 60) / 60 * PI * 2; c.a.rotation.z = -(h % 12) / 12 * PI * 2 } }
         else for(const c of this.clocks) c.h.visible = false
-        this.tram.update(dt, elapsed, player, near)
+        this.tram.update(dt, elapsed, player, near); this.port?.update(elapsed, near)
         // la fuente
         const f = this.fountain, d = Math.hypot(p.x - f.x, p.z - f.z)
         if(d < 60 && (this.drip = (this.drip ?? 0) - dt) < 0) { this.drip = 0.07; const a = Math.random() * 6.28; this.vapour.emit(f.x, f.y + 0.5, f.z, Math.cos(a) * 0.8, 1.5, Math.sin(a) * 0.8, { life: 0.9, size: 0.09, grow: 1.6, alpha: 0.5, tone: 1.1, drag: 0.2, rise: -5.5, fade: 0.6 }) }

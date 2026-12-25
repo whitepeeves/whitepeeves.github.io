@@ -87,12 +87,13 @@ function credentials({ nombre, clave })
     if(clave.length < 8 || clave.length > 128) throw new Fail(400, 'La contraseña necesita al menos 8 caracteres.')
     return { nombre, llave: nombre.toLowerCase(), clave: clave.normalize('NFKC') }
 }
+// (los límites, con holgura: si el mapa crece y no caben, no se guarda nada)
 // el sitio: posición, hacia dónde mira y, si va en el tren, en qué coche y por dónde va el tren
 function place(d)
 {
     const num = (v, lo, hi) => { if(typeof v !== 'number' || !(v >= lo && v <= hi)) throw new Fail(400, 'Posición no válida.'); return Math.round(v * 1000) / 1000 }
-    const s = { x: num(d.x, -2000, 2000), y: num(d.y, -50, 500), z: num(d.z, -2000, 2000), giro: num(d.giro, -1e4, 1e4), camara: num(d.camara, -1e4, 1e4) }
-    if(d.tren) s.tren = { s: num(d.tren.s, 0, 1e5), coche: Math.round(num(d.tren.coche, 2, 4)), x: num(d.tren.x, -12, 12), z: num(d.tren.z, -4, 4), giro: num(d.tren.giro, -1e4, 1e4) }
+    const s = { x: num(d.x, -8000, 8000), y: num(d.y, -50, 900), z: num(d.z, -8000, 8000), giro: num(d.giro, -1e4, 1e4), camara: num(d.camara, -1e4, 1e4) }
+    if(d.tren) s.tren = { s: num(d.tren.s, 0, 1e5), coche: Math.round(num(d.tren.coche, 2, 4)), x: num(d.tren.x, -12, 12), z: num(d.tren.z, -4, 4), giro: num(d.tren.giro, -1e4, 1e4) }; if(s.tren && d.tren.linea !== undefined) { if(!/^[a-z0-9_]{1,16}$/i.test(String(d.tren.linea))) throw new Fail(400, 'Posición no válida.'); s.tren.linea = d.tren.linea }
     if(d.ropa) s.ropa = clothes(d.ropa)
     if(d.vida) s.vida = living(d.vida)
     return JSON.stringify(s)

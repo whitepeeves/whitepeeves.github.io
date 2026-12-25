@@ -362,7 +362,7 @@ async function main()
     let world = null // se cumple cuando hay casas y tren: sin ellos no hay suelo en el que dejarlo
     const placeNow = () =>
     {
-        if(state.mode !== 'play' || player.action || player.wall || !player.seat && !player.grounded) return null
+        if(state.mode !== 'play' || player.action || player.wall || !player.seat && !player.grounded && !player.swimming) return null
         // sentado, se guarda el hueco de delante del asiento
         const seat = player.seat && (train.follow(player.seat) ?? player.seat), k = seat ? seat.ahead ?? 0.5 : 0
         const p = seat ? { ...(seat.exit ?? { x: seat.x + Math.sin(seat.rot) * k, z: seat.z + Math.cos(seat.rot) * k }), y: player.position.y } : player.position, c = train.aboard(player.position)

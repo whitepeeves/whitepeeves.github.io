@@ -78,6 +78,8 @@ import { Paneles } from './game/Paneles.js'
 import { Trabajos } from './world/Trabajos.js'
 import { Peones } from './world/gente/Peones.js'
 import { Ferrocarril } from './world/Ferrocarril.js'
+import { Caminos } from './world/Caminos.js'
+import { Talleres } from './world/Talleres.js'
 import { PISTAS } from './world/gran.js'
 import { Minas, Panos } from './world/Minas.js'
 import { Manos } from './game/Manos.js'
@@ -86,7 +88,7 @@ import { COSA } from './game/Vida.js'
 import { Baules } from './world/Baules.js'
 import { detectQuality, saveQuality, PRESETS } from './game/Quality.js'
 import { Rescate, alivio, sinAlivio } from './game/Rescate.js'
-import { SPAWN, CABIN, STATION, PARCELAS } from './config.js'
+import { SPAWN, CABIN, STATION, PARCELAS, TALLERES, PATIO_TALLERES } from './config.js'
 import { Tierras } from './world/Tierras.js'
 import { Portfolio } from './game/Portfolio.js'
 import { cuadroDelante } from './world/CasaSanti.js'
@@ -169,6 +171,7 @@ async function main()
     await loadIsland(`${import.meta.env.BASE_URL}terrain/isla.bin`)
     const shapes = buildShapes()
     const lotShapes = PARCELAS.map(p => ({ type: 'circle', x: p.x, z: p.z, r: 6.4, soft: 1.6, strength: 0.94 })) // parcelas en venta: tierra pelada
+    for(const p of TALLERES) lotShapes.push({ type: 'circle', x: p.x, z: p.z, r: 8.6, soft: 2.2, strength: 0.94 }); lotShapes.push({ type: 'circle', ...PATIO_TALLERES, r: 9, soft: 2.5, strength: 0.94 })
     const mask = createGrassMask([...shapes, ...lotShapes])
 
     await document.fonts.load('84px Rye').catch(() => {}) // la letra de los carteles del tren
@@ -259,16 +262,21 @@ async function main()
     const map = new MiniMap({ ui })
     // ganarse la vida: trabajos, tiendas, peones y el cuerpo (hambre, cansancio, frío y calor)
     const vida = new Vida(), panos = new Panos(), manos = new Manos({ scene, character: player.character }), minas = new Minas({ scene, colliders, player, vapour, noises, daylight, vida, panos }), trabajos = new Trabajos({ scene, colliders, player, vida, vapour, minas, panos, manos, noises }), peones = gente.hired = new Peones({ gente, trabajos, vida, player })
-    const tierras = peones.tierras = trabajos.tierras = new Tierras({ scene, colliders, player, vida, trabajos, gente, baules }); tierras.onPay = (text) => ui.toast(text)
-    const ferro = train.gran = peones.ferro = trabajos.ferro = tierras.ferro = new Ferrocarril({ scene, colliders, player, vida, railway, gente, trabajos, tierras }); ferro.onPay = (text) => ui.toast(text); trabajos.gente = gente; if(snow.rails) snow.rails.gran = ferro
-    const paneles = new Paneles({ vida, ui, armario, peones, tierras }); paneles.ferroc = ferro; ui.onPanel = () => paneles.close(); vida.changed = () => { if(paneles.isOpen) paneles.draw() }
+    // si a una obra le llega el material con cuentagotas, el mismo aviso no se repite a cada rato
+    const said = new Map(), notice = (text) => { const now = performance.now(); if(now - (said.get(text) ?? -1e9) < 120000) return; said.set(text, now); if(said.size > 60) said.delete(said.keys().next().value); ui.toast(text) }
+    const tierras = peones.tierras = trabajos.tierras = new Tierras({ scene, colliders, player, vida, trabajos, gente, baules }); tierras.onPay = notice
+    const ferro = train.gran = peones.ferro = trabajos.ferro = tierras.ferro = new Ferrocarril({ scene, colliders, player, vida, railway, gente, trabajos, tierras }); ferro.onPay = notice; trabajos.gente = gente; if(snow.rails) snow.rails.gran = ferro
+    const caminos = player.caminos = peones.caminos = trabajos.caminos = new Caminos({ renderer, scene, colliders, player, vida, railway, ferro, river, puentes, lands, gente, noise: noises.perlin }); snow.caminos = caminos; caminos.onPay = notice; caminos.dense = quality.id !== 'low'
+    const talleres = peones.talleres = trabajos.talleres = new Talleres({ scene, colliders, player, vida, gente, trabajos, tierras, vapour }); talleres.onPay = notice
+    const paneles = new Paneles({ vida, ui, armario, peones, tierras }); Object.assign(paneles, { ferroc: ferro, caminos, talleres }); ui.onPanel = () => paneles.close(); vida.changed = () => { if(paneles.isOpen) paneles.draw() }
     const jobs = { shop: (shop) => paneles.open({ kind: 'tienda', shop }), view: (v) => { if(v.kind === 'casa') sound.chest(); paneles.open(v) } }
-    peones.onPay = (text) => ui.toast(text); trabajos.onFind = (text) => ui.toast(text); trabajos.onGain = (id, n) => { paneles.gain(id, n); if(id === 'oro') sound.gleam() }; trabajos.onStrike = (kind, at, vein) => sound.strike(kind, vein); paneles.onPlant = () => minas.plant()
+    peones.onPay = notice; trabajos.onFind = (text) => ui.toast(text); trabajos.onGain = (id, n) => { paneles.gain(id, n); if(id === 'oro') sound.gleam() }; trabajos.onStrike = (kind, at, vein) => sound.strike(kind, vein); paneles.onPlant = () => minas.plant()
     vida.onEat = (id) => trabajos.consume(id, 'cafe'); cameraRig.blocks.push(p => minas.blocks(p, player.position))
     const sound = new Sound({ shapes })
     player.sound = (kind) => sound.body(kind)
     baules.onOpen = (b) => { sound.chest(); armario.find(b.da); account.save() }; armario.onChange = () => account.save()
     toys.onKnock = (kind, force) => sound.knock(kind, force)
+    caminos.onBeat = talleres.onBeat = (d) => sound.knock('metal', 0.5 / (1 + d * 0.12)); talleres.onNews = () => account.save()
     ferro.onBeat = (d) => sound.knock('metal', 0.55 / (1 + d * 0.12)); ferro.onNews = (kind) => { if(kind === 'tramo') { sound.whistle(); account.save() } }; ferro.onEnd = () => setTimeout(() => paneles.open({ kind: 'ferro' }), 2500)
     train.onDoor = lighthouse.onDoor = () => { if(sound.ready) sound.door() }
     // al caer se levanta polvo (en el agua ya salpica el río)
@@ -309,6 +317,7 @@ async function main()
             if(state.mode !== 'play' || ui.isOpen) return
             if(player.seat?.bed) return sleep()
             if(trabajos.fireAt(player.position)) return rest()
+            const shop = talleres.here(player.position); if(shop) { trabajos.stop(); return paneles.open({ kind: 'taller', taller: shop }) }
             const site = trabajos.siteAt(player.position); if(site) { trabajos.stop(); paneles.open({ kind: 'tajo', site }) }
         },
         onWeather: () => { ui.toast(weather.next()); ui.setWeather(weather.kind) },
@@ -477,7 +486,7 @@ async function main()
     if(rescate.back) enter()
     // los muebles llegan después: no retrasan la entrada
     world = interiors.load().catch(e => { interiors.failed = true; console.warn('interiores', e) }).then(() => train.load()).catch(e => console.warn('tren', e)).then(() => city.load()).catch(e => console.warn('ciudad', e))
-    world.then(() => animals.load()).then(() => toys.load()).then(() => trabajos.build()).then(() => gestos(player.character)).then(() => gente.load()).then(() => { for(const [name, piece] of [['pico', 'pico'], ['azada', 'azada'], ['caña', 'cana']]) gente.tools.adopt(name, trabajos.piece(piece)); tierras.build(); peones.sync(); ferro.load().catch(e => console.warn('ferrocarril', e)); charla.resume(); charla.onSave = (d) => account.people(d) }).catch(e => console.warn('carga diferida', e))
+    world.then(() => animals.load()).then(() => toys.load()).then(() => trabajos.build()).then(() => gestos(player.character)).then(() => gente.load()).then(() => { for(const [name, piece] of [['pico', 'pico'], ['azada', 'azada'], ['caña', 'cana']]) gente.tools.adopt(name, trabajos.piece(piece)); tierras.build(); peones.sync(); ferro.load().catch(e => console.warn('ferrocarril', e)); talleres.load(trabajos.flame, noises.perlin); caminos.sync(); charla.resume(); charla.onSave = (d) => account.people(d) }).catch(e => console.warn('carga diferida', e))
 
     // ── Bucle principal
     let last = performance.now()
@@ -526,7 +535,7 @@ async function main()
                 if(ahead && ahead.top < Infinity && ahead.top - player.position.y > 0.75) { if(ahead.top - player.position.y < 1.4) hint('valla', `${jump}: pasar por encima · corriendo se salta sola`); else hint('muro', `${jump}: trepar`) }
                 if(baules.list.some(b => !b.done && Math.hypot(b.x - player.position.x, b.z - player.position.z) < 26)) hint('baul', 'Donde hay luciérnagas dando vueltas hay un baúl con ropa')
                 if(player.swimming) hint('nadar', `${controls.isTouch ? 'Correr' : 'Mayúsculas'}: nadar más deprisa · ${jump} junto a un muelle: subir`)
-                if(ferro.ready && !ferro.units.length && (vida.dinero >= 250 || ferro.boards.some(b => Math.hypot(b.x - player.position.x, b.z - player.position.z) < 40))) hint('ferro', 'Puedes construir el Gran Ferrocarril: abre la mochila (I) y mira en Ferrocarril')
+                if(ferro.ready && !ferro.units.length && (vida.dinero >= 250 || ferro.boards.some(b => Math.hypot(b.x - player.position.x, b.z - player.position.z) < 40))) hint('ferro', 'Puedes construir el Gran Ferrocarril: abre la mochila (I) y mira en Obras')
                 if(train.aboard(player.position)) hint('tren', 'Estás a bordo: pasea por los coches o siéntate')
             }
             tread.update(dt, player.position, player.terrain(player.position.x, player.position.z), player.speed)
@@ -561,7 +570,7 @@ async function main()
             if((saveClock += dt) > 5) { saveClock = 0; vida.save(); if(vida.unsent && elapsed - (state.mined ?? -99) > 20) { state.mined = elapsed; vida.unsent = false; account.mines(vida.works()).then(ok => { if(!ok) vida.unsent = true }) } }
             charla.update(dt)
             const nap = player.seat?.bed && !player.lying && !player.action ? night() ? 'Dormir hasta mañana' : 'Echar la siesta' : null, job = player.seat || toys.held || player.busy ? null : trabajos.action(jobs), cuadro = player.seat || toys.held || player.busy ? null : cuadroDelante(player), rest = cuadro ? 'Ver ' + cuadro.titulo : player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : trabajos.work ? job?.label : gente.near && !player.busy ? 'Hablar' : baules.near() ? 'Abrir el baúl' : job ? job.label : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
-            const other = nap ?? (trabajos.fireAt(player.position) ? 'Descansar junto al fuego' : trabajos.siteAt(player.position) ? 'Contratar peones' : null)
+            const other = nap ?? (trabajos.fireAt(player.position) ? 'Descansar junto al fuego' : talleres.here(player.position) ? 'Poner oficiales' : trabajos.siteAt(player.position) ? 'Contratar peones' : null)
             ui.showPrompt(ui.isOpen ? null : rest, ui.isOpen ? null : other)
         }
 
@@ -606,7 +615,7 @@ async function main()
         sun.target.position.copy(shadowFocus)
         sound.update(dt, { player, camera, wind, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play', snow }); if(state.mode === 'play') { sound.people(dt, gente); sound.carts(dt, viajes.carts, weather.depth > 0.05) }
         camera.updateMatrixWorld(); snow.update(dt, { camera, player, focus, wind, train, animals, gente, indoors, elapsed }); vapour.update(dt, camera, wind)
-        map.update({ player, train, baules, trabajos, vida, tierras, ferro, yaw: cameraRig.yaw, night: day.night.value })
+        map.update({ player, train, baules, trabajos, vida, tierras, ferro, caminos, talleres, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
         updateChunks(camera.position); mountains.update(camera.position); bosque.update(camera.position); tunnels.update(train)
         place()
@@ -623,7 +632,7 @@ async function main()
     const place = placeVisible(scene); keepStill(renderer, scene)
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { THREE, ferro, clearAt: clear, bosque, puentes, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
+    window.__mundo = { THREE, ferro, caminos, talleres, clearAt: clear, bosque, puentes, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
 }
 
 main().catch((err) =>

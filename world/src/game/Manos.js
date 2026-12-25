@@ -20,9 +20,11 @@ export class Manos
     update(dt)
     {
         const want = this.tool ? 1 : 0; this.fist += (want - this.fist) * Math.min(1, dt * 9)
-        if(this.fist > 0.02) for(const i of this.how === 'mano' ? [1] : [0, 1]) this.side[i].fingers.forEach((f, k) => { const u = f.userData; if(u.curl && u.curl.equals(f.quaternion)) f.quaternion.copy(u.flat); (u.flat ??= new THREE.Quaternion()).copy(f.quaternion); f.quaternion.multiply(Q.setFromAxisAngle(K.set(0, 0, 1), -(k % 3 ? 1.15 : 0.95) * this.fist)); (u.curl ??= new THREE.Quaternion()).copy(f.quaternion); f.updateMatrixWorld(true) })
+        if(this.fist > 0.02) for(const i of this.how === 'mano' || this.how === 'puño' ? [1] : [0, 1]) this.side[i].fingers.forEach((f, k) => { const u = f.userData; if(u.curl && u.curl.equals(f.quaternion)) f.quaternion.copy(u.flat); (u.flat ??= new THREE.Quaternion()).copy(f.quaternion); f.quaternion.multiply(Q.setFromAxisAngle(K.set(0, 0, 1), -(k % 3 ? 1.15 : 0.95) * this.fist)); (u.curl ??= new THREE.Quaternion()).copy(f.quaternion); f.updateMatrixWorld(true) })
         const t = this.tool; if(!t) return; const L = this.grip(0, new THREE.Vector3()), R = this.grip(1, new THREE.Vector3()), g = this.character.group; F.set(0, 0, 1).applyQuaternion(g.quaternion); t.visible = true
         if(this.how === 'mano') { t.position.copy(R); t.quaternion.copy(g.quaternion); return }
+        // el martillo o la sierra, en el puño derecho: el mango sale por el lado del pulgar
+        if(this.how === 'puño') { const s = this.side[1]; s.index.getWorldPosition(Y); s.little.getWorldPosition(A); Y.sub(A).normalize(); s.knuckle.getWorldPosition(Z); s.hand.getWorldPosition(A); Z.sub(A).normalize(); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y); t.position.copy(R); t.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z)); return }
         // el mango pasa por las dos manos; `cabeza`: la mano que queda del lado del hierro
         const head = this.how === 'caña' ? null : this.lead ?? 1, near = head === 1 ? R : L, end = head === 1 ? L : R
         if(this.how === 'caña') { Y.set(0, 0.42, 0).addScaledVector(F, 1).normalize(); t.position.copy(R) } else { Y.subVectors(end, near); if(Y.length() < 0.07) Y.copy(this.axis); Y.normalize(); t.position.copy(end) }

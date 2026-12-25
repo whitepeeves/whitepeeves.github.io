@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { PENS, HOUSES } from '../config.js'
+import { PENS, HOUSES, PATIO_TALLERES } from '../config.js'
 import { mulberry32 } from './shapes.js'
 import { RIVER, riverMargin, riverAt } from './river.js'
 import { sample, PONDS, valley, shore } from './wild.js'
@@ -93,7 +93,9 @@ export class Animals
     populate()
     {
         const pen = (p, n) => Array.from({ length: n }, () => ({ x: p.x + this.R(-p.w / 2 + 1.6, p.w / 2 - 1.6), z: p.z + this.R(-p.d / 2 + 1.6, p.d / 2 - 1.6), area: { x: p.x, z: p.z, hx: p.w / 2 - 1.2, hz: p.d / 2 - 1.2 } }))
-        const field = (x, z, r, n) => Array.from({ length: n }, () => { const a = this.R(0, 6.28), d = Math.sqrt(this.rand()) * r; return { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, area: { x, z, r } } })
+        // los prados que caían donde están los talleres se corren a un lado
+        const clearOf = (x, z, r) => { const dx = x - PATIO_TALLERES.x, dz = z - PATIO_TALLERES.z, d = Math.hypot(dx, dz) || 1, need = r + 22; return d < need ? [PATIO_TALLERES.x + dx / d * need, PATIO_TALLERES.z + dz / d * need] : [x, z] }
+        const field = (x, z, r, n) => ([x, z] = clearOf(x, z, r)) && Array.from({ length: n }, () => { const a = this.R(0, 6.28), d = Math.sqrt(this.rand()) * r; return { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, area: { x, z, r } } })
         this.herd('cow', [...pen(PENS[6], 5), ...field(-450, -20, 12, 3), ...pen(PENS[10], 4), ...pen(PENS[5], 4), ...field(130, -580, 14, 4), ...pen(PENS[0], 4), ...field(-92, 8, 14, 3), ...pen(PENS[3], 4)]); this.herd('cow_black', [...pen(PENS[0], 3), ...field(-92, 8, 14, 3), ...pen(PENS[3], 2)]); this.herd('bull', field(-108, 14, 8, 1))
         this.herd('sheep', [...pen(PENS[7], 9), ...field(-440, -196, 18, 10), ...pen(PENS[8], 7), ...pen(PENS[11], 7), ...field(260, -930, 18, 7), ...pen(PENS[5], 4), ...field(-120, -640, 14, 9), ...pen(PENS[1], 8), ...field(36, -62, 11, 6), ...pen(PENS[4], 7), ...field(262, -48, 6, 3)], { scale: [0.85, 1.08] }); this.herd('goat', [...pen(PENS[9], 7), ...field(690, -520, 10, 4), ...pen(PENS[2], 6), ...field(-150, 40, 9, 3), ...field(30, -308, 9, 4), ...field(206, -300, 8, 4), ...field(-88, -676, 10, 4), ...field(352, -492, 5, 2)], { scale: [0.8, 1.08] })
         this.herd('horse', [...field(-470, 0, 12, 3), ...field(-560, -230, 18, 5), ...field(870, -60, 12, 4), ...field(92, 88, 13, 3), ...field(70, -30, 12, 2), ...field(190, -40, 14, 3), ...field(396, -40, 8, 2), ...field(-70, -640, 18, 5), ...field(110, -500, 16, 4), ...field(312, -500, 5, 1)])

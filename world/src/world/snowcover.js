@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { If, uv, texture, vec2, vec3, float, mix, smoothstep, positionWorld, modelWorldMatrix, normalWorldGeometry, faceDirection, sin, step, diffuseContribution, roughness, metalness } from 'three/tsl'
 import { uniform } from '../engine/Still.js'
 import { SAND } from './coast.js'
+import { pelado } from './pelado.js'
 import { aridNode, ashNode, snowlineNode, eternalNode, tunnelShade } from './wildnodes.js'
 
 // Lo que comparten el manto de nieve, los copos y todos los materiales del mundo:
@@ -63,7 +64,8 @@ export const lying = (p, m) =>
     const left = mix(base, base.mul(r.g.div(snow.depth.max(0.004)).clamp(0, 1)), lane.mul(on))
     // la nieve entera alisa carriles, traviesas y balasto: rellena hasta la cabeza del carril
     const fill = float(0.31).sub(y).max(0).mul(smoothstep(2.9, 1.5, lat)).mul(smoothstep(0.03, 0.2, left)).mul(free).mul(on)
-    return left.add(fill).add(pile.max(wave).mul(free).mul(on))
+    // los caminos con firme se palean: queda una capa fina y desigual
+    return left.add(fill).add(pile.max(wave).mul(free).mul(on)).mul(pelado(p).mul(f.mul(0.12).add(0.9)).oneMinus())
 }
 
 export const snowTint = (p) => mix(vec3(0.70, 0.78, 0.90), vec3(0.93, 0.95, 0.98), texture(snow.noise, p.mul(0.13)).r.mul(0.6).add(texture(snow.noise, p.mul(1.7)).r.mul(0.4)))
@@ -107,6 +109,7 @@ function cover(mode, double)
         c = c.max(smoothstep(0.42, 0.62, load).mul(smoothstep(-0.7, 0.4, up)).mul(amount).mul(0.8)).mul(smoothstep(0.34, 0.56, load).mul(0.8).add(0.1))
     }
     if(mode === 'grass') c = c.mul(smoothstep(-0.05, 0.5, p.y.sub(m.r).sub(snow.ref)).mul(0.42).add(0.3))
+    if(mode === 'camino') c = c.mul(smoothstep(0.4, 0.75, n.mul(0.6).add(fine.mul(0.4)))).mul(0.6)
     return c.clamp(0, 1)
 }
 

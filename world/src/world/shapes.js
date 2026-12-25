@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, LINES, PENS, CASTLE, LAKE_JETTY, SOLARES } from '../config.js'
+import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, LINES, PENS, CASTLE, LAKE_JETTY, SOLARES, PATIO_TALLERES } from '../config.js'
 import { spline } from './path.js'
 import { RIVERS } from './river.js'
 import { AVENUE, AVENUE_HOUSES, avenueWorld } from './avenue.js'
@@ -102,6 +102,7 @@ export function buildPaths()
         { points: spline([bodega, [422, -26], [412, -52], [414, -74], mills]), r: 1.2 },
         { points: spline([villa, [284, 3], [LAKE_JETTY.x - 6, LAKE_JETTY.z], [LAKE_JETTY.x + 1, LAKE_JETTY.z]]), r: 1.1 },
     )
+    paths.push({ points: spline([[-78, 4], [-87, -4], [-95, -15], [PATIO_TALLERES.x, PATIO_TALLERES.z]]), r: 1.3 }) // a Los Talleres
     for(const h of halts()) if(!h.own && h.path) paths.push({ points: [[h.hub.x, h.hub.z], [h.x + h.nx * 4.5, h.z + h.nz * 4.5]], r: 1.1 })
     return paths
 }

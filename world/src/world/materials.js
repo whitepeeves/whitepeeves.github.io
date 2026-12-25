@@ -29,7 +29,7 @@ export const normalOf = (name) => tex(`m/${SHARED[name] ?? name}_n.webp`)
 export const roughOf = (name) => tex(`m/${SHARED[name] ?? name}_r.webp`)
 export const texturesReady = () => Promise.all(waiting)
 
-const METAL = { iron: 0.55, rust: 0.2 }
+const METAL = { iron: 0.55, rust: 0.2, ob_forja: 0.55, st_brass: 0.75 }
 // Viste un material de un .glb con su textura de la biblioteca
 export function dress(material)
 {

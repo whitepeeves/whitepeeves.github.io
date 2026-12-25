@@ -1,10 +1,11 @@
+import { traza, vecinos } from './calzada.js'
 import * as THREE from 'three/webgpu'
 import { tread } from '../engine/Tread.js'
 import { attribute, positionLocal, smoothstep, vec3, float, color, time, sin, texture, normalViewGeometry, cameraPosition, positionWorld, mix, vec4, length, normalize, dot, max, pow, cross, dFdx, dFdy, positionView } from 'three/tsl'
 import { uniform } from '../engine/Still.js'
 import { day } from './daylight.js'
 import { mulberry32, distanceToShapes } from './shapes.js'
-import { WORLD_RADIUS, FIELDS, PENS, CASTLE, PARCELAS } from '../config.js'
+import { WORLD_RADIUS, FIELDS, PENS, CASTLE, PARCELAS, TALLERES } from '../config.js'
 import { cells, cull } from './Chunks.js'
 import { coastZ, SAND } from './coast.js'
 import { insideAvenue } from './avenue.js'
@@ -89,7 +90,8 @@ export class Vegetation
             if(ok) out.push({ x, z, rand: rand() })
         }
         // al final, para que el resto del bosque no cambie de sitio: nada dentro de las parcelas en venta
-        return out.filter(o => !PARCELAS.some(p => Math.hypot(p.x - o.x, p.z - o.z) < (minDistance > 2.5 ? 10 : 7.8)))
+        traza(); const paved = (x, z) => { let on = false; vecinos(x, z, (r, _, d) => { if(d < (r.ancho + (minDistance > 2.5 ? 0.35 : 0)) ** 2) on = true }); return on } // ni en mitad de un camino
+        return out.filter(o => !paved(o.x, o.z) && !TALLERES.some(p => Math.hypot(p.x - o.x, p.z - o.z) < 11.5) && !PARCELAS.some(p => Math.hypot(p.x - o.x, p.z - o.z) < (minDistance > 2.5 ? 10 : 7.8)))
     }
 
     swayNode(heightFrom, heightTo, amplitude)

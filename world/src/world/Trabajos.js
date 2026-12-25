@@ -11,13 +11,13 @@ import { riverMargin } from './river.js'
 import { trackSamples } from './shapes.js'
 import { alMundo } from './bocaminas.js'
 import { Mason, stuff } from './mason.js'
-import { GENERO, COSA } from '../game/Vida.js'
+import { GENERO, COSA, RECETA } from '../game/Vida.js'
 
 export const CROP = { wheat: 'trigo', corn: 'maiz', sunflower: 'pipas', lavender: 'lavanda', vine: 'uvas', orchard: 'manzana', garden: 'hortaliza' }
 const CROP_NAME = { wheat: 'el trigal', corn: 'el maizal', sunflower: 'los girasoles', lavender: 'la lavanda', vine: 'la viña', orchard: 'el huerto de manzanos', garden: 'la huerta' }
 const TIENDAS = [{ nombre: 'Colmado del pueblo', x: 9, z: 9 }, ...HAMLETS.map(h => ({ nombre: 'Tienda de ' + h.name, x: h.x + 7, z: h.z + 6, a: h })), { nombre: 'Almacén de Iron Bay', x: CITY.x - 14, z: CITY.z + 12, a: CITY }]
 // cada trabajo: qué animación, qué herramienta y en qué momento de la animación cae el golpe (0..1)
-const OFICIO = { tala: { clip: 'cortar', tool: 'hacha', how: 'dos', rate: 1.05 }, via: { clip: 'cortar', tool: 'pico', how: 'dos', rate: 1 }, mina: { clip: 'cortar', tool: 'pico', how: 'dos', rate: 1 }, campo: { clip: 'cavar', tool: 'azada', how: 'dos', rate: 1 }, recoger: { clip: 'plantar', rate: 1.1 }, pesca: { clip: 'pescar', tool: 'cana', how: 'caña', rate: 1 } }
+const OFICIO = { tala: { clip: 'cortar', tool: 'hacha', how: 'dos', rate: 1.05 }, obra: { rate: 1 }, mina: { clip: 'cortar', tool: 'pico', how: 'dos', rate: 1 }, campo: { clip: 'cavar', tool: 'azada', how: 'dos', rate: 1 }, recoger: { clip: 'plantar', rate: 1.1 }, pesca: { clip: 'pescar', tool: 'cana', how: 'caña', rate: 1 } }
 
 // talas: claros donde se cortan pinos para sacar traviesas. Se busca el llano más próximo a cada punto
 const TALAS = [{ nombre: 'Tala del Refugio', x: -58, z: -36 }, { nombre: 'Tala del istmo', x: 640, z: -1180 }, { nombre: 'Tala de Eastgate', x: 1150, z: -380 }, { nombre: 'Tala de las Secuoyas', x: -960, z: -1880 }, { nombre: 'Tala de Westwind', x: -1010, z: -1060 }]
@@ -37,7 +37,6 @@ export class Trabajos
     {
         this.root = (await loadModel('mercado')).scene; await this.minas.load(); this.minas.lantern = (inner) => this.piece('farol', '·', inner)
         this.tools = Object.fromEntries(['pico', 'azada', 'cana'].map(n => { const g = this.piece(n); g.traverse(o => { o.frustumCulled = false; if(o.isMesh) o.userData.live = true }); return [n, g] })); this.food = new Map()
-        { const k = this.gente?.tools.kind('hacha').mesh, g = new THREE.Group(), q = new THREE.Mesh(k.geometry, k.material); q.frustumCulled = false; q.castShadow = true; q.userData.live = true; g.add(q); g.userData.live = true; this.tools.hacha = g }
         const rails = [...trackSamples(3)], ground = (x, z) => this.player.terrain(x, z, 90)
         const free = (x, z, r) =>
         {
@@ -122,14 +121,25 @@ export class Trabajos
         for(const d of [0, 1.2, 2.4]) { const x = p.x + Math.sin(h) * d, z = p.z + Math.cos(h) * d, w = waterAt(x, z); if((w != null && w > this.player.terrain(x, z, p.y) - 0.05 && p.y - w < 2.5) || riverMargin(x, z) < -0.3 && p.y < 2) return true }
         return false
     }
+    // obras que se pueden trabajar desde aquí: un banco de taller, una casa, un taller, la vía o el camino que se pisa
+    job(p)
+    {
+        const go = (label, o) => ({ label, run: () => this.start('obra', o) })
+        const b = this.talleres?.benchAt(p); if(b) { const r = RECETA[b.que], clip = this.player.character.clips[b.clip] ? b.clip : 'cavar'; return go(r.hacer, { id: 'taller', clip, tool: b.tool === 'tablon' ? null : b.tool, bench: b, t2: b.t, face: b.rot, hit: () => this.talleres.make(b.que, r.golpe / r.da), gain: [b.que, r.golpe], sound: { martillo: 'yunque', pico: 'mina', sierra: 'campo' }[b.tool] ?? 'campo', dust: b.que === 'grava' }) }
+        const t = this.talleres?.workAt(p); if(t) return go(`Construir: ${t.nombre.toLowerCase()}`, { id: 'taller', clip: 'clavar', tool: 'martillo', hit: () => this.talleres.hit(t), sound: 'martillo' })
+        const l = this.tierras?.workAt(p); if(l) return go('Construir la casa', { id: 'casa', clip: 'clavar', tool: 'martillo', hit: () => this.tierras.hit(l), sound: 'martillo' })
+        const v = this.ferro?.workAt(p); if(v) return go('Tender vía', { id: 'via', clip: 'cortar', tool: 'pico', hit: (q) => this.ferro.hit(v) ?? (this.ferro.workAt(q) ? null : 'fin'), sound: 'mina', dust: true })
+        const c = this.caminos?.action(); if(c) return { label: c.label, run: () => { const o = c.start(); if(!o) return; const st = this.caminos.stage(o); this.start('obra', { id: 'camino', clip: st === 1 ? 'cavar' : 'clavar2', tool: st === 1 ? 'pala' : 'martillo', face: this.caminos.spot(o, 0, 0).rot, hit: (q) => this.caminos.hit(o, q), sound: st === 1 ? 'campo' : 'mina', dust: true }) } }
+        return null
+    }
     // la acción que ofrece la tecla E: { label, run() } o null
     action(open)
     {
         const p = this.player.position; if(this.player.swimming) return null
         if(this.work) return { label: 'Dejar de trabajar', run: () => this.stop() }
-        const land = this.tierras?.action(open) ?? this.ferro?.action(open); if(land) return land; const via = this.ferro?.workAt(p); if(via) return { label: 'Echar una mano en la vía', run: () => this.start('via', { id: 'via', tramo: via }) }
+        const land = this.tierras?.action(open) ?? this.ferro?.action(open) ?? this.talleres?.action(open); if(land) return land; const job = this.job(p); if(job) return job
         const shop = this.shopAt(p); if(shop) return { label: 'Comprar y vender', run: () => open.shop(shop) }
-        const cart = this.cartAt(p), ore = ['piedra', 'cuarzo', 'oro', 'hierro'].some(k => this.vida.bolsa[k]); if(cart && ore) return { label: 'Vaciar el mineral en la vagoneta', run: () => { const v = this.vida, load = v.envio ? (v.bolsa.piedra ?? 0) + (v.bolsa.hierro ?? 0) : 0, got = v.cart(); this.onStrike?.('cart'); this.onFind?.(load ? `La vagoneta deja ${load} de material en el ferrocarril${got ? ` y vende el resto: +${got} $` : ''}` : `La vagoneta se lo lleva al pueblo: +${got} $`) } }
+        const cart = this.cartAt(p), ore = ['piedra', 'cuarzo', 'oro', 'hierro'].some(k => this.vida.bolsa[k]); if(cart && ore) return { label: 'Vaciar el mineral en la vagoneta', run: () => { const v = this.vida, load = v.envio ? (v.bolsa.piedra ?? 0) + (v.bolsa.hierro ?? 0) : 0, got = v.cart(); this.onStrike?.('cart'); this.onFind?.(load ? `La vagoneta deja ${load} de material en el almacén${got ? ` y vende el resto: +${got} $` : ''}` : `La vagoneta se lo lleva al pueblo: +${got} $`) } }
         const site = this.siteAt(p)
         if(site?.tipo === 'mina') { if(this.minas.aim(p, this.player.heading)) return { label: 'Picar', run: () => this.start('mina', site) }; return null }
         if(site?.tipo === 'tala') return { label: 'Cortar madera', run: () => this.start('tala', site) }
@@ -137,11 +147,13 @@ export class Trabajos
         if(this.waterAhead()) return this.vida.calor > 30 ? { label: 'Beber agua', run: () => { this.vida.calor = Math.max(0, this.vida.calor - 45); this.consume(null, 'coger'); this.onFind?.('Bebes agua fresca') } } : { label: 'Pescar', run: () => this.start('pesca', null) }
         return null
     }
+    // los aperos sin modelo propio se toman de los de los vecinos
+    tool(n) { if(!this.tools[n]) { const k = this.gente.tools.kind(n).mesh, g = new THREE.Group(), q = new THREE.Mesh(k.geometry, k.material); q.frustumCulled = false; q.castShadow = true; q.userData.live = true; g.add(q); g.userData.live = true; this.tools[n] = g } return this.tools[n] }
     start(tipo, site)
     {
         const pl = this.player; if(pl.busy || pl.seat || !pl.grounded || this.meal) return
         if(this.vida.energia < 3) return this.onFind?.('Estás agotado: siéntate, come o duerme')
-        const o = OFICIO[tipo], clip = pl.character.clips[o.clip]; if(!clip) return; if(o.tool) this.manos.hold(this.tools[o.tool], o.how); this.work = { tipo, site, o, clip, t: 0, low: 0 }
+        const o = tipo === 'obra' ? { rate: 1, clip: site.clip, tool: site.tool, how: ['pico', 'hacha', 'azada', 'pala'].includes(site.tool) ? 'dos' : ['martillo', 'sierra'].includes(site.tool) ? 'puño' : site.tool ? 'dos' : null, beat: /cortar|cavar/.test(site.clip) ? 0 : 1.25 } : OFICIO[tipo], clip = pl.character.clips[o.clip]; if(site?.face !== undefined) { pl.heading = site.face } if(!clip) return; if(o.tool) this.manos.hold(this.tool(o.tool), o.how); this.work = { tipo, site, o, clip, t: 0, low: 0, t2: site?.t2, bench: site?.bench }
     }
     stop() { if(!this.work) return; this.work = null; this.manos.drop(); this.player.working = null }
     // comer o beber: la mano a la boca con lo que sea
@@ -159,7 +171,7 @@ export class Trabajos
         w.t += dt * w.o.rate; pl.working = { pose: { name: w.o.clip, time: w.t % w.clip.duration, fade: 8 } }
         // el golpe cae cuando las manos, que bajaban deprisa, se paran
         const h = this.manos.height?.() ?? 0, v = (h - (w.h ?? h)) / Math.max(dt, 1e-3); w.h = h; w.rest = (w.rest ?? 0) - dt
-        if(w.o.how === 'dos') { if(w.v < -1.1 && v > w.v * 0.45 && w.rest < 0) { w.rest = 0.7; this.strike(w) } } else if((w.beat = (w.beat ?? 0) + dt) > (w.tipo === 'pesca' ? 3.2 : 2.2)) { w.beat = 0; this.strike(w) }
+        if(w.o.how === 'dos' && !w.o.beat) { if(w.v < -1.1 && v > w.v * 0.45 && w.rest < 0) { w.rest = 0.7; this.strike(w) } } else if((w.beat = (w.beat ?? 0) + dt) > (w.o.beat || (w.tipo === 'pesca' ? 3.2 : 2.2))) { w.beat = 0; this.strike(w) }
         w.v = v
         // según se abre hueco, se va avanzando
         if(w.tipo === 'mina' && (w.look = (w.look ?? 0) - dt) < 0) { w.look = 0.3; const a = this.minas.aim(pl.position, pl.heading, 2.6); w.gap = a ? a.t : 0; if(!a) { this.onFind?.('Has abierto paso: busca otra pared'); return this.stop() } }
@@ -175,7 +187,13 @@ export class Trabajos
             const rich = hit.vein > 0.25; got = rich ? r < 0.3 + hit.mine.oro ? 'oro' : r < 0.9 ? 'cuarzo' : 'piedra' : r < 0.04 ? 'cuarzo' : r < 0.46 ? 'piedra' : r < 0.68 ? 'hierro' : null
             if(rich && !w.seam) { w.seam = true; this.onFind?.('¡Una veta! Síguela') } else if(!rich) w.seam = false; w.vein = hit.vein
         }
-        else if(w.tipo === 'via') { const no = this.ferro.hit(w.site.tramo); this.onStrike?.('mina', tip, 0); v.energia = Math.max(0, v.energia - 0.5); if(no || !this.ferro.workAt(P.position)) { if(no) this.onFind?.(no); this.stop() } if(v.energia < 3) { this.onFind?.('Estás agotado'); this.stop() } return }
+        else if(w.tipo === 'obra')
+        {
+            const s = w.site, no = s.hit(P.position); this.onStrike?.(s.sound ?? 'campo', tip, 0); v.energia = Math.max(0, v.energia - 0.35); v.comida = Math.max(0, v.comida - 0.12); if(s.gain && !no) this.onGain?.(...s.gain)
+            if(s.dust) for(let i = 0; i < 4; i++) this.vapour.emit(tip.x, tip.y, tip.z, (Math.random() - 0.5) * 0.8, Math.random() * 0.5, (Math.random() - 0.5) * 0.8, { life: 1.1, size: 0.08, grow: 3, alpha: 0.2, tone: 0.5, drag: 2.4, rise: 0.05, fade: 1.5, soft: true })
+            if(no === 'fin' && s.id === 'camino' && v.energia >= 3) { this.stop(); const c = this.caminos.action() && this.job(P.position); return c?.run() } // cambia de capa y de herramienta sin soltar la obra
+            if(no) { if(no !== 'fin') this.onFind?.(`Falta ${no}: cómpralo o hazlo en un taller (Mochila → Obras)`); this.stop() } else if(v.energia < 3) { this.onFind?.('Estás agotado'); this.stop() } return
+        }
         else if(w.tipo === 'tala') got = r < 0.72 ? 'madera' : null
         else if(w.tipo === 'pesca') got = r < 0.3 ? 'pescado' : null
         else got = r < 0.82 ? CROP[w.site.crop] : null

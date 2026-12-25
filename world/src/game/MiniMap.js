@@ -8,6 +8,7 @@ import { loopAt, LAP, LOTS } from '../world/City.js'
 import { MINAS } from '../world/bocaminas.js'
 import { QUAY } from '../world/island.js'
 import { TRAMOS, ESTACIONES, eje } from '../world/gran.js'
+import { RUTAS, tramo } from '../world/calzada.js'
 
 // Mapa dibujado como un plano antiguo: un recorte redondo que gira con la cámara y, con la tecla M, entero.
 const X0 = -1850, Z0 = -2820, WIDE = 4140, HIGH = 3020, K = 0.95 // píxeles por metro
@@ -143,7 +144,7 @@ export class MiniMap
     }
 
     // el marcador de cada cosa que se mueve
-    marks(g, scale, turn, { noPlayer, player, train, baules, trabajos, vida, tierras, ferro })
+    marks(g, scale, turn, { noPlayer, player, train, baules, trabajos, vida, tierras, ferro, caminos, talleres })
     {
         const dot = (x, z, r, fill, ring = '#2b2118') => { g.beginPath(); g.arc((x - X0) * K * scale, (z - Z0) * K * scale, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = ring; g.stroke() }
         // baúles: los abiertos quedan apuntados; los cerrados solo se adivinan de cerca
@@ -153,6 +154,13 @@ export class MiniMap
         for(const l of tierras?.lots ?? []) tag(l.x, l.z, vida.parcelas[l.id] ? '#3f8f4a' : '#2f78c4')
         for(const s of trabajos?.sites ?? []) if(vida?.fincas[s.id] !== undefined) dot(s.x, s.z, 5, '#3f8f4a', '#fff8e6')
         for(const s of trabajos?.shops ?? []) dot(s.x, s.z, 3.5, '#b5402c', '#fff8e6')
+        // caminos mejorados: gris la grava, pardo el empedrado, rojizo el adoquín. Solo se rehacen cuando cambian
+        if(caminos?.any)
+        {
+            if(this.paveAt !== caminos.version) { this.paveAt = caminos.version; this.pave = [1, 2, 3].map(() => new Path2D()); for(const r of RUTAS) { const l = vida.caminos[r.id]; if(!l) continue; for(let i = 0; i < l.length; i++) if(l[i]) { const path = this.pave[l[i] - 1], [a] = tramo(r, i); let e = i; while(l[e + 1] === l[i]) e++; const b = tramo(r, e)[1]; for(let s = Math.round(a); s <= b; s += 3) { const p = r.pts[Math.min(r.largo, s)]; path[s === Math.round(a) ? 'moveTo' : 'lineTo']((p[0] - X0) * K, (p[1] - Z0) * K) } i = e } } }
+            g.save(); g.scale(scale, scale); this.pave.forEach((path, i) => { g.lineWidth = Math.max(2.2 * K, 2.4 / scale); g.strokeStyle = ['#8d8a80', '#6f665c', '#8a4a3a'][i]; g.stroke(path) }); g.restore()
+        }
+        for(const t of talleres?.list ?? []) tag(t.x, t.z, talleres.isOpen(t.id) ? '#3f8f4a' : '#c98a2a')
         // el Gran Ferrocarril: punteado lo que falta, en rojo la obra y con traviesas lo abierto
         if(ferro)
         {

@@ -1,9 +1,10 @@
 // Los peones contratados: van al tajo, pican o cosechan, cobran su jornal por turno y traen algo más de lo que cuestan.
 // Pueden levantar un asentamiento junto al trabajo; sin él van y vienen del pueblo y rinden menos.
-import { JORNAL, TURNO, MAX_POR_SITIO, MAX_PEONES, COSTE_CAMPO } from '../../game/Vida.js'
+import { JORNAL, TURNO, TOPE, COSTE_CAMPO, rinde } from '../../game/Vida.js'
 
 const LOOKS = [['m', 'Construction_Male_06', 'Baltasar'], ['m', 'Wood_Male_01', 'Ciro'], ['f', 'Female_Adult_04', 'Jacinta'], ['m', 'Gardener_Male_01', 'Macario'], ['m', 'Construction_Male_04', 'Lisardo'], ['f', 'Female_Adult_02', 'Obdulia'],
     ['m', 'Delivery_Male_01', 'Fermín Jr.'], ['m', 'Male_Adult_13', 'Eusebio'], ['f', 'Female_Adult_07', 'Casilda'], ['m', 'Construction_Male_02', 'Ponciano'], ['m', 'Male_Adult_05', 'Aniceto'], ['f', 'Female_Adult_09', 'Fabiola']]
+const VISIBLES = 8 // cuántos se ven a la vez en un tajo: los demás trabajan igual, pero no caben a la vista
 const BUILD_HOURS = 3 // horas de juego que tarda un peón en levantar el campamento
 
 // un paso hacia el sitio; al llegar, se pone a lo suyo. Devuelve si ya está allí
@@ -32,13 +33,11 @@ export class Peones
     sends(site) { return this.vida.envio && (site.tipo === 'mina' || site.tipo === 'tala') }
     load(site) { const more = (this.camped(site.id) ? 1 : 0) + (this.vida.fincas[site.id] !== undefined ? 1 : 0); return site.tipo === 'tala' ? { madera: 13 + more * 2 } : { piedra: 6 + more, hierro: 4 + more } }
 
-    hire(site)
+    hire(site, n = 1)
     {
-        if(this.vida.peones.length >= MAX_PEONES) return 'Ya tienes toda la gente que puedes manejar'
-        if(this.at(site.id) >= MAX_POR_SITIO) return 'Aquí no caben más'
-        this.vida.peones.push(site.id); this.vida.changed?.(); this.sync(); return null
+        n = Math.min(n, TOPE - this.vida.peones.length); for(let i = 0; i < n; i++) this.vida.peones.push(site.id); this.vida.changed?.(); this.sync(); return null
     }
-    fire(id) { const i = this.vida.peones.lastIndexOf(id); if(i < 0) return; this.vida.peones.splice(i, 1); this.vida.changed?.(); this.sync() }
+    fire(id, n = 1) { while(n-- > 0) { const i = this.vida.peones.lastIndexOf(id); if(i < 0) break; this.vida.peones.splice(i, 1) } this.vida.changed?.(); this.sync() }
     build(site)
     {
         if(!this.at(site.id)) return 'Primero contrata a alguien que lo levante'
@@ -54,19 +53,19 @@ export class Peones
         const want = this.vida.peones, seen = {}
         this.list = want.map((id, i) =>
         {
-            const n = seen[id] = (seen[id] ?? -1) + 1, old = this.list.find(p => p.sitio === id && p.n === n); if(old) return old
+            const n = seen[id] = (seen[id] ?? -1) + 1; if(n >= VISIBLES) return null; const old = this.list.find(p => p.sitio === id && p.n === n); if(old) return old
             const [sexo, avatar, nombre] = LOOKS[i % LOOKS.length], site = this.site(id); if(!site) return null
             const body = new this.gente.Cuerpo(sexo), size = 0.97 + (i % 5) * 0.012; body.size = size
             return { sitio: id, n, nombre, sexo, avatar, body, size, dye: [0, 0, 0, 0], x: site.x, y: site.y, z: site.z, yaw: 0, speed: 0, tool: null, d: 1e9, placed: false, clock: Math.random() * 9 }
         }).filter(Boolean)
         for(const [id, k] of Object.entries(this.vida.campos)) { const s = this.site(id); if(s) this.trabajos.showCamp(s, k) }
-        this.tierras?.sync(); this.ferro?.sync()
+        this.tierras?.sync(); this.ferro?.sync(); this.caminos?.sync(); this.talleres?.sync()
     }
     // dónde le toca trabajar a cada uno
     spot(p, site)
     {
         if(site.tipo === 'mina') return site.puestos[[1, 2, 3, 0][p.n % 4]]; if(site.tipo === 'tala') return site.puestos[(p.n + Math.floor(p.clock / 40)) % site.puestos.length]
-        const k = Math.floor(p.clock / 14), col = ((p.n * 2 + 1) / (MAX_POR_SITIO * 2) - 0.5), row = ((k * 0.37 + p.n * 0.21) % 1) - 0.5
+        const k = Math.floor(p.clock / 14), col = ((p.n * 2 + 1) / (VISIBLES * 2) - 0.5), row = ((k * 0.37 + p.n * 0.21) % 1) - 0.5
         return { x: site.x + col * (site.w - 3), z: site.z + row * (site.d - 3), rot: p.n % 2 ? Math.PI / 2 : -Math.PI / 2 }
     }
     hours(site) { return !this.far(site) || this.camped(site.id) ? [6.5, 19.5] : [8.5, 17.5] }
@@ -74,7 +73,9 @@ export class Peones
     // el reloj de la partida: turnos cumplidos, cobros y obra del campamento
     clockTo(hour)
     {
-        this.tierras?.clockTo(hour); this.ferro?.clockTo(hour); const was = this.hour; this.hour = hour; if(was === null || !this.trabajos.ready) return
+        // un salto largo (dormir) se reparte en cuartos de hora: el material que llega se va refinando y gastando sobre la marcha
+        if(this.hour !== null && !this.leap) { const jump = (hour - this.hour + 24) % 24; if(jump > 0.3 && jump <= 13) { this.leap = true; for(let h = this.hour, left = jump; left > 0.25; left -= 0.25) { h = (h + 0.25) % 24; this.clockTo(h) } this.leap = false } }
+        this.tierras?.clockTo(hour); this.ferro?.clockTo(hour); this.caminos?.clockTo(hour); this.talleres?.clockTo(hour); const was = this.hour; this.hour = hour; if(was === null || !this.trabajos.ready) return
         const passed = (hour - was + 24) % 24; if(passed <= 0 || passed > 13) return
         let sold = 0, paid = 0; const sent = {}
         for(let left = passed, h = was; left > 1e-6; )
@@ -84,17 +85,17 @@ export class Peones
             {
                 const site = this.site(id); if(!site) continue; const [a, b] = this.hours(site); if(h < a || h > b) continue
                 const n = this.at(id), camp = this.vida.campos[id]
-                if(camp !== undefined && camp < 1) { this.vida.campos[id] = Math.min(1, camp + step * n / BUILD_HOURS); this.trabajos.showCamp(site, this.vida.campos[id]); if(this.vida.campos[id] >= 1) this.onPay?.(`¡Campamento listo en ${site.nombre}!`) }
+                if(camp !== undefined && camp < 1) { this.vida.campos[id] = Math.min(1, camp + step * rinde(n) / BUILD_HOURS); this.trabajos.showCamp(site, this.vida.campos[id]); if(this.vida.campos[id] >= 1) this.onPay?.(`¡Campamento listo en ${site.nombre}!`) }
                 const key = id; (this.shift ??= {})[key] = (this.shift[key] ?? 0) + step
-                while(this.shift[key] >= TURNO - 1e-6) { this.shift[key] -= TURNO; if(this.sends(site) && this.vida.dinero + sold - paid >= n * JORNAL) { for(const [m, q] of Object.entries(this.load(site))) { this.vida.acopio[m] += q * n; sent[m] = (sent[m] ?? 0) + q * n } paid += n * JORNAL; continue } const [lo, hi] = this.yields(site); for(let i = 0; i < n; i++) { sold += lo + Math.floor(Math.random() * (hi - lo + 1)); paid += JORNAL } }
+                while(this.shift[key] >= TURNO - 1e-6) { this.shift[key] -= TURNO; const eff = rinde(n) / n; if(this.sends(site) && this.vida.dinero + sold - paid >= n * JORNAL) { for(const [m, q] of Object.entries(this.load(site))) { const got = Math.round(q * n * eff); this.vida.acopio[m] += got; sent[m] = (sent[m] ?? 0) + got } paid += n * JORNAL; continue } const [lo, hi] = this.yields(site); for(let i = 0; i < n; i++) { sold += eff * (lo + Math.floor(Math.random() * (hi - lo + 1))); paid += JORNAL } }
             }
         }
-        if(sold || paid) { this.vida.dinero = Math.max(0, this.vida.dinero + sold - paid); this.vida.changed?.(); const goods = Object.entries(sent).map(([m, n]) => `${n} de ${m}`).join(', '); this.onPay?.(goods ? `Al ferrocarril: ${goods} · ${sold ? `ventas ${sold} $ · ` : ''}jornales ${paid} $` : `Tus peones traen ${sold} $ · jornales ${paid} $ · ganas ${sold - paid} $`) }
+        sold = Math.round(sold); if(sold || paid) { this.vida.dinero = Math.max(0, this.vida.dinero + sold - paid); this.vida.changed?.(); const goods = Object.entries(sent).map(([m, n]) => `${n} de ${m}`).join(', '); if(this.leap) return; this.onPay?.(goods ? `Al almacén: ${goods} · ${sold ? `ventas ${sold} $ · ` : ''}jornales ${paid} $` : `Tus peones traen ${sold} $ · jornales ${paid} $ · ganas ${sold - paid} $`) }
     }
 
     update(dt, eye, seen, hour)
     {
-        this.tierras?.update(dt, eye, seen, hour); this.ferro?.update(dt, eye, seen, hour)
+        this.tierras?.update(dt, eye, seen, hour); this.ferro?.update(dt, eye, seen, hour); this.caminos?.update(dt, eye, seen, hour); this.talleres?.update(dt, eye, seen, hour)
         for(const p of this.list)
         {
             const site = this.site(p.sitio); p.d = Math.hypot(site.x - eye.x, site.z - eye.z)

@@ -176,6 +176,12 @@ export const PARCELAS = [
     { id: 'viento2', nombre: 'Viento Oeste', donde: 'en las praderas de Westwind', x: -1073, z: -1112, ver: [-1098, -1084], precio: 130, tren: 8 }, { id: 'garza', nombre: 'La Garza', donde: 'en Heron Swamp, junto a La Ciénaga', x: -1243, z: -211, ver: [-1272, -238], precio: 150, tren: 9 },
 ].map(p => ({ ...p, rot: Math.atan2(p.ver[0] - p.x, p.ver[1] - p.z) }))
 
+// Los Talleres: los cuatro solares donde el jugador levanta su cantería, aserradero, horno y fragua (world/Talleres.js), alrededor de un patio
+export const PATIO_TALLERES = { x: -96, z: -26 }
+export const TALLERES = [
+    { id: 'canteria', x: -109, z: -38, ver: [-96, -26] }, { id: 'aserradero', x: -83, z: -39, ver: [-88, -26] }, { id: 'horno', x: -109, z: -13, ver: [-98, -26] }, { id: 'fragua', x: -84, z: -13, ver: [-94, -26] },
+].map(p => ({ ...p, rot: Math.atan2(p.ver[0] - p.x, p.ver[1] - p.z) }))
+
 // Castillo en ruinas sobre el lago
 export const CASTLE = { x: 249, z: -66, w: 34, d: 28 }
 // Embarcadero del lago: desde la orilla oeste hacia dentro

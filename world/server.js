@@ -114,16 +114,23 @@ function living(d)
 {
     const bad = () => new Fail(400, 'Datos no válidos.'), num = (v, hi) => { if(typeof v !== 'number' || !(v >= 0 && v <= hi)) throw bad(); return v }, word = (v) => { if(typeof v !== 'string' || !/^[a-z0-9_]{1,24}$/.test(v)) throw bad(); return v }
     if(!d || typeof d !== 'object' || (d.peones && !Array.isArray(d.peones))) throw bad()
-    const out = { d: num(d.d, 1e7), s: num(d.s, 100), h: num(d.h, 100), e: num(d.e, 100), f: num(d.f, 100), c: num(d.c, 100), bolsa: {}, peones: (d.peones ?? []).slice(0, 12).map(word), campos: {} }
+    const out = { d: num(d.d, 1e7), s: num(d.s, 100), h: num(d.h, 100), e: num(d.e, 100), f: num(d.f, 100), c: num(d.c, 100), bolsa: {}, peones: (d.peones ?? []).slice(0, 999).map(word), campos: {} }
+    const many = (o, most, hi) => Object.fromEntries(Object.entries(o).slice(0, most).map(([k, v]) => [word(k), num(v, hi)]))
+    if(d.tajos) out.tajos = many(d.tajos, 60, 999)
     for(const [k, v] of Object.entries(d.bolsa ?? {}).slice(0, 30)) out.bolsa[word(k)] = num(v, 9999)
     for(const [k, v] of Object.entries(d.campos ?? {}).slice(0, 60)) out.campos[word(k)] = num(v, 1)
     // casas, campos propios y arcón
-    if(d.parcelas) { out.parcelas = {}; for(const [k, v] of Object.entries(d.parcelas).slice(0, 40)) { if(!Array.isArray(v) || v.length !== 5) throw bad(); out.parcelas[word(k)] = [v[0] === -1 ? -1 : num(v[0], 9), num(v[1], 20), num(v[2], 1), num(v[3], 12), num(v[4], 1)] } }
+    if(d.parcelas) { out.parcelas = {}; for(const [k, v] of Object.entries(d.parcelas).slice(0, 40)) { if(!Array.isArray(v) || v.length !== 5) throw bad(); out.parcelas[word(k)] = [v[0] === -1 ? -1 : num(v[0], 9), num(v[1], 20), num(v[2], 1), num(v[3], 999), num(v[4], 1)] } }
     if(d.fincas) { out.fincas = {}; for(const [k, v] of Object.entries(d.fincas).slice(0, 60)) out.fincas[word(k)] = num(v, 9999) }
     if(d.arcon) { out.arcon = {}; for(const [k, v] of Object.entries(d.arcon).slice(0, 40)) out.arcon[word(k)] = num(v, 9999) }
     // el Gran Ferrocarril: obra de cada tramo, almacén y si los peones mandan allí lo que sacan
-    if(d.tramos) { out.tramos = {}; for(const [k, v] of Object.entries(d.tramos).slice(0, 10)) { if(!/^\d$/.test(k) || !Array.isArray(v) || v.length !== 4) throw bad(); out.tramos[k] = [num(v[0], 1), num(v[1], 10), num(v[2], 3), num(v[3], 1)] } }
-    if(d.acopio) { out.acopio = {}; for(const k of ['piedra', 'madera', 'hierro']) out.acopio[k] = num(d.acopio[k] ?? 0, 99999) }
+    if(d.tramos) { out.tramos = {}; for(const [k, v] of Object.entries(d.tramos).slice(0, 10)) { if(!/^\d$/.test(k) || !Array.isArray(v) || v.length !== 4) throw bad(); out.tramos[k] = [num(v[0], 1), num(v[1], 999), num(v[2], 3), num(v[3], 1)] } }
+    if(d.acopio) out.acopio = many(d.acopio, 20, 999999)
+    // caminos: el firme de cada trozo («12x3,40x0»), las obras en marcha, los talleres y sus oficiales
+    if(d.caminos) { out.caminos = {}; for(const [k, v] of Object.entries(d.caminos).slice(0, 200)) { if(typeof v !== 'string' || v.length > 1500 || !/^\d{1,4}x[0-3](,\d{1,4}x[0-3])*$/.test(v)) throw bad(); out.caminos[word(k)] = v } }
+    if(d.obras) { if(!Array.isArray(d.obras)) throw bad(); out.obras = d.obras.slice(0, 60).map(o => { if(!Array.isArray(o) || o.length !== 6) throw bad(); return o.map(v => num(v, 999)) }) }
+    if(d.talleres) { out.talleres = {}; for(const [k, v] of Object.entries(d.talleres).slice(0, 8)) { if(!Array.isArray(v) || v.length !== 2) throw bad(); out.talleres[word(k)] = [num(v[0], 1), num(v[1], 999)] } }
+    if(d.oficiales) out.oficiales = many(d.oficiales, 16, 999)
     if(d.envio !== undefined) out.envio = num(d.envio, 1)
     return out
 }
@@ -170,7 +177,7 @@ const API = {
     'POST /api/salir': async (req, res) => { await body(req); const t = tokenOf(req); if(t) Q.close.run(mark(t)); res.setHeader('Set-Cookie', cookie('', 0)); return { nombre: null } },
     'POST /api/sitio': async (req, res) =>
     {
-        const data = await body(req, 8192), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
+        const data = await body(req, 32768), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
         spend('sitio ' + me.id, 120, 60e3); Q.place.run(place(data), me.id); return { bien: true }
     },
     'POST /api/gente': async (req, res) =>

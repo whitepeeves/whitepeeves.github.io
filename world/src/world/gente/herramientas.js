@@ -52,7 +52,7 @@ export function apero(name, material)
     const g = mergeGeometries(MAKE[name]().map(q => { for(const a of Object.keys(q.attributes)) if(!/^(position|normal|color)$/.test(a)) q.deleteAttribute(a); return q })), m = new THREE.Mesh(g, material)
     m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.noShelter = true; m.userData.live = true; return m
 }
-const CAP = 12, A = new THREE.Vector3(), B = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4(), N = new THREE.Matrix4(), S = new THREE.Vector3(1, 1, 1), t0 = [0, 0, 0], t1 = [0, 0, 0]
+const CAP = 40, A = new THREE.Vector3(), B = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4(), N = new THREE.Matrix4(), S = new THREE.Vector3(1, 1, 1), t0 = [0, 0, 0], t1 = [0, 0, 0]
 
 export class Herramientas
 {

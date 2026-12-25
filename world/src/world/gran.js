@@ -65,6 +65,6 @@ export function via(s, lado, out = {}) { eje(s, out); const o = aparta(s) * lado
 export const PISTAS = [1, -1].map(lado => { const l = TRAZA.map((_, i) => { const p = via(i, lado); return new THREE.Vector3(p.x, 0, p.z) }); l.open = true; return l })
 
 // ── lo que pide cada metro de vía y lo que cuesta
-export const MATERIAL = { piedra: 0.26, madera: 0.32, hierro: 0.15 }, PRECIO_OBRA = { piedra: 1, madera: 1, hierro: 3 }, PERMISO = 80, MAX_CUADRILLA = 10, BILLETES = 30
+export const MATERIAL = { grava: 0.4, viga: 0.22, carril: 0.08, clavos: 0.5 }, PERMISO = 80, BILLETES = 30 // balasto, traviesas, carril y escarpias
 export const pedido = (t) => Object.fromEntries(Object.entries(MATERIAL).map(([k, v]) => [k, Math.round(t.largo * v)]))
 export const turnosDe = (t) => Math.round(t.largo * 0.09)

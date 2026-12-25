@@ -79,11 +79,11 @@ export class Player
         if(y > -0.7 && this.onJetty(x, z)) return 0.34
         const bridge = this.puentes?.floorAt(x, z, y); if(bridge != null) return bridge
         const deck = this.lands?.deck(x, z); if(deck != null && y > -0.35) return deck
-        const wild = wildGround(x, z, y); if(wild != null) return wild + (wild > 0.021 ? this.snow?.footing(x, z, wild) ?? 0 : 0)
+        const wild = wildGround(x, z, y), paved = y > -0.6 ? this.caminos?.lift(x, z) ?? 0 : 0; if(wild != null) return wild + paved + (wild > 0.021 ? this.snow?.footing(x, z, wild) ?? 0 : 0)
         const high = avenueHeight(x, z)
         // sobre la nieve apretada se pisa algo más alto que el suelo
         if(high > 0) return high + (this.snow?.footing(x, z, high) ?? 0)
-        return (y > -0.8 ? this.river?.deck(x, z) : null) ?? riverGround(x, z) + (this.snow?.footing(x, z, 0) ?? 0)
+        return (y > -0.8 ? this.river?.deck(x, z) : null) ?? riverGround(x, z) + paved + (this.snow?.footing(x, z, 0) ?? 0)
     }
     onJetty(x, z) { return Math.abs(x - JETTY.x) < JETTY.hw - 0.05 && z > coastZ(JETTY.x) - 4 && z < coastZ(JETTY.x) - 4 + JETTY.length }
 
@@ -565,7 +565,7 @@ export class Player
         this.brushing = brush && now > 0.5
         // la nieve honda frena, y contra la ventisca se avanza peor que a favor
         const snow = this.snow, push = snow?.gust() ?? { x: 0, z: 0 }
-        const max = pace * (this.load ?? 1) * (this.weary ?? 1) * mag * (1 - clamp(this.slope, -0.3, 0.55) * 0.75) * (brush ? 0.55 : 1) * (1 - clamp(depth - 0.15, 0, 1.2) * 0.45) * (this.windup > 0 ? 0.8 : 1)
+        const max = pace * (1 + (this.caminos && this.grounded ? this.caminos.at(p.x, p.z) : 0) * 0.04) * (this.load ?? 1) * (this.weary ?? 1) * mag * (1 - clamp(this.slope, -0.3, 0.55) * 0.75) * (brush ? 0.55 : 1) * (1 - clamp(depth - 0.15, 0, 1.2) * 0.45) * (this.windup > 0 ? 0.8 : 1)
             * (this.mire = damp(this.mire ?? 1, snow && this.grounded ? snow.drag(p.x, p.z, p.y) : 1, 3.5, dt)) * (1 - Math.max(-0.12, -(wish.x * push.x + wish.z * push.z)) * 0.42)
 
         // inercia: acelerar, frenar y girar llevan su tiempo; en el aire apenas se corrige

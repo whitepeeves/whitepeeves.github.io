@@ -1,5 +1,7 @@
 // La vida del jugador: dinero, mochila, salud, hambre, energía, frío y calor. Aquí van las reglas y los números;
 // lo que se ve está en Paneles.js y los sitios del mundo en world/Trabajos.js.
+import { RUTAS, traza, escribe, lee } from '../world/calzada.js'
+
 export const GENERO = {
     piedra: { nombre: 'Piedra', precio: 1, peso: 1, clase: 'mineral', texto: 'Buena para muros y caminos. Pesa lo suyo.' }, cuarzo: { nombre: 'Cuarzo', precio: 3, peso: 0.6, clase: 'mineral', texto: 'Cristales lechosos. Donde hay cuarzo suele haber oro.' }, oro: { nombre: 'Pepita de oro', precio: 9, peso: 0.2, clase: 'mineral', texto: 'Brilla hasta en lo oscuro.' },
     hierro: { nombre: 'Mineral de hierro', precio: 2, peso: 1, clase: 'mineral', texto: 'Hematites roja. Fundida, da carril para el ferrocarril.' }, madera: { nombre: 'Madera', precio: 1, peso: 1.2, clase: 'mineral', texto: 'Troncos rajados. De aquí salen las traviesas.' },
@@ -12,16 +14,41 @@ export const COMIDA = {
 }
 export const UTIL = { farol: { nombre: 'Farol', precio: 8, peso: 0.8, clase: 'util', texto: 'Llevándolo encima ves más en la mina. Con G lo dejas puesto en el suelo.' } }
 export const APEROS = { pico: { nombre: 'Pico', texto: 'Acero forjado y mango de fresno. Para las minas.' }, hacha: { nombre: 'Hacha', texto: 'Para tumbar pinos en las talas.' }, azada: { nombre: 'Azada', texto: 'Para el campo.' }, cana: { nombre: 'Caña de pescar', texto: 'De bambú, con carrete de latón.' } }
-export const COSA = { ...GENERO, ...COMIDA, ...UTIL }
+// lo que sale de los talleres. No se lleva encima: va del taller al almacén de la obra y de ahí al tajo
+export const REFINADO = {
+    grava: { nombre: 'Grava', precio: 1, clase: 'refinado', texto: 'Piedra machacada: balasto para la vía y macadán para los caminos.' }, labrada: { nombre: 'Piedra labrada', precio: 3, clase: 'refinado', texto: 'Adoquines y sillares cortados a cincel.' },
+    viga: { nombre: 'Vigas', precio: 3, clase: 'refinado', texto: 'Madera escuadrada: traviesas y armazón de casas.' }, tabla: { nombre: 'Tablas', precio: 1, clase: 'refinado', texto: 'Tablones de sierra para suelos, paredes y tejados.' }, carbon: { nombre: 'Carbón vegetal', precio: 1, clase: 'refinado', texto: 'Madera cocida bajo tierra. Alimenta el horno y la fragua.' },
+    lingote: { nombre: 'Lingotes', precio: 8, clase: 'refinado', texto: 'Hierro colado en lecho de arena.' }, carril: { nombre: 'Carriles', precio: 10, clase: 'refinado', texto: 'Hierro estirado al rojo, a martillo.' }, clavos: { nombre: 'Clavos y escarpias', precio: 0.5, clase: 'refinado', texto: 'Forjados de uno en uno.' },
+}
+export const COSA = { ...GENERO, ...COMIDA, ...UTIL, ...REFINADO }
+// el almacén de la obra, en el orden en que se enseña, y a cuánto sale comprarlo hecho
+export const CRUDO = ['piedra', 'madera', 'hierro'], ALMACEN = [...CRUDO, ...Object.keys(REFINADO)], PRECIO = { ...Object.fromEntries(Object.entries(REFINADO).map(([k, c]) => [k, c.precio])), piedra: 1, madera: 1, hierro: 3 }
+// los talleres que levanta el jugador, y lo que se hace en cada uno. golpe: lo que sale de cada golpe a mano · turno: lo que hace un oficial en un turno
+export const TALLER = {
+    canteria: { nombre: 'Cantería', texto: 'Un tejadillo con bancos de piedra, para machacar grava y labrar adoquines.', material: { madera: 30, piedra: 20 }, dinero: 0, turnos: 7 }, aserradero: { nombre: 'Aserradero', texto: 'Sierra circular movida por una locomóvil de vapor. Hace vigas y tablas.', material: { madera: 50, piedra: 15 }, dinero: 150, turnos: 11 },
+    horno: { nombre: 'Horno de hierro', texto: 'Un horno alto de piedra y su carbonera: de la madera, carbón; del mineral, lingotes.', material: { piedra: 90, madera: 25 }, dinero: 0, turnos: 13 }, fragua: { nombre: 'Fragua', texto: 'Hogar, fuelle y yunque. Aquí se forjan carriles y clavos.', material: { labrada: 40, viga: 12, tabla: 30 }, dinero: 40, turnos: 11 },
+}
+export const RECETA = {
+    grava: { taller: 'canteria', de: { piedra: 1 }, da: 2, golpe: 2, turno: 24, hacer: 'Machacar grava' }, labrada: { taller: 'canteria', de: { piedra: 1 }, da: 1, golpe: 1, turno: 9, hacer: 'Labrar piedra' }, viga: { taller: 'aserradero', de: { madera: 1 }, da: 1, golpe: 1, turno: 9, hacer: 'Serrar vigas' }, tabla: { taller: 'aserradero', de: { madera: 1 }, da: 3, golpe: 3, turno: 27, hacer: 'Serrar tablas' },
+    carbon: { taller: 'horno', de: { madera: 2 }, da: 3, golpe: 3, turno: 27, hacer: 'Hacer carbón' }, lingote: { taller: 'horno', de: { hierro: 2, carbon: 2 }, da: 1, golpe: 1, turno: 5, hacer: 'Fundir lingotes' }, carril: { taller: 'fragua', de: { lingote: 1, carbon: 1 }, da: 1, golpe: 1, turno: 5, hacer: 'Forjar carril' }, clavos: { taller: 'fragua', de: { lingote: 1, carbon: 1 }, da: 24, golpe: 12, turno: 72, hacer: 'Forjar clavos' },
+}
+// una cuadrilla rinde según sus manos hasta ocho; de ahí en adelante se estorban y cada uno rinde menos (pero cobra igual)
+export const rinde = (n) => n <= 8 ? n : 8 + (n - 8) * 0.65
+// gasta `need` × k de material y `wage` de dinero, o devuelve el nombre de lo que falta
+export function gastar(v, need, k = 1, wage = 0)
+{
+    if(v.dinero < wage) return 'dinero para los jornales'; for(const [m, q] of Object.entries(need)) if((v.acopio[m] ?? 0) < q * k - 1e-9) return COSA[m].nombre.toLowerCase()
+    v.dinero -= wage; for(const [m, q] of Object.entries(need)) v.acopio[m] = Math.max(0, v.acopio[m] - q * k); return null
+}
 // orden de los dibujos en tex/vida_iconos.webp (blender/iconos_vida.py)
-export const ICONOS = 'piedra cuarzo oro trigo maiz pipas lavanda pescado hortaliza uvas manzana pan queso estofado cantimplora farol pico azada cana madera hierro'.split(' ')
+export const ICONOS = 'piedra cuarzo oro trigo maiz pipas lavanda pescado hortaliza uvas manzana pan queso estofado cantimplora farol pico azada cana madera hierro grava labrada viga tabla carbon lingote carril clavos hacha'.split(' ')
 export const AGUANTE = 40 // kilos que caben en la mochila
 export const PRECIO_ROPA = { cabeza: 25, cuello: 10, camisa: 20, chaleco: 30, abrigo: 70, manos: 18, cinto: 25, pantalon: 30, zahones: 45, botas: 40, mochila: 50 }
 // peones: cobran JORNAL por cada turno de trabajo (TURNO horas de juego) y lo que sacan vale siempre algo más
-export const JORNAL = 10, TURNO = 2, MAX_POR_SITIO = 4, MAX_PEONES = 12, COSTE_CAMPO = 60
+export const JORNAL = 10, TURNO = 2, COSTE_CAMPO = 60, TOPE = 999 // sin límite de gente: el tope es solo para que nadie escriba un número imposible
 
-// casas que se pueden encargar: materiales al contado y, luego, jornales según avanza la obra (turnos: los que hacen falta en total)
-export const CASAS = [{ nombre: 'Cabaña', texto: 'De tablas, con lumbre y cama. Para empezar.', materiales: 90, turnos: 12, alquiler: 8 }, { nombre: 'Casa', texto: 'Más ancha, con ventanas a los cuatro lados.', materiales: 220, turnos: 24, alquiler: 16 }, { nombre: 'Casona', texto: 'De piedra, con piso arriba y escalera.', materiales: 520, turnos: 48, alquiler: 34 }]
+// casas que se pueden levantar: el material sale del almacén según avanza la obra, y los jornales igual (turnos: los que hacen falta en total)
+export const CASAS = [{ nombre: 'Cabaña', texto: 'De tablas, con lumbre y cama. Para empezar.', material: { piedra: 20, viga: 24, tabla: 60, clavos: 60 }, turnos: 12, alquiler: 8 }, { nombre: 'Casa', texto: 'Más ancha, con ventanas a los cuatro lados.', material: { piedra: 35, viga: 45, tabla: 130, clavos: 140 }, turnos: 24, alquiler: 16 }, { nombre: 'Casona', texto: 'De piedra, con piso arriba y escalera.', material: { labrada: 160, viga: 60, tabla: 110, clavos: 160 }, turnos: 48, alquiler: 34 }]
 export const ARCON = 300 // kilos que caben en el arcón de cada casa (es el mismo para todas)
 const VALOR = { wheat: 2, corn: 2, sunflower: 2, lavender: 3, vine: 3, orchard: 2, garden: 2 }
 export const granero = (f) => Math.round(f.w * f.d / 18) // lo que da un campo propio cada día
@@ -38,22 +65,23 @@ export class Vida
 {
     constructor()
     {
-        this.reset()
+        traza(); this.reset()
         try { this.restore(JSON.parse(localStorage.getItem(KEY) ?? 'null')); this.mine(JSON.parse(localStorage.getItem(KEY + '.minas') ?? 'null')) } catch { /* sin almacenamiento */ }
     }
     reset()
     {
         this.dinero = 20; this.salud = 100; this.comida = 80; this.energia = 100; this.frio = 0; this.calor = 0
         this.bolsa = { pan: 2, farol: 1 }; this.peones = []; this.campos = {}; this.aviso = {}; this.minas = {}; this.faroles = {}
-        this.tramos = {}; this.acopio = { piedra: 0, madera: 0, hierro: 0 }; this.envio = false // el Gran Ferrocarril (world/Ferrocarril.js): obra de cada tramo, almacén, y si los peones mandan allí lo que sacan
+        this.tramos = {}; this.acopio = Object.fromEntries(ALMACEN.map(k => [k, 0])); this.caminos = {}; this.obras = []; this.talleres = {}; this.oficiales = {}; this.envio = false // el Gran Ferrocarril (world/Ferrocarril.js): obra de cada tramo, almacén, y si los peones mandan allí lo que sacan
         this.parcelas = {}; this.fincas = {}; this.arcon = {} // { parcela: [modelo (−1, solo tierra), colores, obra 0..1, albañiles, alquilada] }, { campo: cosecha lista }
     }
     data()
     {
         const r = (v) => Math.round(v)
-        return { d: r(this.dinero), s: r(this.salud), h: r(this.comida), e: r(this.energia), f: r(this.frio), c: r(this.calor), bolsa: { ...this.bolsa }, peones: [...this.peones], campos: Object.fromEntries(Object.entries(this.campos).map(([k, v]) => [k, Math.round(v * 100) / 100])),
+        return { d: r(this.dinero), s: r(this.salud), h: r(this.comida), e: r(this.energia), f: r(this.frio), c: r(this.calor), bolsa: { ...this.bolsa }, peones: [], tajos: this.peones.reduce((o, k) => { o[k] = (o[k] ?? 0) + 1; return o }, {}), campos: Object.fromEntries(Object.entries(this.campos).map(([k, v]) => [k, Math.round(v * 100) / 100])),
             parcelas: Object.fromEntries(Object.entries(this.parcelas).map(([k, p]) => [k, p.map((v, i) => i === 2 ? Math.round(v * 1e4) / 1e4 : v)])), fincas: Object.fromEntries(Object.entries(this.fincas).map(([k, v]) => [k, Math.round(v * 10) / 10])), arcon: { ...this.arcon },
-            tramos: Object.fromEntries(Object.entries(this.tramos).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1], p[2], p[3]]])), acopio: Object.fromEntries(Object.entries(this.acopio).map(([k, v]) => [k, Math.round(v * 100) / 100])), envio: this.envio ? 1 : 0 }
+            tramos: Object.fromEntries(Object.entries(this.tramos).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1], p[2], p[3]]])), acopio: Object.fromEntries(Object.entries(this.acopio).map(([k, v]) => [k, Math.round(v * 100) / 100])), envio: this.envio ? 1 : 0,
+            caminos: Object.fromEntries(Object.entries(this.caminos).filter(([, l]) => l.some(v => v)).map(([k, l]) => [k, escribe(l)])), obras: this.obras.map(o => [o.k, o.i, Math.round(o.p * 100) / 100, o.to, o.dir > 0 ? 1 : 0, o.n]), talleres: Object.fromEntries(Object.entries(this.talleres).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1]]])), oficiales: { ...this.oficiales } }
     }
     restore(d)
     {
@@ -61,14 +89,19 @@ export class Vida
         const n = (v, b) => Number.isFinite(v) ? v : b
         this.dinero = clamp(n(d.d, this.dinero), 0, 1e7); this.salud = clamp(n(d.s, this.salud), 5); this.comida = clamp(n(d.h, this.comida)); this.energia = clamp(n(d.e, this.energia)); this.frio = clamp(n(d.f, 0)); this.calor = clamp(n(d.c, 0))
         if(d.bolsa) { this.bolsa = {}; for(const [k, v] of Object.entries(d.bolsa)) if(COSA[k] && v > 0) this.bolsa[k] = Math.min(9999, v | 0) }
-        if(Array.isArray(d.peones)) this.peones = d.peones.filter(k => typeof k === 'string').slice(0, MAX_PEONES)
+        if(Array.isArray(d.peones)) this.peones = d.peones.filter(k => typeof k === 'string').slice(0, TOPE)
+        if(d.tajos) this.peones = Object.entries(d.tajos).flatMap(([k, n]) => Array(clamp(n | 0, 0, TOPE)).fill(k)).slice(0, TOPE)
         if(d.campos) { this.campos = {}; for(const [k, v] of Object.entries(d.campos)) this.campos[k] = clamp(+v || 0, 0, 1) }
-        if(d.parcelas) { this.parcelas = {}; for(const [k, p] of Object.entries(d.parcelas)) if(Array.isArray(p) && p.length === 5 && p.every(Number.isFinite)) this.parcelas[k] = [clamp(p[0] | 0, -1, 2), clamp(p[1] | 0, 0, 5), clamp(p[2], 0, 1), clamp(p[3] | 0, 0, 6), p[4] ? 1 : 0] }
+        if(d.parcelas) { this.parcelas = {}; for(const [k, p] of Object.entries(d.parcelas)) if(Array.isArray(p) && p.length === 5 && p.every(Number.isFinite)) this.parcelas[k] = [clamp(p[0] | 0, -1, 2), clamp(p[1] | 0, 0, 5), clamp(p[2], 0, 1), clamp(p[3] | 0, 0, TOPE), p[4] ? 1 : 0] }
         if(d.fincas) { this.fincas = {}; for(const [k, v] of Object.entries(d.fincas)) this.fincas[k] = clamp(+v || 0, 0, 999) }
         if(d.arcon) { this.arcon = {}; for(const [k, v] of Object.entries(d.arcon)) if(COSA[k] && v > 0) this.arcon[k] = Math.min(9999, v | 0) }
-        if(d.tramos) { this.tramos = {}; for(const [k, p] of Object.entries(d.tramos)) if(/^\d$/.test(k) && Array.isArray(p) && p.length === 4 && p.every(Number.isFinite)) this.tramos[k] = [clamp(p[0], 0, 1), clamp(p[1] | 0, 0, 10), clamp(p[2] | 0, 0, 3), p[3] ? 1 : 0] }
-        if(d.acopio) for(const k of Object.keys(this.acopio)) this.acopio[k] = clamp(+d.acopio[k] || 0, 0, 99999)
+        if(d.tramos) { this.tramos = {}; for(const [k, p] of Object.entries(d.tramos)) if(/^\d$/.test(k) && Array.isArray(p) && p.length === 4 && p.every(Number.isFinite)) this.tramos[k] = [clamp(p[0], 0, 1), clamp(p[1] | 0, 0, TOPE), clamp(p[2] | 0, 0, 3), p[3] ? 1 : 0] }
+        if(d.acopio) for(const k of Object.keys(this.acopio)) this.acopio[k] = clamp(+d.acopio[k] || 0, 0, 999999)
         if(d.envio !== undefined) this.envio = !!d.envio
+        if(d.caminos) { this.caminos = {}; for(const r of RUTAS) { const l = d.caminos[r.id] && lee(d.caminos[r.id], r.trozos); if(l) this.caminos[r.id] = l } }
+        if(Array.isArray(d.obras)) this.obras = d.obras.filter(o => Array.isArray(o) && o.length === 6 && o.every(Number.isFinite) && RUTAS[o[0]] && o[1] >= 0 && o[1] < RUTAS[o[0]].trozos && (this.caminos[RUTAS[o[0]].id]?.[o[1]] ?? 0) < 3).map(([k, i, p, to, dir, n]) => ({ k, i: i | 0, p: clamp(p, 0, 9), to: clamp(to | 0, 1, 3), dir: dir ? 1 : -1, n: clamp(n | 0, 0, TOPE) }))
+        if(d.talleres) { this.talleres = {}; for(const [k, p] of Object.entries(d.talleres)) if(TALLER[k] && Array.isArray(p)) this.talleres[k] = [clamp(+p[0] || 0, 0, 1), clamp(p[1] | 0, 0, TOPE)] }
+        if(d.oficiales) { this.oficiales = {}; for(const [k, n] of Object.entries(d.oficiales)) if(RECETA[k] && n > 0) this.oficiales[k] = clamp(n | 0, 0, TOPE) }
         this.changed?.()
     }
     // lo excavado va aparte: ocupa más y cambia menos
@@ -81,7 +114,7 @@ export class Vida
     // vaciar el mineral en una vagoneta: se vende solo, un poco más barato
     cart() { if(this.envio) this.send(); let got = 0; for(const id of ['piedra', 'cuarzo', 'oro', 'hierro']) got += this.sell(id); const fee = Math.floor(got * 0.1); this.dinero -= fee; this.changed?.(); return got - fee }
     // piedra, madera y hierro de la mochila, al almacén del ferrocarril
-    send() { let all = 0; for(const id of Object.keys(this.acopio)) { const n = this.bolsa[id] ?? 0; if(n && this.take(id, n)) { this.acopio[id] += n; all += n } } if(all) this.changed?.(); return all }
+    send() { let all = 0; for(const id of CRUDO) { const n = this.bolsa[id] ?? 0; if(n && this.take(id, n)) { this.acopio[id] += n; all += n } } if(all) this.changed?.(); return all }
     add(id, n = 1) { if(this.peso + COSA[id].peso * n > AGUANTE) return false; this.bolsa[id] = Math.min(9999, (this.bolsa[id] ?? 0) + n); this.changed?.(); return true }
     take(id, n = 1) { if((this.bolsa[id] ?? 0) < n) return false; this.bolsa[id] -= n; if(!this.bolsa[id]) delete this.bolsa[id]; this.changed?.(); return true }
     // el arcón de casa

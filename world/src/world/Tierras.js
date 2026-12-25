@@ -8,7 +8,7 @@ import { cull } from './Chunks.js'
 import { PARCELAS } from '../config.js'
 import { MODELOS, TONES } from './gente/obra.js'
 import { caminar } from './gente/Peones.js'
-import { CASAS, JORNAL, TURNO, precioFinca, granero } from '../game/Vida.js'
+import { CASAS, JORNAL, TURNO, TOPE, rinde, gastar, precioFinca, granero } from '../game/Vida.js'
 
 const CUADRILLA = [['m', 'Construction_Male_06', 'Higinio'], ['m', 'Construction_Male_04', 'Santos'], ['f', 'Female_Adult_04', 'Brígida'], ['m', 'Construction_Male_02', 'Venancio'], ['m', 'Construction_Male_03', 'Isidro'], ['m', 'Wood_Male_01', 'Lope']]
 const R = (a, b) => a + Math.random() * (b - a), pick = (l) => l[Math.floor(Math.random() * l.length)]
@@ -86,14 +86,14 @@ export class Tierras
     buyLot(id) { const l = this.lot(id), v = this.vida; if(v.parcelas[id]) return null; if(!this.served(l)) return 'Hasta que llegue el tren no se vende'; if(!v.pay(l.precio)) return 'No te llega el dinero'; v.parcelas[id] = [-1, 0, 0, 0, 0]; v.changed?.(); this.sync(); this.onNews?.('parcela', l); return `${l.nombre} ya es tuya` }
     order(id, tipo, tono, n)
     {
-        const p = this.vida.parcelas[id], c = CASAS[tipo]; if(!p || p[0] >= 0) return null; if(!this.vida.pay(c.materiales)) return `Hacen falta ${c.materiales} $ de materiales`
-        Object.assign(p, [tipo, tono, 0.004, n, 0]); this.vida.changed?.(); this.sync(); this.onNews?.('obra', this.lot(id)); return 'Trato hecho. La cuadrilla ya viene con las herramientas'
+        const p = this.vida.parcelas[id]; if(!p || p[0] >= 0) return null
+        Object.assign(p, [tipo, tono, 0.004, n, 0]); this.vida.changed?.(); this.sync(); this.onNews?.('obra', this.lot(id)); return n ? 'Trato hecho. La cuadrilla ya viene con las herramientas' : 'El solar está replanteado: acércate y ponte a construir'
     }
-    crewOf(id, n) { const p = this.vida.parcelas[id]; if(p) { p[3] = Math.max(0, Math.min(CUADRILLA.length, n)); this.vida.changed?.() } }
+    crewOf(id, n) { const p = this.vida.parcelas[id]; if(p) { p[3] = Math.max(0, Math.min(TOPE, n)); this.vida.changed?.() } }
     buyFarm(site) { const v = this.vida, cost = precioFinca(site); if(v.fincas[site.id] !== undefined) return null; if(!v.pay(cost)) return 'No te llega el dinero'; v.fincas[site.id] = 0; v.changed?.(); this.sync(); this.onNews?.('finca', site); return `Has comprado: ${site.nombre.toLowerCase()}` }
     get busy() { return this.lots.filter(l => { const p = this.vida.parcelas[l.id]; return p && p[0] >= 0 && p[2] < 1 }) }
     // horas de trabajo que le quedan a una obra
-    left(id) { const p = this.vida.parcelas[id]; return p && p[3] ? (1 - p[2]) * CASAS[p[0]].turnos * TURNO / p[3] : Infinity }
+    left(id) { const p = this.vida.parcelas[id]; return p && p[3] ? (1 - p[2]) * CASAS[p[0]].turnos * TURNO / rinde(p[3]) : Infinity }
 
     // ── el reloj: avanzan las obras, se pagan los jornales, maduran las cosechas y llegan los alquileres
     clockTo(hour)
@@ -107,13 +107,17 @@ export class Tierras
             for(let left = passed, h = was; left > 1e-6 && p[2] < 1; )
             {
                 const step = Math.min(0.1, left); left -= step; h = (h + step) % 24; if(h < HORAS[0] || h > HORAS[1] || !p[3]) continue
-                const wage = step / TURNO * JORNAL * p[3]; if(v.dinero < wage) { if(!l.broke) this.onPay?.(`Los albañiles de ${l.nombre} paran: no hay para los jornales`); l.broke = true; break } l.broke = false
-                v.dinero -= wage; paid += wage; p[2] = Math.min(1, p[2] + step * p[3] / (C.turnos * TURNO))
+                const wage = step / TURNO * JORNAL * p[3], dp = Math.min(1 - p[2], step * rinde(p[3]) / (C.turnos * TURNO)), no = gastar(v, C.material, dp, wage); if(no) { if(l.broke !== no) this.onPay?.(`Los albañiles de ${l.nombre} paran: falta ${no}`); l.broke = no; break } l.broke = null
+                paid += wage; p[2] = Math.min(1, p[2] + dp)
             }
             if(paid) { v.changed?.(); l.wages = (l.wages ?? 0) + paid }
-            this.gente.obra.show(l.id, p[2]); if(p[2] >= 1) { this.sync(); v.save(); this.onNews?.('casa', l); this.onPay?.(`¡Tu ${C.nombre.toLowerCase()} de ${l.nombre} está terminada! Pasa, que es tuya`); this.gente.obra.changed++ }
+            this.gente.obra.show(l.id, p[2]); if(p[2] >= 1) this.finish(l)
         }
     }
+    finish(l) { const C = CASAS[this.vida.parcelas[l.id][0]], v = this.vida; this.sync(); v.save(); this.onNews?.('casa', l); this.onPay?.(`¡Tu ${C.nombre.toLowerCase()} de ${l.nombre} está terminada! Pasa, que es tuya`); this.gente.obra.changed++ }
+    // el jugador, con el martillo en la mano
+    workAt(p) { return this.ready ? this.busy.find(l => Math.hypot(l.x - p.x, l.z - p.z) < 8.2 && Math.abs(l.y - p.y) < 2) ?? null : null }
+    hit(l) { const p = this.vida.parcelas[l.id], C = CASAS[p[0]], no = gastar(this.vida, C.material, Math.min(1 - p[2], 0.13 / C.turnos), 0); if(no) return no; p[2] = Math.min(1, p[2] + 0.13 / C.turnos); this.vida.changed?.(); this.gente.obra.show(l.id, p[2]); if(p[2] >= 1) { this.finish(l); return 'fin' } return null }
 
     // ── lo que se ofrece aquí
     action(open)
@@ -131,8 +135,8 @@ export class Tierras
     team(l)
     {
         let c = this.crews.get(l.id); if(!c) this.crews.set(l.id, c = []); const n = this.vida.parcelas[l.id][3]
-        while(c.length < n) { const [sexo, avatar, nombre] = CUADRILLA[c.length], body = new this.gente.Cuerpo(sexo), size = 0.97 + c.length * 0.011; body.size = size; c.push({ sitio: l.id, albañil: true, id: 'cuadrilla' + c.length, n: c.length, nombre, sexo, avatar, body, size, dye: [0, 0, 0, 0], x: l.x, y: l.y, z: l.z, yaw: 0, speed: 0, tool: null, d: 1e9, placed: false }) }
-        c.length = n; return c
+        while(c.length < Math.min(n, CUADRILLA.length)) { const [sexo, avatar, nombre] = CUADRILLA[c.length], body = new this.gente.Cuerpo(sexo), size = 0.97 + c.length * 0.011; body.size = size; c.push({ sitio: l.id, albañil: true, id: 'cuadrilla' + c.length, n: c.length, nombre, sexo, avatar, body, size, dye: [0, 0, 0, 0], x: l.x, y: l.y, z: l.z, yaw: 0, speed: 0, tool: null, d: 1e9, placed: false }) }
+        c.length = Math.min(n, CUADRILLA.length); return c
     }
     // qué hace cada uno, según por dónde va la casa
     task(p, l, s, k)

@@ -16,13 +16,14 @@ import { SOLARES, LINES } from '../../config.js'
 const TOOL = { cavar: 'azada', cavar2: 'pala', rastrillar: 'rastrillo', clavar: 'martillo', clavar2: 'martillo', pintar: 'brocha', picar: 'cuchillo', serrar: 'sierra' }
 const R = (a, b) => a + Math.random() * (b - a), pick = (l) => l[Math.floor(Math.random() * l.length)], ease = (dt, k) => 1 - Math.exp(-dt * k)
 const SEE = 72, LIVE = 60
+const OBREROS = [['m', 'Construction_Male_02', 'Eladio'], ['m', 'Wood_Male_01', 'Froilán'], ['m', 'Construction_Male_06', 'Celedonio'], ['f', 'Female_Adult_04', 'Tomasa'], ['m', 'Construction_Male_03', 'Bonifacio'], ['m', 'Gardener_Male_01', 'Crispín'], ['m', 'Construction_Male_04', 'Hilario'], ['f', 'Female_Adult_07', 'Dorotea'], ['m', 'Male_Adult_13', 'Policarpo'], ['m', 'Male_Adult_05', 'Venancio'], ['f', 'Female_Adult_02', 'Leocadia'], ['m', 'Delivery_Male_01', 'Rufo']]
 
 export class Gente
 {
     constructor({ scene, colliders, player, interiors, train, vapour, lamps = [] })
     {
         Object.assign(this, { scene, colliders, player, interiors, train, allLamps: lamps }); this.crowd = new Multitud(scene); this.tools = new Herramientas(scene); this.Cuerpo = Cuerpo
-        this.obra = new Obra({ scene, colliders, vapour, interiors }); this.people = []; this.areas = []; this.hour = 12; this.clock = 0; this.most = 26; this.bubbles = []; this.talking = null; this.friend = () => 0
+        this.obra = new Obra({ scene, colliders, vapour, interiors }); this.people = []; this.areas = []; this.hour = 12; this.clock = 0; this.most = 34; this.bubbles = []; this.talking = null; this.friend = () => 0
         this.obra.onDone = (i) => { this.settle(); this.onHouse?.(SOLARES[i], NUEVOS[i]) }
     }
 
@@ -62,6 +63,8 @@ export class Gente
         g.shores = () => this.shores(a)
         return g
     }
+    // un obrero contratado, el número i de su cuadrilla
+    obrero(i, sitio) { const [sexo, avatar, nombre] = OBREROS[i % OBREROS.length], body = new Cuerpo(sexo), size = 0.96 + (i * 7 % 9) * 0.009; body.size = size; return { sitio, id: sitio + i, n: i, nombre, sexo, avatar, body, size, dye: [0, 0, 0, 0], x: 0, y: 0, z: 0, yaw: 0, speed: 0, tool: null, d: 1e9, placed: false } }
     // sitios de la orilla desde los que pescar
     shores(a)
     {

@@ -277,7 +277,7 @@ export class Snow
     at(x, z, y = 0, any = false)
     {
         if(this.sheltered && !any || this.weather.depth < 0.001 && eternal(x, z, y) <= 0 || this.covered(x, z, y)) return 0
-        const flat = Math.max(this.weather.depth * (1 - aridity(x, z)) * (1 - ashes(x, z)), eternal(x, z, y) * 0.24) * (y > 0.3 && !valley(x, z) ? 1 - THREE.MathUtils.smoothstep(slope(x, z, 0.8), 0.85, 1.5) : 1) // en lo empinado no se sostiene
+        const flat = (this.caminos?.at(x, z) ? 0.08 : 1) * Math.max(this.weather.depth * (1 - aridity(x, z)) * (1 - ashes(x, z)), eternal(x, z, y) * 0.24) * (y > 0.3 && !valley(x, z) ? 1 - THREE.MathUtils.smoothstep(slope(x, z, 0.8), 0.85, 1.5) : 1) // en lo empinado no se sostiene
         return y < 2 && this.rails ? this.rails.extra(x, z, flat) : flat
     }
     // casas, porches, tren, puentes, agua y orilla del mar

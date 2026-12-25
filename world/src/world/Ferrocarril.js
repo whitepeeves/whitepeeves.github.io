@@ -16,8 +16,8 @@ import { Apeaderos } from './Apeaderos.js'
 import { Lanzaderas } from './Lanzaderas.js'
 import { caminar } from './gente/Peones.js'
 import { HORAS } from './Tierras.js'
-import { JORNAL, TURNO } from '../game/Vida.js'
-import { ESTACIONES, TRAMOS, LARGO, LADO, PLANO, CAMBIO, PATIO, TRAZA, MATERIAL, PRECIO_OBRA, PERMISO, MAX_CUADRILLA, BILLETES, eje, via, aparta, pedido, turnosDe } from './gran.js'
+import { JORNAL, TURNO, TOPE, rinde, gastar } from '../game/Vida.js'
+import { ESTACIONES, TRAMOS, LARGO, LADO, PLANO, CAMBIO, PATIO, TRAZA, MATERIAL, PERMISO, BILLETES, eje, via, aparta, pedido, turnosDe } from './gran.js'
 
 const GENTE = [['m', 'Construction_Male_04', 'Don Lázaro'], ['m', 'Construction_Male_06', 'Tadeo'], ['m', 'Wood_Male_01', 'Cosme'], ['m', 'Construction_Male_02', 'Gervasio'], ['f', 'Female_Adult_04', 'Rufina'], ['m', 'Construction_Male_03', 'Nicanor'], ['m', 'Gardener_Male_01', 'Blas'], ['m', 'Male_Adult_13', 'Melitón'], ['f', 'Female_Adult_02', 'Petra'], ['m', 'Male_Adult_05', 'Saturio']]
 const VISTA = 360, FIN = TRAMOS.length - 1, COLA = { tie: 16, rail: 36 } // las traviesas van 16 m por detrás del balasto y el carril, 36
@@ -59,12 +59,11 @@ export class Ferrocarril
         const has = (q, bit) => this.state(q) && this.state(q)[2] & bit, yard = (k === 0 || !has(k - 1, 2) ? 1 : 0) | (k === FIN || !has(k + 1, 1) ? 2 : 0), ahead = k === 0 || this.isOpen(k - 1) ? 1 : 0
         this.vida.tramos[k] = [0.002, n, yard, ahead]; this.vida.changed?.(); this.sync(); this.onNews?.('via', t); return `¡Empieza la obra de ${t.a.name} a ${t.b.name}!`
     }
-    crewOf(k, n) { const p = this.state(k); if(p) { p[1] = clamp(n, 0, MAX_CUADRILLA); this.vida.changed?.() } }
+    crewOf(k, n) { const p = this.state(k); if(p) { p[1] = clamp(n, 0, TOPE); this.vida.changed?.() } }
     // horas de trabajo que le quedan
-    left(t) { const p = this.state(t.i); return p?.[1] ? (1 - p[0]) * turnosDe(t) * TURNO / p[1] : Infinity }
+    left(t) { const p = this.state(t.i); return p?.[1] ? (1 - p[0]) * turnosDe(t) * TURNO / rinde(p[1]) : Infinity }
     // lo que aún falta por comprar para acabar las obras en marcha
     lacks() { const out = {}; for(const m of Object.keys(MATERIAL)) out[m] = Math.max(0, Math.ceil(this.works.reduce((s, t) => s + pedido(t)[m] * (1 - this.state(t.i)[0]), 0) - (this.vida.acopio[m] ?? 0))); return out }
-    supply(m, n) { n = Math.max(0, Math.min(n, Math.floor(this.vida.dinero / PRECIO_OBRA[m]))); if(!n || !this.vida.pay(n * PRECIO_OBRA[m])) return 0; this.vida.acopio[m] = (this.vida.acopio[m] ?? 0) + n; this.vida.changed?.(); return n }
     // cuánto del mundo es ya del jugador: vía, parcelas con casa, y campos y minas
     owned() { const v = this.vida, T = this.tierras, km = this.done.reduce((s, t) => s + t.largo, 0) / TRAMOS.reduce((s, t) => s + t.largo, 0), lots = T.lots, homes = lots.filter(l => (v.parcelas[l.id]?.[2] ?? 0) >= 1).length / lots.length, farms = T.signs.filter(s => s.site), land = farms.filter(s => v.fincas[s.id] !== undefined).length / Math.max(1, farms.length); return { via: km, casas: homes, fincas: land, todo: km * 0.5 + homes * 0.25 + land * 0.25 } }
 
@@ -72,8 +71,7 @@ export class Ferrocarril
     push(t, dp, wage)
     {
         const v = this.vida, p = this.state(t.i), need = pedido(t); dp = Math.min(dp, 1 - p[0])
-        const short = v.dinero < wage ? 'dinero' : Object.keys(need).find(m => (v.acopio[m] ?? 0) < need[m] * dp); if(short) return short
-        v.dinero -= wage; for(const m of Object.keys(need)) v.acopio[m] = Math.max(0, v.acopio[m] - need[m] * dp); p[0] = Math.min(1, p[0] + dp); if(1 - p[0] < 1e-6) p[0] = 1; return null
+        const short = gastar(v, need, dp, wage); if(short) return short; p[0] = Math.min(1, p[0] + dp); if(1 - p[0] < 1e-6) p[0] = 1; return null
     }
     clockTo(hour)
     {
@@ -82,8 +80,8 @@ export class Ferrocarril
         for(const t of this.works)
         {
             const p = this.state(t.i), before = p[0], hours = turnosDe(t) * TURNO; let stop = null
-            for(let left = passed, h = was; left > 1e-6 && p[0] < 1; ) { const step = Math.min(0.05, left); left -= step; h = (h + step) % 24; if(h < HORAS[0] || h > HORAS[1] || !p[1]) continue; stop = this.push(t, step * p[1] / hours, step / TURNO * JORNAL * p[1]); if(stop) break }
-            if(stop && t.short !== stop) this.onPay?.(stop === 'dinero' ? `La cuadrilla de ${t.b.name} para: no hay para los jornales` : `La vía a ${t.b.name} se para: falta ${stop}`); t.short = stop
+            for(let left = passed, h = was; left > 1e-6 && p[0] < 1; ) { const step = Math.min(0.05, left); left -= step; h = (h + step) % 24; if(h < HORAS[0] || h > HORAS[1] || !p[1]) continue; stop = this.push(t, step * rinde(p[1]) / hours, step / TURNO * JORNAL * p[1]); if(stop) break }
+            if(stop && t.short !== stop) this.onPay?.(`La vía a ${t.b.name} se para: falta ${stop}`); t.short = stop
             if(p[0] !== before) { v.changed?.(); if(p[0] >= 1) this.finish(t) }
         }
     }
@@ -93,7 +91,7 @@ export class Ferrocarril
         this.onPay?.(all ? '¡Última escarpia! El tren da la vuelta entera al mapa' : `¡Tramo abierto! Ya hay tren de ${t.a.name} a ${t.b.name}`); if(all) { this.vida.dinero += 2500; this.vida.changed?.(); this.onEnd?.() }
     }
     // el jugador, a pico, bateando el balasto
-    hit(t) { const short = this.push(t, 0.3 / t.largo, 0); if(short) return `Falta ${short}: súbelo al almacén desde la mochila (Ferrocarril)`; this.vida.changed?.(); if(this.state(t.i)[0] >= 1) this.finish(t); return null }
+    hit(t) { const short = this.push(t, 0.3 / t.largo, 0); if(short) return short; this.vida.changed?.(); if(this.state(t.i)[0] >= 1) { this.finish(t); return 'fin' } return null }
 
     // ── preparación
     async load()
@@ -239,7 +237,7 @@ export class Ferrocarril
     }
 
     // ── la cuadrilla y sus montones
-    team(t, s) { const n = this.state(t.i)[1]; while(s.crew.length < n) { const [sexo, avatar, nombre] = GENTE[s.crew.length], body = new this.gente.Cuerpo(sexo), size = 0.96 + s.crew.length * 0.009; body.size = size; s.crew.push({ sitio: 'gran' + t.i, id: 'via' + t.i + s.crew.length, n: s.crew.length, nombre, sexo, avatar, body, size, dye: [0, 0, 0, 0], x: 0, y: 0, z: 0, yaw: 0, speed: 0, tool: null, d: 1e9, placed: false }) } s.crew.length = n; return s.crew }
+    team(t, s) { const n = this.state(t.i)[1]; while(s.crew.length < Math.min(n, GENTE.length)) { const [sexo, avatar, nombre] = GENTE[s.crew.length], body = new this.gente.Cuerpo(sexo), size = 0.96 + s.crew.length * 0.009; body.size = size; s.crew.push({ sitio: 'gran' + t.i, id: 'via' + t.i + s.crew.length, n: s.crew.length, nombre, sexo, avatar, body, size, dye: [0, 0, 0, 0], x: 0, y: 0, z: 0, yaw: 0, speed: 0, tool: null, d: 1e9, placed: false }) } s.crew.length = Math.min(n, GENTE.length); return s.crew }
     // punto a u metros de obra y l de lado de la vía 1, mirando hacia donde se diga (0: hacia delante)
     spot(t, u, l, turn = 0) { const [a, b] = this.range(t.i), ahead = this.state(t.i)[3], s = clamp(this.along(t.i, u), a, b), p = eje(s), w = l + aparta(s), k = ahead ? 1 : -1; return { x: p.x - p.tz * w, z: p.z + p.tx * w, rot: Math.atan2(p.tx * k, p.tz * k) + turn } }
     task(t, p)

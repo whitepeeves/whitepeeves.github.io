@@ -6,7 +6,7 @@ import { loadClips } from '../world/gente/cuerpo.js'
 // a su esqueleto: cada fotograma trae el giro de 22 huesos, y se escribe como una animación normal.
 const BONES = ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['L', 'R'].flatMap(s => ['Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Thigh', 'Calf', 'Foot', 'Toe0'].map(b => `${s}_${b}`))]
 const PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 0, 10, 11, 12, 3, 14, 15, 16, 0, 18, 19, 20], STRIDE = 22 * 4 + 3
-export const GESTOS = ['cortar', 'cavar', 'cavar2', 'plantar', 'pescar', 'cafe', 'coger']
+export const GESTOS = ['cortar', 'cavar', 'cavar2', 'plantar', 'pescar', 'cafe', 'coger', 'clavar', 'clavar2', 'serrar', 'rastrillar', 'empujar']
 
 export async function gestos(character)
 {

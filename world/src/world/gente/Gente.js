@@ -86,12 +86,12 @@ export class Gente
     update(dt, player)
     {
         if(!this.ready) return; this.clock += dt; const w = this.weather?.storm ?? 0, shut = this.shut ? w > 0.35 : w > 0.6; if(shut && !this.shut) for(const p of this.people) if(p.awake && !p.inside && !p.follow) p.hurry = 0.5 + p.seed * 7; this.shut = shut; const eye = player.position, work = this.hour > 7 && this.hour < 19 ? 1 : 0.12; this.obra.update(dt, work)
-        this.crowd.begin(); this.tools.begin(); this.near = null; let nearest = 3, asked = 0; const seen = []
+        this.crowd.begin(); this.tools.begin(); this.near = null; let nearest = 3, asked = 0, building = false; const seen = []
         for(const a of this.areas)
         {
             const b = a.box, dx = Math.max(b.x0 - eye.x, 0, eye.x - b.x1), dz = Math.max(b.z0 - eye.z, 0, eye.z - b.z1); a.dist = Math.hypot(dx, dz)
             if(a.dist > LIVE) { if(a.on) { a.on = false; for(const p of a.people) { p.awake = false; this.drop(p) } } continue }
-            if(!a.nav.build(a.dist < 5 ? 10 : 5)) continue; if(a.built !== this.obra.changed) { if(a.built !== undefined || this.obra.changed) { const n = a.nav; n.row = 0; n.ready = false; a.built = this.obra.changed; continue } a.built = this.obra.changed }
+            if(!a.nav.ready) { if(building) continue; building = true; if(!a.nav.build(a.dist < 5 ? 3 : 1.5)) continue } if(a.built !== this.obra.changed) { if(a.built !== undefined || this.obra.changed) { const n = a.nav; n.row = 0; n.ready = false; a.built = this.obra.changed; continue } a.built = this.obra.changed }
             a.on = true; for(const c of a.groups) this.chat(c, dt)
             for(const p of [...a.people])
             {
@@ -207,10 +207,13 @@ export class Gente
     {
         const f = p.follow, b = p.body; f.t += dt; const side = f.side * 0.95, h = player.heading, gx = eye.x + Math.cos(h) * side - Math.sin(h) * 0.35, gz = eye.z - Math.sin(h) * side - Math.cos(h) * 0.35, dx = gx - p.x, dz = gz - p.z, r = Math.hypot(dx, dz)
         if(player.riding || player.aboard || p.d > 60 || Math.abs(eye.y - p.y) > 9) { this.say(p, 'Yo me quedo por aquí. ¡Hasta luego!', 4); this.onPart?.(p); return this.release(p) }
-        if(p.d > 26) { p.x = eye.x - Math.sin(h) * 5; p.z = eye.z - Math.cos(h) * 5; p.y = player.groundAt(p.x, p.z, eye.y) }
+        // donde cubre no se mete: espera en la orilla, y si te alejas mucho se despide
+        const afloat = (x, z) => { const w = player.water(x, z); return w !== null && player.groundAt(x, z, p.y + 0.3) < w - 0.9 }, was = { x: p.x, z: p.z }
+        if(p.d > 26 && !player.swimming) { p.x = eye.x - Math.sin(h) * 5; p.z = eye.z - Math.cos(h) * 5; p.y = player.groundAt(p.x, p.z, eye.y) }
         const pace = p.d < 1.5 && player.speed < 0.3 ? 0 : r < 0.5 ? player.speed : Math.min(5.6, player.speed + (r - 0.4) * 1.1)
         if(pace < 0.15 && player.speed < 0.3) { p.speed += (0 - p.speed) * ease(dt, 7); const w = wrap(toYou - p.yaw); if(Math.abs(w) > 0.5) p.yaw += w * ease(dt, 2.5); if(b.done || !/quieto|mirar|cara|pensar/.test(b.name)) b.play(pick(['quieto', 'mirar', 'quieto2', 'pensar']), { fade: 0.5 }); b.look.want = this.face(p, eye, 1.62) }
         else { b.look.want = Math.sin(f.t * 0.35) > 0.4 ? this.face(p, eye, 1.62) : null; const w = wrap(Math.atan2(dx, dz) - p.yaw); p.yaw += Math.max(-4.5 * dt, Math.min(4.5 * dt, w * ease(dt, 9))); p.speed += Math.max(-6 * dt, Math.min(4.5 * dt, pace - p.speed)); p.x += Math.sin(p.yaw) * p.speed * dt; p.z += Math.cos(p.yaw) * p.speed * dt; const at = { x: p.x, z: p.z }; this.colliders.resolve(at, 0.24, p.y); p.x = at.x; p.z = at.z; b.play(p.speed < 0.15 ? 'quieto' : p.speed > 2 ? 'correr' : 'andar', { fade: 0.3 }) }
+        if(afloat(p.x, p.z) && !afloat(was.x, was.z)) { p.x = was.x; p.z = was.z; p.speed = 0 }
         const y = player.groundAt(p.x, p.z, p.y + 0.3); p.y += (y - p.y) * ease(dt, 12); f.word = (f.word ?? 14) - dt; if(f.word < 0) { f.word = R(22, 40); this.say(p, this.stroll?.(p) ?? 'Qué bien se está.', 4.5) }
     }
 

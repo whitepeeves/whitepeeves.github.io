@@ -194,7 +194,7 @@ export class Toys
     reachable()
     {
         const p = this.player.position, h = this.player.heading, held = this.held
-        if(held || this.player.busy || !this.world) return null
+        if(held || this.player.busy || this.player.swimming || !this.world) return null
         let best = null, bd = 1.15
         for(const it of this.items)
         {
@@ -244,7 +244,7 @@ export class Toys
         const it = this.held
         if(it)
         {
-            if(player.busy || player.action?.kind === 'roll') this.release(false)
+            if(player.busy || player.swimming) this.release(false) // nadando hacen falta las dos manos
             else
             {
                 it.lift = Math.min(1, it.lift + dt * 4); const h = player.heading, ahead = 0.3 + it.r * 0.75, y = p.y + 1.02 - (1 - it.lift) * 0.5, x = p.x + Math.sin(h) * ahead, z = p.z + Math.cos(h) * ahead

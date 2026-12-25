@@ -17,16 +17,16 @@ export class Camino
     cell(x, z) { const i = Math.floor((x - this.x0) / CELL), j = Math.floor((z - this.z0) / CELL); return i < 0 || j < 0 || i >= this.w || j >= this.h ? -1 : j * this.w + i }
     at(k) { return { x: this.x0 + (k % this.w + 0.5) * CELL, z: this.z0 + (Math.floor(k / this.w) + 0.5) * CELL } }
 
-    // avanza la construcción; true cuando está lista
-    build(rows = 6)
+    // avanza la construcción durante unos milisegundos como mucho (así no da un tirón al llegar a un pueblo); true cuando está lista
+    build(ms = 2)
     {
-        if(this.ready) return true
-        for(let c = 0; c < rows && this.row < this.h; c++, this.row++)
+        if(this.ready) return true; if(ms <= 0) return false
+        for(const t = performance.now(); performance.now() - t < ms && this.row < this.h; this.row++)
         {
             const j = this.row, z = this.z0 + (j + 0.5) * CELL
             for(let i = 0; i < this.w; i++) { const x = this.x0 + (i + 0.5) * CELL, k = j * this.w + i, y = this.ground(x, z); this.y[k] = y; this.cost[k] = riverMargin(x, z) < 0.35 && y < 0.02 ? 0 : 9 }
         }
-        if(this.row >= this.h) { this.join = null; this.paint(); this.ready = true }
+        if(this.row >= this.h) { if(!this.last) { this.last = true; return false } this.last = false; this.join = null; this.paint(); this.ready = true } // pintar, en un fotograma aparte
         return this.ready
     }
     each(x0, z0, x1, z1, fn)

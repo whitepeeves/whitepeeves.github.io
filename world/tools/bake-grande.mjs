@@ -258,7 +258,7 @@ for(const q of ponds) around(q.x, q.z, q.r * 2, (k, x, z) =>
 // desmontes: la vía va siempre a nivel, y la tierra se corta a los lados (en los ríos no se toca: van los puentes)
 for(let k = 0; k < N; k++) { const d = llano[k]; if(d > 31) continue; const x = x0 + (k % w) * cell, z = z0 + ((k / w) | 0) * cell, r = lerp4(ria, x, z); if(r < 0.5) continue; const y = height[k], dry = step(0.5, 5, r); height[k] = mix(y, mix(-0.03, y, step(4.6, Math.min(30, 7 + Math.abs(y) * (1.15 + 0.5 * fbm(n1, x * 0.05, z * 0.05, 2))), d)), dry) }
 // las parcelas de por aquí, llanas
-for(const q of PARCELAS) if(q.tren !== undefined) { let s = 0, n = 0; around(q.x, q.z, 7, k => { s += height[k]; n++ }); const y = s / n; around(q.x, q.z, 17, (k, x, z) => { height[k] = mix(y, height[k], step(8, 17, Math.hypot(x - q.x, z - q.z))) }) }
+for(const q of PARCELAS) if(q.tren !== undefined) { let s = 0, n = 0; around(q.x, q.z, 7, k => { s += height[k]; n++ }); const y = s / n; around(q.x, q.z, 17, (k, x, z) => { height[k] = mix(y, height[k], step(8, 17, Math.hypot(x - q.x, z - q.z))) }) mark(q.x, q.z, 5.6) }
 pads.unshift(...core.head.pads); ponds.unshift(...core.head.ponds); summits.unshift(...core.head.summits)
 
 // ── Escribir: cabecera JSON y planos de bytes con diferencias entre vecinos (comprimen mucho mejor)

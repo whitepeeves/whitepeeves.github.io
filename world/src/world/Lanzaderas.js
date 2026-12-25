@@ -14,6 +14,8 @@ class Lanzadera
     get s() { return this.c + this.sentido * STOP_AT }
     get stop() { const e = ESTACIONES[this.next], q = this.lado[this.next], p = this.line.normal[this.next]; return { name: e.name, nx: p.x * q, nz: p.z * q, s: e.s } }
     on(d) { return this.line.punto(this.c + this.sentido * (STOP_AT + d), this) }
+    // qué cintas de nieve barre (Quitanieves.js): en vía única, las dos
+    pistas(s) { return aparta(s) < 0.4 ? [2, 3] : [this.lado[cerca(s)] > 0 ? 2 : 3] }
     advance(dt)
     {
         this.event = null; const L = this.line

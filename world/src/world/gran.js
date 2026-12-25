@@ -61,6 +61,9 @@ export function aparta(s) { const i = cerca(s), u = s - ESTACIONES[i].s; return 
 // punto de una de las dos vías. lado: 1 (a la derecha de la marcha hacia la última estación) o -1
 export function via(s, lado, out = {}) { eje(s, out); const o = aparta(s) * lado; out.x -= out.tz * o; out.z += out.tx * o; return out }
 
+// las dos vías, metro a metro
+export const PISTAS = [1, -1].map(lado => { const l = TRAZA.map((_, i) => { const p = via(i, lado); return new THREE.Vector3(p.x, 0, p.z) }); l.open = true; return l })
+
 // ── lo que pide cada metro de vía y lo que cuesta
 export const MATERIAL = { piedra: 0.26, madera: 0.32, hierro: 0.15 }, PRECIO_OBRA = { piedra: 1, madera: 1, hierro: 3 }, PERMISO = 80, MAX_CUADRILLA = 10, BILLETES = 30
 export const pedido = (t) => Object.fromEntries(Object.entries(MATERIAL).map(([k, v]) => [k, Math.round(t.largo * v)]))

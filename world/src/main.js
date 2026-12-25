@@ -78,7 +78,7 @@ import { Paneles } from './game/Paneles.js'
 import { Trabajos } from './world/Trabajos.js'
 import { Peones } from './world/gente/Peones.js'
 import { Ferrocarril } from './world/Ferrocarril.js'
-import { TRAZA } from './world/gran.js'
+import { PISTAS } from './world/gran.js'
 import { Minas, Panos } from './world/Minas.js'
 import { Manos } from './game/Manos.js'
 import { gestos } from './game/gestos.js'
@@ -233,7 +233,7 @@ async function main()
 
     const animals = new Animals({ scene, colliders, player }), cloths = new Cloths({ scene, colliders })
     const train = new Train({ scene, colliders, vapour, railway })
-    const snow = new Snow({ scene, renderer, noises, quality, weather, vapour, track: [...train.lines.map(l => l.track), TRAZA] })
+    const snow = new Snow({ scene, renderer, noises, quality, weather, vapour, track: [...train.lines.map(l => l.track), ...PISTAS] })
     player.snow = snow; animals.snow = snow; train.interiors = interiors; interiors.train = train; Object.assign(snow, { puentes, interiors, river, train, lighthouse, railway })
     player.lands = lands; player.onDeep = () => { if(elapsed - (state.deep ?? -99) > 25) { state.deep = elapsed; ui.toast('Mar abierto: mejor volver hacia la costa') } }
     player.train = train; player.camera = camera
@@ -260,7 +260,7 @@ async function main()
     // ganarse la vida: trabajos, tiendas, peones y el cuerpo (hambre, cansancio, frío y calor)
     const vida = new Vida(), panos = new Panos(), manos = new Manos({ scene, character: player.character }), minas = new Minas({ scene, colliders, player, vapour, noises, daylight, vida, panos }), trabajos = new Trabajos({ scene, colliders, player, vida, vapour, minas, panos, manos, noises }), peones = gente.hired = new Peones({ gente, trabajos, vida, player })
     const tierras = peones.tierras = trabajos.tierras = new Tierras({ scene, colliders, player, vida, trabajos, gente, baules }); tierras.onPay = (text) => ui.toast(text)
-    const ferro = train.gran = peones.ferro = trabajos.ferro = tierras.ferro = new Ferrocarril({ scene, colliders, player, vida, railway, gente, trabajos, tierras }); ferro.onPay = (text) => ui.toast(text); trabajos.gente = gente
+    const ferro = train.gran = peones.ferro = trabajos.ferro = tierras.ferro = new Ferrocarril({ scene, colliders, player, vida, railway, gente, trabajos, tierras }); ferro.onPay = (text) => ui.toast(text); trabajos.gente = gente; if(snow.rails) snow.rails.gran = ferro
     const paneles = new Paneles({ vida, ui, armario, peones, tierras }); paneles.ferroc = ferro; ui.onPanel = () => paneles.close(); vida.changed = () => { if(paneles.isOpen) paneles.draw() }
     const jobs = { shop: (shop) => paneles.open({ kind: 'tienda', shop }), view: (v) => { if(v.kind === 'casa') sound.chest(); paneles.open(v) } }
     peones.onPay = (text) => ui.toast(text); trabajos.onFind = (text) => ui.toast(text); trabajos.onGain = (id, n) => { paneles.gain(id, n); if(id === 'oro') sound.gleam() }; trabajos.onStrike = (kind, at, vein) => sound.strike(kind, vein); paneles.onPlant = () => minas.plant()
@@ -526,6 +526,7 @@ async function main()
                 if(ahead && ahead.top < Infinity && ahead.top - player.position.y > 0.75) { if(ahead.top - player.position.y < 1.4) hint('valla', `${jump}: pasar por encima · corriendo se salta sola`); else hint('muro', `${jump}: trepar`) }
                 if(baules.list.some(b => !b.done && Math.hypot(b.x - player.position.x, b.z - player.position.z) < 26)) hint('baul', 'Donde hay luciérnagas dando vueltas hay un baúl con ropa')
                 if(player.swimming) hint('nadar', `${controls.isTouch ? 'Correr' : 'Mayúsculas'}: nadar más deprisa · ${jump} junto a un muelle: subir`)
+                if(ferro.ready && !ferro.units.length && (vida.dinero >= 250 || ferro.boards.some(b => Math.hypot(b.x - player.position.x, b.z - player.position.z) < 40))) hint('ferro', 'Puedes construir el Gran Ferrocarril: abre la mochila (I) y mira en Ferrocarril')
                 if(train.aboard(player.position)) hint('tren', 'Estás a bordo: pasea por los coches o siéntate')
             }
             tread.update(dt, player.position, player.terrain(player.position.x, player.position.z), player.speed)

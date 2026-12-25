@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { snow, MAP } from './snowcover.js'
 import { fromLibrary } from './materials.js'
 import { refreshAll } from '../engine/Still.js'
-import { aridity, ashes, tunnelOf } from './wild.js'
+import { aridity, ashes, coldness, tunnelOf } from './wild.js'
 import { CITY } from '../config.js'
 
 // La cuña quitanieves y lo que hace con la nieve de la vía.
@@ -113,10 +113,16 @@ export class Quitanieves
         this.camera = new THREE.OrthographicCamera(-MAP / 2, MAP / 2, MAP / 2, -MAP / 2, 1, 190); this.camera.up.set(0, 0, -1)
     }
 
+    // las vías del Gran Ferrocarril: donde aún no están tendidas, la nieve se queda como está
+    survey()
+    {
+        const g = this.gran; this.bald ??= new Uint8Array(this.n); if(!g) return; const sig = Object.entries(g.vida.tramos).map(([k, p]) => k + ':' + Math.round(p[0] * 60)).join(); if(sig === this.sig) return; this.sig = sig; this.some = !!sig
+        for(const k of [2, 3]) for(let i = 0, a = this.from[k], b = this.from[k + 1] ?? this.n; a + i < b; i++) this.bald[a + i] = g.built(i, -36) ? 0 : 1
+    }
     upload()
     {
         const a = this.data.array, n = this.n
-        for(let i = 0; i < n; i++) { const f = Math.max(0, this.depth - this.mark[i]), b = this.berm[i]; a[i * 6 + 1] = a[i * 6 + 4] = f; a[i * 6 + 2] = a[i * 6 + 5] = b }
+        this.survey(); for(let i = 0; i < n; i++) { const f = this.bald[i] ? 1 : Math.max(0, this.depth - this.mark[i]), b = this.berm[i]; a[i * 6 + 1] = a[i * 6 + 4] = f; a[i * 6 + 2] = a[i * 6 + 5] = b }
         this.data.needsUpdate = true
     }
 
@@ -138,13 +144,14 @@ export class Quitanieves
         return best < 0 ? null : { i: best, d: Math.sqrt(d) }
     }
     // para el jugador: nieve de más (o de menos) junto a la vía
-    extra(x, z, depth) { const q = this.nearest(x, z); if(!q || q.d > SKIRT) return depth; return (q.d < 1.8 ? Math.max(0, this.depth - this.mark[q.i]) : depth) + this.berm[q.i] * ridge(q.d) }
+    extra(x, z, depth) { const q = this.nearest(x, z); if(!q || q.d > SKIRT) return depth; return (q.d < 1.8 && !this.bald?.[q.i] ? Math.max(0, this.depth - this.mark[q.i]) : depth) + this.berm[q.i] * ridge(q.d) }
 
     update(dt, { depth, trains, focus, vapour, captured, wind })
     {
         const was = this.depth, n = this.n; this.depth = depth; const melt = Math.min(0, depth - was)
         for(let i = 0; i < n; i++) { if(this.mark[i] > depth) this.mark[i] = depth; if(melt && this.berm[i] > 0) this.berm[i] = Math.max(0, this.berm[i] + melt * 0.8 * (depth > 0.01 ? 1 : 1.6)) }
-        if(depth < 0.002 && this.berm.every(b => b < 0.01)) { snow.railOn.value = 0; if(this.mesh.visible) this.fly(dt); for(const t of trains) if(t.convoy) this.mount(t.convoy, false, focus); return }
+        const cold = this.some !== false && this.gran && coldness(focus.x, focus.z) > 0.02 // donde hay nieve todo el año, la vía tendida se mantiene limpia
+        if(depth < 0.002 && !cold && this.berm.every(b => b < 0.01)) { snow.railOn.value = 0; if(this.mesh.visible) this.fly(dt); for(const t of trains) if(t.convoy) this.mount(t.convoy, false, focus); return }
         snow.railOn.value = 1
         let moving = false
         for(let k = 0; k < SLOTS; k++) { this.locos.array[k].set(0, 1e5, 1, 0); this.loads.array[k].set(0, 0, 0, 0) }
@@ -152,14 +159,14 @@ export class Quitanieves
         trains.forEach(t =>
         {
             // también limpian los que van lejos, sin modelo
-            const way = t.sentido ?? 1, s = t.s + way * (NOSE - 1.2), n = t.line.length, base = this.from[t.line.index]
+            const way = t.sentido ?? 1, s = t.s + way * (NOSE - 1.2), n = t.line.length, lanes = t.pistas ? t.pistas(s) : [t.line.index], base = this.from[lanes[0]]
             // la nieve que hay por delante carga la hoja; si es poca, apenas forma ola
             let front = 0; for(let i = 1; i < 5; i++) { const q = base + (Math.floor(s) + i * way + n) % n; front += Math.max(0, depth - this.mark[q]) * this.bare[q] / 4 }
             const brisk = clamp(t.speed / 4, 0, 1), want = Math.min(0.95, front * 1.9), o = t.snowLoad ??= { load: 0, push: 0, from: Math.floor(s) }
             o.load += (want * (0.45 + brisk * 0.55) - o.load) * Math.min(1, dt * (t.speed > 0.1 ? 1.6 : 0.02)); o.push += (Math.min(0.8, front * 1.5) * brisk - o.push) * Math.min(1, dt * 1.8)
             // al pasar: la vía queda limpia y lo apartado se apelmaza en el cordón
             let steps = (Math.floor(s) - o.from) * way; if(steps < 0) steps += n; if(steps > 40) { steps = 0 }
-            for(let i = 0; i < steps; i++) { const q = base + (o.from + i * way + n) % n, f = Math.max(0, depth - this.mark[q]) * this.bare[q]; if(f > 0.004) { this.berm[q] = Math.min(1.25, this.berm[q] + f * 1.05 * (1 - this.berm[q] / 1.45)); this.mark[q] = depth } }
+            for(const l of lanes) for(let i = 0; i < steps; i++) { const q = this.from[l] + (o.from + i * way + n) % n, f = Math.max(0, depth - this.mark[q]) * this.bare[q]; if(f > 0.004) { this.berm[q] = Math.min(1.25, this.berm[q] + f * 1.05 * (1 - this.berm[q] / 1.45)); this.mark[q] = depth } }
             o.from = Math.floor(s)
             const c = t.convoy; if(!c) return; this.mount(c, true, focus); const box = c.boxes[0], cos = Math.cos(box.rot), sin = Math.sin(box.rot)
             const d = Math.hypot(box.x - focus.x, box.z - focus.z); if(d < MAP * 0.75 && t.speed > 0.02) moving = true

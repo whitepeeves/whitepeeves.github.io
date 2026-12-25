@@ -10,13 +10,17 @@ import { waterAt, coldness, aridity } from './wild.js'
 import { riverMargin } from './river.js'
 import { trackSamples } from './shapes.js'
 import { alMundo } from './bocaminas.js'
+import { Mason, stuff } from './mason.js'
 import { GENERO, COSA } from '../game/Vida.js'
 
 export const CROP = { wheat: 'trigo', corn: 'maiz', sunflower: 'pipas', lavender: 'lavanda', vine: 'uvas', orchard: 'manzana', garden: 'hortaliza' }
 const CROP_NAME = { wheat: 'el trigal', corn: 'el maizal', sunflower: 'los girasoles', lavender: 'la lavanda', vine: 'la viña', orchard: 'el huerto de manzanos', garden: 'la huerta' }
 const TIENDAS = [{ nombre: 'Colmado del pueblo', x: 9, z: 9 }, ...HAMLETS.map(h => ({ nombre: 'Tienda de ' + h.name, x: h.x + 7, z: h.z + 6, a: h })), { nombre: 'Almacén de Iron Bay', x: CITY.x - 14, z: CITY.z + 12, a: CITY }]
 // cada trabajo: qué animación, qué herramienta y en qué momento de la animación cae el golpe (0..1)
-const OFICIO = { mina: { clip: 'cortar', tool: 'pico', how: 'dos', rate: 1 }, campo: { clip: 'cavar', tool: 'azada', how: 'dos', rate: 1 }, recoger: { clip: 'plantar', rate: 1.1 }, pesca: { clip: 'pescar', tool: 'cana', how: 'caña', rate: 1 } }
+const OFICIO = { tala: { clip: 'cortar', tool: 'hacha', how: 'dos', rate: 1.05 }, via: { clip: 'cortar', tool: 'pico', how: 'dos', rate: 1 }, mina: { clip: 'cortar', tool: 'pico', how: 'dos', rate: 1 }, campo: { clip: 'cavar', tool: 'azada', how: 'dos', rate: 1 }, recoger: { clip: 'plantar', rate: 1.1 }, pesca: { clip: 'pescar', tool: 'cana', how: 'caña', rate: 1 } }
+
+// talas: claros donde se cortan pinos para sacar traviesas. Se busca el llano más próximo a cada punto
+const TALAS = [{ nombre: 'Tala del Refugio', x: -58, z: -36 }, { nombre: 'Tala del istmo', x: 640, z: -1180 }, { nombre: 'Tala de Eastgate', x: 1150, z: -380 }, { nombre: 'Tala de las Secuoyas', x: -960, z: -1880 }, { nombre: 'Tala de Westwind', x: -1010, z: -1060 }]
 
 export class Trabajos
 {
@@ -33,6 +37,7 @@ export class Trabajos
     {
         this.root = (await loadModel('mercado')).scene; await this.minas.load(); this.minas.lantern = (inner) => this.piece('farol', '·', inner)
         this.tools = Object.fromEntries(['pico', 'azada', 'cana'].map(n => { const g = this.piece(n); g.traverse(o => { o.frustumCulled = false; if(o.isMesh) o.userData.live = true }); return [n, g] })); this.food = new Map()
+        { const k = this.gente?.tools.kind('hacha').mesh, g = new THREE.Group(), q = new THREE.Mesh(k.geometry, k.material); q.frustumCulled = false; q.castShadow = true; q.userData.live = true; g.add(q); g.userData.live = true; this.tools.hacha = g }
         const rails = [...trackSamples(3)], ground = (x, z) => this.player.terrain(x, z, 90)
         const free = (x, z, r) =>
         {
@@ -46,11 +51,27 @@ export class Trabajos
         const spot = this.spot = (x, z, r, far = 90) => { for(let d = 0; d < far; d += 2.5) for(let k = 0, n = Math.max(1, Math.round(d * 2)); k < n; k++) { const a = k / n * 6.283, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if(free(px, pz, r)) return { x: px, z: pz, y: ground(px, pz) } } return null }
         for(const m of this.minas.list) this.sites.push({ id: m.id, tipo: 'mina', nombre: m.nombre, mina: m, x: m.x, z: m.z, y: m.y, puestos: this.minas.hollow.vetas.map(v => ({ ...alMundo(m, v.x - Math.sin(v.rot) * 0.85, v.z - Math.cos(v.rot) * 0.85), rot: v.rot + m.rot })) })
         for(const [i, f] of FIELDS.entries()) this.sites.push({ id: 'campo' + i, tipo: 'campo', nombre: CROP_NAME[f.crop][0].toUpperCase() + CROP_NAME[f.crop].slice(1) + ' ' + this.near(f.x, f.z), x: f.x, z: f.z, w: f.w, d: f.d, crop: f.crop, y: ground(f.x, f.z) })
+        TALAS.forEach((t, i) => { const p = spot(t.x, t.z, 6.2, 130); if(p) this.sites.push(this.clearing({ id: 'tala' + i, tipo: 'tala', nombre: t.nombre, w: 11, d: 10, ...p }, i)) })
         for(const t of TIENDAS) { const p = spot(t.x, t.z, 2.9, 40); if(p) this.puesto({ ...t, ...p }) }
         this.ready = true
     }
     near(x, z) { let best = 'del pueblo', d = 120; for(const h of HAMLETS) { const q = Math.hypot(h.x - x, h.z - z); if(q < d) { d = q; best = 'de ' + h.name } } return best }
 
+    // una tala: troncos tumbados a medio trocear, tocones, una pila de leña rajada y el caballete
+    clearing(site, i)
+    {
+        const k = new Mason(640 + i), bark = stuff('log_side'), cut = stuff('log_end'), g = new THREE.Group(), y = (x, z) => this.player.terrain(site.x + x, site.z + z, 90) - site.y, C = this.colliders; g.position.set(site.x, site.y, site.z); this.scene.add(g); site.puestos = []
+        const trunk = (x, z, rot, L, r) =>
+        {
+            const c = Math.cos(rot), s = Math.sin(rot), h = Math.max(y(x, z), y(x + c * L / 2, z + s * L / 2), y(x - c * L / 2, z - s * L / 2)) + r * 0.9, a = [x - c * L / 2, h, z - s * L / 2], b = [x + c * L / 2, h, z + s * L / 2]; k.log(bark, a, b, r, { sides: 14, taper: 0.86 }); for(const [e, q, t] of [[a, r * 0.97, -1], [b, r * 0.83, 1]]) k.log(cut, e, [e[0] + c * 0.012 * t, e[1], e[2] + s * 0.012 * t], q, { sides: 14, taper: 1 })
+            for(let n = 0; n < 5; n++) { const u = k.R(-0.42, 0.42) * L, w = k.R(-1, 1), px = x + c * u, pz = z + s * u; k.log(bark, [px, h, pz], [px - s * w * (r + 0.16), h + r * 0.9 + k.R(0.05, 0.2), pz + c * w * (r + 0.16)], 0.045, { sides: 6 }) }
+            C.boxes.push({ x: site.x + x, z: site.z + z, hw: L / 2, hd: r * 0.92, rot: -rot, top: site.y + h + r * 0.9 }); for(const u of [-0.25, 0.22]) for(const e of [-1, 1]) site.puestos.push({ x: site.x + x + c * u * L - s * e * (r + 0.62), z: site.z + z + s * u * L + c * e * (r + 0.62), rot: Math.atan2(s * e, -c * e) })
+        }
+        trunk(-1.3, -1.5, 0.35, 6.4, 0.36); trunk(1.6, 1.7, -0.5, 5.2, 0.3)
+        for(const [x, z, r] of [[-3.9, 1.7, 0.4], [3.7, -2.4, 0.34], [-0.4, 4.1, 0.3], [4.2, 3.4, 0.37]]) { const h = y(x, z); k.log(bark, [x, h - 0.2, z], [x, h + 0.42, z], r, { sides: 14, taper: 0.93 }); k.log(cut, [x, h + 0.42, z], [x, h + 0.434, z], r * 0.92, { sides: 14, taper: 1 }); for(let n = 0; n < 5; n++) { const a = n * 1.26 + x; k.log(bark, [x + Math.cos(a) * r * 0.6, h + 0.16, z + Math.sin(a) * r * 0.6], [x + Math.cos(a) * r * 1.7, h - 0.08, z + Math.sin(a) * r * 1.7], 0.09, { sides: 7, taper: 0.4 }) } C.circles.push({ x: site.x + x, z: site.z + z, r: r + 0.06, top: site.y + h + 0.42 }) }
+        const px = -4, pz = -3.4, h = y(px, pz); for(let r = 0; r < 5; r++) for(let n = 0; n < 9 - r; n++) { const x = px - 1.1 + n * 0.27 + r * 0.135, L = 0.5 + k.R(-0.03, 0.03), z = pz + k.R(-0.03, 0.03), at = h + 0.13 + r * 0.225; k.log(bark, [x, at, z - L], [x, at, z + L], 0.128, { sides: 9, taper: 0.95 }); for(const e of [-1, 1]) k.log(cut, [x, at, z + L * e], [x, at, z + (L + 0.008) * e], 0.12, { sides: 9, taper: 1 }) } C.boxes.push({ x: site.x + px, z: site.z + pz, hw: 1.3, hd: 0.55, rot: 0, top: site.y + h + 1.1 })
+        k.build(g, { distance: 170 }); return site
+    }
     puesto(shop)
     {
         // el mostrador mira a la plaza
@@ -89,6 +110,7 @@ export class Trabajos
     siteAt(p)
     {
         const m = this.minas.active; if(m && (this.minas.within(p) || (Math.hypot(m.x - p.x, m.z - p.z) < 13 && Math.abs(p.y - m.y) < 2.5))) return this.sites.find(s => s.id === m.id)
+        for(const s of this.sites) if(s.tipo === 'tala' && Math.hypot(p.x - s.x, p.z - s.z) < 5.8 && Math.abs(p.y - s.y) < 2) return s
         for(const s of this.sites) if(s.tipo === 'campo' && Math.abs(p.x - s.x) < s.w / 2 + 0.6 && Math.abs(p.z - s.z) < s.d / 2 + 0.6) return s
         return null
     }
@@ -105,11 +127,12 @@ export class Trabajos
     {
         const p = this.player.position; if(this.player.swimming) return null
         if(this.work) return { label: 'Dejar de trabajar', run: () => this.stop() }
-        const land = this.tierras?.action(open); if(land) return land
+        const land = this.tierras?.action(open) ?? this.ferro?.action(open); if(land) return land; const via = this.ferro?.workAt(p); if(via) return { label: 'Echar una mano en la vía', run: () => this.start('via', { id: 'via', tramo: via }) }
         const shop = this.shopAt(p); if(shop) return { label: 'Comprar y vender', run: () => open.shop(shop) }
-        const cart = this.cartAt(p), ore = ['piedra', 'cuarzo', 'oro'].some(k => this.vida.bolsa[k]); if(cart && ore) return { label: 'Vaciar el mineral en la vagoneta', run: () => { const got = this.vida.cart(); this.onStrike?.('cart'); this.onFind?.(`La vagoneta se lo lleva al pueblo: +${got} $`) } }
+        const cart = this.cartAt(p), ore = ['piedra', 'cuarzo', 'oro', 'hierro'].some(k => this.vida.bolsa[k]); if(cart && ore) return { label: 'Vaciar el mineral en la vagoneta', run: () => { const v = this.vida, load = v.envio ? (v.bolsa.piedra ?? 0) + (v.bolsa.hierro ?? 0) : 0, got = v.cart(); this.onStrike?.('cart'); this.onFind?.(load ? `La vagoneta deja ${load} de material en el ferrocarril${got ? ` y vende el resto: +${got} $` : ''}` : `La vagoneta se lo lleva al pueblo: +${got} $`) } }
         const site = this.siteAt(p)
         if(site?.tipo === 'mina') { if(this.minas.aim(p, this.player.heading)) return { label: 'Picar', run: () => this.start('mina', site) }; return null }
+        if(site?.tipo === 'tala') return { label: 'Cortar madera', run: () => this.start('tala', site) }
         if(site) return { label: 'Cosechar', run: () => this.start(/garden|lavender|orchard|vine/.test(site.crop) ? 'recoger' : 'campo', site) }
         if(this.waterAhead()) return this.vida.calor > 30 ? { label: 'Beber agua', run: () => { this.vida.calor = Math.max(0, this.vida.calor - 45); this.consume(null, 'coger'); this.onFind?.('Bebes agua fresca') } } : { label: 'Pescar', run: () => this.start('pesca', null) }
         return null
@@ -149,14 +172,16 @@ export class Trabajos
         if(w.tipo === 'mina')
         {
             const hit = this.minas.dig(P.position, P.heading); if(!hit) return; tip = hit; if(hit.stop) { this.onFind?.(hit.stop); this.onStrike?.('mina', tip, 0); return this.stop() }
-            const rich = hit.vein > 0.25; got = rich ? r < 0.3 + hit.mine.oro ? 'oro' : r < 0.9 ? 'cuarzo' : 'piedra' : r < 0.04 ? 'cuarzo' : r < 0.6 ? 'piedra' : null
+            const rich = hit.vein > 0.25; got = rich ? r < 0.3 + hit.mine.oro ? 'oro' : r < 0.9 ? 'cuarzo' : 'piedra' : r < 0.04 ? 'cuarzo' : r < 0.46 ? 'piedra' : r < 0.68 ? 'hierro' : null
             if(rich && !w.seam) { w.seam = true; this.onFind?.('¡Una veta! Síguela') } else if(!rich) w.seam = false; w.vein = hit.vein
         }
+        else if(w.tipo === 'via') { const no = this.ferro.hit(w.site.tramo); this.onStrike?.('mina', tip, 0); v.energia = Math.max(0, v.energia - 0.5); if(no || !this.ferro.workAt(P.position)) { if(no) this.onFind?.(no); this.stop() } if(v.energia < 3) { this.onFind?.('Estás agotado'); this.stop() } return }
+        else if(w.tipo === 'tala') got = r < 0.72 ? 'madera' : null
         else if(w.tipo === 'pesca') got = r < 0.3 ? 'pescado' : null
         else got = r < 0.82 ? CROP[w.site.crop] : null
         v.energia = Math.max(0, v.energia - (w.tipo === 'pesca' ? 0.8 : w.tipo === 'mina' ? 0.75 : 1)); v.comida = Math.max(0, v.comida - 0.25); this.onStrike?.(w.tipo, tip, w.vein ?? 0)
         if(w.tipo !== 'pesca') for(let i = 0; i < 5; i++) this.vapour.emit(tip.x, tip.y, tip.z, (Math.random() - 0.5) * 0.9, Math.random() * 0.5, (Math.random() - 0.5) * 0.9, { life: 1.2, size: 0.09, grow: 3, alpha: w.tipo === 'mina' ? 0.16 : 0.24, tone: w.tipo === 'mina' ? 0.42 : 0.45, drag: 2.4, rise: 0.05, fade: 1.5, soft: true })
-        const own = w.site && v.fincas[w.site.id] !== undefined, twice = own && w.tipo !== 'mina' ? 2 : 1 // en tu campo, todo para ti
+        const own = w.site && v.fincas[w.site.id] !== undefined, twice = own && w.tipo === 'campo' ? 2 : 1 // en tu campo, todo para ti
         if(got) { if(v.add(got, twice)) this.onGain?.(got, twice); else { this.onFind?.('La mochila va llena: vacíala en la vagoneta o en una tienda'); if(w.tipo !== 'mina') this.stop() } }
         if(v.energia < 3) { this.onFind?.('Estás agotado'); this.stop() }
     }

@@ -168,6 +168,12 @@ export const PARCELAS = [
     { id: 'castillo', nombre: 'Al pie del castillo', donde: 'entre la Villa del Lago y las ruinas', x: 274, z: -34, ver: [290, -20], precio: 180 }, { id: 'playa', nombre: 'La Caracola', donde: 'en Seagull Beach, frente al mar', x: 24, z: 144, ver: [24, 170], precio: 200 },
     { id: 'vinas', nombre: 'Las Viñas', donde: 'entre los viñedos de La Bodega', x: 441, z: -30, ver: [429, 0], precio: 160 }, { id: 'viento', nombre: 'El Viento', donde: 'debajo de Los Molinos', x: 423, z: -70, ver: [425, -92], precio: 110 },
     { id: 'prado', nombre: 'Prado Hondo', donde: 'en Prado Alto, al otro lado de la cordillera', x: -5, z: -525, ver: [-8, -506], precio: 120 }, { id: 'ensanche', nombre: 'El Ensanche', donde: 'a las afueras de Iron Bay', x: 692, z: 84, ver: [712, 60], precio: 300 },
+    // en las tierras nuevas: se venden cuando el Gran Ferrocarril llega a su estación (tren: cuál, en world/gran.js)
+    { id: 'llanura', nombre: 'La Llanura', donde: 'junto a la estación de Open Plains', x: 1599, z: -195, ver: [1604, -226], precio: 140, tren: 1 }, { id: 'trigal', nombre: 'Trigal Alto', donde: 'a las afueras de Los Llanos', x: 1628, z: -190, ver: [1640, -214], precio: 150, tren: 1 },
+    { id: 'cobre', nombre: 'El Cobre', donde: 'en Copper Bend, con el mar detrás', x: 1372, z: -682, ver: [1392, -700], precio: 130, tren: 2 }, { id: 'borde', nombre: 'Al Borde del Cañón', donde: 'en Canyon Rim, entre dunas', x: 1445, z: -1466, ver: [1400, -1452], precio: 190, tren: 3 },
+    { id: 'nieve', nombre: 'Casa de la Nieve', donde: 'entre White Peak y la costa helada', x: 41, z: -1424, ver: [58, -1446], precio: 210, tren: 5 }, { id: 'bahia', nombre: 'La Bahía', donde: 'en Timber Bay, frente al mar', x: -498, z: -1425, ver: [-484, -1480], precio: 170, tren: 6 },
+    { id: 'gigantes', nombre: 'Los Gigantes', donde: 'entre secuoyas, en Redwood', x: -1141, z: -1895, ver: [-1080, -1902], precio: 180, tren: 7 }, { id: 'claro', nombre: 'El Claro', donde: 'a la entrada de Secuoya', x: -1172, z: -1891, ver: [-1160, -1920], precio: 160, tren: 7 },
+    { id: 'viento2', nombre: 'Viento Oeste', donde: 'en las praderas de Westwind', x: -1073, z: -1112, ver: [-1098, -1084], precio: 130, tren: 8 }, { id: 'garza', nombre: 'La Garza', donde: 'en Heron Swamp, junto a La Ciénaga', x: -1243, z: -211, ver: [-1272, -238], precio: 150, tren: 9 },
 ].map(p => ({ ...p, rot: Math.atan2(p.ver[0] - p.x, p.ver[1] - p.z) }))
 
 // Castillo en ruinas sobre el lago

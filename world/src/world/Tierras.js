@@ -38,7 +38,7 @@ export class Tierras
         for(const l of this.lots) { l.y = this.player.terrain(l.x, l.z, 90); const q = this.at(l, 3.4, 5.4); l.sign = this.post({ ...q, y: l.y, rot: l.rot, id: l.id, lot: l }); const f = l.fence = new THREE.Mesh(this.fence, wood); f.position.set(l.x, l.y, l.z); f.rotation.y = l.rot; f.castShadow = true; this.scene.add(f); cull([l], [f], 120) }
         for(const site of this.trabajos.sites)
         {
-            const m = site.mina, w = m ? this.trabajos.spot(m.x + 6 * m.c + 9 * m.s, m.z - 6 * m.s + 9 * m.c, 0.9, 16) : this.corner(site); if(!w) continue
+            if(site.tipo === 'tala') continue; const m = site.mina, w = m ? this.trabajos.spot(m.x + 6 * m.c + 9 * m.s, m.z - 6 * m.s + 9 * m.c, 0.9, 16) : this.corner(site); if(!w) continue
             const to = m ? Math.atan2(m.x + 12 * m.s - w.x, m.z + 12 * m.c - w.z) : w.rot; this.post({ ...w, y: this.player.terrain(w.x, w.z, 90), rot: to, id: site.id, site })
         }
         this.ready = true; this.sync()
@@ -79,8 +79,11 @@ export class Tierras
         this.colliders.boxes.push({ ...q, hw: 0.46, hd: 0.26, rot: l.rot, top: l.y + 0.52 }); const f = s.world(s.P.door.x + 1.52, D / 2 + 1.1); this.homes.set(l.id, { lot: l, lid, x: q.x, z: q.z, y: l.y, front: f, open: 0 })
     }
 
+    // las parcelas de las tierras nuevas salen a la venta cuando el Gran Ferrocarril llega a su estación
+    served(l) { return l.tren === undefined || !!(this.ferro?.isOpen(l.tren) || this.ferro?.isOpen(l.tren - 1)) }
+
     // ── comprar y encargar
-    buyLot(id) { const l = this.lot(id), v = this.vida; if(v.parcelas[id]) return null; if(!v.pay(l.precio)) return 'No te llega el dinero'; v.parcelas[id] = [-1, 0, 0, 0, 0]; v.changed?.(); this.sync(); this.onNews?.('parcela', l); return `${l.nombre} ya es tuya` }
+    buyLot(id) { const l = this.lot(id), v = this.vida; if(v.parcelas[id]) return null; if(!this.served(l)) return 'Hasta que llegue el tren no se vende'; if(!v.pay(l.precio)) return 'No te llega el dinero'; v.parcelas[id] = [-1, 0, 0, 0, 0]; v.changed?.(); this.sync(); this.onNews?.('parcela', l); return `${l.nombre} ya es tuya` }
     order(id, tipo, tono, n)
     {
         const p = this.vida.parcelas[id], c = CASAS[tipo]; if(!p || p[0] >= 0) return null; if(!this.vida.pay(c.materiales)) return `Hacen falta ${c.materiales} $ de materiales`
@@ -96,7 +99,7 @@ export class Tierras
     clockTo(hour)
     {
         const was = this.hour; this.hour = hour; if(was === null || !this.ready) return; const passed = (hour - was + 24) % 24; if(passed <= 0 || passed > 13) return; const v = this.vida
-        for(const site of this.trabajos.sites) if(site.w && v.fincas[site.id] !== undefined) { const most = granero(site), b = v.fincas[site.id]; v.fincas[site.id] = Math.min(most, b + most * passed / 24); if(b < most && v.fincas[site.id] >= most) this.onPay?.(`${site.nombre}: la cosecha está lista`) }
+        for(const site of this.trabajos.sites) if(site.crop && v.fincas[site.id] !== undefined) { const most = granero(site), b = v.fincas[site.id]; v.fincas[site.id] = Math.min(most, b + most * passed / 24); if(b < most && v.fincas[site.id] >= most) this.onPay?.(`${site.nombre}: la cosecha está lista`) }
         if(was < 8 && was + passed >= 8 || was + passed >= 32) { let rent = 0; for(const p of Object.values(v.parcelas)) if(p[2] >= 1 && p[4]) rent += CASAS[p[0]].alquiler; if(rent) { v.dinero += rent; this.onPay?.(`Cobras ${rent} $ de alquileres`) } }
         for(const l of this.busy)
         {
@@ -118,7 +121,7 @@ export class Tierras
         const p = this.player.position; if(!this.ready || this.player.aboard) return null
         for(const h of this.homes.values()) if(Math.hypot(h.front.x - p.x, h.front.z - p.z) < 0.95 && Math.abs(p.y - h.y) < 1) return { label: 'Abrir el arcón', run: () => { h.want = 1; open.view({ kind: 'casa', lot: h.lot }) } }
         const s = this.signs.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 1.7 && Math.abs(q.y - p.y) < 1.6 && !q.solid.off); if(!s) return null
-        if(s.lot) { const own = this.mine(s.id); return { label: !own ? `Parcela en venta: ${s.lot.precio} $` : own[0] < 0 ? 'Encargar la casa' : 'Ver cómo va la obra', run: () => open.view({ kind: 'parcela', lot: s.lot }) } }
+        if(s.lot) { const own = this.mine(s.id); return { label: !own && !this.served(s.lot) ? 'Parcela: se venderá cuando llegue el tren' : !own ? `Parcela en venta: ${s.lot.precio} $` : own[0] < 0 ? 'Encargar la casa' : 'Ver cómo va la obra', run: () => open.view({ kind: 'parcela', lot: s.lot }) } }
         return { label: this.vida.fincas[s.id] !== undefined ? 'Llevar la finca' : `${s.site.tipo === 'mina' ? 'Mina' : 'Campo'} en venta: ${precioFinca(s.site)} $`, run: () => open.view({ kind: 'finca', site: s.site }) }
     }
     // la casa propia en la que se está, o null

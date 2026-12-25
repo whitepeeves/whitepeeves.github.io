@@ -115,12 +115,16 @@ function living(d)
     const bad = () => new Fail(400, 'Datos no válidos.'), num = (v, hi) => { if(typeof v !== 'number' || !(v >= 0 && v <= hi)) throw bad(); return v }, word = (v) => { if(typeof v !== 'string' || !/^[a-z0-9_]{1,24}$/.test(v)) throw bad(); return v }
     if(!d || typeof d !== 'object' || (d.peones && !Array.isArray(d.peones))) throw bad()
     const out = { d: num(d.d, 1e7), s: num(d.s, 100), h: num(d.h, 100), e: num(d.e, 100), f: num(d.f, 100), c: num(d.c, 100), bolsa: {}, peones: (d.peones ?? []).slice(0, 12).map(word), campos: {} }
-    for(const [k, v] of Object.entries(d.bolsa ?? {}).slice(0, 20)) out.bolsa[word(k)] = num(v, 9999)
-    for(const [k, v] of Object.entries(d.campos ?? {}).slice(0, 40)) out.campos[word(k)] = num(v, 1)
+    for(const [k, v] of Object.entries(d.bolsa ?? {}).slice(0, 30)) out.bolsa[word(k)] = num(v, 9999)
+    for(const [k, v] of Object.entries(d.campos ?? {}).slice(0, 60)) out.campos[word(k)] = num(v, 1)
     // casas, campos propios y arcón
     if(d.parcelas) { out.parcelas = {}; for(const [k, v] of Object.entries(d.parcelas).slice(0, 40)) { if(!Array.isArray(v) || v.length !== 5) throw bad(); out.parcelas[word(k)] = [v[0] === -1 ? -1 : num(v[0], 9), num(v[1], 20), num(v[2], 1), num(v[3], 12), num(v[4], 1)] } }
     if(d.fincas) { out.fincas = {}; for(const [k, v] of Object.entries(d.fincas).slice(0, 60)) out.fincas[word(k)] = num(v, 9999) }
     if(d.arcon) { out.arcon = {}; for(const [k, v] of Object.entries(d.arcon).slice(0, 40)) out.arcon[word(k)] = num(v, 9999) }
+    // el Gran Ferrocarril: obra de cada tramo, almacén y si los peones mandan allí lo que sacan
+    if(d.tramos) { out.tramos = {}; for(const [k, v] of Object.entries(d.tramos).slice(0, 10)) { if(!/^\d$/.test(k) || !Array.isArray(v) || v.length !== 4) throw bad(); out.tramos[k] = [num(v[0], 1), num(v[1], 10), num(v[2], 3), num(v[3], 1)] } }
+    if(d.acopio) { out.acopio = {}; for(const k of ['piedra', 'madera', 'hierro']) out.acopio[k] = num(d.acopio[k] ?? 0, 99999) }
+    if(d.envio !== undefined) out.envio = num(d.envio, 1)
     return out
 }
 // lo excavado en cada mina (tres bytes por golpe, en base64) y los faroles que ha dejado

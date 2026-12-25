@@ -73,7 +73,7 @@ export class Quitanieves
         // todas las líneas seguidas en una sola lista; de cada metro, cuál va antes y cuál después
         const tracks = track; track = tracks.flat(); this.renderer = renderer; this.track = track; const n = this.n = track.length
         this.from = []; this.after = new Int32Array(n); this.before = new Int32Array(n); let at = 0
-        for(const t of tracks) { this.from.push(at); for(let i = 0; i < t.length; i++) { const next = at + (i + 1) % t.length; this.after[at + i] = next; this.before[next] = at + i } at += t.length }
+        for(const t of tracks) { this.from.push(at); for(let i = 0; i < t.length; i++) { const next = t.open && i === t.length - 1 ? at + i : at + (i + 1) % t.length; this.after[at + i] = next; if(next !== at + i) this.before[next] = at + i } if(t.open) this.before[at] = at; at += t.length }
         this.mark = new Float32Array(n); this.berm = new Float32Array(n); this.depth = 0; this.tick = 0; this.dirty = true
         this.bare = Float32Array.from(track, p => tunnelOf(p.x, p.z) || (Math.abs(p.x - CITY.x) < 52 && p.z < 0 && p.z > -44) ? 0 : (1 - aridity(p.x, p.z)) * (1 - ashes(p.x, p.z))) // ni en los túneles, ni bajo la nave de Iron Bay, ni en el desierto cuaja
         // casillero para saber qué metro de vía hay junto a un punto
@@ -152,14 +152,14 @@ export class Quitanieves
         trains.forEach(t =>
         {
             // también limpian los que van lejos, sin modelo
-            const s = t.s + NOSE - 1.2, n = t.line.length, base = this.from[t.line.index]
+            const way = t.sentido ?? 1, s = t.s + way * (NOSE - 1.2), n = t.line.length, base = this.from[t.line.index]
             // la nieve que hay por delante carga la hoja; si es poca, apenas forma ola
-            let front = 0; for(let i = 1; i < 5; i++) { const q = base + (Math.floor(s) + i) % n; front += Math.max(0, depth - this.mark[q]) * this.bare[q] / 4 }
+            let front = 0; for(let i = 1; i < 5; i++) { const q = base + (Math.floor(s) + i * way + n) % n; front += Math.max(0, depth - this.mark[q]) * this.bare[q] / 4 }
             const brisk = clamp(t.speed / 4, 0, 1), want = Math.min(0.95, front * 1.9), o = t.snowLoad ??= { load: 0, push: 0, from: Math.floor(s) }
             o.load += (want * (0.45 + brisk * 0.55) - o.load) * Math.min(1, dt * (t.speed > 0.1 ? 1.6 : 0.02)); o.push += (Math.min(0.8, front * 1.5) * brisk - o.push) * Math.min(1, dt * 1.8)
             // al pasar: la vía queda limpia y lo apartado se apelmaza en el cordón
-            let steps = Math.floor(s) - o.from; if(steps < 0) steps += n; if(steps > 40) { steps = 0 }
-            for(let i = 0; i < steps; i++) { const q = base + (o.from + i + n) % n, f = Math.max(0, depth - this.mark[q]) * this.bare[q]; if(f > 0.004) { this.berm[q] = Math.min(1.25, this.berm[q] + f * 1.05 * (1 - this.berm[q] / 1.45)); this.mark[q] = depth } }
+            let steps = (Math.floor(s) - o.from) * way; if(steps < 0) steps += n; if(steps > 40) { steps = 0 }
+            for(let i = 0; i < steps; i++) { const q = base + (o.from + i * way + n) % n, f = Math.max(0, depth - this.mark[q]) * this.bare[q]; if(f > 0.004) { this.berm[q] = Math.min(1.25, this.berm[q] + f * 1.05 * (1 - this.berm[q] / 1.45)); this.mark[q] = depth } }
             o.from = Math.floor(s)
             const c = t.convoy; if(!c) return; this.mount(c, true, focus); const box = c.boxes[0], cos = Math.cos(box.rot), sin = Math.sin(box.rot)
             const d = Math.hypot(box.x - focus.x, box.z - focus.z); if(d < MAP * 0.75 && t.speed > 0.02) moving = true

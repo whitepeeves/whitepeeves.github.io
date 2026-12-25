@@ -9,7 +9,8 @@ import { valueNoise, fbm } from '../src/world/noise.js'
 import { border } from '../src/world/bounds.js'
 import { spline } from '../src/world/path.js'
 import { buildPaths, halts } from '../src/world/shapes.js'
-import { TUNNELS, HAMLETS, HOUSES } from '../src/config.js'
+import { TUNNELS, HAMLETS, HOUSES, PARCELAS } from '../src/config.js'
+import { ESTACIONES, LARGO, eje, via } from '../src/world/gran.js'
 
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, mix = (a, b, t) => a + (b - a) * t, clock = Date.now(), log = (...a) => console.log(((Date.now() - clock) / 1000).toFixed(1) + ' s', ...a)
 const { x0, z0, cell, w, h } = I.GRID, C4 = 4, W = (w - 1) / 2 + 1, H = (h - 1) / 2 + 1, N = w * h
@@ -183,6 +184,12 @@ log('relieve')
 const ponds = I.NEW_PONDS.map(p => ({ ...p, level: p.level ?? +(sample(p.x, p.z) - 0.4).toFixed(2) }))
 const summits = I.NEW_SUMMITS.map(s => { let best = -1, at; around(s.near[0], s.near[1], s.reach, (k, x, z) => { if(height[k] > best && Math.hypot(x - s.near[0], z - s.near[1]) < s.reach) { best = height[k]; at = [x, z] } }); return { name: s.name, x: at[0], z: at[1], y: best } })
 
+// ── La traza del Gran Ferrocarril: `traza`, metros hasta la vía más próxima; `llano`, lo mismo contando la explanada de cada estación
+const traza = new Float32Array(N).fill(99), llano = new Float32Array(N).fill(99)
+for(let s = 0; s <= LARGO; s += 1) for(const lado of [1, -1]) { const p = via(s, lado); around(p.x, p.z, 32, (k, x, z) => { const d = Math.hypot(x - p.x, z - p.z); if(d < traza[k]) traza[k] = d }) }
+for(let k = 0; k < N; k++) { llano[k] = traza[k]; if(traza[k] < rail[k]) rail[k] = traza[k] }
+for(const e of ESTACIONES) { const p = eje(e.s); around(p.x, p.z, 48, (k, x, z) => { const u = Math.abs((x - p.x) * p.tx + (z - p.z) * p.tz), v = Math.abs((x - p.x) * p.tz - (z - p.z) * p.tx); llano[k] = Math.min(llano[k], 4 + Math.hypot(Math.max(0, u - 15), Math.max(0, v - 10))) }) }
+
 // ── Buscar sendas
 const stops = halts()
 const cost = new Float32Array(W * H).fill(1), used = new Uint8Array(W * H)
@@ -241,12 +248,17 @@ for(let k = 0; k < N; k++) { if(nearest[k] > 14 || !mass[k]) continue; const e =
 const fresh = ([x, z]) => I.TOWNS.some(t => Math.hypot(t.x - x, t.z - z) < 60), mark = (x, z, r) => around(x, z, r + 3, (k, X, Z) => { trail[k] = Math.max(trail[k], 1 - step(r - 0.6, r + 1.6, Math.hypot(X - x, Z - z))) })
 for(const p of buildPaths()) if(fresh(p.points[0])) for(const [x, z] of spline(p.points, 1.5)) mark(x, z, p.r); for(const q of HAMLETS) if(fresh([q.x, q.z])) mark(q.x, q.z, 7)
 summits.forEach(s => { s.y = +sample(s.x, s.z).toFixed(3); around(s.x, s.z, 8, (k, X, Z) => { const d = Math.hypot(X - s.x, Z - s.z); height[k] = mix(s.y, height[k], step(3.2, 8, d)); trail[k] = Math.max(trail[k], 1 - step(2, 3.7, d)) }) })
+for(const e of ESTACIONES) for(const a of [-1, 1]) { const p = eje(e.s); mark(p.x - p.tz * a * 7.6, p.z + p.tx * a * 7.6, 1.6) }
 const pads = summits.map(s => ({ name: s.name, x: s.x, z: s.z, r: 3.2, soft: 5, bare: true, summit: true, y: s.y }))
 for(const q of ponds) around(q.x, q.z, q.r * 2, (k, x, z) =>
 {
     const a = Math.atan2(z - q.z, x - q.x), d = Math.hypot(x - q.x, z - q.z) / (q.r * (1 + 0.13 * Math.sin(a * 2 + q.x) + 0.08 * Math.sin(a * 5 + 1))); if(d > 1.6) return
     height[k] = d < 1 ? mix(q.level - (q.r > 24 ? 2.4 : 1.35), q.level + 0.28, Math.pow(step(0.25, 1.02, d), 0.9)) : mix(q.level + 0.28, height[k], step(1, 1.6, d))
 })
+// desmontes: la vía va siempre a nivel, y la tierra se corta a los lados (en los ríos no se toca: van los puentes)
+for(let k = 0; k < N; k++) { const d = llano[k]; if(d > 31) continue; const x = x0 + (k % w) * cell, z = z0 + ((k / w) | 0) * cell, r = lerp4(ria, x, z); if(r < 0.5) continue; const y = height[k], dry = step(0.5, 5, r); height[k] = mix(y, mix(-0.03, y, step(4.6, Math.min(30, 7 + Math.abs(y) * (1.15 + 0.5 * fbm(n1, x * 0.05, z * 0.05, 2))), d)), dry) }
+// las parcelas de por aquí, llanas
+for(const q of PARCELAS) if(q.tren !== undefined) { let s = 0, n = 0; around(q.x, q.z, 7, k => { s += height[k]; n++ }); const y = s / n; around(q.x, q.z, 17, (k, x, z) => { height[k] = mix(y, height[k], step(8, 17, Math.hypot(x - q.x, z - q.z))) }) }
 pads.unshift(...core.head.pads); ponds.unshift(...core.head.ponds); summits.unshift(...core.head.summits)
 
 // ── Escribir: cabecera JSON y planos de bytes con diferencias entre vecinos (comprimen mucho mejor)

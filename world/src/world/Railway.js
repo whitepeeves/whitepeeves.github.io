@@ -46,7 +46,7 @@ export class Railway
     {
         const rand = mulberry32(555)
         const R = (a, b) => a + rand() * (b - a)
-        const group = new THREE.Group()
+        const group = this.group = new THREE.Group()
         scene.add(group)
         const add = (mesh, cast = true) => { mesh.castShadow = cast; mesh.receiveShadow = true; group.add(mesh); return mesh }
 
@@ -64,7 +64,7 @@ export class Railway
 
         // pasos a nivel: donde un camino cruza la vía, tablones enrasados con los raíles y aspas de aviso
         this.crossings = []
-        const crossing = (at, f, width) =>
+        const crossing = this.cross = (at, f, width, group = this.group) =>
         {
             const g = new THREE.Group()
             g.position.copy(at); g.rotation.y = f.yaw
@@ -157,7 +157,7 @@ export class Railway
             }
         }
         // una línea nunca mide menos de un píxel: de lejos se aclara, o el tendido parecería una maroma
-        const wires = new THREE.LineBasicNodeMaterial({ color: '#2a2825', transparent: true, depthWrite: false }); wires.opacityNode = smoothstep(120, 6, positionView.length()).mul(0.72).add(0.1)
+        const wires = this.wires = new THREE.LineBasicNodeMaterial({ color: '#2a2825', transparent: true, depthWrite: false }); wires.opacityNode = smoothstep(120, 6, positionView.length()).mul(0.72).add(0.1)
         group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), wires))
         batch(group, { cell: 60, distance: 130 })
     }

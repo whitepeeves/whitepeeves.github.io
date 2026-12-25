@@ -36,7 +36,7 @@ export class Apeaderos
         for(const x of [-1.62, 1.62]) { solid(x, 4.24, 0.85, 0.26, { top: DECK + 0.45 }); for(const u of [-0.42, 0.42]) k.seats.push({ ...at(x + u, 4.18), y: DECK + 0.455, rot: yaw + Math.PI, ahead: 0.6 }) }
         for(const e of [-1, 1]) { solid(e * 5.25, 3, 1.15, 0.17, { h: 2.4 }); solid(e * 5.98, 3.28, 1.05, 0.04, { top: DECK + 0.92 }); round(e * 6.72, 2.95, 0.14) }
         solid(4.22, 2.55, 0.38, 0.23, { top: DECK + 0.67 }); round(9.2, 1.9, 0.2); round(3.4, 4.98, 0.34); solid(-3.42, 4.47, 0.3, 0.62, { top: 0.84 })
-        this.list.push({ ...h, yaw, c, s, at })
+        const stop = { ...h, yaw, c, s, at }; this.list.push(stop); return stop
     }
     lamps() { return this.list.flatMap(h => [[-6.72, 2.95, 3.1], [6.72, 2.95, 3.1], [0, 3.3, 3.0]].map(([x, z, y]) => ({ ...h.at(x, z), y }))) }
 
@@ -54,6 +54,7 @@ export class Apeaderos
         return null
     }
 
+    // raise(h) levanta una parada más, ya con todo cargado
     build(model, light)
     {
         const root = this.luz.dress(model, light, false); root.traverse(o => { if(o.isMesh && o.castShadow) { o.userData.shelter = true; farGeometry(o.geometry, 0.45) } }) // techo para la nieve, y versión lejana sin perder las estacas
@@ -63,9 +64,9 @@ export class Apeaderos
         painted.emissiveNode = materialColor.rgb.mul(this.luz.daylight.mul(vec3(0.15, 0.165, 0.185)).add(this.luz.lampsOut.mul(vec3(0.30, 0.21, 0.12)))) // claridad del cielo de día y del farol de noche
         return painted }, valley = wall('carteles'), island = wall('apeaderos')
         const plain = name => new THREE.MeshStandardNodeMaterial({ map: signTexture(name, { width: 1024, height: 268, sub: null, font: '128px Rye, Georgia, serif' }), roughness: 0.8 }) // parada sin cartel propio
-        this.list.forEach((h, i) =>
+        this.raise = (h, i = this.list.indexOf(h)) =>
         {
-            const g = new THREE.Group(); g.position.set(h.x, 0, h.z); g.rotation.y = h.yaw; g.add(i ? root.clone(true) : root)
+            const g = h.group = new THREE.Group(); g.position.set(h.x, 0, h.z); g.rotation.y = h.yaw; g.add(root.clone(true))
             // el nombre va pintado en tablas sueltas, cada una clavada a su manera
             const far = ISLAND.includes(h.name), painted = far ? island : valley, k = (far ? ISLAND : NAMES).indexOf(h.name), rand = mulberry32(900 + i), n = Math.max(k, 0), planks = []
             const nail = (count, W, H, top, x, y, z, turn) =>
@@ -82,7 +83,8 @@ export class Apeaderos
             for(const [x, y, z] of HANDS) { const q = new THREE.Group(); q.position.set(x, y, z); q.rotation.y = Math.PI; const a = new THREE.Mesh(hour, ink), b = new THREE.Mesh(minute, ink); b.position.z = 0.008; q.add(a, b); g.add(q); this.clocks.push({ a, b }) }
             const ice = icicles([...along(-3.5, 3.5, 3.135, 1.69, rand, 0.42), ...along(-3.5, 3.5, 3.02, 5.05, rand, 0.3)], rand); g.add(ice); (this.ice ??= []).push(ice)
             this.scene.add(g); cull([{ x: h.x, z: h.z }], [g], 150)
-        })
+        }
+        for(const h of this.list) this.raise(h)
     }
 
     update(hour, depth, dt)

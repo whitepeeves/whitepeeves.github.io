@@ -1,31 +1,34 @@
 import * as THREE from 'three/webgpu'
 import { float, int, ivec2, mix, select, smoothstep, texture, textureLoad, vec2, max, min, length, abs, fract, floor, clamp } from 'three/tsl'
 import { GRID, height, rail, shore, valley, aridity, golden, autumn, marsh, redwood, ashes, coldness, eternal, PONDS } from './wild.js'
-import { ways, REACH as LANE } from './ways.js'
-import { FIELDS, HOUSES, PENS, WORLD_RADIUS, EAST } from '../config.js'
+import { ways, real } from './ways.js'
+import { FIELDS, HOUSES, PENS, WORLD_RADIUS, EAST, HAMLETS } from '../config.js'
 
 // Lo que la hierba necesita saber fuera de los dos valles (dentro manda GrassMask): a qué altura está el suelo,
 // cuánta hierba hay, a cuántos metros queda lo pisado y cuánto se ha secado. Un téxel por punto de la rejilla.
 const REACH = 8, EDGE = 0.55 // la hierba empieza a este margen del semiancho de la senda
 export function meadowData()
 {
-    const { x0, z0, cell, w, h } = GRID, N = w * h, cover = new Float32Array(N), wear = new Float32Array(N).fill(REACH)
-    const { way, rest } = ways(), rows = [...FIELDS, ...PENS].filter(f => !valley(f.x, f.z)), homes = HOUSES.filter(f => !valley(f.x, f.z))
+    const { x0, z0, cell, w, h } = GRID, N = w * h, cover = new Uint8Array(N), wear = new Float32Array(N).fill(REACH)
+    const { way, rest } = ways(), rows = [...FIELDS, ...PENS].filter(f => !valley(f.x, f.z)), homes = HOUSES.filter(f => !valley(f.x, f.z)), towns = HAMLETS.filter(f => !valley(f.x, f.z))
     const unit = (v) => Math.min(1, Math.max(0, v))
     for(let j = 0; j < h; j++) for(let i = 0; i < w; i++)
     {
         const k = j * w + i, x = x0 + i * cell, z = z0 + j * cell, y = height[k]
-        wear[k] = Math.min(REACH, Math.max(0, way[k * 4 + 2] - way[k * 4 + 3] - EDGE)); if(rest[k] > 0.35 || rail[k] < 2.4) wear[k] = 0
+        wear[k] = Math.min(REACH, Math.max(0, real(way[k * 4 + 2]) - real(way[k * 4 + 3]) - EDGE)); if(rest[k] > 0.35 * 255 || rail[k] < 2.4) wear[k] = 0
         const close = homes.filter(q => Math.abs(x - q.x) < 14 && Math.abs(z - q.z) < 14); for(const q of close) { const d = Math.hypot(x - q.x, z - q.z) - 5; if(d < wear[k]) wear[k] = Math.max(0, d) }
-        if(y <= 0.02 || i === 0 || j === 0 || i === w - 1 || j === h - 1) continue
+        // a cota cero están la orilla y las explanadas (vías, ciudad), que van sin hierba, pero también el suelo allanado de los pueblos
+        let town = 1e9; if(y <= 0.02 && y > -0.02) for(const q of towns) { const d = Math.hypot(x - q.x, z - q.z); if(d < town) town = d }
+        if((y <= 0.02 && town > 52) || i === 0 || j === 0 || i === w - 1 || j === h - 1) continue
         const arid = aridity(x, z), s = Math.hypot(height[k + 1] - height[k - 1], height[k + w] - height[k - w]) / (2 * cell)
-        let g = unit(1 - rest[k] * 1.6) * unit((rail[k] - 2.2) / 1.2) * unit((0.95 - s) / 0.3) * unit((74 - y) / 20) * unit((shore(x, z) - 14) / 8)
+        let g = unit(1 - rest[k] / 255 * 1.6) * unit((rail[k] - 2.2) / 1.2) * unit((0.95 - s) / 0.3) * unit((74 - y) / 20) * unit((shore(x, z) - 14) / 8)
         g *= (1 - ashes(x, z) * 0.93) * (1 - coldness(x, z) * 0.82) * (1 - arid * 0.97) * (1 - eternal(x, z, y + 4) * 0.95)
         g *= 1 - redwood(x, z) * 0.55 - marsh(x, z) * 0.12
         for(const f of rows) if(Math.abs(x - f.x) < f.w / 2 + 0.5 && Math.abs(z - f.z) < f.d / 2 + 0.5) g *= PENS.includes(f) ? 0.4 : 0
+        if(town < 60) g *= unit((town - 6) / 7) // la plaza, pisada
         for(const q of close) g *= unit((Math.hypot(x - q.x, z - q.z) - 4.5) / 2)
         for(const q of PONDS) if(Math.abs(x - q.x) < q.r * 1.8 && Math.abs(z - q.z) < q.r * 1.8 && y < q.level + 0.14) g = 0
-        cover[k] = g
+        cover[k] = Math.round(g * 255)
     }
     // distancia a lo pisado: dos pasadas de chaflán
     const a = cell, b = cell * Math.SQRT2, at = (k, q, c) => { const v = wear[q] + c; if(v < wear[k]) wear[k] = v }
@@ -35,12 +38,10 @@ export function meadowData()
     {
         if(height[k] < 0) continue // bajo el mar no hace falta más
         const x = x0 + (k % w) * cell, z = z0 + Math.floor(k / w) * cell
-        rest8[k * 4] = cover[k] * 255; rest8[k * 4 + 1] = wear[k] / REACH * 255; rest8[k * 4 + 2] = Math.max(aridity(x, z), golden(x, z) * 0.72, autumn(x, z) * 0.45, marsh(x, z) * 0.3, x > 1150 ? Math.min(1, (x - 1150) / 120) * 0.6 : 0) * 255
+        rest8[k * 4] = cover[k]; rest8[k * 4 + 1] = wear[k] / REACH * 255; rest8[k * 4 + 2] = Math.max(aridity(x, z), golden(x, z) * 0.72, autumn(x, z) * 0.45, marsh(x, z) * 0.3, x > 1150 ? Math.min(1, (x - 1150) / 120) * 0.6 : 0) * 255
     }
-    // para el sombreador, el vector hasta la senda en media precisión (se puede filtrar)
-    const lanes = new Uint16Array(N * 4), half = THREE.DataUtils.toHalfFloat, none = [half(LANE), half(0), half(LANE), half(1)]; for(let k = 0; k < N; k++) { const q = k * 4, empty = way[q + 2] >= LANE; for(let e = 0; e < 4; e++) lanes[q + e] = empty ? none[e] : half(way[q + e]) }
     // el suelo de lejos no distingue briznas: su tono sí cuenta con la senda
-    return { tall: height, rest8, cover, lanes }
+    return { tall: height, rest8, cover, lanes: way }
 }
 
 // gemela de bounds.border

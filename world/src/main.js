@@ -521,7 +521,7 @@ async function main()
                 const jump = controls.isTouch ? 'Saltar' : 'Espacio', ahead = player.speed < 2.5 && player.grounded && !player.aboard ? player.probe(Math.sin(player.heading), Math.cos(player.heading), 0.8) : null
                 if(ahead && ahead.top < Infinity && ahead.top - player.position.y > 0.75) { if(ahead.top - player.position.y < 1.4) hint('valla', `${jump}: pasar por encima · corriendo se salta sola`); else hint('muro', `${jump}: trepar`) }
                 if(baules.list.some(b => !b.done && Math.hypot(b.x - player.position.x, b.z - player.position.z) < 26)) hint('baul', 'Donde hay luciérnagas dando vueltas hay un baúl con ropa')
-                if(player.swimming) hint('nadar', `Mayúsculas: nadar más deprisa · ${jump} junto a un muelle: subir`)
+                if(player.swimming) hint('nadar', `${controls.isTouch ? 'Correr' : 'Mayúsculas'}: nadar más deprisa · ${jump} junto a un muelle: subir`)
                 if(train.aboard(player.position)) hint('tren', 'Estás a bordo: pasea por los coches o siéntate')
             }
             tread.update(dt, player.position, player.terrain(player.position.x, player.position.z), player.speed)

@@ -12,7 +12,7 @@ import { CANOPY } from '../engine/Grass.js'
 import { border } from './bounds.js'
 import { coastZ } from './coast.js'
 import { GRID, height, shore, fresh, river, VOLCANO } from './wild.js'
-import { ways } from './ways.js'
+import { real, ways } from './ways.js'
 import { TUNNELS } from '../config.js'
 import { MINAS, hueco } from './bocaminas.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -164,9 +164,9 @@ export class Mountains
             const nx = (g(a - e, b) - g(a + e, b)) / (2 * e * cell), nz = (g(a, b - e) - g(a, b + e)) / (2 * e * cell), l = Math.hypot(nx, 1, nz), o = v * 3, q = v * 4
             pos[o] = x; pos[o + 1] = (under ? y < 0.06 ? -0.5 : y - 0.04 : y) - drop; pos[o + 2] = z; nor[o] = nx / l; nor[o + 1] = 1 / l; nor[o + 2] = nz / l
             // senda, hondonada (+) o cresta (−), y arena de playa
-            { const s = (b * w + a) * 4; way[q] = paths[s]; way[q + 1] = paths[s + 1]; way[q + 2] = Math.max(0, paths[s + 2] - slack); way[q + 3] = paths[s + 3] }
+            { const s = (b * w + a) * 4; way[q] = real(paths[s]); way[q + 1] = real(paths[s + 1]); way[q + 2] = Math.max(0, real(paths[s + 2]) - slack); way[q + 3] = real(paths[s + 3]) }
             scarp[v] = this.scarp[b * w + a] / 255
-            land[q] = rest[b * w + a]; land[q + 3] = this.cover[b * w + a]; land[q + 1] = Math.max(-1, Math.min(1, ((ring(a, b, 2) - y) / 2 * 0.55 + (ring(a, b, 6) - y) / 6 * 0.45) * -0.9)); land[q + 2] = y > 3.4 ? 0 : Math.min(1, Math.max(0, (26 - shore(x, z) - (fresh(x, z) ? river(x, z) * 19 : 0)) / 12)) * Math.min(1, Math.max(0, (3.4 - y) / 1.6)); v++
+            land[q] = rest[b * w + a] / 255; land[q + 3] = this.cover[b * w + a] / 255; land[q + 1] = Math.max(-1, Math.min(1, ((ring(a, b, 2) - y) / 2 * 0.55 + (ring(a, b, 6) - y) / 6 * 0.45) * -0.9)); land[q + 2] = y > 3.4 ? 0 : Math.min(1, Math.max(0, (26 - shore(x, z) - (fresh(x, z) ? river(x, z) * 19 : 0)) / 12)) * Math.min(1, Math.max(0, (3.4 - y) / 1.6)); v++
         }
         for(let j = 0; j <= n; j++) for(let i = 0; i <= n; i++) put(t.i + i * k, t.j + j * k, 0)
         const cut = (x, z) => k === 1 && t.mouth && TUNNELS.find(q => Math.abs(x - q.x) < 7 && ((z < q.z0 + 2.5 && z > q.z0 - 0.5) || (z > q.z1 - 2.5 && z < q.z1 + 0.5)))

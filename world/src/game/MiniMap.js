@@ -16,13 +16,66 @@ const $ = (s) => document.querySelector(s)
 
 export class MiniMap
 {
-    constructor()
+    constructor({ ui })
     {
-        this.sheet = this.draw()
+        this.ui = ui; this.sheet = this.draw()
         this.small = $('#minimap canvas'); this.big = $('#map canvas'); this.open = false; this.clock = 0
+        this.z = 1; this.ox = 0; this.oy = 0; this.fit = 1 // vista del mapa grande: píxeles de pantalla por píxel del plano
         $('#minimap').addEventListener('click', () => this.toggle())
-        $('#map').addEventListener('click', () => this.toggle())
+        this.listen()
     }
+
+    // rueda, arrastre, pellizco, botones y teclas del mapa grande
+    listen()
+    {
+        const c = this.big, fingers = new Map(), at = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
+        c.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0016)), ...at(e)) }, { passive: false })
+        c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); fingers.set(e.pointerId, at(e)) })
+        c.addEventListener('pointermove', (e) =>
+        {
+            const was = fingers.get(e.pointerId); if(!was) return
+            const now = at(e), other = [...fingers].find(q => q[0] !== e.pointerId)?.[1]; fingers.set(e.pointerId, now)
+            if(!other) return this.pan(now[0] - was[0], now[1] - was[1])
+            const d = (p) => Math.hypot(p[0] - other[0], p[1] - other[1]); this.pan((now[0] - was[0]) / 2, (now[1] - was[1]) / 2)
+            if(d(was) > 8) this.zoomAt(d(now) / d(was), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2)
+        })
+        for(const type of ['pointerup', 'pointercancel']) c.addEventListener(type, (e) => fingers.delete(e.pointerId))
+        c.addEventListener('dblclick', (e) => this.zoomAt(2, ...at(e)))
+        const mid = () => [c.clientWidth / 2, c.clientHeight / 2]
+        const act = { mas: () => this.zoomAt(1.6, ...mid()), menos: () => this.zoomAt(1 / 1.6, ...mid()), yo: () => this.centre(Math.max(this.z, this.fit * 3.5)), todo: () => this.zoomAt(this.fit / this.z, ...mid()), cerrar: () => this.toggle() }
+        for(const b of document.querySelectorAll('#map [data-map]')) b.addEventListener('click', () => { b.blur(); act[b.dataset.map]() })
+        addEventListener('keydown', (e) =>
+        {
+            if(!this.open) return
+            const key = e.code === 'KeyM' ? 'cerrar' : e.key === '+' ? 'mas' : e.key === '-' ? 'menos' : e.code === 'Space' ? 'yo' : null
+            if(!key) return
+            e.preventDefault(); e.stopImmediatePropagation(); if(!e.repeat || key === 'mas' || key === 'menos') act[key]()
+        }, true)
+    }
+
+    // no deja sacar el plano de la ventana; si cabe entero, va centrado
+    clamp()
+    {
+        const w = this.big.clientWidth, h = this.big.clientHeight, sw = this.sheet.width * this.z, sh = this.sheet.height * this.z
+        this.ox = sw <= w ? (w - sw) / 2 : Math.min(0, Math.max(w - sw, this.ox))
+        this.oy = sh <= h ? (h - sh) / 2 : Math.min(0, Math.max(h - sh, this.oy))
+    }
+
+    pan(dx, dy) { this.ox += dx; this.oy += dy; this.clamp(); this.redraw() }
+
+    zoomAt(f, x, y)
+    {
+        const z = Math.min(this.fit * 11, Math.max(this.fit, this.z * f)), k = z / this.z
+        this.ox = x - (x - this.ox) * k; this.oy = y - (y - this.oy) * k; this.z = z; this.clamp(); this.redraw()
+    }
+
+    centre(z)
+    {
+        const p = this.view?.player.position; if(!p) return
+        this.z = z; this.ox = this.big.clientWidth / 2 - (p.x - X0) * K * z; this.oy = this.big.clientHeight / 2 - (p.z - Z0) * K * z; this.clamp(); this.redraw()
+    }
+
+    redraw() { if(this.open && !this.pending) this.pending = requestAnimationFrame(() => { this.pending = 0; if(this.open) this.drawBig() }) }
 
     draw()
     {
@@ -45,19 +98,27 @@ export class MiniMap
             img.data[k * 4 + 3] = 255
         }
         const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h; tmp.getContext('2d').putImageData(img, 0, 0)
-        g.imageSmoothingEnabled = true; g.drawImage(tmp, 0, 0, w * s * K, h * s * K)
+        this.relief = tmp; this.reliefSize = [w * s * K, h * s * K]
+        this.paint(g)
+        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Coyote Junction', STATION.x, STATION.z + 27], [CITY.name, CITY.x + 20, CITY.z + 40], ...ESTACIONES.map(e => [e.name, e.x, e.z - 16]), ...halts().filter(h => h.line === 1 && !h.own).map(h => [h.name, h.x + h.nx * 12, h.z + h.nz * 12]), ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Lago Espejo', 337, -46], ['Las Dunas', 342, -533], ...PONDS.map(q => [q.name, q.x, q.z + 4]), ['Refugio del Puerto', pad('refugio').x - 34, pad('refugio').z - 6], ['Mirador', pad('mirador').x, pad('mirador').z - 10], ['Ermita', pad('ermita').x, pad('ermita').z - 14], ...MINAS.map(m => [m.nombre, m.x, m.z - 12]), ['Menhires', pad('menhires').x, pad('menhires').z - 20], ['Faro del Norte', pad('faro del norte').x + 60, pad('faro del norte').z], ['Puerto Viejo', pad('puerto oeste').x, pad('puerto oeste').z + 26], ['Cala Azul', pad('cala').x, pad('cala').z - 20], ['El Volcán', VOLCANO.x, VOLCANO.z - 50], ['Bosque Rojo', -560, -660], ['Sierra Blanca', 420, -1960], ...BRIDGES.map(b => [b.name, (b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2 + 14]), ['Gran Cañón', 1640, -2090], ['Río Colorado', 1880, -1890], ['Bosque de las Secuoyas', -820, -1780], ['Bahía del Norte', -300, -1330], ...SUMMITS.map(q => [q.name + ' ▲', q.x, q.z - 8]), ['Barranco Rojo', CANYON.x - 40, -640], ['La Cañada', gorgeX(-290) + 26, -300], ['El Arco', 372, -626], ['Mesetas Rojas', MESAS[0].x, MESAS[0].z], ...TUNNELS.map(t => [t.name, t.x, -330]), ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
+        return c
+    }
+
+    paint(g)
+    {
+        g.imageSmoothingEnabled = true; g.drawImage(this.relief, 0, 0, ...this.reliefSize)
         const X = (x) => (x - X0) * K, Z = (z) => (z - Z0) * K
         const line = (pts, width, color, dash = []) => { g.beginPath(); pts.forEach(([x, z], i) => i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))); g.lineWidth = width * K; g.strokeStyle = color; g.setLineDash(dash); g.stroke(); g.setLineDash([]) }
         g.lineCap = g.lineJoin = 'round'
         for(const f of [...FIELDS, ...PENS.map(p => ({ ...p, crop: 'pen' }))]) { g.fillStyle = CROPS[f.crop] ?? '#b59c6b'; g.fillRect(X(f.x - f.w / 2), Z(f.z - f.d / 2), f.w * K, f.d * K); g.strokeStyle = 'rgba(80,55,25,.45)'; g.lineWidth = 1.5; g.strokeRect(X(f.x - f.w / 2), Z(f.z - f.d / 2), f.w * K, f.d * K) }
         for(const list of RIVERS) { const a = [], b = []; for(const p of list) { if(p.z > coastZ(p.x) + 4) break; a.push([p.x - p.tz * p.w, p.z + p.tx * p.w]); b.push([p.x + p.tz * p.w, p.z - p.tx * p.w]) } g.beginPath(); [...a, ...b.reverse()].forEach(([x, z], i) => i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))); g.closePath(); g.fillStyle = '#7fa9b4'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#5b8592'; g.stroke() }
         for(const q of PONDS) { g.beginPath(); g.ellipse(X(q.x), Z(q.z), q.r * K, q.r * 0.95 * K, 0, 0, 7); g.fillStyle = '#86b3bd'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#5b8b97'; g.stroke() }
-        const roads = [...buildPaths(), ...TRAILS.map(t => ({ points: t.points.map(p => [p[0], p[1]]), r: t.r }))]
+        const roads = [...(this.roads ??= buildPaths()), ...TRAILS.map(t => ({ points: t.points.map(p => [p[0], p[1]]), r: t.r }))]
         for(const p of roads) line(p.points, p.r * 2 + 1.6, '#9a7b4c')
         for(const p of roads) line(p.points, p.r * 2, '#efdcae')
         for(const b of BRIDGES) { line([b.a, b.b], b.w + 2.4, '#5a3d22'); line([b.a, b.b], b.w, '#c79f68') }
         line([[AVENUE.x - 27, AVENUE.z], [AVENUE.x + 27, AVENUE.z]], 7, '#d8cdb8')
-        LINES.forEach((_, k) => { const track = lineSamples(k, 4).map(p => [p.x, p.z]); line(track, 2.6, k ? '#6b2f22' : '#3d3128'); line(track, 1.5, '#f3ead2', [7, 7]) })
+        LINES.forEach((_, k) => { const track = (this.tracks ??= [])[k] ??= lineSamples(k, 4).map(p => [p.x, p.z]); line(track, 2.6, k ? '#6b2f22' : '#3d3128'); line(track, 1.5, '#f3ead2', [7, 7]) })
         // por dentro del monte, la vía va punteada
         for(const t of TUNNELS) { const cut = [[t.x, t.z0], [t.x, t.z1]]; line(cut, 3.4, '#a3a37c'); line(cut, 2.2, '#4a3d30', [5, 9]); for(const z of [t.z0, t.z1]) line([[t.x - 5, z], [t.x + 5, z]], 2, '#4a3d30') }
         line([[LAKE_JETTY.x, LAKE_JETTY.z], [LAKE_JETTY.x + LAKE_JETTY.length, LAKE_JETTY.z]], 2.4, '#7a5a36')
@@ -69,14 +130,20 @@ export class MiniMap
         line(lap(-1.3), 15.5, '#ddd2ba'); line(lap(-1.3), 8.8, '#b9ad97'); line(lap(0), 1.5, '#5a4a3a'); g.lineCap = 'butt'
         for(const [id, x, z, rot] of LOTS) { const [w, d, c] = { hotel: [16, 11, '#8a6a4a'], banco: [14, 11, '#a49a86'], almacen: [16, 12, '#9a5a42'], fabrica: [32, 14, '#8c4a38'], central: [20, 13, '#8c4a38'] }[id] ?? [10, 10, '#b5563a']; roof(x, z, w, d, rot, c) } roof(746, 51.4, 26, 15, 0, '#6f7f86'); roof(CITY.x, 2.6, 88, 12, 0, '#a04a34'); roof(CITY.x + 5.5, -20.2, 88, 34, 0, 'rgba(111,127,134,.55)'); roof(866.4, 17, 20, 18, 0, '#8c4a38'); roof(774, 115.1, 45, 7.4, 0, '#2c3036'); roof(722, 113.9, 21, 5.2, 0, '#3a6a5a'); for(const [x, z, r, c] of [[746, 33.5, 4.4, '#86b3bd'], [897, 53, 7.5, '#6f7f86']]) { g.beginPath(); g.arc(X(x), Z(z), r * K, 0, 7); g.fillStyle = c; g.fill(); g.stroke() } g.lineCap = 'round' }
         roof(CABIN.x, CABIN.z, 9, 8, 0, '#d0462c'); roof(STATION.x, STATION.z + 10.8, 56, 19, 0, '#6f7f86'); roof(STATION.x, STATION.z - 4, 41, 8, 0, '#b5563a'); roof(CASTLE.x, CASTLE.z, CASTLE.w, CASTLE.d, 0, '#8f8a80'); g.fillStyle = '#c9bfa8'; g.fillRect(X(CASTLE.x - 12), Z(CASTLE.z - 9), 24 * K, 18 * K)
-        this.names = [...HAMLETS.map(q => [q.name, q.x, q.z - 26]), ['Refugio', CABIN.x, CABIN.z - 12], ['Coyote Junction', STATION.x, STATION.z + 27], [CITY.name, CITY.x + 20, CITY.z + 40], ...ESTACIONES.map(e => [e.name, e.x, e.z - 16]), ...halts().filter(h => h.line === 1 && !h.own).map(h => [h.name, h.x + h.nx * 12, h.z + h.nz * 12]), ['Calle Mayor', AVENUE.x, AVENUE.z + 27], ['Lago Espejo', 337, -46], ['Las Dunas', 342, -533], ...PONDS.map(q => [q.name, q.x, q.z + 4]), ['Refugio del Puerto', pad('refugio').x - 34, pad('refugio').z - 6], ['Mirador', pad('mirador').x, pad('mirador').z - 10], ['Ermita', pad('ermita').x, pad('ermita').z - 14], ...MINAS.map(m => [m.nombre, m.x, m.z - 12]), ['Menhires', pad('menhires').x, pad('menhires').z - 20], ['Faro del Norte', pad('faro del norte').x + 60, pad('faro del norte').z], ['Puerto Viejo', pad('puerto oeste').x, pad('puerto oeste').z + 26], ['Cala Azul', pad('cala').x, pad('cala').z - 20], ['El Volcán', VOLCANO.x, VOLCANO.z - 50], ['Bosque Rojo', -560, -660], ['Sierra Blanca', 420, -1960], ...BRIDGES.map(b => [b.name, (b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2 + 14]), ['Gran Cañón', 1640, -2090], ['Río Colorado', 1880, -1890], ['Bosque de las Secuoyas', -820, -1780], ['Bahía del Norte', -300, -1330], ...SUMMITS.map(q => [q.name + ' ▲', q.x, q.z - 8]), ['Barranco Rojo', CANYON.x - 40, -640], ['La Cañada', gorgeX(-290) + 26, -300], ['El Arco', 372, -626], ['Mesetas Rojas', MESAS[0].x, MESAS[0].z], ...TUNNELS.map(t => [t.name, t.x, -330]), ['Castillo', CASTLE.x, CASTLE.z - 20], ['Playa', 20, 140], ['Cascada', -59, -188], ['Faro', -98, 138]]
-        return c
     }
 
-    toggle() { this.open = !this.open; $('#map').hidden = !this.open; this.clock = 9 }
+    toggle()
+    {
+        if(!this.open && (this.ui.overlay || !this.view)) return
+        this.open = !this.open; $('#map').hidden = !this.open; this.clock = 9
+        this.ui.overlay = this.open ? 'mapa' : null; this.ui.onOverlay?.(this.open)
+        if(!this.open) return
+        const c = this.big; this.fit = this.z = Math.min(c.clientWidth / this.sheet.width, c.clientHeight / this.sheet.height)
+        this.centre(this.fit * 3.5) // se abre cerca, contigo en el centro
+    }
 
     // el marcador de cada cosa que se mueve
-    marks(g, scale, turn, { player, train, baules, trabajos, vida, tierras, ferro })
+    marks(g, scale, turn, { noPlayer, player, train, baules, trabajos, vida, tierras, ferro })
     {
         const dot = (x, z, r, fill, ring = '#2b2118') => { g.beginPath(); g.arc((x - X0) * K * scale, (z - Z0) * K * scale, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = ring; g.stroke() }
         // baúles: los abiertos quedan apuntados; los cerrados solo se adivinan de cerca
@@ -91,16 +158,17 @@ export class MiniMap
         {
             this.lines ??= TRAMOS.map(t => { const l = []; for(let s = t.a.s; s < t.b.s; s += 9) { const p = eje(s); l.push([p.x, p.z]) } l.push([t.b.x, t.b.z]); return l }); const px = scale * K
             const draw = (l, w, color, dash = []) => { g.beginPath(); l.forEach(([x, z], i) => i ? g.lineTo((x - X0) * px, (z - Z0) * px) : g.moveTo((x - X0) * px, (z - Z0) * px)); g.lineWidth = w; g.strokeStyle = color; g.setLineDash(dash); g.stroke(); g.setLineDash([]) }
-            TRAMOS.forEach((t, i) => { const p = ferro.state(i), l = this.lines[i], w = Math.max(1.6, 2.6 * px); if(p?.[0] >= 1) { draw(l, w, '#2f3f55'); draw(l, w * 0.55, '#f3ead2', [w * 2.4, w * 2.4]) } else { draw(l, w * 0.6, 'rgba(47,63,85,.75)', [w * 1.5, w * 1.8]); if(p) { const n = Math.max(2, Math.round(l.length * p[0])); draw(p[3] ? l.slice(0, n) : l.slice(-n), w * 1.2, '#b32018') } } })
+            TRAMOS.forEach((t, i) => { const p = ferro.state(i), l = this.lines[i], w = Math.min(9, Math.max(1.6, 2.6 * px)); if(p?.[0] >= 1) { draw(l, w, '#2f3f55'); draw(l, w * 0.55, '#f3ead2', [w * 2.4, w * 2.4]) } else { draw(l, w * 0.6, 'rgba(47,63,85,.75)', [w * 1.5, w * 1.8]); if(p) { const n = Math.max(2, Math.round(l.length * p[0])); draw(p[3] ? l.slice(0, n) : l.slice(-n), w * 1.2, '#b32018') } } })
             ESTACIONES.forEach((e, i) => dot(e.x, e.z, ferro.isOpen(i) || ferro.isOpen(i - 1) ? 4 : 2.6, ferro.isOpen(i) || ferro.isOpen(i - 1) ? '#f3ead2' : '#c9bfa8', '#2f3f55'))
         }
         for(const m of [...train.trains ?? [], ...ferro?.trains ?? []]) for(let i = 4; i >= 0; i--) { const q = m.on ? m.on(-i * 15) : m.line.at(m.s - i * 15); dot(q.x, q.z, i ? 2.2 : 4, i ? '#7a1f1a' : '#1d1b1a', '#f5ecd6') }
-        g.save(); g.translate((player.position.x - X0) * K * scale, (player.position.z - Z0) * K * scale); g.rotate(-player.heading + Math.PI)
-        g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7); g.lineTo(0, 3.5); g.lineTo(-6.5, 7); g.closePath(); g.fillStyle = '#e8432c'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff8e6'; g.stroke(); g.restore()
+        if(!noPlayer) { g.save(); g.translate((player.position.x - X0) * K * scale, (player.position.z - Z0) * K * scale); g.rotate(-player.heading + Math.PI)
+        g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7); g.lineTo(0, 3.5); g.lineTo(-6.5, 7); g.closePath(); g.fillStyle = '#e8432c'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff8e6'; g.stroke(); g.restore() }
     }
 
     update(view)
     {
+        this.view = view
         if(++this.clock < 6) return // unas diez veces por segundo
         this.clock = 0
         const ratio = Math.min(2, devicePixelRatio), c = this.small, size = c.clientWidth
@@ -115,17 +183,43 @@ export class MiniMap
             this.marks(g, zoom, view.yaw, view)
             $('#minimap i').style.transform = `rotate(${view.yaw}rad) translateY(${-size / 2 + 9}px) rotate(${-view.yaw}rad)`
         }
-        if(this.open)
+        if(this.open) this.drawBig()
+    }
+
+    drawBig()
+    {
+        const view = this.view, c = this.big, ratio = Math.min(2, devicePixelRatio), w = c.clientWidth, h = c.clientHeight
+        if(!w || !h) return
+        if(c.width !== Math.round(w * ratio) || c.height !== Math.round(h * ratio)) { c.width = Math.round(w * ratio); c.height = Math.round(h * ratio); this.fit = Math.min(w / this.sheet.width, h / this.sheet.height); this.z = Math.max(this.z, this.fit); this.clamp() }
+        const g = c.getContext('2d'), k = this.z
+        g.setTransform(ratio, 0, 0, ratio, 0, 0); g.fillStyle = '#4f808c'; g.fillRect(0, 0, w, h)
+        g.save(); g.translate(this.ox, this.oy); g.scale(k, k); g.lineCap = g.lineJoin = 'round'; this.paint(g); g.restore()
+        const p = view.player.position, me = [this.ox + (p.x - X0) * K * k, this.oy + (p.z - Z0) * K * k]
+        g.save(); g.translate(this.ox, this.oy); this.marks(g, k, 0, { ...view, noPlayer: true }); g.restore()
+        g.font = 'italic 700 14px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
+        // los rótulos que se pisarían con otro, o que te taparían, se dejan fuera (al acercar salen)
+        const taken = [[me[0], me[1] - 10, 46, 34]]
+        for(const [name, x, z] of this.names)
         {
-            const b = this.big, w = b.clientWidth, h = w * HIGH / WIDE
-            if(b.width !== Math.round(w * ratio)) { b.width = Math.round(w * ratio); b.height = Math.round(h * ratio) }
-            const g = b.getContext('2d'), k = w / this.sheet.width
-            g.setTransform(ratio, 0, 0, ratio, 0, 0); g.drawImage(this.sheet, 0, 0, w, h)
-            this.marks(g, k, 0, view)
-            const px = Math.max(8, Math.min(15, w / 72)); g.font = `italic 700 ${px}px Georgia, serif`; g.textAlign = 'center'; g.lineJoin = 'round'
-            // los rótulos que se pisarían con otro ya puesto se dejan fuera
-            const taken = []
-            for(const [name, x, z] of this.names) { const X = (x - X0) * K * k, Y = (z - Z0) * K * k, half = g.measureText(name).width / 2 + 3; if(taken.some(q => Math.abs(q[0] - X) < q[2] + half && Math.abs(q[1] - Y) < px * 1.05)) continue; taken.push([X, Y, half]); g.lineWidth = 3.5; g.strokeStyle = 'rgba(250,243,222,.9)'; g.strokeText(name, X, Y); g.fillStyle = '#3a2a18'; g.fillText(name, X, Y) }
+            const X = this.ox + (x - X0) * K * k, Y = this.oy + (z - Z0) * K * k
+            if(X < -80 || X > w + 80 || Y < -20 || Y > h + 20) continue
+            const half = g.measureText(name).width / 2 + 4
+            if(taken.some(q => Math.abs(q[0] - X) < q[2] + half && Math.abs(q[1] - Y) < (q[3] ?? 9) + 9)) continue
+            taken.push([X, Y, half]); g.lineWidth = 3.5; g.strokeStyle = 'rgba(250,243,222,.9)'; g.strokeText(name, X, Y); g.fillStyle = '#3a2a18'; g.fillText(name, X, Y)
         }
+        this.me(g, me, view.player.heading)
+        let near = null, best = 1e9; for(const [name, x, z] of this.names) { const d = Math.hypot(x - p.x, z - p.z); if(d < best && !name.endsWith('▲')) { best = d; near = name } }
+        const where = `Estás ${best < 90 ? 'en' : 'cerca de'} ${near}`, out = $('#map .donde'); if(out.textContent !== where) out.textContent = where
+    }
+
+    // tú: siempre lo último que se dibuja, con un aro que late
+    me(g, [x, y], heading)
+    {
+        const t = (performance.now() % 1400) / 1400
+        g.beginPath(); g.arc(x, y, 12 + t * 22, 0, 7); g.lineWidth = 3; g.strokeStyle = `rgba(232,67,44,${1 - t})`; g.stroke()
+        g.save(); g.translate(x, y); g.rotate(-heading + Math.PI)
+        g.beginPath(); g.moveTo(0, -15); g.lineTo(11, 11); g.lineTo(0, 5.5); g.lineTo(-11, 11); g.closePath(); g.fillStyle = '#e8432c'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#fff8e6'; g.stroke(); g.restore()
+        g.font = '800 12px system-ui, sans-serif'; const half = g.measureText('Estás aquí').width / 2 + 8
+        g.beginPath(); g.roundRect(x - half, y - 44, half * 2, 20, 10); g.fillStyle = '#e8432c'; g.fill(); g.lineWidth = 1.5; g.stroke(); g.fillStyle = '#fff8e6'; g.fillText('Estás aquí', x, y - 33.5)
     }
 }

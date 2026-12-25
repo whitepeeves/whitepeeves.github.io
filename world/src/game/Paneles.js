@@ -10,7 +10,7 @@ const BARS = [['salud', 'Salud', '#c0392b', false], ['comida', 'Comida', '#d68a2
 const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e }
 
 // el dibujo de cada cosa, sacado de su modelo
-export function icono(id, size = '') { const k = ICONOS.indexOf(id), i = el('i', 'cosa ' + size); if(k >= 0) { i.style.backgroundImage = `url(${import.meta.env.BASE_URL}tex/vida_iconos.webp)`; i.style.backgroundPosition = `${(k % 6) / 5 * 100}% ${Math.floor(k / 6) / 4 * 100}%` } return i }
+export function icono(id, size = '') { const k = ICONOS.indexOf(id), i = el('i', 'cosa ' + size); if(k >= 0) { i.style.backgroundImage = `url(${import.meta.env.BASE_URL}tex/vida_iconos.webp)`; i.style.backgroundPosition = `${(k % 6) / 5 * 100}% ${Math.floor(k / 6) / 5 * 100}%` } return i }
 const CLASES = [['todo', 'Todo'], ['mineral', 'Mineral'], ['campo', 'Cosecha'], ['comida', 'Comida'], ['util', 'Útiles']]
 
 export class Paneles

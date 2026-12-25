@@ -8,8 +8,18 @@ const CELL = 4, grid = new Map() // casillero: qué rutas pasan cerca de un punt
 export const PASO = 8 // metros de cada trozo
 // 0, tierra pisada · 1, macadán: grava machacada y apisonada · 2, empedrado de canto · 3, adoquín labrado con bordillo
 export const FIRMES = ['Tierra', 'Grava apisonada', 'Empedrado', 'Adoquín']
-// lo que gasta cada metro al subir a ese firme, y los turnos de trabajo
-export const GASTO = [null, { grava: 1.2 }, { piedra: 1.1, grava: 0.3 }, { labrada: 1.3, grava: 0.3 }], TURNOS = [0, 0.03, 0.06, 0.08]
+// Cada trozo se levanta por faenas, una detrás de otra y yendo y viniendo. y: a qué altura queda el suelo al acabarla · gasto y turnos por metro ·
+// paso: metros por golpe a mano · da: lo que sale al cavar
+const CAVAR = { id: 'cavar', nombre: 'Cavar la caja', hacer: 'Cavar', turnos: 0.028, paso: 0.4, clip: 'cavar', tool: 'pala', sound: 'campo', gasto: {}, da: { piedra: 0.12 } }
+const BASE = { id: 'base', nombre: 'Base de grava', hacer: 'Echar la base de grava', turnos: 0.014, paso: 0.75, clip: 'cavar2', tool: 'pala', sound: 'campo', gasto: { grava: 0.8 } }
+const PISAR = { id: 'pison', nombre: 'Apisonar', hacer: 'Apisonar', turnos: 0.014, paso: 0.55, clip: 'apisonar', tool: 'pison', sound: 'pison', gasto: {} }
+export const FAENAS = [[],
+    [{ ...CAVAR, y: -0.2 }, { id: 'ripio', nombre: 'Piedra gruesa', hacer: 'Echar piedra gruesa', y: -0.07, turnos: 0.016, paso: 0.6, clip: 'cavar2', tool: 'pala', sound: 'campo', gasto: { piedra: 0.7 } }, { ...BASE, id: 'recebo', nombre: 'Grava fina', hacer: 'Extender la grava', y: 0.05, clip: 'rastrillar', tool: 'rastrillo', gasto: { grava: 1 } }, { ...PISAR, y: 0.04 }],
+    [{ ...CAVAR, y: -0.27 }, { ...BASE, y: -0.12 }, { ...PISAR, y: -0.15 }, { id: 'arena', nombre: 'Cama de arena', hacer: 'Extender la arena', y: -0.09, turnos: 0.01, paso: 0.75, clip: 'rastrillar', tool: 'rastrillo', sound: 'campo', gasto: { arena: 0.6 } }, { id: 'cantos', nombre: 'Colocar los cantos', hacer: 'Colocar cantos', y: 0.045, turnos: 0.035, paso: 0.3, clip: 'plantar', tool: null, sound: 'piedra', gasto: { piedra: 1.2 } }, { ...PISAR, id: 'recebar', nombre: 'Recebar y apisonar', hacer: 'Recebar con arena', y: 0.05, gasto: { arena: 0.25 } }],
+    [{ ...CAVAR, y: -0.3 }, { ...BASE, y: -0.14 }, { ...PISAR, y: -0.17 }, { id: 'bordillo', nombre: 'Poner los bordillos', hacer: 'Poner bordillos', y: -0.17, turnos: 0.02, paso: 0.48, clip: 'clavar2', tool: 'maceta', sound: 'piedra', gasto: { labrada: 0.5 } }, { id: 'mortero', nombre: 'Cama de mortero', hacer: 'Extender el mortero', y: -0.105, turnos: 0.018, paso: 0.55, clip: 'rastrillar', tool: 'azada', sound: 'campo', gasto: { cemento: 0.4, arena: 0.6 } }, { id: 'adoquin', nombre: 'Colocar los adoquines', hacer: 'Colocar adoquines', y: 0.05, turnos: 0.045, paso: 0.28, clip: 'clavar2', tool: 'maceta', sound: 'piedra', gasto: { labrada: 1.1 } }, { id: 'lechada', nombre: 'Rejuntar y barrer', hacer: 'Rejuntar', y: 0.06, turnos: 0.016, paso: 0.6, clip: 'rastrillar', tool: 'escoba', sound: 'campo', gasto: { cemento: 0.15, arena: 0.15 } }],
+]
+// de dónde se viene: donde ya había grava, la piedra de la base se aprovecha
+export const gasta = (to, f, de) => { const g = FAENAS[to][f].gasto; return de && FAENAS[to][f].id === 'base' ? { grava: g.grava * 0.35 } : g }
 export const ALTO = [0, 0.05, 0.075, 0.085] // lo que levanta el firme por el centro
 const slug = (t) => t.normalize('NFD').replace(/[^A-Za-z0-9]+/g, '_').toLowerCase().slice(0, 24)
 

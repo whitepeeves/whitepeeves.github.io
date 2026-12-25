@@ -1,3 +1,4 @@
+import { cargaPiedras } from './world/tajo.js'
 import * as THREE from 'three/webgpu'
 import { Fn, sin, vec3, float, mix, smoothstep, texture, positionWorld, positionView, color, transformNormalToView, normalize } from 'three/tsl'
 
@@ -486,7 +487,7 @@ async function main()
     if(rescate.back) enter()
     // los muebles llegan después: no retrasan la entrada
     world = interiors.load().catch(e => { interiors.failed = true; console.warn('interiores', e) }).then(() => train.load()).catch(e => console.warn('tren', e)).then(() => city.load()).catch(e => console.warn('ciudad', e))
-    world.then(() => animals.load()).then(() => toys.load()).then(() => trabajos.build()).then(() => gestos(player.character)).then(() => gente.load()).then(() => { for(const [name, piece] of [['pico', 'pico'], ['azada', 'azada'], ['caña', 'cana']]) gente.tools.adopt(name, trabajos.piece(piece)); tierras.build(); peones.sync(); ferro.load().catch(e => console.warn('ferrocarril', e)); talleres.load(trabajos.flame, noises.perlin); caminos.sync(); charla.resume(); charla.onSave = (d) => account.people(d) }).catch(e => console.warn('carga diferida', e))
+    world.then(() => animals.load()).then(() => toys.load()).then(() => trabajos.build()).then(() => gestos(player.character)).then(() => gente.load()).then(() => { for(const [name, piece] of [['pico', 'pico'], ['azada', 'azada'], ['caña', 'cana']]) gente.tools.adopt(name, trabajos.piece(piece)); tierras.build(); peones.sync(); ferro.load().catch(e => console.warn('ferrocarril', e)); cargaPiedras().catch(() => {}).then(() => talleres.load(trabajos.flame, noises.perlin)); caminos.sync(); charla.resume(); charla.onSave = (d) => account.people(d) }).catch(e => console.warn('carga diferida', e))
 
     // ── Bucle principal
     let last = performance.now()

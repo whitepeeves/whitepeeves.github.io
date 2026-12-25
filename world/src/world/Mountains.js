@@ -1,3 +1,4 @@
+import { esTierra } from './zanja.js'
 import * as THREE from 'three/webgpu'
 import { Fn, output, attribute, vec2, vec3, vec4, float, color, mix, smoothstep, texture, positionWorld, positionView, normalWorldGeometry, transformNormalToView, normalize, sin, max, step, time } from 'three/tsl'
 import { day } from './daylight.js'
@@ -139,7 +140,7 @@ export class Mountains
     constructor({ scene, material, cover })
     {
         this.cover = cover; this.scarp = scarps()
-        this.scene = scene; this.material = material; this.tiles = []; this.made = 0; this.clock = 0
+        this.scene = scene; this.material = esTierra(material); this.tiles = []; this.made = 0; this.clock = 0
         const { x0, z0, cell, w, h } = GRID
         for(let j = 0; j < h - 1; j += TILE) for(let i = 0; i < w - 1; i += TILE)
         {

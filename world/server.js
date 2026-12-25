@@ -128,7 +128,7 @@ function living(d)
     if(d.acopio) out.acopio = many(d.acopio, 20, 999999)
     // caminos: el firme de cada trozo («12x3,40x0»), las obras en marcha, los talleres y sus oficiales
     if(d.caminos) { out.caminos = {}; for(const [k, v] of Object.entries(d.caminos).slice(0, 200)) { if(typeof v !== 'string' || v.length > 1500 || !/^\d{1,4}x[0-3](,\d{1,4}x[0-3])*$/.test(v)) throw bad(); out.caminos[word(k)] = v } }
-    if(d.obras) { if(!Array.isArray(d.obras)) throw bad(); out.obras = d.obras.slice(0, 60).map(o => { if(!Array.isArray(o) || o.length !== 6) throw bad(); return o.map(v => num(v, 999)) }) }
+    if(d.obras) { if(!Array.isArray(d.obras)) throw bad(); out.obras = d.obras.slice(0, 60).map(o => { if(!Array.isArray(o) || (o.length !== 6 && o.length !== 7)) throw bad(); return o.map(v => num(v, 999)) }) }
     if(d.talleres) { out.talleres = {}; for(const [k, v] of Object.entries(d.talleres).slice(0, 8)) { if(!Array.isArray(v) || v.length !== 2) throw bad(); out.talleres[word(k)] = [num(v[0], 1), num(v[1], 999)] } }
     if(d.oficiales) out.oficiales = many(d.oficiales, 16, 999)
     if(d.envio !== undefined) out.envio = num(d.envio, 1)

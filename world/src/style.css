@@ -225,7 +225,7 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 #armario .prenda.falta { cursor: default; background: rgba(60, 40, 20, .08); }
 #armario .prenda.falta .icono { filter: brightness(0); opacity: .38; }
 #armario .prenda.nueva b::after { content: 'Nueva'; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: #b8431d; color: #fff; font: 700 .68rem var(--sans); vertical-align: 2px; }
-.icono { flex: none; display: block; width: 74px; height: 74px; border-radius: 9px; background-color: rgba(92, 68, 40, .13); background-size: 600% 500%; }
+.icono { flex: none; display: block; width: 74px; height: 74px; border-radius: 9px; background-color: rgba(92, 68, 40, .13); background-size: 600% 600%; }
 #armario-aviso { margin: 0; font-size: .82rem; color: #7a3a14; }
 #armario-aviso:empty { display: none; }
 #armario footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid rgba(60, 40, 20, .2); font-size: .86rem; }
@@ -291,7 +291,7 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 @media (pointer: coarse) { #estado { width: 150px; } #estado .bolsillo span { display: none; } }
 
 /* inventario */
-.cosa { display: block; flex: none; width: 44px; height: 44px; background-size: 600% 500%; background-repeat: no-repeat; filter: drop-shadow(0 2px 2px rgba(60, 35, 10, .35)); }
+.cosa { display: block; flex: none; width: 44px; height: 44px; background-size: 600% 600%; background-repeat: no-repeat; filter: drop-shadow(0 2px 2px rgba(60, 35, 10, .35)); }
 .cosa.grande { width: 96px; height: 96px; }
 .pestanas { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
 .pestanas button { border: 0; border-radius: 999px; padding: 6px 12px; background: rgba(90, 60, 30, .12); color: var(--ink); font: 700 .78rem var(--sans); cursor: pointer; }

@@ -33,11 +33,11 @@ export const firme = (level, fine) => { const k = level + (fine ? 'f' : ''); if(
 let bed = null; export function lecho() { if(bed) return bed; bed = new THREE.MeshStandardNodeMaterial({ roughness: 1, alphaTest: 0.5 }); const at = uv().mul(0.6), side = attribute('lat', 'float').abs(); bed.map = null; bed.colorNode = texture(tex('m/sand_a.webp', true), at).rgb.mul(0.72); bed.normalMap = tex('m/sand_n.webp'); bed.opacityNode = step(side.add(texture(noise, positionWorld.xz.mul(0.4)).r.sub(0.5).mul(0.3)), 0.95); bed.polygonOffset = true; bed.polygonOffsetFactor = -1; bed.polygonOffsetUnits = -1; return bed }
 // un montón o un suelo suelto con cualquiera de estas texturas (la malla trae uv en metros)
 const loose = new Map()
-export function suelto(name, { tint = '#ffffff', scale = 1, metal = 0 } = {})
+export function suelto(name, { tint = '#ffffff', scale = 1, metal = 0, gain = 1 } = {})
 {
-    const k = name + tint + scale; if(loose.has(k)) return loose.get(k); const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: metal }), at = uv().mul(scale)
+    const k = name + tint + scale + gain; if(loose.has(k)) return loose.get(k); const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: metal }), at = uv().mul(scale)
     if(!name.startsWith('ob_')) { m.colorNode = texture(tex(`m/${name}_a.webp`, true), at).rgb.mul(color(tint)); m.roughnessNode = texture(tex(`m/${name}_r.webp`), at).g; m.normalMap = null; loose.set(k, m); return m }
-    const pack = texture(tex(`m/${name}_p.webp`), at); m.colorNode = texture(tex(`m/${name}_a.webp`, true), at).rgb.mul(color(tint)).mul(pack.r.mul(0.5).add(0.5)); m.roughnessNode = pack.g; m.normalMap = tex(`m/${name}_n.webp`); loose.set(k, m); return m
+    const pack = texture(tex(`m/${name}_p.webp`), at); m.colorNode = texture(tex(`m/${name}_a.webp`, true), at).rgb.mul(color(tint)).mul(gain).mul(pack.r.mul(0.5).add(0.5)); m.roughnessNode = pack.g; m.normalMap = tex(`m/${name}_n.webp`); loose.set(k, m); return m
 }
 
 // la cinta de un camino entre a y b metros. ground(x, z): el suelo · du, dv: finura a lo largo y a lo ancho

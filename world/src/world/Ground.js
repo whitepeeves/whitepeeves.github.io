@@ -3,6 +3,7 @@ import { Fn, vec2, vec3, float, mix, smoothstep, texture, positionWorld, positio
 import { albedo, normalOf } from './materials.js'
 import { floorLayer } from './Snow.js'
 import { SAND, coastZ } from './coast.js'
+import { esTierra } from './zanja.js'
 import { border } from './bounds.js'
 import { prairie, CANOPY } from '../engine/Grass.js'
 import { RIVERS, BANK, bedProfile, riverOutline } from './river.js'
@@ -69,7 +70,7 @@ export class Ground
             return transformNormalToView(normalize(vec3(n.x, 0, n.y.negate()).mul(1.15).add(normalWorldGeometry)))
         })()
         material.userData.snow = 'ground'
-        this.material = material
+        this.material = esTierra(material)
 
         // llano de los dos valles, con la zanja del río recortada: acaba bajo los montes y en la orilla; lo demás es de Mountains.js
         const CX = 150, CZ = -10, rim = []

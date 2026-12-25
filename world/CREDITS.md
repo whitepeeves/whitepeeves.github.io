@@ -5,6 +5,7 @@
 - Animaciones de saltar, trepar, rodar y sentarse: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 - Letra de los carteles del tren: Rye, de Sorkin Type (SIL Open Font License 1.1).
 - Panes escaneados: [ambientCG](https://ambientcg.com) (CC0). La roca de las minas, las piedras y la fruta: Poly Haven (CC0). Minas, vagonetas, herramientas, puestos, campamento y demás alimentos: modelos propios (`blender/cueva.py`, `blender/build_mina.py`, `blender/build_mercado.py`).
+- Suelos y piedra de las obras (`tex/m/ob_*`): Poly Haven (cobblestone_floor_08, cobblestone_square, burned_ground_01, wood_chips, rock_boulder_dry) y ambientCG (Gravel040, Wood095, Metal046B, Granite005B), todo CC0. Talleres, adoquines, cantos y sacos: modelos propios.
 - Física de objetos: Rapier (Apache 2.0), https://rapier.rs
 - Texturas escaneadas, cielo HDRI, muebles y rocas: [Poly Haven](https://polyhaven.com) (CC0).
 - Animales: modelos de Sketchfab con licencia CC BY 4.0 (reducidos, reescalados y animados para este juego):

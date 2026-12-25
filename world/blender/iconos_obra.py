@@ -1,6 +1,6 @@
 """Añade a la hoja del inventario los iconos de la obra del ferrocarril (madera, hierro y todo lo refinado): python3 iconos_obra.py <tex/m> <vida_iconos.webp>
 Van detrás de los de iconos_vida.py, en el orden de ICONOS (src/game/Vida.js): huecos 19 a 29."""
-import bpy, sys, math, random
+import bpy, sys, os, math, random
 from mathutils import Vector, noise
 from PIL import Image
 T, OUT = sys.argv[1:3]; S = 176; random.seed(4)
@@ -54,13 +54,24 @@ for i in range(9):
 haft = bpy.data.objects.new('h', None); G[29] = [caja((0, 0, 0), (.035, .9, .028), nueva, (0, 0, 0), .012)]; pts = [(-.05, .33), (.06, .345), (.15, .30), (.235, .235), (.25, .38), (.235, .52), (.15, .46), (.06, .43), (-.05, .445)]; n = len(pts); th = lambda x: .004 if x > .2 else .032 if x < .08 else .018
 me = bpy.data.meshes.new('hacha'); me.from_pydata([(x, y, th(x)) for x, y in pts]+[(x, y, -th(x)) for x, y in pts], [], [tuple(range(n)), tuple(range(2*n-1, n-1, -1))]+[(i, n+i, n+(i+1) % n, (i+1) % n) for i in range(n)]); o = bpy.data.objects.new('hacha', me); sc.collection.objects.link(o)
 o.data.materials.append(forja); G[29].append(o)
+ocre = mat('sand', (1.1, 1.0, .82, 1), 3)
+bpy.ops.mesh.primitive_cone_add(vertices=90, radius1=.5, radius2=0, depth=.34, end_fill_type='NOTHING', location=(0, 0, .17)); o = bpy.context.object; su = o.modifiers.new('s', 'SUBSURF'); su.subdivision_type = 'SIMPLE'; su.levels = 5; bpy.ops.object.modifier_apply(modifier='s')
+for v in o.data.vertices:
+    d = math.hypot(v.co.x, v.co.y); v.co.z = .2*math.exp(-(d/.27)**2)*1.7-.17+noise.noise(v.co*9)*.012+noise.noise(v.co*60)*.004; v.co.x *= 1.05+noise.noise(v.co*4)*.12
+for q in o.data.polygons: q.use_smooth = True
+o.data.materials.append(ocre); G[30] = [o]+[roca((random.uniform(-.5, .5), random.uniform(-.4, .4), .005), random.uniform(.008, .018), ocre, 900+i) for i in range(26)]
+import gzip; open('/tmp/obra.glb', 'wb').write(gzip.decompress(open('public/models/obra.glz', 'rb').read())); antes = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath='/tmp/obra.glb'); yute = mat('canvas', (1.0, .86, .62, 1), 2.4, .95); G[31] = []
+for o in set(bpy.data.objects)-antes:
+    if o.name.startswith('saco'): o.data.materials.clear(); o.data.materials.append(yute); k = int(o.name[4]); o.rotation_mode = 'XYZ'; o.location = (0, 0, .08+k*.165); o.rotation_euler = (0, 0, .12-k*.35); G[31].append(o)
+    else: bpy.data.objects.remove(o)
 wood_all, ore_all = wood, ore; G[19], G[20] = wood, ore
 sc.render.engine = 'CYCLES'; sc.cycles.samples = 48; sc.cycles.use_denoising = True; sc.render.film_transparent = True; sc.render.resolution_x = sc.render.resolution_y = S*2; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (1, .95, .88, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .9
 for e, rot, col in ((4.2, (.85, .15, -.6), (1, .93, .82)), (1.6, (1.1, -.2, 2.4), (.7, .82, 1))): l = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); l.data.energy = e; l.data.color = col; l.rotation_euler = rot; sc.collection.objects.link(l)
-cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); cam.data.type = 'ORTHO'; sc.collection.objects.link(cam); sc.camera = cam; old = Image.open(OUT).convert('RGBA'); sheet = Image.new('RGBA', (S*6, S*5), (0, 0, 0, 0)); sheet.paste(old, (0, 0))
+cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); cam.data.type = 'ORTHO'; sc.collection.objects.link(cam); sc.camera = cam; old = Image.open(OUT).convert('RGBA'); sheet = Image.new('RGBA', (S*6, S*6), (0, 0, 0, 0)); sheet.paste(old, (0, 0)); SOLO = [int(q) for q in os.environ.get('SOLO', '').split()]
 ALL = [o for l in G.values() for o in l]
 for i, mine in sorted(G.items()):
+    if SOLO and i not in SOLO: continue
     for o in ALL: o.hide_render = o not in mine
     bpy.context.view_layer.update(); d = Vector((.25, -.35, 1) if i == 29 else (.5, -1, .5)).normalized(); rot = (-d).to_track_quat('-Z', 'Y').to_matrix(); inv = rot.inverted(); P = [inv @ (o.matrix_world @ v.co) for o in mine for v in o.data.vertices]; lo = [min(p[k] for p in P) for k in range(3)]; hi = [max(p[k] for p in P) for k in range(3)]
     c = rot @ Vector([(a+b)/2 for a, b in zip(lo, hi)]); cam.data.ortho_scale = max(hi[0]-lo[0], hi[1]-lo[1])*1.1; cam.rotation_euler = rot.to_euler(); cam.location = c+rot @ Vector((0, 0, 6)); sc.render.filepath = f'/tmp/ico_{i}.png'; bpy.ops.render.render(write_still=True)

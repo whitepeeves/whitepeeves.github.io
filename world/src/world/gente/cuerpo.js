@@ -16,10 +16,23 @@ let pack = null
 export const loadClips = async () =>
 {
     if(pack) return pack
-    const { head, data, at } = await unpack('gente/anim.glz'), all = new Int16Array(data, at), clips = {}
+    const { head, data, at } = await unpack('gente/anim.glz'), base = new Int16Array(data, at), clips = {}; let all = base
     for(const c of head.clips) clips[c.n] = { name: c.n, frames: c.f, loop: !!c.l, speed: c.v, at: c.o, time: c.l ? c.f / head.fps : (c.f - 1) / head.fps }
-    rodillas(clips, all)
+    rodillas(clips, all); all = apisonar(clips, all, head.fps)
     return pack = { clips, all, fps: head.fps, parents: head.padres }
+}
+
+// Apisonar no está capturado: es el tramo de «cortar» en que las dos manos suben juntas, despacio hacia arriba y de golpe hacia abajo
+function apisonar(clips, all, fps)
+{
+    const extra = []; let at = all.length
+    for(const n of ['cortar', 'm_cortar', 'f_cortar'])
+    {
+        const c = clips[n]; if(!c) continue; const a = c.frames * 5 / 24, b = c.frames * 10.6 / 24, up = Math.round(fps * 0.85), hold = Math.round(fps * 0.08), down = Math.round(fps * 0.2), rest = Math.round(fps * 0.17), n2 = up + hold + down + rest, out = new Int16Array(n2 * STRIDE)
+        for(let i = 0; i < n2; i++) { const t = i < up ? 0.5 - Math.cos(i / up * Math.PI) / 2 : i < up + hold ? 1 : i < up + hold + down ? 1 - ((i - up - hold) / down) ** 2 : 0, f = a + (b - a) * t, k = Math.floor(f), w = f - k, p = c.at + k * STRIDE, q = c.at + Math.min(c.frames - 1, k + 1) * STRIDE; for(let j = 0; j < STRIDE; j += j < BODY * 4 ? 4 : 1) { if(j >= BODY * 4) { out[i * STRIDE + j] = all[p + j] * (1 - w) + all[q + j] * w; continue } const s = all[p + j] * all[q + j] + all[p + j + 1] * all[q + j + 1] + all[p + j + 2] * all[q + j + 2] + all[p + j + 3] * all[q + j + 3] < 0 ? -w : w; for(let e = 0; e < 4; e++) out[i * STRIDE + j + e] = Math.round(all[p + j + e] * (1 - w) + all[q + j + e] * s) } }
+        const name = n.replace('cortar', 'apisonar'); clips[name] = { ...c, name, frames: n2, loop: true, at, time: n2 / fps }; at += out.length; extra.push(out)
+    }
+    const whole = new Int16Array(at); whole.set(all); let o = all.length; for(const e of extra) { whole.set(e, o); o += e.length } return whole
 }
 
 // Algunas capturas (cortar leña, lavar…) traen las rodillas dobladas al revés. Donde pasa, muslo y pantorrilla se cambian el sitio:

@@ -20,8 +20,10 @@ const MAKE = {
     escoba: () => [cyl(0.013, 0.013, 1.25, -0.25, PALE), lathe([[0.02, 0], [0.045, -0.05], [0.075, -0.28], [0.1, -0.42], [0, -0.43]].map(([r, y]) => [r, y - 0.8]), STRAW, 12), cyl(0.047, 0.032, 0.05, -0.86, '#7a2f22'), cyl(0.066, 0.06, 0.02, -0.98, '#7a2f22')],
     horca: () => [cyl(0.016, 0.014, 1.35, -0.3, WOOD), ...[-1, 0, 1].map(s => bent([[0, -0.95, 0], [s * 0.09, -1.0, 0.01], [s * 0.1, -1.2, 0.03], [s * 0.095, -1.36, 0.0]], 0.006, IRON, 10, 5))],
     caña: () => [cyl(0.016, 0.004, 3.1, 1.25, '#a07a3c', 7), cyl(0.02, 0.02, 0.24, -0.02, '#4b2e18'), box(0.05, 0.05, 0.03, 0, 0.12, 0.03, IRON)],
+    pison: () => [cyl(0.019, 0.017, 1.2, -0.28, WOOD), box(0.44, 0.032, 0.032, 0, 0.26, 0, WOOD), lathe([[0, -1.13], [0.115, -1.13], [0.122, -1.115], [0.122, -1.0], [0.11, -0.985], [0.045, -0.955], [0.03, -0.86], [0, -0.86]], IRON, 20), cyl(0.024, 0.024, 0.05, -0.85, EDGE)],
     // de una mano: mango por el puño, la cabeza hacia +y
     martillo: () => [cyl(0.013, 0.015, 0.32, 0.07, WOOD), box(0.028, 0.03, 0.12, 0, 0.23, 0.005, IRON), box(0.034, 0.034, 0.03, 0, 0.23, 0.07, EDGE)],
+    maceta: () => [cyl(0.015, 0.018, 0.3, 0.06, WOOD), cyl(0.05, 0.056, 0.15, 0, '#6d4a28', 14).rotateX(Math.PI / 2).translate(0, 0.22, 0), cyl(0.058, 0.058, 0.018, 0, IRON, 14).rotateX(Math.PI / 2).translate(0, 0.22, 0.052), cyl(0.053, 0.053, 0.018, 0, IRON, 14).rotateX(Math.PI / 2).translate(0, 0.22, -0.052)],
     sierra: () => [box(0.03, 0.12, 0.035, 0, 0, 0, LEATHER), shaped([[0, 0.06], [0.52, 0.035], [0.52, -0.03], [0, -0.075]], 0.002, EDGE, g => { g.rotateY(Math.PI / 2); g.rotateX(0); g.translate(0, 0, -0.02); g.rotateY(Math.PI) })],
     brocha: () => [cyl(0.011, 0.014, 0.17, 0.03, WOOD), box(0.075, 0.035, 0.022, 0, 0.135, 0, IRON), box(0.075, 0.07, 0.02, 0, 0.185, 0, '#e8e2d0')],
     trapo: () => [box(0.13, 0.03, 0.12, 0, 0.03, 0.04, '#d9d2c0', 0.3), box(0.1, 0.03, 0.1, 0.02, 0.01, 0.05, '#cfc6b0', -0.2)],
@@ -43,7 +45,7 @@ const MAKE = {
 // cómo se cologe: two = mango por las dos manos (lead: la mano de arriba); hand = en un puño (along: hacia dónde apunta); arms = entre las dos manos
 const HOW = {
     pico: { two: 0 }, azada: { two: 0 }, pala: { two: 0 }, hacha: { two: 0 }, rastrillo: { two: 0 }, escoba: { two: 0 }, horca: { two: 0 }, caña: { rod: 1 },
-    martillo: { hand: 1 }, sierra: { blade: 1 }, brocha: { hand: 1 }, trapo: { palm: 1 }, cuchillo: { blade: 1 }, taza: { level: 1 }, tiza: { hand: 1 }, carta: { hand: 1 }, libreta: { hand: 0 }, farol: { hang: 1 }, cubo: { hang: 1 },
+    pison: { plumb: 1 }, maceta: { hand: 1 }, martillo: { hand: 1 }, sierra: { blade: 1 }, brocha: { hand: 1 }, trapo: { palm: 1 }, cuchillo: { blade: 1 }, taza: { level: 1 }, tiza: { hand: 1 }, carta: { hand: 1 }, libreta: { hand: 0 }, farol: { hang: 1 }, cubo: { hang: 1 },
     violin: { chin: 0 }, arco: { bow: 1 }, cajon: { arms: 1 }, tablon: { arms: 1 }, paja: { arms: 1 }, cesta: { arms: 1 },
 }
 // un apero suelto, como malla, para ponérselo en las manos al jugador
@@ -86,7 +88,8 @@ export class Herramientas
         else
         {
             const s = Object.values(how)[0], g = s ? R : L; at = g.clone(); const along = ax(s, 0), up = ax(s, 1), out = ax(s, 2)
-            if('hang' in how || 'level' in how) { Y.set(0, 1, 0); Z.copy(along).setY(0).normalize(); X.crossVectors(Y, Z) }
+            if('plumb' in how) { at.copy(L).add(R).multiplyScalar(0.5); at.y = Math.max(at.y, 0.92 + 0.06) + 0.12; X.subVectors(L, R).setY(0); if(X.lengthSq() < 0.004) X.set(1, 0, 0); X.normalize(); Y.set(0, 1, 0); Z.crossVectors(X, Y) }
+            else if('hang' in how || 'level' in how) { Y.set(0, 1, 0); Z.copy(along).setY(0).normalize(); X.crossVectors(Y, Z) }
             else if('palm' in how) { Y.copy(out).negate(); Z.copy(along); X.crossVectors(Y, Z).normalize() }
             else if('blade' in how) { Z.copy(along); Y.copy(up); X.crossVectors(Y, Z).normalize(); Y.crossVectors(Z, X) }
             else if('rod' in how) { Y.set(0, 0.55, 0.83).applyAxisAngle(X.set(1, 0, 0), 0); Z.set(0, -0.83, 0.55); X.set(1, 0, 0) }

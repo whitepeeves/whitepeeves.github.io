@@ -9,8 +9,9 @@ export async function unpack(url)
 }
 
 // las capturas mueven 22 huesos; los otros 4 son los dedos (nudillos y falanges de cada mano), que se cierran al coger algo
+// y cuatro más para la falda: a cada lado, la tela del muslo y la que cuelga de la rodilla
 const BODY = 22, STRIDE = BODY * 4 + 3
-export const BONES = 26
+export const BONES = 30, TELA = 26
 const HEAD = 5, NECK = 4, CHEST = 3, HAND_L = 9, HAND_R = 17, FOOT_L = 12, FOOT_R = 20
 let pack = null
 export const loadClips = async () =>
@@ -73,6 +74,13 @@ function mix(out, other, w, from = 0, to = BODY)   // out hacia other
 }
 const UPPER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17]   // tronco, cabeza y brazos
 const tmp = new Float32Array(STRIDE), over = new Float32Array(STRIDE), G = new Float32Array(BODY * 4), C = new Float32Array(BODY * 3)
+const LEGS = [[10, 11, 12], [18, 19, 20]], fixed = new Uint8Array(BODY), F = new Float32Array(BODY * 4), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
+// giro más corto que lleva la dirección u a la v, puesto delante del que ya tenía el hueso
+function arc(b, u, v)
+{
+    let x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0], w = 1 + u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; const l = 1 / (Math.hypot(x, y, z, w) || 1); x *= l; y *= l; z *= l; w *= l
+    const q = b * 4, X = G[q], Y = G[q + 1], Z = G[q + 2], W = G[q + 3]; F[q] = w * X + x * W + y * Z - z * Y; F[q + 1] = w * Y - x * Z + y * W + z * X; F[q + 2] = w * Z + x * Y - y * X + z * W; F[q + 3] = w * W - x * X - y * Y - z * Z; fixed[b] = 1
+}
 
 // hueso `to` = hueso `from` girado un ángulo alrededor de un eje que pasa por p (todo en reposo)
 function bendAt(M, from, to, p, a, t)
@@ -129,13 +137,56 @@ export class Cuerpo
     }
 
     // de giros locales a matrices
-    solve()
+    solve() { this.chain(); if(this.agacha() || this.apoya()) this.chain(); fixed.fill(0); this.rest() }
+
+    // Las capturas de cavar, plantar o clavar doblan la espalda con las piernas tiesas. Aquí se reparte: cuanto más se inclina el tronco,
+    // más bajan las caderas y se doblan las rodillas, con los pies clavados en su sitio y los hombros y los brazos a la misma altura.
+    agacha()
+    {
+        if(this.clip?.speed || /sentad|coger/.test(this.name ?? '')) return false
+        const hip = this.model.P[1], y = C[NECK * 3 + 1] - C[1], z = C[NECK * 3 + 2] - C[2], r = Math.hypot(y, z), room = r - y; if(z < 0 || room < 0.035) return false
+        const seg = LEGS.map(([a, b, c]) => { const d = (i, j) => Math.hypot(C[i * 3] - C[j * 3], C[i * 3 + 1] - C[j * 3 + 1], C[i * 3 + 2] - C[j * 3 + 2]); return [d(a, b), d(b, c), d(a, c)] })
+        const drop = Math.min(0.2, 0.46 * (room - 0.035)) * smooth(0.8, 0.95, Math.min(...seg.map(([a, b, c]) => c / (a + b)))) * (this.blend < 1 ? this.blend : 1); if(drop < 0.004) return false
+        const turn = Math.acos(Math.min(1, (y + drop) / r)) - Math.atan2(z, y), c = Math.cos(turn), s = Math.sin(turn), back = drop * 0.3, sx = Math.sin(turn / 2), cx = Math.cos(turn / 2), P0 = [C[0], C[1] - drop, C[2] - back]
+        for(const [i, [a, , f]] of LEGS.entries())
+        {
+            const dy = C[a * 3 + 1] - C[1], dz = C[a * 3 + 2] - C[2]; this.pierna(i, [C[a * 3], P0[1] + dy * c - dz * s, P0[2] + dy * s + dz * c], [C[f * 3], C[f * 3 + 1], C[f * 3 + 2]], seg[i], 0)
+        }
+        for(const b of [HEAD, 7, 8, 9, 12, 15, 16, 17, 20]) { F.set(G.subarray(b * 4, b * 4 + 4), b * 4); fixed[b] = 1 }
+        const X = G[0], Y = G[1], Z = G[2], W = G[3]; F[0] = cx * X + sx * W; F[1] = cx * Y - sx * Z; F[2] = cx * Z + sx * Y; F[3] = cx * W - sx * X; fixed[0] = 1; this.baja = [drop / hip, back / hip]; return true
+    }
+
+    // sentado en algo bajo (un tronco, un escalón) o alto: los pies buscan el suelo en vez de hundirse o quedarse colgando. piso: cota del suelo, desde el origen del cuerpo
+    apoya()
+    {
+        if(this.piso === undefined || !/sentad/.test(this.name ?? '') || this.blend < 0.4) return false
+        const P = this.model.P; let hay = false
+        for(const [i, [a, b, f]] of LEGS.entries())
+        {
+            const gap = C[f * 3 + 1] - P[f * 3 + 1] - this.piso; if(Math.abs(gap) < 0.008 || gap > 0.16 || gap < -0.4) continue
+            const d = (i, j) => Math.hypot(C[i * 3] - C[j * 3], C[i * 3 + 1] - C[j * 3 + 1], C[i * 3 + 2] - C[j * 3 + 2]), A = [C[a * 3], C[a * 3 + 1], C[a * 3 + 2]]; hay = true
+            this.pierna(i, A, [C[f * 3], C[f * 3 + 1] - gap, C[f * 3 + 2] - Math.min(0, gap) * 0.45], [d(a, b), d(b, f)], 1.4); F.set(G.subarray(f * 4, f * 4 + 4), f * 4); fixed[f] = 1
+        }
+        return hay
+    }
+
+    // lleva un pie a T con la cadera en A, doblando la rodilla hacia delante (y hacia arriba, sentado)
+    pierna(i, A, T, [l1, l2], alza)
+    {
+        const [a, b, f] = LEGS[i], K = [C[b * 3], C[b * 3 + 1], C[b * 3 + 2]], O = [C[a * 3], C[a * 3 + 1], C[a * 3 + 2]], Q = [C[f * 3], C[f * 3 + 1], C[f * 3 + 2]]
+        const v = T.map((q, k) => q - A[k]), d = Math.min(Math.hypot(...v), (l1 + l2) * 0.9995), n = v.map(q => q / Math.hypot(...v)), m = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - m * m))
+        // la rodilla apunta hacia delante y un poco hacia fuera, según venía en la captura
+        let pole = [(K[0] - (O[0] + Q[0]) / 2) * 3 + (i ? -0.16 : 0.16) * (alza ? 0.4 : 1), alza, 1]; const k = pole[0] * n[0] + pole[1] * n[1] + pole[2] * n[2]; pole = pole.map((q, j) => q - n[j] * k); const l = 1 / Math.hypot(...pole), N = A.map((q, j) => q + n[j] * m + pole[j] * l * h), E = A.map((q, j) => q + n[j] * d)
+        arc(a, K.map((q, j) => (q - O[j]) / l1), N.map((q, j) => (q - A[j]) / l1)); arc(b, K.map((q, j) => (Q[j] - q) / l2), N.map((q, j) => (E[j] - q) / l2))
+    }
+
+    chain()
     {
         const { R, P } = this.model, p = this.pose, par = pack.parents, hip = P[1], M = this.M, L = this.look
         for(let b = 0; b < BODY; b++)
         {
             const q = b * 4, a = par[b]; let x = p[q], y = p[q + 1], z = p[q + 2], w = p[q + 3]
-            if(a < 0) { C[0] = p[BODY * 4] * hip; C[1] = p[BODY * 4 + 1] * hip; C[2] = p[BODY * 4 + 2] * hip }
+            if(a < 0) { const d = fixed[0] ? this.baja : null; C[0] = p[BODY * 4] * hip; C[1] = (p[BODY * 4 + 1] - (d ? d[0] : 0)) * hip - (this.hunde ?? 0); C[2] = (p[BODY * 4 + 2] - (d ? d[1] : 0)) * hip }
             else
             {
                 const g = a * 4, X = G[g], Y = G[g + 1], Z = G[g + 2], W = G[g + 3], nx = W * x + X * w + Y * z - Z * y, ny = W * y - X * z + Y * w + Z * x, nz = W * z + X * y - Y * x + Z * w, nw = W * w - X * x - Y * y - Z * z; x = nx; y = ny; z = nz; w = nw
@@ -143,7 +194,8 @@ export class Cuerpo
                 const m = a * 12, dx = P[b * 3] - P[a * 3], dy = P[b * 3 + 1] - P[a * 3 + 1], dz = P[b * 3 + 2] - P[a * 3 + 2]
                 C[b * 3] = C[a * 3] + M[m] * dx + M[m + 1] * dy + M[m + 2] * dz; C[b * 3 + 1] = C[a * 3 + 1] + M[m + 4] * dx + M[m + 5] * dy + M[m + 6] * dz; C[b * 3 + 2] = C[a * 3 + 2] + M[m + 8] * dx + M[m + 9] * dy + M[m + 10] * dz
             }
-            const s = b === HEAD ? 0.45 : b === NECK ? 0.35 : b === CHEST ? 0.2 : 0
+            if(fixed[b]) { x = F[q]; y = F[q + 1]; z = F[q + 2]; w = F[q + 3] }
+            const s = fixed[b] ? 0 : b === HEAD && fixed[0] ? 0 : b === HEAD ? 0.45 : b === NECK ? 0.35 : b === CHEST ? 0.2 : 0
             if(s && (Math.abs(L.yaw) > 1e-3 || Math.abs(L.pitch) > 1e-3))
             {
                 const h = L.yaw * s / 2, v = L.pitch * s / 2, cy = Math.cos(h), sy = Math.sin(h), cx = Math.cos(v), sx = Math.sin(v), X = sx * cy, Y = cx * sy, Z = -sx * sy, W = cx * cy
@@ -159,8 +211,29 @@ export class Cuerpo
             const cx = C[b * 3], cy = C[b * 3 + 1], cz = C[b * 3 + 2], px = P[b * 3], py = P[b * 3 + 1], pz = P[b * 3 + 2]
             M[m + 3] = cx - M[m] * px - M[m + 1] * py - M[m + 2] * pz; M[m + 7] = cy - M[m + 4] * px - M[m + 5] * py - M[m + 6] * pz; M[m + 11] = cz - M[m + 8] * px - M[m + 9] * py - M[m + 10] * pz
         }
+    }
+
+    rest()
+    {
+        const { P } = this.model, M = this.M; this.tela(P, M); this.pisa(P)
         for(const s of [0, 1]) { const [A, B, ax] = this.model.F[s], h = s ? HAND_R : HAND_L, k = this.fist[s]; bendAt(M, h, BODY + s * 2, A, ax, 0.12 + k * 1.25); bendAt(M, BODY + s * 2, BODY + 1 + s * 2, B, ax, 0.15 + k * 1.75) }
         this.head[0] = C[HEAD * 3]; this.head[1] = C[HEAD * 3 + 1]; this.head[2] = C[HEAD * 3 + 2]
+    }
+    // Algunas capturas flotan unos centímetros (o se hunden): quien trabaja o espera de pie apoya la suela en el suelo
+    pisa(P)
+    {
+        let low = 9; if(!this.clip?.speed && !/sentad|bailar|celebrar/.test(this.name ?? '')) for(const f of [FOOT_L, FOOT_R]) for(const z of [-0.05, 0.1]) low = Math.min(low, this.point(f, P[f * 3], 0, P[f * 3 + 2] + z, this.tp ??= [0, 0, 0])[1])
+        this.hunde = clamp((this.hunde ?? 0) + (low === 9 || low > 0.25 ? -(this.hunde ?? 0) : low) * 0.12, -0.08, 0.16)
+    }
+    // La falda: de pie cae entre las dos piernas; sentada, la tela se posa sobre los muslos, dobla en las rodillas y cuelga
+    tela(P, M)
+    {
+        const flat = LEGS.map(([a, b]) => { const y = C[a * 3 + 1] - C[b * 3 + 1], l = Math.hypot(C[a * 3] - C[b * 3], y, C[a * 3 + 2] - C[b * 3 + 2]) || 1; return 1 - y / l }), sit = smooth(0.3, 0.72, Math.min(flat[0], flat[1]))
+        for(const [i, [a, b]] of LEGS.entries())
+        {
+            const put = (to, w0, w1, w2, k, zc) => { const m = to * 12, p = 0, q = a * 12, r = b * 12; for(let j = 0; j < 12; j++) M[m + j] = M[p + j] * w0 + M[q + j] * w1 + M[r + j] * w2; for(let j = 0; j < 12; j += 4) { M[m + j + 3] += M[m + j + 2] * zc * (1 - k); M[m + j + 2] *= k } }
+            put(TELA + i, 0.14 * (1 - sit), 0.86 + 0.14 * sit, 0, 1 - 0.55 * sit, P[a * 3 + 2]); put(TELA + 2 + i, 0.14 * (1 - sit), 0.43 - 0.38 * sit, 0.43 + 0.52 * sit, 1 - 0.45 * sit, P[b * 3 + 2])
+        }
     }
     // punto del cuerpo en reposo llevado por un hueso
     point(b, x, y, z, out) { const M = this.M, m = b * 12; for(let c = 0; c < 3; c++) out[c] = M[m + c * 4] * x + M[m + c * 4 + 1] * y + M[m + c * 4 + 2] * z + M[m + c * 4 + 3]; return out }

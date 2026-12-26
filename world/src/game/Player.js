@@ -628,7 +628,7 @@ export class Player
 
         // empujar con las dos manos, o llevar algo en ellas
         if(this.rifle?.alza) { state.hands = this.rifle.manos(state); v.x *= 0.94; v.z *= 0.94 }
-        else if(this.working && this.windup < 0) state.pose = this.working.pose
+        else if(this.working && this.windup < 0) { state.pose = this.working.pose; state.faena = true }
         else if(this.holding) state.hands = this.holding
         else if(this.pushing && this.grounded && mag > 0.3 && this.pushing.high > 0.5)
         {

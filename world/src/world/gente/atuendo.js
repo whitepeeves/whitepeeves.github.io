@@ -109,9 +109,9 @@ export async function vestir(model, prisa = () => false)
             {
                 const a = j / A * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), form = Math.hypot(s * (0.13 + flare * 0.2), c * (0.105 + flare * (c < 0 ? 0.34 : 0.26)))
                 let d = Math.max(r[j % A] + 0.012, form, last ? last[j] + 0.0015 : 0); ring.push(d); d += Math.sin(a * 15 + Math.sin(a * 3) * 1.4) * 0.014 * Math.min(1, t * 2.2) * (c > 0.6 ? 0.45 : 1)
-                const x = s * d, side = Math.min(1, Math.max(0, x / 0.13 * 0.5 + 0.5)), leg = Math.min(0.86, Math.max(0, (hip + 0.02 - y) / 0.2) * 0.86), knee = Math.min(0.5, Math.max(0, (J[11 * 3 + 1] - y) / 0.35) * 0.5)
-                const band = t < 0.05, put = (out, c2) => push(s * (d + out), y, c * (d + out), 0, 0, c2, 0, [0, 10, 18, side > 0.5 ? 11 : 19], [1 - leg, leg * side * (side > 0.5 ? 1 - knee : 1), leg * (1 - side) * (side > 0.5 ? 1 : 1 - knee), leg * knee * (side > 0.5 ? side : 1 - side)]); put(0, colour.map(v => v * (band ? 0.6 : 1))); if(apron) tela.push(() => put(c > 0.46 && t < 0.8 || t < 0.1 ? 0.007 : -0.004, apron))
-                if(i && j) { const o = first + i * (A + 1) + j; index.push(o - A - 2, o - 1, o - A - 1, o - A - 1, o - 1, o) }
+                const x = s * d, side = Math.min(1, Math.max(0, x / 0.13 * 0.5 + 0.5)), leg = Math.min(1, Math.max(0, (hip + 0.02 - y) / 0.2)), knee = Math.min(1, Math.max(0, (J[11 * 3 + 1] + 0.1 - y) / 0.24)), low4 = knee > 0
+                const band = t < 0.05, put = (out, c2) => push(s * (d + out), y, c * (d + out), 0, 0, c2, 0, low4 ? [26, 27, 28, 29] : [0, 26, 27, 0], low4 ? [side * (1 - knee), (1 - side) * (1 - knee), side * knee, (1 - side) * knee] : [1 - leg, leg * side, leg * (1 - side), 0]); put(0, colour.map(v => v * (band ? 0.6 : 1))); if(apron) tela.push(() => put(c > 0.46 && t < 0.8 || t < 0.1 ? 0.011 : -0.006, apron))
+                if(i && j && !(apron && c > 0.56 && Math.cos((j - 1) / A * Math.PI * 2) > 0.56 && t > 0.1 && t < 0.76)) { const o = first + i * (A + 1) + j; index.push(o - A - 2, o - 1, o - A - 1, o - A - 1, o - 1, o) }
             }
             last = ring
         }

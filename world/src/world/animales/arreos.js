@@ -113,8 +113,8 @@ export function arreos({ parts, rig }, silla = false)
         for(const s of [-1, 1])
         {
             const a = slice(0.06).at(s * 4.4), b = slice(0.07).at(s * 7.6), x = s * 0.372; ring(slice(0.12).at(s * 8).p.clone().add(new V(s * 0.05, 0, 0)), 0.034, 0.006, IRON)
-            strap([{ p: a.p, n: a.n, w: 0.09 }, { p: b.p.clone().add(new V(s * 0.03, 0, 0)), n: new V(s, 0.2, 0), w: 0.15 }, { p: new V(x, 1.12, 0.09), n: new V(s, 0, 0), w: 0.13 }, { p: new V(x, 0.99, 0.1), n: new V(s, 0, 0), w: 0.05 }], 0.09, 0.008, HIDE, { across: [0, 0, 1], lift: 0.045 })
-            const wood = [0.3, 0.17, 0.08]; rope([[-0.062, 0.79], [-0.07, 0.86], [-0.045, 0.95], [0, 0.985], [0.045, 0.95], [0.07, 0.86], [0.062, 0.79]].map(([u, y]) => new V(x + s * 0.02 + u, y, 0.1)), 0.011, wood); const tread = new THREE.BoxGeometry(0.15, 0.022, 0.085); tread.translate(x + s * 0.02, 0.79, 0.1); merge(tread, wood, 0, 0.3)
+            strap([{ p: a.p, n: a.n, w: 0.09 }, { p: b.p.clone().add(new V(s * 0.03, 0, 0)), n: new V(s, 0.2, 0), w: 0.15 }, { p: new V(x, 1.17, 0.12), n: new V(s, 0, 0), w: 0.13 }, { p: new V(x, 1.09, 0.15), n: new V(s, 0, 0), w: 0.05 }], 0.09, 0.008, HIDE, { across: [0, 0, 1], lift: 0.045 })
+            const wood = [0.3, 0.17, 0.08]; rope([[-0.062, 0.89], [-0.07, 0.96], [-0.045, 1.05], [0, 1.085], [0.045, 1.05], [0.07, 0.96], [0.062, 0.89]].map(([u, y]) => new V(x + s * 0.02 + u, y, 0.17)), 0.011, wood); const tread = new THREE.BoxGeometry(0.15, 0.022, 0.085); tread.translate(x + s * 0.02, 0.89, 0.17); merge(tread, wood, 0, 0.3)
             // alforja, con su solapa y su hebilla
             const bulge = (t, v) => 0.03 + 0.075 * Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, v))), 0.45) * Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, (Math.abs(t) * 12 - 5.4) / 6.6))), 0.45)
             sheet(-0.76, -0.46, () => 12, bulge, () => HIDE, { rows: 12, n: 18, from: s < 0 ? -1 : 0.45, to: s < 0 ? -0.45 : 1 }); sheet(-0.75, -0.47, () => 9.3, (t, v) => bulge(t * 9.3 / 12, v) + 0.009, () => SEAT, { rows: 12, n: 14, thick: 0.006, from: s < 0 ? -1 : 0.5, to: s < 0 ? -0.5 : 1 })

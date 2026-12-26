@@ -123,7 +123,7 @@ export class Gente
             const hidden = cam && p.d > 9 && (p.x - cam.position.x) * fx + (p.z - cam.position.z) * fz < -1; if(hidden) { p.lag = (p.lag ?? 0) + dt; return }
             // de lejos se mueven a la mitad de fotogramas
             p.lag = (p.lag ?? 0) + dt; if(p.d < 24 || (this.beat = (this.beat ?? 0) + 1) % 2) { p.body.want[0] = p.body.want[1] = p.tool ? 1 : p.speed > 0.2 ? 0.38 : p.body.name?.startsWith('salud') || p.body.top ? 0.06 : 0.26; p.body.update(Math.min(p.lag, 0.12), p.speed); p.lag = 0 }
-            const y = p.sit ? p.sit.y + 0.1 - (p.body.pose[89] * model.P[1]) * p.size : p.y; this.crowd.add(p.avatar, p.body, p.x, y, p.z, p.yaw, p.size, p.dye, p.d)
+            const y = p.sit ? p.sit.y + 0.1 - (p.body.pose[89] * model.P[1]) * p.size : p.y; p.body.piso = p.sit ? (p.y - y) / p.size : undefined; this.crowd.add(p.avatar, p.body, p.x, y, p.z, p.yaw, p.size, p.dye, p.d)
             if(p.tool && p.d < 45) for(const t of p.tool.split('+')) this.tools.add(t, p.body, p.x, y, p.z, p.yaw, p.size)
             if(p.d < nearest && !p.sleeping && !p.sitio && (!p.figurante || p.habla)) { const front = Math.sin(player.heading) * (p.x - eye.x) + Math.cos(player.heading) * (p.z - eye.z); if(front > -0.3 || p.d < 1.2) { nearest = p.d; this.near = p } }
         })

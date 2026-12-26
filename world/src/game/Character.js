@@ -214,6 +214,7 @@ export class Character
         this.bow = damp(this.bow ?? 0, state.bow ?? 0, 13, dt); this.bank = damp(this.bank ?? 0, state.bank ?? 0, 13, dt)
         if(this.bow || this.bank) { const f = ahead(group).clone(); for(const [b, s] of [[this.spine, 0.6], [this.chest, 0.4]]) { turnBone(b, right(group), this.bow * s); turnBone(b, f, this.bank * s) } turnBone(this.head, right(group), -this.bow * 0.55) }
 
+        this.stoop = damp(this.stoop ?? 0, state.faena && !state.legs && !state.sitting && !state.swim ? 1 : 0, 9, dt); if(this.stoop > 0.01) this.agacha(this.stoop, state, dt)
         if(state.legs || state.hip) this.plant(dt, state)
         else this.stand(dt, state, free)
         if(state.wall) this.cling(state.wall, state.cling ?? 1)
@@ -244,6 +245,20 @@ export class Character
         for(const o of f.lids) set(o, lerp(squint + f.pitch * 0.45, 0.78, shut)); for(const o of f.lower) set(o, -shut * 0.06 - effort * 0.05)
         for(const o of f.brows) set(o, 0, 0, (-effort * 0.003 + shut * -0.0008) * (this.unit ??= 1 / this.head.getWorldScale(A).y))
         set(f.jaw, this.tired * (0.05 + Math.sin(this.breath ?? 0) * 0.03))
+    }
+
+    // Las capturas de cavar, plantar o clavar doblan la espalda con las piernas tiesas y flotan un poco. Aquí las caderas bajan y las rodillas
+    // se doblan cuanto más se inclina el tronco, con las suelas en el suelo y los hombros y los brazos casi donde estaban.
+    agacha(w, state, dt)
+    {
+        const { group } = this, front = ahead(group).clone(), side = right(group).clone(), hip = this.root.getWorldPosition(V()), top = this.neck.getWorldPosition(V()).sub(hip), z = top.dot(front), y = top.y, r = Math.hypot(y, z)
+        const feet = this.legs.map(l => ({ at: l[2].getWorldPosition(V()), q: l[2].getWorldQuaternion(Q()), knee: l[1].getWorldPosition(V()), hip: l[0].getWorldPosition(V()) })), keep = [this.head, ...this.arms.map(a => a[0])].map(b => [b, b.getWorldQuaternion(Q())])
+        const straight = Math.min(...feet.map(f => f.at.distanceTo(f.hip) / (f.at.distanceTo(f.knee) + f.knee.distanceTo(f.hip)))), low = Math.min(...feet.map(f => f.at.y)) - this.ankle - group.position.y
+        this.hang = damp(this.hang ?? 0, clamp(low, -0.05, 0.16), 14, dt); const gap = this.hang * w, drop = z > 0 ? clamp(0.46 * (r - y - 0.035), 0, 0.2) * THREE.MathUtils.smoothstep(straight, 0.8, 0.95) * w : 0
+        const back = drop > 0.003 ? Math.acos(Math.min(1, (y + drop) / r)) - Math.atan2(z, y) : 0
+        this.root.position.y -= drop + gap; group.updateWorldMatrix(false, true)
+        if(back) { turnBone(this.root, side, back); for(const [b, q] of keep) { b.parent.getWorldQuaternion(q1); b.quaternion.copy(q1.invert().multiply(q)); b.updateWorldMatrix(false, true) } }
+        this.legs.forEach((leg, i) => { const f = feet[i]; f.at.y -= gap; const out = f.knee.clone().sub(f.at).dot(side) * 1.2 + (i ? -0.14 : 0.14); reach(leg, f.at, 1, front.clone().addScaledVector(side, out), f.q) })
     }
 
     // cadera y pies en el sitio que dice el juego: pasar una valla, subirse a algo, auparse

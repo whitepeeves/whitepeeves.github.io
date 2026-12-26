@@ -18,7 +18,7 @@ const KIND = {
     doe:       { time: 2.0, first: 'front', face: 1.0, lift: 1.25, sway: 0.5, tail: 1.2, spine: 1, sink: 0.95 },
     dog:       { time: 1.25, first: 'back', face: 0.75, lift: 1.1, sway: 0.8, tail: 1, spine: 1.2, dog: true },
     wolf:      { time: 1.3, first: 'back', face: 0.75, lift: 1.05, sway: 0.7, tail: 0.6, spine: 1.15, dog: true },
-    bear:      { time: 1.8, first: 'back', face: 0.5, lift: 0.95, sway: 1.7, tail: 0, spine: 0.9, dog: true },
+    bear:      { stride: 1.95, time: 1.8, first: 'back', face: 0.5, lift: 0.95, sway: 1.7, tail: 0, spine: 0.9, dog: true },
 }
 
 export const spring = (s, k, target, w, dt) =>     // muelle amortiguado: arranca y frena solo, nunca a golpe
@@ -40,9 +40,11 @@ export class Cuadrupedo
             // dónde pisa cada pata con el animal cuadrado, y cuánto hay que girar el pie modelado para que asiente plano
             const stand = {}, sole = {}
             for(const l of LEGS) { const o = l[0] + (l[1] === 'i' ? 'd' : 'i'), p = J[`${l}_fin`], q = J[`${o}_fin`], f = l[0] === 'd', side = l[1] === 'i' ? 1 : -1; stand[l] = [side * (Math.abs(p[0]) + Math.abs(q[0])) / 2 * (dog ? 0.85 : 0.92), 0, dog ? (f ? 0.17 : -0.3) : (p[2] + q[2]) / 2]; sole[l] = 0 }
+            // andando, cada pata trabaja debajo de su cadera o de su hombro; parado, el modelo a veces las tiene demasiado atrás
+            const centre = {}, tall = J.ti_a[1]; for(const l of LEGS) { const f = l[0] === 'd', a = J[`${l}_a`], o = J[`${l[0]}${l[1] === 'i' ? 'd' : 'i'}_a`]; centre[l] = (a[2] + o[2]) / 2 - (f ? 0.05 : 0.1) * tall; if(!f && centre[l] - stand[l][2] > 0.12 * tall) stand[l][2] += (centre[l] - stand[l][2]) * 0.55 }
             if(dog) { sole.di = 0.38; sole.ti = 0.12; sole.td = 0.12 }
             const hip = J.pelvis, wither = J.cruz, len = Math.hypot(wither[1] - hip[1], wither[2] - hip[2])
-            s = { limbs, stand, sole, hip, wither, len, slope: Math.atan2(wither[1] - hip[1], wither[2] - hip[2]), h: J.ti_a[1], floor: J._suelo, muzzle: J.hocico, hang: Math.atan2(J.cabeza[1] - J.cuello1[1], J.cabeza[2] - J.cuello1[2]) + 1.12,
+            s = { limbs, stand, sole, centre, hip, wither, len, slope: Math.atan2(wither[1] - hip[1], wither[2] - hip[2]), h: J.ti_a[1], floor: J._suelo, muzzle: J.hocico, hang: Math.atan2(J.cabeza[1] - J.cuello1[1], J.cabeza[2] - J.cuello1[2]) + 1.3,
                 droop: [['cola1', 'cola2'], ['cola2', 'cola3'], ['cola3', 'cola_fin']].map(([a, b]) => Math.atan2(J[a][2] - J[b][2], J[a][1] - J[b][1]) * (this.k.sink > 0.5 ? 0.75 : 0.2)) }
             Cuadrupedo.shared.set(rig.name, s)
         }
@@ -55,8 +57,10 @@ export class Cuadrupedo
     // zancada según la velocidad, como en los animales de verdad (número de Froude): al paso, al trote o al galope
     gait(v, dt)
     {
-        const h = this.h * this.a.size, fr = v * v / (9.8 * h), stride = 2.3 * Math.pow(Math.max(fr, 0.006), 0.3) * h
-        const period = clamp(stride / Math.max(v, 0.04), 0.3, 2.6), duty = fr < 0.45 ? clamp(0.52 * Math.pow(Math.max(fr, 1e-3), -0.13), 0.58, 0.74) : fr < 2.2 ? 0.46 : 0.25
+        const h = this.h * this.a.size, fr = v * v / (9.8 * h), long = (this.k.stride ?? 2.3) * Math.pow(Math.max(fr, 0.006), 0.3) * h
+        const free = fr < 0.45 ? clamp(0.52 * Math.pow(Math.max(fr, 1e-3), -0.13), 0.58, 0.7) : fr < 2.2 ? 0.45 : 0.25
+        // lo que recorre el cuerpo con el pie clavado tiene un tope: con más, las patas acaban tiesas por delante y por detrás y el lomo se hunde. Al paso se acorta la zancada; más deprisa, se vuela
+        const most = (fr < 0.45 ? 0.72 : fr < 2.2 ? 0.8 : this.k.dog ? 0.98 : 0.92) * h, stride = fr < 0.45 && free * long > most ? Math.max(most / free, long * 0.72) : long, duty = Math.min(free, most / stride), period = clamp(stride / Math.max(v, 0.04), 0.26, 2.6)
         this.fr = fr; const f = ease(dt, 5); this.period += (period - this.period) * f; this.duty += (duty - this.duty) * f
         const to = fr < 0.45 ? WALK : fr < 2.2 ? TROT : GALLOP; for(let i = 0; i < 4; i++) this.offset[i] += clamp(to[i] - this.offset[i], -dt * 1.6, dt * 1.6)
         this.galloping = (this.galloping ?? 0) + ((fr >= 2.2 ? 1 : 0) - (this.galloping ?? 0)) * ease(dt, 4); this.trotting = (this.trotting ?? 0) + ((fr >= 0.45 && fr < 2.2 ? 1 : 0) - (this.trotting ?? 0)) * ease(dt, 4)
@@ -119,7 +123,7 @@ export class Cuadrupedo
         pose.swell(m, 1 + breath * 0.011); pose.swell(q, 1 + breath * 0.006)
     }
     wide(k) { return (this.girth ??= this.k.dog ? 0.135 : Math.abs(this.stand.ti[0]) * 1.55) * k }
-    glide(l) { return clamp((l.T[2] - this.stand[l.name][2]) * (l.fore ? 0.3 : 0.12), -0.12 * this.h, 0.12 * this.h) }
+    glide(l) { return clamp((l.T[2] - lerp(this.stand[l.name][2], this.centre[l.name], clamp(this.s.go ?? 0))) * (l.fore ? 0.3 : 0.12), -0.12 * this.h, 0.12 * this.h) }
 
     // ── pisadas: cada pie está clavado en el mundo o en el aire camino de su siguiente apoyo
     steps(dt, w, moving, run, trot, graze, bow, cy, sy, size, F, H)
@@ -127,8 +131,8 @@ export class Cuadrupedo
         const a = this.a, h = this.h, v = a.speed; let up = 0; for(const l of this.legs) if(l.swing) up++
         for(const l of this.legs)
         {
-            const st = this.stand[l.name], lay = l.fore ? F : H; let nx = st[0], nz = st[2]
-            if(l.fore) nz += graze * (this.a.seed * 13 % 1 > 0.5 === l.side > 0 ? 0.27 : -0.1) * h * (moving ? 0.3 : 1) + bow * 0.34 * h + (w.sit ? -0.02 * h : 0); else nz += -bow * 0.05 * h + (w.rest && !moving && l.side === this.side ? 0.09 * h : 0)
+            const st = this.stand[l.name], lay = l.fore ? F : H; let nx = st[0], nz = lerp(st[2], this.centre[l.name], clamp(this.s.go ?? 0))
+            if(l.fore) nz += graze * (this.a.seed * 13 % 1 > 0.5 === l.side > 0 ? 0.2 : -0.07) * h * (moving ? 0.3 : 1) + bow * 0.34 * h + (w.sit ? -0.02 * h : 0); else nz += -bow * 0.05 * h + (w.rest && !moving && l.side === this.side ? 0.09 * h : 0)
             if(run) nx *= 1 - run * 0.35; if(l.x === null) { l.x = a.x + (nx * cy + nz * sy) * size; l.z = a.z + (nz * cy - nx * sy) * size }
             const swingTime = moving ? Math.max(0.12, (1 - this.duty) * this.period) : 0.34 + h * 0.12, left = l.swing ? (1 - l.s) * l.time : swingTime
             // dónde estará bien apoyada cuando toque el suelo
@@ -140,7 +144,7 @@ export class Cuadrupedo
                 l.wait -= dt; let go = false
                 if(moving) { go = due && !l.done; if(!due) l.done = false; if(lz < nz - 0.62 * h || Math.hypot(lx - nx, lz - nz) > 0.9 * h) go = true }
                 else if(l.wait <= 0 && up < 1) go = Math.hypot(lx - nx, lz - nz) > 0.085 * h
-                if(go) { l.swing = true; l.done = true; l.s = 0; l.time = swingTime; l.fx = l.x; l.fz = l.z; l.high = (moving ? 0.055 + clamp(this.fr, 0, 2) * 0.05 + run * 0.05 : 0.035) * h * this.k.lift; l.from = l.pitch; up++ }
+                if(go) { l.swing = true; l.done = true; l.s = 0; l.time = swingTime; l.fx = l.x; l.fz = l.z; l.high = (moving ? 0.055 + clamp(this.fr, 0, 2) * 0.05 + run * 0.05 : 0.035) * h * this.k.lift * (l.fore ? 1 : 0.72); l.from = l.pitch; up++ }
             }
             if(l.swing)
             {
@@ -214,10 +218,10 @@ export class Cuadrupedo
         const at = this.mz ??= [0, 0, 0], M = this.muzzle
         if(o.graze > 0.002)
         {
-            // baja el cuello hasta que el morro toca la hierba; si no llega, dobla y adelanta una mano
-            const face = k.face + Math.sin(t * 2.1 + a.seed * 9) * 0.07 * o.graze, floor = (w.sniff ? 0.05 : 0.012) + 0.02 * Math.max(0, Math.sin(t * 2.1 + a.seed * 9)), st = 1 + (k.sink > 1.2 ? 0.34 : 0.2) * o.graze; let lo = 0, hi = this.hang
+            // baja el cuello hasta que el morro toca la hierba; si no llega, adelanta una mano y estira un poco el cuello, con las patas casi rectas
+            const face = k.face + Math.sin(t * 2.1 + a.seed * 9) * 0.07 * o.graze, floor = (w.sniff ? 0.05 : 0.012) + 0.02 * Math.max(0, Math.sin(t * 2.1 + a.seed * 9)), st = 1 + ((k.sink > 1.2 ? 0.34 : 0.2) + (this.tira ?? 0)) * o.graze; let lo = 0, hi = this.hang
             for(let i = 0; i < 11; i++) { const n = (lo + hi) / 2; set(n, face, st); pose.point(I.cabeza, M[0], M[1], M[2], at); if(at[1] > floor) lo = n; else hi = n }
-            const n = (lo + hi) / 2, miss = clamp(at[1] - floor - 0.01, 0, 0.2 * this.h); this.dip = lerp(this.dip ?? 0, ((this.dip ?? 0) + miss) * o.graze, ease(dt, 2.5)); if(miss < 0.002) this.dip *= 1 - ease(dt, 0.25)
+            const n = (lo + hi) / 2, miss = clamp(at[1] - floor - 0.01, 0, 0.2 * this.h), most = 0.115 * this.h; this.dip = lerp(this.dip ?? 0, Math.min((this.dip ?? 0) + miss, most) * o.graze, ease(dt, 2.5)); if(miss > 0.01 && this.dip > most * 0.8) this.tira = Math.min(0.3, (this.tira ?? 0) + dt * 0.2); if(miss < 0.002) this.dip *= 1 - ease(dt, 0.25)
             total = lerp(total, n, o.graze); head = lerp(head, face, o.graze); set(total, head, lerp(1, st, o.graze))
         }
         else { this.dip = (this.dip ?? 0) * (1 - ease(dt, 4)); set(total, head + flat * (o.pitch), 1) }

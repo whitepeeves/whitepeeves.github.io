@@ -91,7 +91,7 @@ export class Montura
     sube(a)
     {
         const p = this.player; if(p.busy || !p.grounded) return; const side = Math.sin(a.yaw) * (p.position.z - a.z) - Math.cos(a.yaw) * (p.position.x - a.x) > 0 ? -1 : 1
-        this.a = a; this.modo = 'sube'; this.k = 0; this.lado = side; this.de = { ...p.position }; this.giro = p.heading; a.mando = 'montado'; a.speed = 0; if(a.rig.lie) a.rig.lie = 0; if(a.pisa) a.pisa.off = true; a.base ??= this.player.terrain(a.x, a.z, p.position.y + 0.5); p.montura = this; p.velocity.set(0, 0, 0); this.salvaje = a !== this.mio; this.sound?.body('hop')
+        this.a = a; this.modo = 'sube'; this.k = 0; this.lado = side; this.de = { ...p.position }; this.giro = p.heading; a.mando = 'montado'; a.speed = 0; a.w = {}; if(a.rig.lie) a.rig.lie = 0; if(a.pisa) a.pisa.off = true; a.base ??= this.player.terrain(a.x, a.z, p.position.y + 0.5); p.montura = this; p.velocity.set(0, 0, 0); this.salvaje = a !== this.mio; this.sound?.body('hop')
     }
     baja(now = false)
     {
@@ -123,7 +123,7 @@ export class Montura
         if(this.modo !== 'doma') this.vuela(a, dt); this.planta(a, false, dt); a.rig.update(dt, a.w)
 
         // el jinete: cadera en la silla, pies en los estribos y manos en las riendas (a pelo, en las crines)
-        const sv = this.salvaje, seat = this.punto(a, 'lomo', 0, sv ? 1.45 : 1.49, sv ? 0.06 : -0.03), foot = (e) => sv ? this.punto(a, 'lomo', e * 0.37, 0.86, 0.12) : this.punto(a, 'lomo', e * 0.392, 0.805, 0.1), hand = (e) => sv ? this.punto(a, 'cruz', e * 0.09, 1.66, 0.42) : this.punto(a, 'cruz', e * 0.05 , 1.7, 0.3 - (e < 0 ? 0.05 : 0)); let legs = [1, -1].map(e => ({ at: foot(e), w: 1, out: 0.62, pitch: 0.12 })), hands = [1, -1].map(e => ({ at: hand(e), w: 1 })), body = { x: seat.x, y: seat.y - SEAT, z: seat.z }, yaw = a.yaw
+        const sv = this.salvaje, seat = this.punto(a, 'lomo', 0, sv ? 1.45 : 1.49, sv ? 0.06 : -0.03), foot = (e) => sv ? this.punto(a, 'lomo', e * 0.37, 0.86, 0.12) : this.punto(a, 'lomo', e * 0.392, 0.905, 0.17), hand = (e) => sv ? this.punto(a, 'cruz', e * 0.09, 1.66, 0.42) : this.punto(a, 'cruz', e * 0.05 , 1.7, 0.3 - (e < 0 ? 0.05 : 0)); let legs = [1, -1].map(e => ({ at: foot(e), w: 1, out: 0.62, pitch: 0.12 })), hands = [1, -1].map(e => ({ at: hand(e), w: 1 })), body = { x: seat.x, y: seat.y - SEAT, z: seat.z }, yaw = a.yaw
         if(this.modo === 'sube' || this.modo === 'baja')
         {
             // se sube por un lado: un pie en el estribo, el otro pasa por encima de la grupa

@@ -144,3 +144,12 @@ Para rehacer los modelos: `blender/gente_mallas.py` → `tools/gente.mjs` (perso
 ## Pelaje
 
 `src/world/animales/pelaje.js` pinta ciervos y conejos según su anatomía y pone capas de pelo a los animales que están a menos de 10 m.
+
+## Calidad y detalle
+
+- `src/game/Quality.js`: cuatro calidades (Baja, Media, Alta y Ultra). `trees` y `wide` mandan hasta dónde hay árboles, matas y peñas de verdad; `crisp`, el realce de nitidez del revelado.
+- `src/world/animales/arreos.js`: arreos del caballo de tiro, medidos sobre su cuerpo y movidos por sus huesos.
+- `src/world/gente/atuendo.js`: viste a los vecinos con las prendas del ropero y faldas largas, ajustadas a cada avatar.
+- `src/world/gente/Carreta.js` (`avios`): toldo, barrica, cubo, farol y freno de los carromatos.
+- `Character.express`: parpadeo, mirada y mandíbula del jugador.
+- `blender/texturas_ph.py`: baja y prepara las texturas de Poly Haven.

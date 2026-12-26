@@ -48,11 +48,11 @@ function avios()
     if(kit) return kit
     const lona = fromLibrary('tela', { repeat: 5, side: THREE.DoubleSide, color: '#e2d3b0' }), palo = fromLibrary('drift', { repeat: 1.5, color: '#b08b62' }), hierro = fromLibrary('iron'), HOOPS = [-1.62, -0.98, -0.34, 0.3, 0.94], W = 0.86, LOW = 1.12, TOP = 2.3
     const arch = (a, k = 1) => [Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), 0.62) * W * k, LOW + Math.pow(Math.max(0, Math.sin(a)), 0.78) * (TOP - LOW) * (0.35 + 0.65 * k)]
-    const U = 40, Z = 56, pos = [], st = [], ix = [], z0 = HOOPS[0] - 0.24, z1 = HOOPS.at(-1) + 0.3
+    const U = 40, Z = 56, pos = [], st = [], ix = [], z0 = HOOPS[0] - 0.24, z1 = HOOPS.at(-1) + 0.12
     for(let i = 0; i <= Z; i++) for(let j = 0; j <= U; j++)
     {
         const t = i / Z, z = z0 + (z1 - z0) * t, a = j / U * Math.PI; let sag = 0; for(let h = 0; h < HOOPS.length - 1; h++) if(z > HOOPS[h] && z < HOOPS[h + 1]) sag = Math.sin((z - HOOPS[h]) / (HOOPS[h + 1] - HOOPS[h]) * Math.PI)
-        const mouth = Math.max(0, HOOPS[0] - z) / 0.24 + Math.max(0, z - HOOPS.at(-1)) / 0.3, pucker = Math.sin(a * 23) * 0.022 * mouth + Math.sin(a * 9 + z * 5) * 0.006, [x, y] = arch(a, 1 - mouth * mouth * (z < 0 ? 0.4 : 0.16) - sag * 0.045 * Math.sin(a) + pucker)
+        const mouth = Math.max(0, HOOPS[0] - z) / 0.24 + Math.max(0, z - HOOPS.at(-1)) / 0.12, pucker = Math.sin(a * 23) * 0.022 * mouth + Math.sin(a * 9 + z * 5) * 0.006, [x, y] = arch(a, 1 - mouth * mouth * (z < 0 ? 0.4 : 0.08) - sag * 0.045 * Math.sin(a) + pucker)
         pos.push(x * (1 + 0.02), y + 0.02 - sag * 0.035 * Math.sin(a), z); st.push(a * 0.42, z * 0.33)
     }
     for(let i = 0; i < Z; i++) for(let j = 0; j < U; j++) { const a = i * (U + 1) + j; ix.push(a, a + 1, a + U + 1, a + 1, a + U + 2, a + U + 1) }

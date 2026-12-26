@@ -64,8 +64,9 @@ export const lying = (p, m) =>
     const left = mix(base, base.mul(r.g.div(snow.depth.max(0.004)).clamp(0, 1)), lane.mul(on))
     // la nieve entera alisa carriles, traviesas y balasto: rellena hasta la cabeza del carril
     const fill = float(0.31).sub(y).max(0).mul(smoothstep(2.9, 1.5, lat)).mul(smoothstep(0.03, 0.2, left)).mul(free).mul(on)
-    // los caminos con firme se palean: queda una capa fina y desigual
-    return left.add(fill).add(pile.max(wave).mul(free).mul(on)).mul(pelado(p).mul(f.mul(0.12).add(0.9)).oneMinus())
+    // los caminos con firme se palean: queda una capa fina y desigual, más baja que el empedrado, que tapa la tierra de alrededor
+    const all = left.add(fill).add(pile.max(wave).mul(free).mul(on)), clean = pelado(p), thin = all.min(lump.mul(0.03).add(crumb.mul(0.014)).add(0.008))
+    return mix(all, thin, smoothstep(0, 0.95, clean.x)).mul(clean.y.oneMinus())
 }
 
 export const snowTint = (p) => mix(vec3(0.70, 0.78, 0.90), vec3(0.93, 0.95, 0.98), texture(snow.noise, p.mul(0.13)).r.mul(0.6).add(texture(snow.noise, p.mul(1.7)).r.mul(0.4)))
@@ -76,7 +77,9 @@ export const snowTint = (p) => mix(vec3(0.70, 0.78, 0.90), vec3(0.93, 0.95, 0.98
 const rides = (mode) => mode === 'rides' || mode === 'coach'
 // el punto en metros y en los ejes de la propia pieza, para que la nieve no se quede atrás cuando se mueve
 const carried = () => { const o = modelWorldMatrix, d = positionWorld.sub(o.element(3).xyz), axis = (i) => o.element(i).xyz.normalize(); return vec3(d.dot(axis(0)), d.dot(axis(1)), d.dot(axis(2))) }
-const lies = (mode) => mode === 'body' ? snow.body : mode === 'relief' ? snow.dust : snow.dust.max(eternalNode(positionWorld.xz, positionWorld.y).mul(0.78)) // el monte pinta la suya
+// el suelo lejano blanquea a la vez que el manto de cerca, que con cinco centímetros ya lo tapa todo
+export const groundDust = () => snow.dust.max(snow.depth.div(0.055).clamp(0, 1).mul(0.8))
+const lies = (mode) => mode === 'body' ? snow.body : mode === 'relief' ? groundDust() : (mode === 'ground' ? groundDust() : snow.dust).max(eternalNode(positionWorld.xz, positionWorld.y).mul(0.78)) // el monte pinta la suya
 function cover(mode, double)
 {
     const p = positionWorld, flat = p.xz, own = rides(mode) ? carried().toVar() : p, print = own.xz

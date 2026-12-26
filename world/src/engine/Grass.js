@@ -128,7 +128,7 @@ export class Grass
             if(this.snow) If(snowfall.depth.greaterThan(0.004), () => { tall.mulAssign(this.snow(p)) })
 
             // dónde sale: rala en lo pisado, tupida en el prado, y relevo sin corte entre un campo y el siguiente
-            const alive = smoothstep(0.1, 0.72, g.add(warp.sub(0.5).mul(0.3))).mul(mix(float(0.55), float(1), grown)).mul(pelado(p).oneMinus()).toVar()
+            const alive = smoothstep(0.1, 0.72, g.add(warp.sub(0.5).mul(0.3))).mul(mix(float(0.55), float(1), grown)).mul(smoothstep(0.85, 0.45, pelado(p).x)).toVar()
             // el relevo depende solo de la distancia: al girar la cámara no aparece ni desaparece nada a la vista
             alive.mulAssign(smoothstep(float(spec.radius * EDGE), float(spec.radius * EDGE * 0.66), away))
             if(spec.from) alive.mulAssign(smoothstep(float(spec.from * EDGE * 0.6), float(spec.from * EDGE * 0.94), away))

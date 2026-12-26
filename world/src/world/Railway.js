@@ -63,7 +63,7 @@ export class Railway
         const wood = woodMaterial(), iron = ironMaterial(), paint = paintMaterial(), signs = signMaterial(), stone = fromLibrary('stone')
 
         // pasos a nivel: donde un camino cruza la vía, tablones enrasados con los raíles y aspas de aviso
-        this.crossings = []
+        this.crossings = []; const tabla = wood.clone(); tabla.userData = { ...wood.userData, snow: 'camino' } // la gente y los carros los barren: no se quedan en blanco
         const crossing = this.cross = (at, f, width, group = this.group) =>
         {
             const g = new THREE.Group()
@@ -71,9 +71,9 @@ export class Railway
             group.add(g)
             const part = (geometry, material, x, y, z, rz = 0, ry = 0) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.set(0, ry, rz, 'ZYX'); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh) }
             const long = width * 2 + 0.6
-            for(const x of [-1.27, -1.02, -0.62, -0.372, -0.124, 0.124, 0.372, 0.62, 1.02, 1.27]) part(timber(0.235, long + R(-0.09, 0.05), 0.07, rand, { bend: 0.004 }).rotateX(Math.PI / 2).translate(0, 0, -long / 2), wood, x, 0.255 + R(-0.005, 0.005), 0, R(-0.014, 0.014), R(-0.003, 0.003))
+            for(const x of [-1.27, -1.02, -0.62, -0.372, -0.124, 0.124, 0.372, 0.62, 1.02, 1.27]) part(timber(0.235, long + R(-0.09, 0.05), 0.07, rand, { bend: 0.004 }).rotateX(Math.PI / 2).translate(0, 0, -long / 2), tabla, x, 0.255 + R(-0.005, 0.005), 0, R(-0.014, 0.014), R(-0.003, 0.003))
             // rampas de tablón hasta el camino
-            for(const s of [-1, 1]) for(let k = 0; k < 5; k++) part(timber(0.23, long + R(-0.22, -0.04), 0.06, rand, { bend: 0.004 }).rotateX(Math.PI / 2).translate(0, 0, -long / 2 + 0.05), wood, s * (1.52 + k * 0.235), 0.235 - k * 0.056, 0, -s * 0.235, R(-0.004, 0.004))
+            for(const s of [-1, 1]) for(let k = 0; k < 5; k++) part(timber(0.23, long + R(-0.22, -0.04), 0.06, rand, { bend: 0.004 }).rotateX(Math.PI / 2).translate(0, 0, -long / 2 + 0.05), tabla, s * (1.52 + k * 0.235), 0.235 - k * 0.056, 0, -s * 0.235, R(-0.004, 0.004))
             this.crossings.push({ x: at.x, z: at.z, c: Math.cos(f.yaw), s: Math.sin(f.yaw), half: long / 2 })
             // señales: poste de madera pintado a mano, aspa de dos tablas atornilladas y tablilla de aviso
             for(const [sx, sz] of [[-3, width + 0.8], [3, -width - 0.8]])

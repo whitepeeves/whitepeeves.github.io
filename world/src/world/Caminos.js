@@ -11,7 +11,7 @@ import { caminar } from './gente/Peones.js'
 import { HORAS } from './Tierras.js'
 import { JORNAL, TURNO, rinde, gastar } from '../game/Vida.js'
 import { RUTAS, TOTAL, FAENAS, gasta, ALTO, FIRMES, punto, tramo, vecinos } from './calzada.js'
-import { Tajo, cargaPiedras, pieza, mortero } from './tajo.js'
+import { Tajo, BORDE, cargaPiedras, pieza, mortero } from './tajo.js'
 import { abre } from './zanja.js'
 import { firme, suelto, cinta, corro, bordillos, setNoise } from './firme.js'
 import { pela, lejosDelMapa } from './pelado.js'
@@ -40,14 +40,17 @@ export class Caminos
         if(l.holes) return l.holes; const n = Math.round((l.b - l.a) / 0.5), P = {}, out = []
         for(let k = 0; k < n; k++)
         {
-            punto(l.r, l.a + (k + 0.5) * (l.b - l.a) / n, P); const { x, z } = P; let no = this.railway.heightAt(x, z) != null || this.river.deck(x, z) != null || riverMargin(x, z) < 0.25 || this.puentes.floorAt(x, z, 90) != null || waterAt(x, z) != null || avenueHeight(x, z) > 0 || this.lands.deck(x, z) != null || this.rail(x, z) || this.indoors(x, z)
+            punto(l.r, l.a + (k + 0.5) * (l.b - l.a) / n, P); const { x, z } = P; let no = this.via(x, z) || this.river.deck(x, z) != null || riverMargin(x, z) < 0.25 || this.puentes.floorAt(x, z, 90) != null || waterAt(x, z) != null || avenueHeight(x, z) > 0 || this.lands.deck(x, z) != null || this.rail(x, z) || this.indoors(x, z)
             if(!no) vecinos(x, z, (r, s, d) => { if(r.k < l.r.k && d < 1.1) no = true }); out.push(no)
         }
         l.free = out.filter(v => !v).length / n; return l.holes = out
     }
     // algunas sendas viejas cruzaban por donde luego hubo casas: dentro no se empiedra
     indoors(x, z) { return this.player.interiors?.floorAt(x, z) != null }
-    rail(x, z) { const g = this.ferro.grid, i = Math.round(x / 4), j = Math.round(z / 4); for(let a = -1; a < 2; a++) for(let b = -1; b < 2; b++) for(const s of g.get((i + a) * 8192 + j + b) ?? []) { const p = eje(s), lat = -(x - p.x) * p.tz + (z - p.z) * p.tx, along = (x - p.x) * p.tx + (z - p.z) * p.tz, o = aparta(s); if(Math.abs(along) < 0.8 && Math.min(Math.abs(lat - o), Math.abs(lat + o)) < 2.7) return true } return false }
+    // la vía a ras de suelo; la que pasa por debajo, en túnel, no estorba
+    via(x, z) { const h = this.railway.heightAt(x, z); return h != null && Math.abs(suelo(x, z) - h) < 1.5 }
+    // el trazado del gran ferrocarril solo corta el camino desde que empieza su obra
+    rail(x, z) { const g = this.ferro.grid, i = Math.round(x / 4), j = Math.round(z / 4); for(let a = -1; a < 2; a++) for(let b = -1; b < 2; b++) for(const s of g.get((i + a) * 8192 + j + b) ?? []) { if(!this.ferro.pisa(s)) continue; const p = eje(s), lat = -(x - p.x) * p.tz + (z - p.z) * p.tx, along = (x - p.x) * p.tx + (z - p.z) * p.tz, o = aparta(s); if(Math.abs(along) < 0.8 && Math.min(Math.abs(lat - o), Math.abs(lat + o)) < 2.7) return true } return false }
     useful(l) { this.holes(l); return l.free > 0.2 }
 
     // ── cruces: donde una ruta entra en otra (o se cortan) va un corro de piedra, cuando las calles que llegan ya tienen firme
@@ -59,7 +62,7 @@ export class Caminos
         this.knots = at.map(c => { const lots = [], W = []; for(const l of this.lots) if(Math.hypot(l.x - c.x, l.z - c.z) < 9) { let m = 99; for(let i = Math.floor(l.a); i <= Math.min(l.r.pts.length - 1, Math.ceil(l.b)); i++) m = Math.min(m, Math.hypot(l.r.pts[i][0] - c.x, l.r.pts[i][1] - c.z)); if(m < 2.6) { lots.push(l); W.push(l.r.ancho) } } return { x: c.x, z: c.z, R: Math.max(...W, 0) * 1.75, lots, mesh: null, level: 0 } }).filter(c => new Set(c.lots.map(l => l.r)).size > 1 && this.clearOf(c)); return this.knots
     }
     // nada de corros sobre la vía, un puente, el agua o la Calle Mayor
-    clearOf(c) { for(let i = 0; i <= 12; i++) { const a = i / 12 * 6.283, e = i ? c.R : 0, x = c.x + Math.cos(a) * e, z = c.z + Math.sin(a) * e; if(this.railway.heightAt(x, z) != null || this.river.deck(x, z) != null || riverMargin(x, z) < 0.25 || this.puentes.floorAt(x, z, 90) != null || waterAt(x, z) != null || avenueHeight(x, z) > 0 || this.rail(x, z)) return false } return true }
+    clearOf(c) { for(let i = 0; i <= 12; i++) { const a = i / 12 * 6.283, e = i ? c.R : 0, x = c.x + Math.cos(a) * e, z = c.z + Math.sin(a) * e; if(this.via(x, z) || this.river.deck(x, z) != null || riverMargin(x, z) < 0.25 || this.puentes.floorAt(x, z, 90) != null || waterAt(x, z) != null || avenueHeight(x, z) > 0 || this.rail(x, z)) return false } return true }
     knotLevel(c) { let v = 3; for(const l of c.lots) if(this.useful(l)) v = Math.min(v, this.level(l.r, l.i)); return v }
     tie(eye) { this.tied = []; for(const c of this.cruces) { const d = Math.hypot(c.x - eye.x, c.z - eye.z), v = d < VISTA ? this.knotLevel(c) : 0; if(v !== c.level) { if(c.mesh) { this.lift_(c.mesh); c.mesh = null } c.level = v; for(const l of c.lots) l.key = l.key && 'x'; if(v) { c.mesh = new THREE.Mesh(corro(c.x, c.z, c.R, suelo, ALTO[v] - 0.028), firme(v, false)); c.mesh.receiveShadow = true; c.mesh.userData.managed = true; this.group.add(c.mesh) } } if(v) this.tied.push(c) } }
 
@@ -161,8 +164,8 @@ export class Caminos
     shave(eye)
     {
         const key = this.version + '|' + this.vida.obras.map(o => o.i + '.' + (o.f || o.p > 0 ? 1 : 0)).join(); if(key === this.shaved && !lejosDelMapa(eye.x, eye.z)) return; this.shaved = key; const list = []
-        for(const l of this.lots) { if(Math.max(Math.abs(l.x - eye.x), Math.abs(l.z - eye.z)) > 135) continue; const o = this.vida.obras.find(o => o.k === l.r.k && o.i === l.i); if(o && (o.f || o.p > 0)) list.push({ r: { ...l.r, ancho: l.r.ancho + 1 }, a: l.a, b: l.b }); else if(this.level(l.r, l.i)) list.push(l) }
-        pela(this.renderer, eye.x, eye.z, list, this.tied)
+        for(const l of this.lots) { if(Math.max(Math.abs(l.x - eye.x), Math.abs(l.z - eye.z)) > 135) continue; const o = this.vida.obras.find(o => o.k === l.r.k && o.i === l.i); if(o && (o.f || o.p > 0)) list.push({ r: { ...l.r, ancho: l.r.ancho + 1 }, i: l.i, a: l.a, b: l.b, W: l.r.ancho + BORDE + 0.1 }); else if(this.level(l.r, l.i)) list.push(l) }
+        pela(this.renderer, eye.x, eye.z, list, this.tied, (x, z) => this.via(x, z))
     }
     // los trozos abiertos que se ven de cerca: hasta tres a la vez. Lo dibujado sigue a la obra poco a poco: las piedras van apareciendo de una en una
     abiertos(eye, dt)
@@ -181,7 +184,7 @@ export class Caminos
     {
         if(!this.any) return; this.tick += dt; if(this.tick > 0.3 || this.seenVersion !== this.version) { this.tick = 0; this.seenVersion = this.version; const near = []; for(const l of this.lots) { const d = Math.hypot(l.x - eye.x, l.z - eye.z); if(d < VISTA) near.push(l); else if(l.key && d > VISTA + 20) { for(const m of l.parts) this.lift_(m); l.parts = []; l.key = '' } } this.near = near; this.tie(eye); this.shave(eye) }
         // las casas llegan más tarde que el resto: al completarse, se vuelve a mirar dónde hay hueco
-        const built = this.player.interiors?.houses.length; if(built !== this.built) { this.built = built; for(const l of this.lots) { l.holes = null; if(l.key) l.key = 'x' } }
+        const built = this.player.interiors?.houses.length; const vias = Object.keys(this.vida.tramos).join(); if(built !== this.built || vias !== this.vias) { this.built = built; this.vias = vias; this.shaved = ''; this.knots?.forEach(c => { if(c.mesh) { this.lift_(c.mesh); c.mesh = null } }); this.knots = null; for(const t of this.tajos.values()) { t.quita(); t.l.key = 'x' } this.tajos.clear(); abre([]); for(const l of this.lots) { l.holes = null; if(l.key) l.key = 'x' } }
         this.abiertos(eye, dt); const works = new Map([...this.tajos].map(([o, t]) => [this.first[o.k] + t.l.i, t])); let best = null, m = Infinity
         for(const l of this.near)
         {
@@ -229,7 +232,7 @@ export class Caminos
     {
         // van a los lados del trozo y se quedan ahí hasta que se acaba; según la faena, se ve lo que hace falta
         const id = faena(o).id, key = o.i + id; if(s.key === key) return; s.key = key; const r = RUTAS[o.k], l = this.lot(r, o.i), w = r.ancho, H = s.props.userData, P = {}, show = { cavar: ['barrow'], base: ['gravel', 'barrow'], ripio: ['gravel', 'barrow'], recebo: ['gravel', 'barrow'], pison: ['barrow'], bordillo: ['setts'], arena: ['arena', 'barrow'], cantos: ['cantos', 'arena'], recebar: ['arena'], mortero: ['artesa', 'arena', 'sacos', 'setts'], adoquin: ['setts', 'artesa', 'sacos', 'arena'], lechada: ['artesa', 'arena', 'sacos'] }[id]
-        const put = (n, name, at, v, turn = 0) => { const q = H[n]; punto(r, clamp(l.a + (l.b - l.a) * at, 0.2, r.largo - 0.2), P); const x = P.x - P.tz * v, z = P.z + P.tx * v, yaw = Math.atan2(P.tx, P.tz); q.position.set(x, suelo(x, z), z); q.rotation.y = yaw + turn; q.visible = show.includes(n) && this.railway.heightAt(x, z) == null && !this.rail(x, z) && !this.indoors(x, z); if(name) { const e = v - Math.sign(v) * 1.05; s[name] = q.visible ? { x: P.x - P.tz * e, z: P.z + P.tx * e, rot: yaw + (v > 0 ? -Math.PI / 2 : Math.PI / 2) } : null } }
+        const put = (n, name, at, v, turn = 0) => { const q = H[n]; punto(r, clamp(l.a + (l.b - l.a) * at, 0.2, r.largo - 0.2), P); const x = P.x - P.tz * v, z = P.z + P.tx * v, yaw = Math.atan2(P.tx, P.tz); q.position.set(x, suelo(x, z), z); q.rotation.y = yaw + turn; q.visible = show.includes(n) && !this.via(x, z) && !this.rail(x, z) && !this.indoors(x, z); if(name) { const e = v - Math.sign(v) * 1.05; s[name] = q.visible ? { x: P.x - P.tz * e, z: P.z + P.tx * e, rot: yaw + (v > 0 ? -Math.PI / 2 : Math.PI / 2) } : null } }
         put('setts', 'piedra', 0.25, -w - 1.5); put('cantos', null, 0.25, -w - 1.6); if(show.includes('cantos')) s.piedra = this.spotAt(r, l.a + (l.b - l.a) * 0.25, -w - 0.5); put('gravel', 'grava', 0.62, -w - 1.9); put('arena', 'arena', 0.85, -w - 1.8); put('artesa', 'artesa', 0.56, -w - 1.45, Math.PI / 2); put('sacos', null, 0.4, -w - 2.7, 0.3); put('barrow', null, 0.12, -w - 1.1, 0.5)
     }
     update(dt, eye, seen, hour)

@@ -41,6 +41,8 @@ export class Ferrocarril
 
     // ── estado de los tramos
     state(k) { return this.vida.tramos[k] ?? null }
+    // si por el punto s de la traza ya hay obra o vía
+    pisa(s) { for(const t of TRAMOS) if(this.state(t.i)) { const [a, b] = this.range(t.i); if(s >= a - 2 && s <= b + 2) return true } return false }
     isOpen(k) { return (this.state(k)?.[0] ?? 0) >= 1 }
     get works() { return TRAMOS.filter(t => { const p = this.state(t.i); return p && p[0] < 1 }) }
     get done() { return TRAMOS.filter(t => this.isOpen(t.i)) }

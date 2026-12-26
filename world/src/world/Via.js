@@ -51,9 +51,10 @@ export class Via
 
     // tiende `length` metros. skip(s): tramos sin traviesas ni piedras propias. upto: hasta qué metro llegan ya el balasto, las traviesas y el carril (vía en obras).
     // Devuelve lo tendido, para poder levantarlo con lift()
-    lay(frame, length, { closed = false, skip = null, weeds = 1, grime = 1, upto = null, seed = null, y = 0 } = {})
+    lay(frame, length, { closed = false, skip = null, weeds = 1, grime = 1, upto = null, seed = null, y = 0, suelta = null } = {})
     {
-        if(seed !== null) this.rand = random(seed); const out = { chunks: [], lanes: [] }, reach = (kind, s0, size) => upto ? Math.min(size, Math.max(0, upto[kind] - s0)) : size
+        // suelta: (metro) → metro de obra. Cada pieza queda apuntada en `items` para poder moverla (Tendido.js)
+        if(seed !== null) this.rand = random(seed); const out = { chunks: [], lanes: [], items: [], rails: [], len: length }, reach = (kind, s0, size) => upto ? Math.min(size, Math.max(0, upto[kind] - s0)) : size
         const n = Math.max(1, Math.round(length / CHUNK)), size = length / n, rows = Math.round(size / SLEEPER), step = size / rows, R = (a, b) => a + this.rand() * (b - a)
         const q = new THREE.Quaternion(), m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), e = new THREE.Euler()
         const place = (f, off, y, turn, scale = one) => { q.setFromAxisAngle(up, Math.atan2(-f.tz, f.tx) + turn); return m.compose(v.set(f.x - f.tz * off, y, f.z + f.tx * off), q, scale).clone() }
@@ -61,14 +62,15 @@ export class Via
         for(let c = 0; c < n; c++)
         {
             const s0 = c * size, mid = frame(s0 + size / 2), g = new THREE.Group(), far = [], close = [], tiny = []; g.position.y = y; this.group.add(g)
-            const put = (list, name, places, tint) =>
+            const put = (list, name, places, tint, kind = null) =>
             {
-                if(!places.length) return
+                if(!places.length) return; const mine = suelta && kind ? places.map(w => { const it = { kind, s: w.s, w, refs: [] }; out.items.push(it); return it }) : null
                 for(const p of this.part(name))
                 {
                     const mesh = new THREE.InstancedMesh(p.geometry, p.material, places.length)
                     places.forEach((w, i) => { mesh.setMatrixAt(i, m.multiplyMatrices(w, p.matrix)); if(tint) mesh.setColorAt(i, this.shine.setScalar(tint[i])) })
                     mesh.computeBoundingSphere(); mesh.receiveShadow = true; mesh.castShadow = false; g.add(mesh); list.push(mesh)
+                    if(mine) { mesh.frustumCulled = false; mine.forEach((it, i) => it.refs.push([mesh, i, p.matrix])) }
                 }
             }
             const pair = [Math.floor(this.rand() * 5), Math.floor(this.rand() * 5)] // dos modelos de traviesa por tramo: menos dibujos, y no se repiten seguidos
@@ -77,13 +79,14 @@ export class Via
             {
                 const s = s0 + (k + 0.5) * step, f = frame(s); if(skip?.(s) || upto && s > upto.tie) { this.rand(); continue }
                 const kind = pair[this.rand() < 0.5 ? 0 : 1], w = place(f, R(-0.025, 0.025), R(-0.008, 0.004), R(-0.014, 0.014) + (this.rand() < 0.5 ? Math.PI : 0))
-                ties[kind].push(w); tones[kind].push(R(0.68, 1.12)); if(!upto || s < upto.rail) irons.push(place(f, 0, 0, 0))
-                if(this.rand() < 0.16 * weeds) { const side = this.rand() < 0.5 ? -1 : 1, off = this.rand() < 0.35 ? R(-0.6, 0.6) : side * R(1.45, 2.3), z = R(0.7, 1.35); grass[Math.floor(this.rand() * 3)].push(place(frame(s + step / 2), off, Math.abs(off) > 1.7 ? 0.05 : 0.11, R(0, 6), new THREE.Vector3(z, z, z))) }
+                w.s = s; ties[kind].push(w); tones[kind].push(R(0.68, 1.12)); if(!upto || s < upto.rail) { const i = place(f, 0, 0, 0); i.s = s; irons.push(i) }
+                if(this.rand() < 0.16 * weeds) { const side = this.rand() < 0.5 ? -1 : 1, off = this.rand() < 0.35 ? R(-0.6, 0.6) : side * R(1.45, 2.3), z = R(0.7, 1.35); const i = Math.floor(this.rand() * 3), w = place(frame(s + step / 2), off, Math.abs(off) > 1.7 ? 0.05 : 0.11, R(0, 6), new THREE.Vector3(z, z, z)); w.s = s; grass[i].push(w) }
             }
             // baldosas de piedra suelta: dos traviesas cada una, encajadas entre ellas
-            for(let k = 0; k + 1 < rows; k += 2) { const s = s0 + (k + 1) * step; if(!skip?.(s) && (!upto || s < upto.rail)) rocks[Math.floor(this.rand() * 3)].push(place(frame(s), 0, 0, this.rand() < 0.5 ? Math.PI : 0)) }
-            for(let j = Math.ceil(s0 / JOINT); j * JOINT < s0 + size; j++) if(!upto || j * JOINT < upto.rail) for(const side of [-1, 1]) plates.push(place(frame(j * JOINT), side * GAUGE / 2, 0, 0))
-            ties.forEach((l, i) => put(far, 'traviesa' + i, l, tones[i])); put(close, 'sujecion', irons); put(close, 'brida', plates); rocks.forEach((l, i) => put(tiny, 'balasto' + i, l)); grass.forEach((l, i) => put(close, 'hierba' + i, l))
+            for(let k = 0; k + 1 < rows; k += 2) { const s = s0 + (k + 1) * step; if(!skip?.(s) && (!upto || s < upto.rail)) { const i = Math.floor(this.rand() * 3), w = place(frame(s), 0, 0, this.rand() < 0.5 ? Math.PI : 0); w.s = s; rocks[i].push(w) } }
+            for(let j = Math.ceil(s0 / JOINT); j * JOINT < s0 + size; j++) if(!upto || j * JOINT < upto.rail) if(!suelta || !j) for(const side of [-1, 1]) { const w = place(frame(j * JOINT), side * GAUGE / 2, 0, 0); w.s = j * JOINT; plates.push(w) }
+            ties.forEach((l, i) => put(far, 'traviesa' + i, l, tones[i], 'tie')); put(close, 'sujecion', irons, null, 'iron'); put(close, 'brida', plates, null, 'plate'); rocks.forEach((l, i) => put(tiny, 'balasto' + i, l, null, 'rock')); grass.forEach((l, i) => put(close, 'hierba' + i, l, null, 'grass'))
+            if(suelta) { this.loose(out, frame, s0, size, y, suelta, { x: mid.x, z: mid.z, group: g, far, close, tiny }); continue }
             const steel = reach('rail', s0, size), gravel = reach('bed', s0, size), rails = steel > 0.3 ? this.rails(frame, s0, steel) : null, bed = gravel > 0.3 ? this.bed(frame, s0, gravel) : null
             const chunk = { x: mid.x, z: mid.z, group: g, far, close, tiny }; this.chunks.push(chunk); out.chunks.push(chunk); lane.push({ x: mid.x, z: mid.z, rails, bed })
         }
@@ -94,6 +97,14 @@ export class Via
             const lot = { list: list.map(q => ({ x: q.x, z: q.z })), group: g, rails }; this.lanes.push(lot); out.lanes.push(lot)
         }
         return out
+    }
+    // carriles y lecho de un trozo suelto: cada carril en su malla, y el lecho con el metro de obra en cada vértice
+    loose(out, frame, s0, size, y, u, chunk)
+    {
+        this.chunks.push(chunk); out.chunks.push(chunk); const g = new THREE.Group(), f = frame(s0 + size / 2); g.position.y = y; this.group.add(g)
+        for(const side of [-1, 1]) { const mesh = new THREE.Mesh(this.sweep(frame, s0, size, PROFILE.map(([a, b, t]) => [a + side * GAUGE / 2, b, t]), 1.2, 'shine'), this.mat.rail); mesh.receiveShadow = mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.live = true; g.add(mesh); out.rails.push({ mesh, s0, s1: s0 + size, x: f.x - f.tz * side * GAUGE / 2, z: f.z + f.tx * side * GAUGE / 2, rot: Math.atan2(f.tx, f.tz) }) }
+        const bed = out.bed = this.bed(frame, s0, size), p = bed.geometry.attributes.position, at = new Float32Array(p.count), n = Math.max(1, Math.round(size / 1.2)); for(let i = 0; i < p.count; i++) at[i] = u(s0 + size * (Math.floor(i / 2) % (n + 1)) / n); bed.geometry.setAttribute('along', new THREE.BufferAttribute(at, 1)); g.add(bed)
+        const lot = { list: [{ x: chunk.x, z: chunk.z }], group: g, rails: null }; this.lanes.push(lot); out.lanes.push(lot)
     }
     // levanta lo tendido por lay() y suelta su memoria (las piezas son compartidas)
     lift(laid)

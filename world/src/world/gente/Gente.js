@@ -17,7 +17,7 @@ import { SOLARES, LINES } from '../../config.js'
 const TOOL = { cavar: 'azada', cavar2: 'pala', rastrillar: 'rastrillo', clavar: 'martillo', clavar2: 'martillo', pintar: 'brocha', picar: 'cuchillo', serrar: 'sierra' }
 const R = (a, b) => a + Math.random() * (b - a), pick = (l) => l[Math.floor(Math.random() * l.length)], ease = (dt, k) => 1 - Math.exp(-dt * k)
 const SEE = 72, LIVE = 60
-const OBREROS = [['m', 'Construction_Male_02', 'Eladio'], ['m', 'Wood_Male_01', 'Froilán'], ['m', 'Construction_Male_06', 'Celedonio'], ['f', 'Female_Adult_04', 'Tomasa'], ['m', 'Construction_Male_03', 'Bonifacio'], ['m', 'Gardener_Male_01', 'Crispín'], ['m', 'Construction_Male_04', 'Hilario'], ['f', 'Female_Adult_07', 'Dorotea'], ['m', 'Male_Adult_13', 'Policarpo'], ['m', 'Male_Adult_05', 'Venancio'], ['f', 'Female_Adult_02', 'Leocadia'], ['m', 'Delivery_Male_01', 'Rufo']]
+const OBREROS = [['m', 'Construction_Male_02', 'Eladio'], ['m', 'Wood_Male_01', 'Froilán'], ['m', 'Construction_Male_06', 'Celedonio'], ['f', 'Female_Adult_04', 'Tomasa'], ['m', 'Construction_Male_03', 'Bonifacio'], ['m', 'Gardener_Male_01', 'Crispín'], ['m', 'Construction_Male_04', 'Hilario'], ['f', 'Female_Adult_07', 'Dorotea'], ['m', 'Male_Adult_13', 'Policarpo'], ['m', 'Male_Adult_05', 'Venancio'], ['f', 'Female_Adult_04', 'Leocadia'], ['m', 'Delivery_Male_01', 'Rufo']]
 
 export class Gente
 {

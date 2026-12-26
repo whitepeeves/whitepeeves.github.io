@@ -67,4 +67,5 @@ export const PISTAS = [1, -1].map(lado => { const l = TRAZA.map((_, i) => { cons
 // ── lo que pide cada metro de vía y lo que cuesta
 export const MATERIAL = { grava: 0.4, viga: 0.22, carril: 0.08, clavos: 0.5 }, PERMISO = 80, BILLETES = 30 // balasto, traviesas, carril y escarpias
 export const pedido = (t) => Object.fromEntries(Object.entries(MATERIAL).map(([k, v]) => [k, Math.round(t.largo * v)]))
-export const turnosDe = (t) => Math.round(t.largo * 0.09)
+// tender un metro lleva lo suyo: la cuadrilla cobra a destajo (DESTAJO $ el metro), tarde lo que tarde
+export const DESTAJO = 0.9, turnosDe = (t) => Math.round(t.largo * 0.45)

@@ -267,7 +267,7 @@ async function main()
     // si a una obra le llega el material con cuentagotas, el mismo aviso no se repite a cada rato
     const said = new Map(), notice = (text) => { const now = performance.now(); if(now - (said.get(text) ?? -1e9) < 120000) return; said.set(text, now); if(said.size > 60) said.delete(said.keys().next().value); ui.toast(text) }
     const tierras = peones.tierras = trabajos.tierras = new Tierras({ scene, colliders, player, vida, trabajos, gente, baules }); tierras.onPay = notice
-    const ferro = train.gran = peones.ferro = trabajos.ferro = tierras.ferro = new Ferrocarril({ scene, colliders, player, vida, railway, gente, trabajos, tierras }); ferro.onPay = notice; trabajos.gente = gente; if(snow.rails) snow.rails.gran = ferro
+    const ferro = train.gran = peones.ferro = trabajos.ferro = tierras.ferro = new Ferrocarril({ scene, colliders, player, vida, railway, gente, trabajos, tierras, noise: noises.perlin }); ferro.onPay = notice; trabajos.gente = gente; if(snow.rails) snow.rails.gran = ferro
     const caminos = player.caminos = peones.caminos = trabajos.caminos = new Caminos({ renderer, scene, colliders, player, vida, railway, ferro, river, puentes, lands, gente, noise: noises.perlin }); snow.caminos = caminos; caminos.highlands = highlands; caminos.onPay = notice; caminos.dense = quality.id !== 'low'
     const talleres = peones.talleres = trabajos.talleres = new Talleres({ scene, colliders, player, vida, gente, trabajos, tierras, vapour }); talleres.onPay = notice
     const campamentos = peones.campamentos = trabajos.campamentos = caminos.campamentos = ferro.campamentos = new Campamentos({ scene, colliders, player, vida, gente, viajes, animals, port: () => city.port, trabajos, caminos, ferro, tierras, vapour, bosque, noise: noises.perlin, camera }); campamentos.onPay = notice
@@ -439,7 +439,7 @@ async function main()
         grass.setSubdivisions(q.grass)
         vegetation.applyQuality(q)
         flora.applyQuality(q)
-        gente.crowd.detail = q.id === 'high' ? 2048 : 1024; gente.most = { low: 14, medium: 22, high: 30 }[q.id] ?? 22
+        gente.crowd.detail = q.id === 'high' ? 2048 : 1024; gente.most = { low: 22, medium: 32, high: 44 }[q.id] ?? 32
         ui.setQuality(q.id)
         if(cabin.lanternLight) cabin.lanternLight.visible = q.lights
     }

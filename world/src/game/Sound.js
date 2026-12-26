@@ -93,7 +93,7 @@ export class Sound
     place(node, pan, out) { const p = pan && this.ctx.createStereoPanner?.(); if(p) { p.pan.value = clamp(pan, -1, 1); node.connect(p).connect(out) } else node.connect(out) }
 
     door() { if(!this.ready) return; this.puff({ f: 300, gain: 0.16, decay: 0.09, out: this.master }); for(let i = 0; i < 7; i++) this.tone({ f: 210 + i * 14 + Math.random() * 20, to: 230 + i * 12, type: 'sawtooth', gain: 0.007, attack: 0.02, decay: 0.05, delay: 0.08 + i * 0.055, out: this.master }) }
-    whistle() { if(!this.ready || this.trainAt < 0.004) return; const g = 0.11 * Math.sqrt(this.trainAt); for(const [d, l] of [[0, 0.45], [0.75, 1.3]]) for(const f of [523, 622, 784]) this.tone({ f: f * 0.985, to: f, gain: g, attack: 0.08, decay: l, delay: d, type: 'triangle', vibrato: 4, rate: 6, pan: this.trainPan }) }
+    whistle() { if(!this.ready || !(this.trainAt >= 0.004)) return; const g = 0.11 * Math.sqrt(this.trainAt); for(const [d, l] of [[0, 0.45], [0.75, 1.3]]) for(const f of [523, 622, 784]) this.tone({ f: f * 0.985, to: f, gain: g, attack: 0.08, decay: l, delay: d, type: 'triangle', vibrato: 4, rate: 6, pan: this.trainPan }) }
 
     // campana de pie del tranvía
     tram(d) { if(!this.ready) return; const g = 0.1 * Math.max(0, 1 - d / 110) ** 2; if(g < 0.002) return; for(const t of [0, 0.17]) for(const [k, v] of [[1, 1], [2.76, 0.5], [5.4, 0.22]]) this.tone({ f: 1180 * k, gain: g * v, attack: 0.002, decay: 0.7 / k ** 0.4, delay: t }) }
@@ -101,7 +101,7 @@ export class Sound
     // golpe de un objeto: madera, metal, balón o paja
     knock(kind, force = 0.5)
     {
-        if(!this.ready || force < 0.03) return
+        if(!this.ready || !(force >= 0.03)) return
         const g = Math.min(1, force), r = 0.85 + Math.random() * 0.3, out = this.master, now = this.ctx.currentTime; if(now - (this.knocked ?? 0) < 0.045) return; this.knocked = now
         if(kind === 'metal') { for(const f of [1, 2.32, 3.9]) this.tone({ f: 640 * f * r, gain: 0.05 * g / f, attack: 0.002, decay: 0.35, out }); this.puff({ f: 2600, q: 1, gain: 0.12 * g, decay: 0.03, out }) }
         else if(kind === 'ball') { this.tone({ f: 170 * r, to: 95, gain: 0.3 * g, attack: 0.002, decay: 0.09, out }); this.puff({ f: 900 * r, q: 0.8, gain: 0.16 * g, decay: 0.04, out }) }

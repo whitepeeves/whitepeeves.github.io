@@ -5,7 +5,7 @@ import { JORNAL, TURNO, TOPE, COSTE_CAMPO, rinde } from '../../game/Vida.js'
 import { Galerias, FUERA } from '../Galerias.js'
 import { alMundo, aLaMina } from '../bocaminas.js'
 
-const LOOKS = [['m', 'Construction_Male_06', 'Baltasar'], ['m', 'Wood_Male_01', 'Ciro'], ['f', 'Female_Adult_04', 'Jacinta'], ['m', 'Gardener_Male_01', 'Macario'], ['m', 'Construction_Male_04', 'Lisardo'], ['f', 'Female_Adult_02', 'Obdulia'],
+const LOOKS = [['m', 'Construction_Male_06', 'Baltasar'], ['m', 'Wood_Male_01', 'Ciro'], ['f', 'Female_Adult_04', 'Jacinta'], ['m', 'Gardener_Male_01', 'Macario'], ['m', 'Construction_Male_04', 'Lisardo'], ['f', 'Female_Adult_04', 'Obdulia'],
     ['m', 'Delivery_Male_01', 'Fermín Jr.'], ['m', 'Male_Adult_13', 'Eusebio'], ['f', 'Female_Adult_07', 'Casilda'], ['m', 'Construction_Male_02', 'Ponciano'], ['m', 'Male_Adult_05', 'Aniceto'], ['f', 'Female_Adult_09', 'Fabiola']]
 const VISIBLES = 8 // cuántos se ven a la vez en un tajo: los demás trabajan igual, pero no caben a la vista
 const BUILD_HOURS = 3 // horas de juego que tarda un peón en levantar el campamento

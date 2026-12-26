@@ -14,20 +14,20 @@ import { timber, round, woodMaterial, ironMaterial } from './madera.js'
 import { batch } from './batch.js'
 import { Apeaderos } from './Apeaderos.js'
 import { Lanzaderas } from './Lanzaderas.js'
-import { caminar } from './gente/Peones.js'
+import { Tendido } from './Tendido.js'
+import { creciente } from './piezas.js'
 import { HORAS } from './Tierras.js'
-import { JORNAL, TURNO, TOPE, rinde, gastar } from '../game/Vida.js'
-import { ESTACIONES, TRAMOS, LARGO, LADO, PLANO, CAMBIO, PATIO, TRAZA, MATERIAL, PERMISO, BILLETES, eje, via, aparta, pedido, turnosDe } from './gran.js'
+import { TURNO, TOPE, rinde, gastar } from '../game/Vida.js'
+import { ESTACIONES, TRAMOS, LARGO, LADO, PLANO, CAMBIO, PATIO, TRAZA, MATERIAL, PERMISO, BILLETES, eje, via, aparta, pedido, turnosDe, DESTAJO } from './gran.js'
 
-const GENTE = [['m', 'Construction_Male_04', 'Don Lázaro'], ['m', 'Construction_Male_06', 'Tadeo'], ['m', 'Wood_Male_01', 'Cosme'], ['m', 'Construction_Male_02', 'Gervasio'], ['f', 'Female_Adult_04', 'Rufina'], ['m', 'Construction_Male_03', 'Nicanor'], ['m', 'Gardener_Male_01', 'Blas'], ['m', 'Male_Adult_13', 'Melitón'], ['f', 'Female_Adult_02', 'Petra'], ['m', 'Male_Adult_05', 'Saturio']]
 const VISTA = 360, FIN = TRAMOS.length - 1, COLA = { tie: 16, rail: 36 } // las traviesas van 16 m por detrás del balasto y el carril, 36
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v
 
 export class Ferrocarril
 {
-    constructor({ scene, colliders, player, vida, railway, gente, trabajos, tierras })
+    constructor({ scene, colliders, player, vida, railway, gente, trabajos, tierras, noise })
     {
-        Object.assign(this, { scene, colliders, player, vida, railway, gente, trabajos, tierras }); this.id = 'gran'; this.line = new Lanzaderas(); this.hour = null; this.units = []; this.opened = new Set(); this.sites = new Map(); this.crossings = []
+        Object.assign(this, { scene, colliders, player, vida, railway, gente, trabajos, tierras, noise }); this.id = 'gran'; this.line = new Lanzaderas(); this.hour = null; this.units = []; this.opened = new Set(); this.crossings = []
         this.onNews = null; this.onPay = null; this.group = new THREE.Group(); scene.add(this.group)
         this.grid = new Map(); TRAZA.forEach((p, i) => { const k = Math.round(p.x / 4) * 8192 + Math.round(p.z / 4); if(!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(i) })
         this.rivers = this.spans()
@@ -82,7 +82,7 @@ export class Ferrocarril
         for(const t of this.works)
         {
             const p = this.state(t.i), before = p[0], hours = turnosDe(t) * TURNO; let stop = null
-            for(let left = passed, h = was; left > 1e-6 && p[0] < 1; ) { const step = Math.min(0.05, left); left -= step; h = (h + step) % 24; if(h < HORAS[0] || h > HORAS[1] || !p[1]) continue; stop = this.push(t, step * rinde(p[1]) / hours, step / TURNO * JORNAL * p[1]); if(stop) break }
+            for(let left = passed, h = was; left > 1e-6 && p[0] < 1; ) { const step = Math.min(0.05, left); left -= step; h = (h + step) % 24; if(h < HORAS[0] || h > HORAS[1] || !p[1]) continue; stop = this.push(t, step * rinde(p[1]) / hours, Math.min(1 - p[0], step * rinde(p[1]) / hours) * t.largo * DESTAJO); if(stop) break }
             if(stop && t.short !== stop) this.onPay?.(`La vía a ${t.b.name} se para: falta ${stop}`); t.short = stop
             if(p[0] !== before) { v.changed?.(); if(p[0] >= 1) this.finish(t) }
         }
@@ -100,7 +100,7 @@ export class Ferrocarril
     {
         await this.railway.ready; this.via = this.railway.via; const [model, light] = await Promise.all([loadModel('apeadero'), this.railway.luz.bake('estacion_apeadero')])
         this.stops = new Apeaderos({ scene: this.scene, luz: this.railway.luz, colliders: this.colliders }); this.stops.build(model.scene, light)
-        this.wood = woodMaterial(); this.iron = ironMaterial(); this.stakes(); this.signs(); this.bridges(); this.cuts(); this.ready = true; this.sync()
+        this.tendido = new Tendido(this); this.tendido.ruido = this.noise; this.wood = woodMaterial(); this.iron = ironMaterial(); this.stakes(); this.signs(); this.bridges(); this.cuts(); this.ready = true; this.sync()
     }
     // estacas del topógrafo, con su trapo rojo, por toda la traza
     stakes()
@@ -148,7 +148,7 @@ export class Ferrocarril
                     if(foot > -0.9) { for(let l = -2.7; l < 2.8; l += 0.75) for(let r = 0; r < 3; r++) k.stone(stone, 0.78, 0.36, 0.8, ...at(s, l + (r % 2) * 0.3, -0.98 - r * 0.33), { ry: yaw(s) }); continue }
                     for(const l of [-w, -0.95, 0.95, w]) k.log(pole, at(s, l * 1.16, foot - 1), at(s, l, -0.55), 0.17, { sides: 10 }); if(foot < -1.7) for(const e of [-1, 1]) k.log(pole, at(s + 0.18 * e, -e * w * 1.12, foot + 0.35), at(s + 0.18 * e, e * w, -0.78), 0.08, { sides: 7 })
                 }
-                k.build(g, { distance: 0 }); const m = eje((s0 + s1) / 2); this.trestles.push({ g, s: (s0 + s1) / 2, x: m.x, z: m.z })
+                k.build(g, { distance: 0 }); const m = eje((s0 + s1) / 2); this.trestles.push({ g, s: (s0 + s1) / 2, x: m.x, z: m.z, crece: null })
             }
         })
     }
@@ -171,13 +171,13 @@ export class Ferrocarril
         const old = this.units; this.units = []
         for(const t of TRAMOS)
         {
-            if(!this.state(t.i)) continue; const [a, b] = this.range(t.i), size = this.isOpen(t.i) ? 57.6 : 14.4, marks = [a, b]; for(const e of ESTACIONES) for(const u of [e.s - PLANO - CAMBIO, e.s + PLANO + CAMBIO]) if(u > a + 1 && u < b - 1) marks.push(u); marks.sort((p, q) => p - q)
+            if(!this.state(t.i)) continue; const [a, b] = this.range(t.i), size = this.isOpen(t.i) ? 57.6 : 12, marks = [a, b]; for(const e of ESTACIONES) for(const u of [e.s - PLANO - CAMBIO, e.s + PLANO + CAMBIO]) if(u > a + 1 && u < b - 1) marks.push(u); marks.sort((p, q) => p - q)
             for(let i = 1; i < marks.length; i++) { const p = marks[i - 1], q = marks[i], n = Math.max(1, Math.round((q - p) / size)), twin = aparta((p + q) / 2) > 0.001; for(let j = 0; j < n; j++) for(const lado of twin ? [1, -1] : [0]) { const u = p + (q - p) * j / n, w = p + (q - p) * (j + 1) / n, m = eje((u + w) / 2); this.units.push({ k: t.i, a: u, b: w, lado, x: m.x, z: m.z, laid: null, key: '', tag: [t.i, u.toFixed(1), w.toFixed(1), lado, this.state(t.i)[3]].join() }) } }
         }
         const kept = new Map(old.filter(u => u.laid).map(u => [u.tag, u])); for(const u of this.units) { const w = kept.get(u.tag); if(w) { u.laid = w.laid; u.key = w.key; kept.delete(u.tag) } } this.stale = [...this.stale ?? [], ...kept.values()] // lo viejo se levanta cuando ya esté puesto lo nuevo
         for(const t of TRAMOS) { const on = this.isOpen(t.i); if(on && !this.opened.has(t.i)) this.inaugurate(t); else if(!on && this.opened.has(t.i)) this.close(t) }
         ESTACIONES.forEach((e, i) => this.station(i, this.isOpen(i) || this.isOpen(i - 1)))
-        for(const [k, s] of this.sites) if(!this.state(k) || this.isOpen(k)) { s.props?.removeFromParent(); this.sites.delete(k) }
+        for(const k of [...this.tendido?.obras.keys() ?? []]) if(!this.state(k) || this.isOpen(k)) this.tendido.cierra(k)
     }
     station(i, on)
     {
@@ -194,18 +194,19 @@ export class Ferrocarril
         const wires = this.telegraph(a, b, mine); this.opened.add(t.i); (this.dressed ??= new Map()).set(t.i, { g, wires, crossings: R.crossings.slice(n), circles: new Set(C.circles.slice(c0)) })
     }
     close(t) { const d = this.dressed.get(t.i); d.g.removeFromParent(); d.wires.removeFromParent(); this.railway.crossings = this.railway.crossings.filter(c => !d.crossings.includes(c)); this.colliders.circles = this.colliders.circles.filter(c => !d.circles.has(c)); this.dressed.delete(t.i); this.opened.delete(t.i) }
-    telegraph(a, b, passes)
+    // rev: de b hacia a, para verlo avanzar con la obra
+    telegraph(a, b, passes, obra = false, rev = false)
     {
-        const rand = mulberry32(Math.round(a) + 5), g = new THREE.Group(), at = [], wire = [], POLE = this.pole ??= (() =>
+        const rand = () => 0.5, g = new THREE.Group(), at = [], wire = [], POLE = this.pole ??= (() =>
         {
             const r = mulberry32(77), strip = (q) => { const o = q.index ? q.toNonIndexed() : q; for(const k of Object.keys(o.attributes)) if(!/^(position|normal|uv)$/.test(k)) o.deleteAttribute(k); return o }, wood = [round(0.118, 0.078, 5.15, r, { from: -0.5, bend: 0.035 })], iron = [], cup = [], bell = new THREE.LatheGeometry([[0.018, -0.06], [0.05, -0.055], [0.052, -0.035], [0.034, -0.015], [0.042, 0], [0.042, 0.012], [0.026, 0.028], [0.03, 0.045], [0.02, 0.06], [0, 0.063]].map(([x, y]) => new THREE.Vector2(x, y)), 9)
             for(const y of [4.3, 3.95]) { wood.push(timber(0.085, 1.14, 0.075, r, { bend: 0.006 }).translate(0, -0.57, 0).rotateZ(Math.PI / 2).translate(0, y, 0.085)); iron.push(new THREE.CylinderGeometry(0.089, 0.091, 0.035, 11, 1, true).translate(0, y, 0)); for(const x of [-0.46, -0.24, 0.24, 0.46]) cup.push(bell.clone().translate(x, y + 0.12, 0.085)) }
             for(const s of [-1, 1]) iron.push(new THREE.BoxGeometry(0.5, 0.03, 0.008).translate(0, 0, 0.128).rotateZ(s * 0.72).translate(s * 0.2, 4.1, 0)); return [[wood, this.wood], [iron, this.iron], [cup, new THREE.MeshStandardNodeMaterial({ color: '#c9d2c6', roughness: 0.38 })]].map(([l, m]) => [mergeGeometries(l.map(strip)), m])
         })()
-        for(let s = a + 12; s < b; s += 38) { const near = ESTACIONES.find(e => Math.abs(e.s - s) < 17), u = near ? near.s + (s < near.s ? -17 : 17) : s, p = eje(u), l = -(aparta(u) + 3.1), x = p.x - p.tz * l, z = p.z + p.tx * l, y = sample(x, z); if(y < -0.2 || u < a || u > b || passes.some(q => Math.hypot(q.x - x, q.z - z) < 3.4)) continue; at.push({ x, y, z, yaw: Math.atan2(p.tx, p.tz) + (rand() - 0.5) * 0.05 }) }
-        const o = new THREE.Object3D(); for(const [geometry, material] of POLE) { const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, at.length)); mesh.count = at.length; at.forEach((q, i) => { o.position.set(q.x, q.y, q.z); o.rotation.set((rand() - 0.5) * 0.02, q.yaw, 0); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix) }); mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); g.add(mesh) } for(const q of at) this.colliders.circles.push({ x: q.x, z: q.z, r: 0.14 })
-        for(let i = 1; i < at.length; i++) { const p = at[i - 1], q = at[i], L = Math.hypot(q.x - p.x, q.z - p.z); if(L > 90) continue; for(const x of [-0.46, -0.24, 0.24, 0.46]) for(const y of [4.47, 4.12]) { const end = (e) => new THREE.Vector3(e.x + Math.cos(e.yaw) * x, e.y + y, e.z - Math.sin(e.yaw) * x), A = end(p), B = end(q), hang = (v) => { const w = A.clone().lerp(B, v); w.y -= Math.sin(Math.PI * v) * 0.02 * L; return w }; for(let k = 0; k < 8; k++) wire.push(hang(k / 8), hang((k + 1) / 8)) } }
-        const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), this.railway.wires); g.add(lines); this.scene.add(g); const m = eje((a + b) / 2); g.userData.at = { x: m.x, z: m.z, r: (b - a) / 2 }; return g
+        for(let s = a + 12; s < b; s += 38) { const near = ESTACIONES.find(e => Math.abs(e.s - s) < 17), u = near ? near.s + (s < near.s ? -17 : 17) : s, p = eje(u), l = -(aparta(u) + 3.1), x = p.x - p.tz * l, z = p.z + p.tx * l, y = sample(x, z); if(y < -0.2 || u < a || u > b || passes.some(q => Math.hypot(q.x - x, q.z - z) < 3.4)) continue; at.push({ x, y, z, yaw: Math.atan2(p.tx, p.tz) + Math.sin(u * 7.3) * 0.025, s: u, tilt: Math.sin(u * 3.1) * 0.01 }) } if(rev) at.reverse()
+        const o = new THREE.Object3D(); for(const [geometry, material] of POLE) { const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, at.length)); mesh.count = at.length; at.forEach((q, i) => { o.position.set(q.x, q.y, q.z); o.rotation.set(q.tilt, q.yaw, 0); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix) }); mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); g.add(mesh) } if(!obra) for(const q of at) this.colliders.circles.push({ x: q.x, z: q.z, r: 0.14 }); const upTo = [0]
+        for(let i = 1; i < at.length; i++) { const p = at[i - 1], q = at[i], L = Math.hypot(q.x - p.x, q.z - p.z); if(L > 90) { upTo.push(wire.length); continue } for(const x of [-0.46, -0.24, 0.24, 0.46]) for(const y of [4.47, 4.12]) { const end = (e) => new THREE.Vector3(e.x + Math.cos(e.yaw) * x, e.y + y, e.z - Math.sin(e.yaw) * x), A = end(p), B = end(q), hang = (v) => { const w = A.clone().lerp(B, v); w.y -= Math.sin(Math.PI * v) * 0.02 * L; return w }; for(let k = 0; k < 8; k++) wire.push(hang(k / 8), hang((k + 1) / 8)) } upTo.push(wire.length) }
+        const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), this.railway.wires); g.add(lines); this.scene.add(g); const m = eje((a + b) / 2); g.userData.at = { x: m.x, z: m.z, r: (b - a) / 2 }; if(obra) Object.assign(g.userData, { postes: at, upTo, lines }); return g
     }
 
     // ── lo que se ve cerca
@@ -215,21 +216,28 @@ export class Ferrocarril
         const fresh = this.at === undefined; this.at = eye; let best = null, m = Infinity
         for(const u of this.units)
         {
-            const d = Math.hypot(u.x - eye.x, u.z - eye.z), len = u.b - u.a; if(d > VISTA + 40) { if(u.laid) { this.via.lift(u.laid); u.laid = null; u.key = '' } continue } if(d > VISTA) continue
-            let key = 'x', upto = null; if(!this.isOpen(u.k)) { const f = this.front(u.k), [a, b] = this.range(u.k), from = this.state(u.k)[3] ? u.a - a : b - u.b, q = (v) => clamp(Math.floor((v - from) / 1.2) * 1.2, 0, len); if(f.rail - from < len) { upto = { bed: q(f.bed), tie: q(f.tie), rail: q(f.rail) }; key = upto.bed > 0 ? [upto.bed, upto.tie, upto.rail].map(v => v.toFixed(1)).join() : '' } }
-            if(key !== u.key && d < m) { m = d; best = { u, key, upto } }
+            const d = Math.hypot(u.x - eye.x, u.z - eye.z), len = u.b - u.a; if(d > VISTA + 40) { if(u.laid) { this.tendido.saca(u); this.via.lift(u.laid); u.laid = null; u.key = '' } continue } if(d > VISTA) continue
+            // la parte en obras se pone suelta, pieza a pieza (Tendido.js); al acabarla se queda como está hasta que se pierde de vista
+            let key = 'x', from = 0; if(!this.isOpen(u.k)) { const f = this.front(u.k), [a, b] = this.range(u.k); from = this.state(u.k)[3] ? u.a - a : b - u.b; key = from > f.bed + 30 ? '' : from + len > f.rail - 12 || u.key === 's' ? 's' : 'x' }
+            if(key !== u.key && d < m) { m = d; best = { u, key, from } }
         }
-        if(best) { const { u, key, upto } = best, old = u.laid; u.laid = key ? this.via.lay(this.frame(u), u.b - u.a, { weeds: 0.3, upto, seed: Math.round(u.a * 7) + u.lado, y: u.lado < 0 ? -0.006 : 0, skip: u.lado < 0 && aparta((u.a + u.b) / 2) < LADO - 0.01 ? (d) => aparta(this.state(u.k)[3] ? u.a + d : u.b - d) < 1.25 : null }) : null; u.key = key; if(old) this.via.lift(old) }
-        else if(this.stale?.length) { for(const u of this.stale) if(u.laid) this.via.lift(u.laid); this.stale = [] }
+        if(best)
+        {
+            const { u, key, from } = best, old = u.laid, len = u.b - u.a, t = TRAMOS[u.k]; if(old) this.tendido.saca(u)
+            u.laid = key ? this.via.lay(this.frame(u), len, { weeds: 0.3, suelta: key === 's' ? (s) => from + s : null, seed: Math.round(u.a * 7) + u.lado, y: u.lado < 0 ? -0.006 : 0, skip: u.lado < 0 && aparta((u.a + u.b) / 2) < LADO - 0.01 ? (d) => aparta(this.state(u.k)[3] ? u.a + d : u.b - d) < 1.25 : null }) : null; u.key = key; if(old) this.via.lift(old); if(key === 's') this.tendido.mete(t, u, u.laid, from)
+        }
+        else if(this.stale?.length) { for(const u of this.stale) if(u.laid) { this.tendido.saca(u); this.via.lift(u.laid) } this.stale = [] }
         if((this.tick = (this.tick ?? 9) + dt) < 0.5 && !fresh) return; this.tick = 0; const o = new THREE.Matrix4().makeScale(0, 0, 0)
         // estacas: se quitan por donde ya ha pasado la obra
         for(const p of this.poles) { const d = Math.hypot(p.x - eye.x, p.z - eye.z), full = [p.a, (p.a + p.b) / 2, p.b - 1].every(s => this.built(s)); p.mesh.visible = d < 190 && !full; if(p.mesh.visible) { p.keep ??= p.at.map((_, i) => { const w = new THREE.Matrix4(); p.mesh.getMatrixAt(i, w); return w }); let n = false; p.at.forEach((q, i) => { const gone = this.built(q[3]); if((p.gone ??= [])[i] !== gone) { p.gone[i] = gone; p.mesh.setMatrixAt(i, gone ? o : p.keep[i]); n = true } }); if(n) p.mesh.instanceMatrix.needsUpdate = true } }
-        for(const b of this.trestles) b.g.visible = Math.hypot(b.x - eye.x, b.z - eye.z) < 420 && this.built(b.s, 9)
+        for(const b of this.trestles) { const near = Math.hypot(b.x - eye.x, b.z - eye.z) < 420, k = near ? this.built(b.s, 6) ? 1 : this.llega(b.s, 24, 6) : 0; b.g.visible = near && k > 0; if(k > 0 && k < 1) b.crece ??= creciente(b.g); if(k > 0) b.crece?.(k) } // pilotes primero, tablero al final
         for(const b of this.boards) b.g.visible = Math.hypot(b.x - eye.x, b.z - eye.z) < 130
         for(const d of this.dressed?.values() ?? []) { const q = d.wires.userData.at; d.wires.visible = Math.hypot(q.x - eye.x, q.z - eye.z) < q.r + 330 }
     }
     // ¿ha llegado ya la obra a este metro? early: tantos metros antes
     built(s, early = 0) { for(const t of TRAMOS) { const p = this.state(t.i); if(!p) continue; const [a, b] = this.range(t.i); if(s < a || s > b) continue; const u = p[3] ? s - a : b - s; if(u <= this.front(t.i).bed + early) return true } return false }
+    // cuánto le falta a la obra para llegar a un metro: 0 a `de` metros o más, 1 a `a`
+    llega(s, de, a) { for(const t of TRAMOS) { const p = this.state(t.i); if(!p) continue; const [x, y] = this.range(t.i); if(s < x || s > y) continue; return clamp((de - ((p[3] ? s - x : y - s) - this.front(t.i).bed)) / (de - a), 0, 1) } return 0 }
     // altura del balasto, o null
     heightAt(x, z, y = 0)
     {
@@ -239,18 +247,8 @@ export class Ferrocarril
     }
 
     // ── la cuadrilla y sus montones
-    team(t, s) { const n = this.state(t.i)[1] - (this.campamentos?.fuera(t) ?? 0); while(s.crew.length < Math.min(n, GENTE.length)) { const [sexo, avatar, nombre] = GENTE[s.crew.length], body = new this.gente.Cuerpo(sexo), size = 0.96 + s.crew.length * 0.009; body.size = size; s.crew.push({ sitio: 'gran' + t.i, id: 'via' + t.i + s.crew.length, n: s.crew.length, nombre, sexo, avatar, body, size, dye: [0, 0, 0, 0], x: 0, y: 0, z: 0, yaw: 0, speed: 0, tool: null, d: 1e9, placed: false }) } s.crew.length = Math.min(n, GENTE.length); return s.crew }
     // punto a u metros de obra y l de lado de la vía 1, mirando hacia donde se diga (0: hacia delante)
     spot(t, u, l, turn = 0) { const [a, b] = this.range(t.i), ahead = this.state(t.i)[3], s = clamp(this.along(t.i, u), a, b), p = eje(s), w = l + aparta(s), k = ahead ? 1 : -1; return { x: p.x - p.tz * w, z: p.z + p.tx * w, rot: Math.atan2(p.tx * k, p.tz * k) + turn } }
-    task(t, p)
-    {
-        const f = this.front(t.i), R = (a, b) => a + Math.random() * (b - a), to = (u, l, turn, o) => ({ ...this.spot(t, Math.max(0.5, u), l, turn), until: R(5, 9), ...o }), ahead = this.state(t.i)[3], side = (l) => Math.sign(l) * (ahead ? 1 : -1) * Math.PI / 2, rail = Math.max(f.rail, 1), tie = Math.max(f.tie, 1)
-        if(p.n === 0) return to(f.bed - 9, 3.5, side(3.5), { clip: 'anotar', tool: 'libreta', until: 12 })
-        if([1, 2, 8].includes(p.n)) { const l = (p.n === 2 ? -1 : 1) * 1.62; return f.rail > 1 ? to(rail - (p.n === 8 ? 5 : 0.8), l, side(l), { clip: p.n === 2 ? 'clavar2' : 'clavar', tool: 'martillo' }) : to(f.bed - 1.4, l * 0.5, 0, { clip: 'cavar', tool: 'pala' }) }
-        if([4, 5].includes(p.n) && f.tie > 1) { p.loaded = !p.loaded; const q = p.loaded && this.sites.get(t.i)?.pile; return q ? { ...q, x: q.x + R(-0.6, 0.6), z: q.z + R(-0.6, 0.6), until: 1.6, clip: 'coger' } : to(tie, p.n === 4 ? 0.6 : -0.6, 0, { clip: 'coger', until: 2, carry: 'tablon' }) }
-        if(p.n === 7) return to(f.bed - 5, R(-1, 1), 0, { clip: 'rastrillar', tool: 'rastrillo' })
-        return to(f.bed - 0.6 - (p.n % 3) * 0.7, p.n % 2 ? 1.1 : -1.1, side(p.n % 2 ? -1 : 1) * 0.4, { clip: p.n % 2 ? 'cavar2' : 'cavar', tool: 'pala' })
-    }
     // traviesas y carril apilados, balasto, un barril y el vagón de obra sobre la vía ya hecha
     heap()
     {
@@ -262,27 +260,9 @@ export class Ferrocarril
         g.userData.cart = at(0, 0, q => { for(let i = 0; i < 16; i++) k.box(wood, 2.5, 0.06, 0.29, 0, 1.02, -2.33 + i * 0.31, { shade: k.R(0.7, 1.05), bevel: 0.008 }); for(const x of [-1.15, 1.15, -0.5, 0.5]) k.box(tie, 0.16, 0.24, 5, x, 0.87, 0); for(const z of [-2.45, 2.45]) k.box(tie, 2.5, 0.26, 0.16, 0, 0.87, z); for(const z of [-1.55, 1.55]) { k.log(iron, [-1.05, 0.68, z], [1.05, 0.68, z], 0.05, { taper: 1 }); for(const x of [-0.86, 0.86]) { k.log(iron, [x - 0.05, 0.68, z], [x + 0.05, 0.68, z], 0.38, { sides: 20, taper: 1 }); k.log(iron, [x - Math.sign(x) * 0.05, 0.68, z], [x - Math.sign(x) * 0.08, 0.68, z], 0.42, { sides: 20, taper: 1 }); k.box(iron, 0.09, 0.24, 0.3, x * 1.16, 0.74, z) } } for(const e of [-1, 1]) for(const x of [-0.8, 0.8]) k.log(iron, [x, 0.87, e * 2.5], [x, 0.87, e * 2.85], 0.05, { taper: 1 }); stack(3, 1.05); k.build(q, { distance: 0 }) })
         g.traverse(o => { if(o.isMesh) o.userData.managed = true }); return g
     }
-    place(t, s, eye)
-    {
-        const f = this.front(t.i), u = Math.round(f.bed / 26) * 26, h = s.props; if(s.u !== u) { const p = this.spot(t, u, 0), far = Math.hypot(p.x - eye.x, p.z - eye.z); if(s.u === undefined || far > 45 || f.bed - s.u > 40) { s.u = u; const put = (o, d, l, turn = 0) => { const q = this.spot(t, u + d, l), y = sample(q.x, q.z); o.position.set(q.x, y, q.z); o.rotation.y = q.rot + turn; o.visible = y > -0.2 && y < 0.9; return q }; const q = h.userData; s.pile = put(q.tie, 2, 3.75); s.pile.rot += Math.PI / 2; const w = this.spot(t, u + 2, 2.35); Object.assign(s.pile, { x: w.x, z: w.z }); put(q.rail, -9, 3.6); put(q.rock, 11, -3.9) } }
-        const c = h.userData.cart, r = f.rail - 9; c.visible = r > 3; if(c.visible) { const q = this.spot(t, r, 0); c.position.set(q.x, 0, q.z); c.rotation.y = q.rot }
-    }
     update(dt, eye, seen, hour)
     {
-        if(!this.ready) return; this.line.eye = eye; this.look(eye, dt)
-        for(const t of this.works)
-        {
-            const p0 = this.spot(t, this.front(t.i).bed, 0), d = Math.hypot(p0.x - eye.x, p0.z - eye.z); let s = this.sites.get(t.i); if(d > 170) { if(s) { s.props.visible = false; for(const p of s.crew) p.placed = false } continue }
-            if(!s) { this.sites.set(t.i, s = { crew: [], props: this.heap() }); this.group.add(s.props) } s.props.visible = true; this.place(t, s, eye); if(d > 110) continue
-            const on = hour >= HORAS[0] && hour <= HORAS[1] && !t.short
-            for(const p of this.team(t, s))
-            {
-                if(!on) { p.placed = false; p.goal = null; continue } if(!p.goal || p.rest <= 0) { p.goal = this.task(t, p); p.rest = p.goal.until; if(p.goal.carry) p.body.carry('coger', 22); else p.body.carry(null) }
-                if(!p.placed) { p.x = p.goal.x; p.z = p.goal.z; p.yaw = p.goal.rot; p.placed = true }
-                const g = p.goal, tool = g.carry ?? g.tool ?? null; if(caminar(p, g, g.clip, dt, tool)) { p.rest -= dt; if(g.carry && p.rest < 1.1) { g.carry = null; p.body.carry(null) } if(this.onBeat && tool === 'martillo') { p.beat = (p.beat ?? Math.random()) - dt; if(p.beat < 0) { p.beat = 0.95 + Math.random() * 0.5; const e = Math.hypot(p.x - eye.x, p.z - eye.z); if(e < 45) this.onBeat(e) } } }
-                p.y = this.player.terrain(p.x, p.z, 0.8); p.d = Math.hypot(p.x - eye.x, p.z - eye.z); if(p.d < 80) seen.push(p)
-            }
-        }
+        if(!this.ready) return; this.line.eye = eye; this.look(eye, dt); this.tendido.update(dt, eye, seen, hour, hour >= HORAS[0] && hour <= HORAS[1])
     }
     // la obra que hay al lado, para arrimar el hombro
     workAt(p) { for(const t of this.works) { const q = this.spot(t, Math.max(1, this.front(t.i).rail), 0); if(Math.hypot(q.x - p.x, q.z - p.z) < 13) return t } return null }

@@ -101,7 +101,8 @@ export class Cuerpo
         this.from.set(this.pose); this.blend = this.clip ? 0 : 1; this.fade = fade; this.clip = c; this.name = name; this.rate = rate; this.time = at ?? (c.loop ? Math.random() * c.time : 0); this.done = false; return true
     }
     gesture(name, fade = 0.25) { const c = this.get(name); if(c) { this.top = c; this.topTime = 0; this.topFade = fade; this.topEnd = false } }
-    carry(name, frame) { const c = name && this.get(name); this.hold = c ? { c, t: frame / pack.fps } : null }
+    // peso: cuánto mandan los brazos de la carga; a medias, la llevan a la altura de la cadera
+    carry(name, frame, peso = 1) { this.holdPeso = peso; const c = name && this.get(name); this.hold = c ? { c, t: frame / pack.fps } : null }
 
     // speed: metros por segundo que avanza de verdad, para que los pies no patinen
     update(dt, speed = 0)
@@ -112,7 +113,7 @@ export class Cuerpo
         sample(c, this.time, tmp); const p = this.pose; p.set(tmp)
         if(this.blend < 1) { this.blend = Math.min(1, this.blend + dt / this.fade); const w = 1 - this.blend * this.blend * (3 - 2 * this.blend); mix(p, this.from, w); for(let q = BODY * 4; q < STRIDE; q++) p[q] += (this.from[q] - p[q]) * w }
         // lo que lleva en brazos manda sobre el vaivén de los brazos
-        this.holdW = (this.holdW ?? 0) + ((this.hold ? 1 : 0) - (this.holdW ?? 0)) * (1 - Math.exp(-dt * 6)); if(this.hold) this.held = this.hold
+        this.holdW = (this.holdW ?? 0) + ((this.hold ? this.holdPeso ?? 1 : 0) - (this.holdW ?? 0)) * (1 - Math.exp(-dt * 6)); if(this.hold) this.held = this.hold
         if(this.held && this.holdW > 0.01) { sample(this.held.c, this.held.t, over); for(const b of [6, 7, 8, 9, 14, 15, 16, 17]) mix(p, over, this.holdW, b, b + 1) }
         if(this.top)
         {

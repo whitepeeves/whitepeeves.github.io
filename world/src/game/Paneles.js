@@ -3,7 +3,7 @@ import { COSA, COMIDA, UTIL, APEROS, GENERO, ICONOS, AGUANTE, PRECIO_ROPA, JORNA
 import { MODELOS, TONES } from '../world/gente/obra.js'
 import { CROP } from '../world/Trabajos.js'
 import { PRENDAS } from './ropero.js'
-import { TRAMOS, ESTACIONES, PERMISO, BILLETES, pedido, turnosDe } from '../world/gran.js'
+import { TRAMOS, ESTACIONES, PERMISO, BILLETES, pedido, DESTAJO } from '../world/gran.js'
 import { RUTAS, TOTAL, FIRMES } from '../world/calzada.js'
 
 const BARS = [['salud', 'Salud', '#c0392b', false], ['comida', 'Comida', '#d68a2d', false], ['energia', 'Energía', '#5f8f3e', false], ['frio', 'Frío', '#4a86c5', true], ['calor', 'Calor', '#e0632c', true]]
@@ -177,11 +177,11 @@ export class Paneles
         if(works.length) this.head('En obras')
         for(const t of works)
         {
-            const p = F.state(t.i), left = F.left(t); this.bar(`${t.a.name} – ${t.b.name}`, p[0], pct(p[0])); this.note(!p[1] ? 'Sin obreros: la tiendes tú, pulsando E junto al último carril.' : t.short ? `Parada: falta ${t.short}.` : `Quedan unas ${Math.max(1, Math.round(left))} horas de trabajo (de 7 a 19:30) y ${Math.ceil((1 - p[0]) * turnosDe(t) * JORNAL)} $ en jornales.`)
+            const p = F.state(t.i), left = F.left(t); this.bar(`${t.a.name} – ${t.b.name}`, p[0], pct(p[0])); this.note(!p[1] ? 'Sin obreros: la tiendes tú, pulsando E junto al último carril.' : t.short ? `Parada: falta ${t.short}.` : `Quedan unas ${Math.max(1, Math.round(left))} horas de trabajo (de 7 a 19:30) y ${Math.ceil(t.largo * (1 - p[0]) * DESTAJO)} $ de destajo.`)
             const at = F.spot(t, F.front(t.i).bed, 0); this.row(`Obreros: ${p[1]}`, `La obra va a ${this.way(at.x, at.z)}`, ...this.manos(p[1], k => F.crewOf(t.i, p[1] + k)))
         }
         const next = TRAMOS.filter(t => F.can(t.i)); if(next.length) this.head('Puedes empezar')
-        for(const t of next) { const need = pedido(t); this.row(`${t.a.name} – ${t.b.name}`, `${km(t.largo)} km hasta ${t.b.donde} · ${this.lista(need)} y ${turnosDe(t) * JORNAL} $ en jornales`, [`Empezar: ${PERMISO} $`, () => F.order(t.i, 6), v.dinero < PERMISO || works.length >= 2]) }
+        for(const t of next) { const need = pedido(t); this.row(`${t.a.name} – ${t.b.name}`, `${km(t.largo)} km hasta ${t.b.donde} · ${this.lista(need)} y ${Math.round(t.largo * DESTAJO)} $ a la cuadrilla`, [`Empezar: ${PERMISO} $`, () => F.order(t.i, 6), v.dinero < PERMISO || works.length >= 2]) }
         const far = TRAMOS.filter(t => !F.state(t.i) && !F.can(t.i)).length; if(far) this.note(`Después quedan ${far} tramos más: la obra avanza desde Eastgate, al este, y desde Westgate, al oeste.`)
     }
 

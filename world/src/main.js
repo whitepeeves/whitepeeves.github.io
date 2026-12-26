@@ -75,6 +75,11 @@ import { Cuenta } from './game/Cuenta.js'
 import { Charla } from './game/Charla.js'
 import { Ropa } from './game/Ropa.js'
 import { Armario } from './game/Armario.js'
+import { Crecer } from './world/Crecer.js'
+import { Figurantes } from './world/Figurantes.js'
+import { Sucesos } from './world/Sucesos.js'
+import { Secretos } from './world/Secretos.js'
+import { Encargos } from './game/Encargos.js'
 import { Caza } from './game/Caza.js'
 import { Fieras } from './world/Fieras.js'
 import { Montura } from './game/Montura.js'
@@ -309,9 +314,9 @@ async function main()
             if(ui.isOpen || state.mode !== 'play') return
             if(trabajos.work) return trabajos.stop()
             const cuadro = !player.seat && !toys.held && !player.busy ? cuadroDelante(player) : null; if(cuadro) return portfolio.open(cuadro.id)
-            if(!toys.held && !player.seat && gente.near && !player.busy) { if(ui.openTalk()) charla.open(gente.near); return }
+            if(!toys.held && !player.seat && gente.near && !player.busy) { if(gente.near.figurante) { gente.near.habla?.(); return } if(ui.openTalk()) charla.open(gente.near); return }
             if(!toys.held && baules.interact()) return
-            const jaco = !toys.held ? fieras.action() ?? caza.action() ?? montura.action() : null; if(jaco) return jaco.run()
+            const jaco = !toys.held ? hacer() : null; if(jaco) return jaco.run()
             const act = !toys.held && !player.seat && !player.busy ? trabajos.action(jobs) : null; if(act) return act.run()
             if(!toys.held && player.interact()) return
             toys.interact()
@@ -402,7 +407,7 @@ async function main()
     }
     function goTo({ x, y, z, giro, camara, tren, ropa: worn, vida: how })
     {
-        armario.restore(worn); vida.restore(how); montura.trae(); peones.sync(); if(train.ready && !train.cur.m) train.assign(player.position) // el tren que se tenía delante puede ser de una vía que en esta partida no está
+        armario.restore(worn); vida.restore(how); montura.trae(); encargos.listo = null; crecer.rehaz(); peones.sync(); if(train.ready && !train.cur.m) train.assign(player.position) // el tren que se tenía delante puede ser de una vía que en esta partida no está
         if(minas.active) minas.reload()
         if(tren)
         {
@@ -415,6 +420,10 @@ async function main()
         cameraRig.yaw = camara; cameraRig.pitch = 0.3; cameraRig.snap = true
     }
     const charla = new Charla({ gente, player, camera, cameraRig, weather, ui }); charla.world = { vida, armario, tierras, trabajos, baules }; charla.onClose = () => ui.closeTalk(); charla.onSay = (t, p) => sound.murmur(t, p.sexo); ui.onHush = () => charla.close()
+    // lo que pasa en el mundo aparte de los vecinos: encargos, sorpresas por el camino, bandidos y secretos
+    const figurantes = new Figurantes({ gente, player, colliders }), sucesos = new Sucesos({ scene, colliders, player, gente, viajes, figurantes, charla, caza, montura, vida, ui, sound, trabajos, paneles, animals, port: () => city.port, vapour, fieras, interiors, bosque }), secretos = new Secretos({ scene, player, vida, animals, caza, fieras, montura, ui, sound, paneles, minas, vapour, sucesos, colliders, trabajos }), encargos = new Encargos({ gente, player, vida, charla, sucesos, figurantes, montura, animals, trabajos, viajes, ui, paneles, sound, caza, fieras, secretos })
+    const crecer = paneles.crecer = new Crecer({ scene, player, vida, gente, ferro, trabajos, tierras, figurantes, charla, colliders, ui, sucesos }); crecer.onNews = notice
+    paneles.plano = (i) => map.tesoro(secretos, i); encargos.onGuarda = secretos.onGuarda = sucesos.onHecho = () => account.save(); encargos.onPremio = (id) => armario.find(id); const hacer = () => fieras.action() ?? sucesos.action() ?? secretos.action() ?? encargos.action() ?? caza.action() ?? montura.action()
     const account = new Cuenta({ where: placeNow, onMines: (d) => { vida.mine(d); if(minas.active) minas.reload() }, onPeople: (d) => { charla.merge(d); if(gente.ready) charla.resume() }, onEnter: async (place) => { await world; goTo(place); ui.closeMenu(); ui.toast('Sigues donde lo dejaste') }, onLost: () => ui.toast('Vuelve a entrar en tu cuenta para guardar tu sitio') })
 
     // Resolución adaptable: si el equipo no llega, se dibuja con menos píxeles; si va sobrado, se recupera
@@ -504,7 +513,7 @@ async function main()
     const step = (label, job) => async () => { setProgress(0.55 + 0.25 * etapa++ / etapas, label); await new Promise(r => setTimeout(r, 0)); try { return await job() } catch(e) { console.warn(label, e); if(job === muebles) interiors.failed = true } }
     const muebles = () => interiors.load()
     world = step('Amueblando las casas…', muebles)().then(step('Enganchando los trenes…', () => train.load())).then(step('Levantando la ciudad…', () => city.load()))
-    const resto = world.then(step('Soltando a los animales…', () => animals.load().then(() => { montura.prepara(); fieras.prepara(); return caza.load() }))).then(step('Repartiendo herramientas…', async () => { await toys.load(); await trabajos.build(); await gestos(player.character) }))
+    const resto = world.then(step('Soltando a los animales…', () => animals.load().then(() => { montura.prepara(); fieras.prepara(); encargos.prepara(); secretos.prepara(); return caza.load() }))).then(step('Repartiendo herramientas…', async () => { await toys.load(); await trabajos.build(); await gestos(player.character) }))
         .then(step('Despertando a los vecinos…', async () =>
         {
             gente.prisa = true; await gente.load(); for(const [name, piece] of [['pico', 'pico'], ['azada', 'azada'], ['caña', 'cana']]) gente.tools.adopt(name, trabajos.piece(piece)); tierras.build(); peones.sync()
@@ -602,7 +611,7 @@ async function main()
             paneles.draw()
             if((saveClock += dt) > 5) { saveClock = 0; vida.save(); if(vida.unsent && elapsed - (state.mined ?? -99) > 20) { state.mined = elapsed; vida.unsent = false; account.mines(vida.works()).then(ok => { if(!ok) vida.unsent = true }) } }
             charla.update(dt)
-            const nap = player.seat?.bed && !player.lying && !player.action ? night() ? 'Dormir hasta mañana' : 'Echar la siesta' : null, jaco = toys.held || trabajos.work ? null : fieras.action() ?? caza.action() ?? montura.action(), job = player.seat || toys.held || player.busy ? null : trabajos.action(jobs), cuadro = player.seat || toys.held || player.busy ? null : cuadroDelante(player), rest = cuadro ? 'Ver ' + cuadro.titulo : player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : trabajos.work ? job?.label : gente.near && !player.busy ? 'Hablar' : baules.near() ? 'Abrir el baúl' : jaco ? jaco.label : job ? job.label : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
+            const nap = player.seat?.bed && !player.lying && !player.action ? night() ? 'Dormir hasta mañana' : 'Echar la siesta' : null, jaco = toys.held || trabajos.work ? null : hacer(), job = player.seat || toys.held || player.busy ? null : trabajos.action(jobs), cuadro = player.seat || toys.held || player.busy ? null : cuadroDelante(player), rest = cuadro ? 'Ver ' + cuadro.titulo : player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : trabajos.work ? job?.label : gente.near && !player.busy ? 'Hablar' : baules.near() ? 'Abrir el baúl' : jaco ? jaco.label : job ? job.label : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
             const other = nap ?? jaco?.otro?.label ?? (cultivos.marca ? 'Dejarlo' : trabajos.fireAt(player.position) ? 'Descansar junto al fuego' : talleres.here(player.position) ? 'Poner oficiales' : trabajos.siteAt(player.position) ? 'Contratar peones' : null)
             ui.showPrompt(ui.isOpen ? null : rest, ui.isOpen ? null : other)
         }
@@ -615,7 +624,7 @@ async function main()
         cabin.update(dt, elapsed, wind)
         village.update(dt, elapsed, wind)
         sea.update(elapsed)
-        viajes.roll(dt, player.position); montura.update(dt); if(state.mode === 'play') { fieras.update(ui.isOpen ? 0 : dt, daylight.hour); caza.update(dt) } animals.update(dt, elapsed, player); gente.update(dt, player)
+        viajes.roll(dt, player.position); montura.update(dt); if(state.mode === 'play') { const fdt = ui.isOpen ? 0 : dt; fieras.update(fdt, daylight.hour); caza.update(dt); sucesos.update(fdt); secretos.update(fdt, daylight.hour); encargos.update(fdt); crecer.update(fdt, daylight.hour) } animals.update(dt, elapsed, player); gente.update(dt, player)
         gente.hour = train.hour = city.hour = animals.hour = daylight.hour
         city.update(dt, elapsed, player)
         if(state.mode === 'welcome') train.update(dt, elapsed, player, wind)
@@ -648,7 +657,7 @@ async function main()
         sun.target.position.copy(shadowFocus)
         sound.update(dt, { player, camera, wind, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play', snow }); if(state.mode === 'play') { sound.people(dt, gente); sound.carts(dt, viajes.carts, weather.depth > 0.05) }
         camera.updateMatrixWorld(); snow.update(dt, { camera, player, focus, wind, train, animals, gente, indoors, elapsed }); vapour.update(dt, camera, wind)
-        map.update({ player, montura, train, baules, trabajos, vida, tierras, ferro, caminos, talleres, yaw: cameraRig.yaw, night: day.night.value })
+        map.update({ player, montura, encargos, train, baules, trabajos, vida, tierras, ferro, caminos, talleres, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
         updateChunks(camera.position); mountains.update(camera.position); bosque.update(camera.position); tunnels.update(train)
         place()
@@ -664,7 +673,7 @@ async function main()
     const place = placeVisible(scene); keepStill(renderer, scene)
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { caza, fieras, THREE, montura, preparado, campamentos, cultivos, ferro, caminos, talleres, clearAt: clear, bosque, puentes, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
+    window.__mundo = { crecer, sucesos, encargos, secretos, figurantes, caza, fieras, THREE, montura, preparado, campamentos, cultivos, ferro, caminos, talleres, clearAt: clear, bosque, puentes, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
 }
 
 main().catch((err) =>

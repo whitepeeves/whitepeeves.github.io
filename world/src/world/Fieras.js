@@ -53,7 +53,7 @@ export class Fieras
         {
             const dx = p.x - a.x, dz = p.z - a.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz); a.turno -= dt
             if(a.modo === 'huye') { if(d > 85) { a.fuera = true; continue } left++; this.mueve(a, dt, 7.5, to + Math.PI + Math.sin(this.t + i) * 0.3); a.w = { neck: -0.1, tail: -0.4 }; continue } left++
-            if(d > 110) { a.modo = 'huye'; continue }
+            if(d > 110) { a.modo = 'huye'; continue } if(d < 9 && P.montura) this.montura.asusta(a.x, a.z)
             // ronda: da vueltas a unos metros, mirando; de uno en uno, se lanzan
             if(a.modo === 'ronda')
             {
@@ -74,6 +74,7 @@ export class Fieras
         if(a.mando === 'muerto') { a.vuelta = this.t + 1500; return } const c = a.casa, far = Math.hypot(c.x - p.x, c.z - p.z)
         if(a.fuera) { if(far < 165 && far > 60 && this.t > (a.vuelta ?? 0) && !this.noche(hour)) { const P = this.player; for(let t = 0; t < 20; t++) { const x = c.x + R(-1, 1) * c.r * 0.6, z = c.z + R(-1, 1) * c.r * 0.6, y = P.terrain(x, z, 90); if(P.water(x, z) !== null || !P.clear(x, z, y) || Math.hypot(x - p.x, z - p.z) < 55) continue; Object.assign(a, { x, z, yaw: R(0, 6.28), base: undefined, fuera: false, mando: 'solo', speed: 0, vida: undefined, modo: 'pasea', turno: 3, rum: R(0, 6.28), herido: false, awake: false, furia: 0 }); this.montura.planta(a, true); break } } return }
         const dx = p.x - a.x, dz = p.z - a.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz), P = this.player; a.turno -= dt; if(d > 190) { a.fuera = true; return }
+        if(d < 11 && P.montura) this.montura.asusta(a.x, a.z)
         if(a.modo === 'pasea')
         {
             if(a.turno < 0) { a.turno = R(5, 13); a.come = Math.random() < 0.5; const h = Math.atan2(c.x - a.x, c.z - a.z); a.rum = Math.hypot(a.x - c.x, a.z - c.z) > c.r ? h : a.yaw + R(-1, 1) } this.mueve(a, dt, a.come ? 0 : 1.1, a.rum, 1.2); a.w = { graze: a.come ? 1 : 0, sniff: 1 }

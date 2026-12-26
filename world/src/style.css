@@ -301,6 +301,13 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 #doma .aguja { position: absolute; top: -5px; width: 8px; height: 26px; margin-left: -4px; border-radius: 4px; background: #fff6e0; box-shadow: 0 1px 5px rgba(0, 0, 0, .6); } #doma.mal .aguja { background: #ffb0a0; }
 #doma .avance { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .18); overflow: hidden; } #doma .avance i { display: block; height: 100%; width: 0; background: #ffd978; }
 
+/* el encargo en marcha, las notas y los mapas del tesoro */
+#encargo { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: grid; gap: 1px; padding: 7px 16px 8px; border-radius: 14px; background: rgba(30, 24, 16, .68); color: #fff6e0; text-align: center; backdrop-filter: blur(6px); z-index: 5; pointer-events: none; }
+#encargo[hidden] { display: none; } #encargo b { font: 700 .95rem var(--serif); } #encargo small { font: 600 .74rem var(--sans); color: #ffd978; }
+.papel { margin: 8px 0 12px; padding: 20px 24px; border-radius: 4px; background: linear-gradient(170deg, #f3e4bf, #dfc592); box-shadow: inset 0 0 40px rgba(110, 70, 20, .35), 0 3px 10px rgba(60, 35, 10, .3); font: italic 1.02rem/1.6 Georgia, serif; color: #3a2614; } .papel p { margin: 0; } .papel .firma { margin-top: 14px; text-align: right; }
+.tesoro { display: flex; gap: 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(90, 60, 30, .18); } .tesoro div { display: flex; flex-direction: column; gap: 4px; } .tesoro span { font-size: .82rem; color: #5a4a37; } .plano { width: 150px; height: 150px; flex: none; border-radius: 3px; box-shadow: 0 2px 8px rgba(60, 35, 10, .4); transform: rotate(-1.2deg); } .tesoro.ya { opacity: .55; }
+@media (max-width: 760px) { #encargo { top: 84px; } }
+
 /* apuntar y recibir un golpe */
 #mira { position: fixed; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; z-index: 5; pointer-events: none; } #mira[hidden] { display: none; }
 #mira::before { content: ''; position: absolute; inset: 10px; border-radius: 50%; background: #fff6e0; box-shadow: 0 0 3px #000; } #mira::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(255, 246, 224, .75); box-shadow: 0 0 3px rgba(0, 0, 0, .7), inset 0 0 3px rgba(0, 0, 0, .5); transition: transform .12s; }

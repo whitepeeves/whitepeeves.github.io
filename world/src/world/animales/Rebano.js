@@ -13,6 +13,8 @@ export const CAPAS = [[0, 'castaño'], [0.4, 'negro'], [0.6, 'tordo'], [0.8, 'pa
 export const capaDe = (seed) => CAPAS.reduce((n, [k, name]) => seed >= k ? name : n, '')
 const capa = (name, seed, base, map) =>
 {
+    // los de leyenda llevan una semilla mayor que uno: blancos (2) o negros (3)
+    if(/^(stag|wolf|bear)$/.test(name)) { const c = base.rgb, l = c.dot(vec3(0.3, 0.59, 0.11)), w = step(1.5, seed).mul(step(seed, 2.6)), b = step(2.6, seed); return vec4(mix(mix(c, name === 'bear' ? vec3(0.95, 0.9, 0.84).mul(l.mul(2.2).add(0.06)) : vec3(1, 0.99, 0.95).mul(l.mul(0.8).add(0.42)), w), vec3(0.8, 0.85, 1).mul(l.mul(0.09)), b), map ? base.a : 1) }
     if(name !== 'horse') return base
     const c = base.rgb, l = c.dot(vec3(0.3, 0.59, 0.11)), is = (a, b) => step(a, seed).mul(step(seed, b))
     return vec4(mix(mix(mix(c, vec3(0.92, 0.95, 1.08).mul(l.mul(0.26)), is(0.4, 0.5999)), vec3(1, 0.99, 0.96).mul(l.mul(1.5).add(0.12)), is(0.6, 0.7999)), vec3(1.55, 1.02, 0.5).mul(l.mul(1.75).add(0.02)), is(0.8, 1)), map ? base.a : 1)
@@ -67,7 +69,7 @@ export class Rebano
         const hv = float(int(instanceIndex).div(int(NEAR))).add(1).div(LAYERS)
         m.positionNode = this.skin(row, hv.mul(len).mul(info.z), vec3(0, -0.45, -0.5).mul(len).mul(hv).mul(hv).mul(info.z))
         const seed = varying(textureLoad(this.texture, ivec2(last, row), int(0)).x), base = capa(this.name, seed, coat(this.name, this.rig, m) ?? materialColor, source.map)
-        m.colorNode = vec4(base.rgb.mul(mix(float(tone[0]), float(tone[1]), seed)).mul(s.shade), s.alpha); m.roughnessNode = float(0.95); m.alphaTest = 0.45; m.userData.snow = geometry.attributes.uv ? 'body' : false
+        m.colorNode = vec4(base.rgb.mul(mix(float(tone[0]), float(tone[1]), seed.min(1))).mul(s.shade), s.alpha); m.roughnessNode = float(0.95); m.alphaTest = 0.45; m.userData.snow = geometry.attributes.uv ? 'body' : false
         return m
     }
 
@@ -79,7 +81,7 @@ export class Rebano
         if(source.alphaTest || source.transparent) { m.alphaTest = 0.4; m.side = THREE.DoubleSide }
         const bones = this.texture, row = int(instanceIndex), at = (x) => textureLoad(bones, ivec2(x, row), int(0)); m.positionNode = this.skin(row)
         const seed = varying(at(int(this.rig.n * 3)).x)
-        m.colorNode = dress ? dress(m, seed) : capa(this.name, seed, coat(this.name, this.rig, m) ?? materialColor, source.map).mul(mix(float(tone[0]), float(tone[1]), seed)) // pelaje algo distinto en cada ejemplar
+        m.colorNode = dress ? dress(m, seed) : capa(this.name, seed, coat(this.name, this.rig, m) ?? materialColor, source.map).mul(mix(float(tone[0]), float(tone[1]), seed.min(1))) // pelaje algo distinto en cada ejemplar
         return m
     }
 

@@ -117,6 +117,10 @@ export class Caza
         const k = 1 - Math.min(0.75, 34 / far), a = (Math.random() - 0.5) * 0.7, dx = p.x - best.x, dz = p.z - best.z, c = Math.cos(a), n = Math.sin(a); this.traza(best, { x: best.x + (dx * c - dz * n) * k, z: best.z + (dx * n + dz * c) * k }, best.item)
     }
 
+    // una cuerda tendida entre dos puntos, con su comba
+    soga() { const g = new THREE.CylinderGeometry(0.011, 0.011, 1, 6, 18, true), m = new THREE.Mesh(g, new THREE.MeshStandardNodeMaterial({ color: '#a98a5c', roughness: 0.95 })); m.frustumCulled = false; m.castShadow = true; m.userData.live = true; m.material.userData.live = true; m.userData.y = Array.from({ length: g.attributes.position.count }, (_, i) => g.attributes.position.getY(i) + 0.5); m.userData.xz = Array.from({ length: g.attributes.position.count }, (_, i) => [g.attributes.position.getX(i), g.attributes.position.getZ(i)]); return m }
+    tiende(m, a, b) { const p = m.geometry.attributes.position, dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1, sag = Math.max(0.04, 0.5 - L * 0.07); for(let i = 0; i < p.count; i++) { const t = m.userData.y[i], [x, z] = m.userData.xz[i]; p.setXYZ(i, dx * t - dz / L * x, dy * t - Math.sin(t * Math.PI) * sag + z, dz * t + dx / L * x) } p.needsUpdate = true; m.position.set(a.x, a.y, a.z) }
+
     // ── recibir un golpe
     hiere(n, text) { const v = this.vida; v.salud = Math.max(0, v.salud - n); v.changed?.(); this.dolor.classList.add('on'); clearTimeout(this.td); this.td = setTimeout(() => this.dolor.classList.remove('on'), 120); this.cameraRig.pitch += (Math.random() - 0.5) * 0.12; this.cameraRig.yaw += (Math.random() - 0.5) * 0.14; if(text) this.ui.toast(text); const S = this.sound; if(S?.ready) { S.puff({ f: 180, q: 1, gain: 0.5, decay: 0.12 }); S.puff({ f: 900, q: 0.8, gain: 0.2, decay: 0.09 }) } }
 

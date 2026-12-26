@@ -94,6 +94,7 @@ export class Vida
         this.bolsa = { pan: 2, farol: 1 }; this.peones = []; this.campos = {}; this.aviso = {}; this.minas = {}; this.faroles = {}
         this.tramos = {}; this.acopio = Object.fromEntries(ALMACEN.map(k => [k, 0])); this.caminos = {}; this.obras = []; this.talleres = {}; this.oficiales = {}; this.porte = false; this.huertas = []; this.despensa = {}; this.rancho = false; animo.k = 0; this.envio = false // el Gran Ferrocarril (world/Ferrocarril.js): obra de cada tramo, almacén, y si los peones mandan allí lo que sacan
         this.aventura = { hechos: 0, cadena: 0, fama: 0, tesoros: 0, leyendas: 0, activo: null } // encargos, mapas del tesoro y animales legendarios (game/Encargos.js, world/Secretos.js)
+        this.crece = {}; this.mercado = 1 // los pueblos de las estaciones (world/Crecer.js), y a cuánto se vende en la tienda en la que estás
         this.caballo = null // el tuyo: { n: nombre, seed, size, fe: confianza, li: limpio, ha: comido, x, z, yaw } (game/Montura.js)
         this.parcelas = {}; this.fincas = {}; this.arcon = {} // { parcela: [modelo (−1, solo tierra), colores, obra 0..1, albañiles, alquilada] }, { campo: cosecha lista }
     }
@@ -103,7 +104,7 @@ export class Vida
         return { d: r(this.dinero), s: r(this.salud), h: r(this.comida), e: r(this.energia), f: r(this.frio), c: r(this.calor), bolsa: { ...this.bolsa }, peones: [], tajos: this.peones.reduce((o, k) => { o[k] = (o[k] ?? 0) + 1; return o }, {}), campos: Object.fromEntries(Object.entries(this.campos).map(([k, v]) => [k, Math.round(v * 100) / 100])),
             parcelas: Object.fromEntries(Object.entries(this.parcelas).map(([k, p]) => [k, p.map((v, i) => i === 2 ? Math.round(v * 1e4) / 1e4 : v)])), fincas: Object.fromEntries(Object.entries(this.fincas).map(([k, v]) => [k, Math.round(v * 10) / 10])), arcon: { ...this.arcon },
             tramos: Object.fromEntries(Object.entries(this.tramos).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1], p[2], p[3]]])), acopio: Object.fromEntries(Object.entries(this.acopio).map(([k, v]) => [k, Math.round(v * 100) / 100])), envio: this.envio ? 1 : 0, porte: this.porte ? 1 : 0, rancho: this.rancho ? 1 : 0, animo: Math.round(animo.k * 100) / 100, despensa: { ...this.despensa }, huertas: this.huertas.map(h => [h.x, h.z, Math.round(h.r * 1e3) / 1e3, h.w, h.d, Object.keys(CULTIVOS).indexOf(h.c), h.f, Math.round(h.p * 1e4) / 1e4, h.n, h.v, h.e]),
-            caminos: Object.fromEntries(Object.entries(this.caminos).filter(([, l]) => l.some(v => v)).map(([k, l]) => [k, escribe(l)])), obras: this.obras.map(o => [o.k, o.i, Math.round(o.p * 100) / 100, o.to, o.dir > 0 ? 1 : 0, o.n, o.f]), talleres: Object.fromEntries(Object.entries(this.talleres).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1]]])), oficiales: { ...this.oficiales }, aventura: { ...this.aventura, activo: this.aventura.activo ? [...this.aventura.activo] : null }, ...(this.caballo ? { caballo: ['n', 'seed', 'size', 'fe', 'li', 'ha', 'x', 'z', 'yaw'].map(k => Math.round(this.caballo[k] * 1000) / 1000) } : {}) }
+            caminos: Object.fromEntries(Object.entries(this.caminos).filter(([, l]) => l.some(v => v)).map(([k, l]) => [k, escribe(l)])), obras: this.obras.map(o => [o.k, o.i, Math.round(o.p * 100) / 100, o.to, o.dir > 0 ? 1 : 0, o.n, o.f]), talleres: Object.fromEntries(Object.entries(this.talleres).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1]]])), oficiales: { ...this.oficiales }, crece: Object.fromEntries(Object.entries(this.crece).map(([k, v]) => [k, Math.round(v * 1000) / 1000])), aventura: { ...this.aventura, activo: this.aventura.activo ? [...this.aventura.activo] : null }, ...(this.caballo ? { caballo: ['n', 'seed', 'size', 'fe', 'li', 'ha', 'x', 'z', 'yaw'].map(k => Math.round(this.caballo[k] * 1000) / 1000) } : {}) }
     }
     restore(d)
     {
@@ -126,6 +127,7 @@ export class Vida
         if(Array.isArray(d.obras)) this.obras = d.obras.filter(o => Array.isArray(o) && (o.length === 6 || o.length === 7) && o.every(Number.isFinite) && o[3] > (this.caminos[RUTAS[o[0]]?.id]?.[o[1]] ?? 0) && RUTAS[o[0]] && o[1] >= 0 && o[1] < RUTAS[o[0]].trozos && (this.caminos[RUTAS[o[0]].id]?.[o[1]] ?? 0) < 3).map(([k, i, p, to, dir, n, f = 0]) => ({ f: clamp(f | 0, 0, FAENAS[clamp(to | 0, 1, 3)].length - 1), k, i: i | 0, p: clamp(p, 0, 9), to: clamp(to | 0, 1, 3), dir: dir ? 1 : -1, n: clamp(n | 0, 0, TOPE) }))
         if(d.talleres) { this.talleres = {}; for(const [k, p] of Object.entries(d.talleres)) if(TALLER[k] && Array.isArray(p)) this.talleres[k] = [clamp(+p[0] || 0, 0, 1), clamp(p[1] | 0, 0, TOPE)] }
         if(d.oficiales) { this.oficiales = {}; for(const [k, n] of Object.entries(d.oficiales)) if(RECETA[k] && n > 0) this.oficiales[k] = clamp(n | 0, 0, TOPE) }
+        if(d.crece) { this.crece = {}; for(const [k, v] of Object.entries(d.crece)) if(/^\d{1,2}$/.test(k)) this.crece[k] = clamp(+v || 0, 0, 9) }
         if(d.aventura && typeof d.aventura === 'object') { const a = this.aventura; for(const k of ['hechos', 'cadena', 'fama', 'tesoros', 'leyendas']) a[k] = clamp(d.aventura[k] | 0, 0, 1e6); const q = d.aventura.activo; a.activo = Array.isArray(q) && q.length === 8 && q.slice(0, 3).every(t => typeof t === 'string') && q.slice(3).every(Number.isFinite) ? q : null }
         if(Array.isArray(d.caballo) && d.caballo.length === 9 && d.caballo.every(Number.isFinite)) { const [n, seed, size, fe, li, ha, x, z, yaw] = d.caballo; this.caballo = { n: clamp(n | 0, 0, 19), seed: clamp(seed, 0, 1), size: clamp(size, 0.8, 1.2), fe: clamp(fe), li: clamp(li), ha: clamp(ha), x, z, yaw } } else if(d.d !== undefined) this.caballo = null
         this.changed?.()
@@ -144,7 +146,7 @@ export class Vida
     // ── mochila y dinero
     get peso() { let k = 0; for(const [id, n] of Object.entries(this.bolsa)) k += COSA[id].peso * n; return k }
     // vaciar el mineral en una vagoneta: se vende solo, un poco más barato
-    cart() { if(this.envio) this.send(); let got = 0; for(const id of ['piedra', 'cuarzo', 'oro', 'hierro']) got += this.sell(id); const fee = Math.floor(got * 0.1); this.dinero -= fee; this.changed?.(); return got - fee }
+    cart() { this.mercado = 1; if(this.envio) this.send(); let got = 0; for(const id of ['piedra', 'cuarzo', 'oro', 'hierro']) got += this.sell(id); const fee = Math.floor(got * 0.1); this.dinero -= fee; this.changed?.(); return got - fee }
     // piedra, madera y hierro de la mochila, al almacén del ferrocarril
     send() { let all = 0; for(const id of CRUDO) { const n = this.bolsa[id] ?? 0; if(n && this.take(id, n)) { this.acopio[id] += n; all += n } } if(all) this.changed?.(); return all }
     add(id, n = 1) { if(this.peso + COSA[id].peso * n > AGUANTE) return false; this.bolsa[id] = Math.min(9999, (this.bolsa[id] ?? 0) + n); this.changed?.(); return true }
@@ -158,7 +160,7 @@ export class Vida
     haul(site, id) { const n = Math.floor(this.fincas[site] ?? 0), got = Math.floor(n * GENERO[id].precio * 0.9); if(!n) return 0; this.fincas[site] -= n; this.dinero += got; this.changed?.(); return got }
     pay(n) { if(this.dinero < n) return false; this.dinero -= n; this.changed?.(); return true }
     buy(id) { if(this.dinero < COSA[id].precio || !this.add(id)) return false; return this.pay(COSA[id].precio) }
-    sell(id, n = this.bolsa[id] ?? 0) { if(!GENERO[id] || !n || !this.take(id, n)) return 0; const got = GENERO[id].precio * n; this.dinero += got; this.changed?.(); return got }
+    sell(id, n = this.bolsa[id] ?? 0) { if(!GENERO[id] || !n || !this.take(id, n)) return 0; const got = Math.round(GENERO[id].precio * n * this.mercado); this.dinero += got; this.changed?.(); return got }
     // vende todo lo que no sirve para comer
     sellAll() { let got = 0; for(const id of Object.keys(this.bolsa)) if(GENERO[id] && !GENERO[id].come) got += this.sell(id); return got }
     eat(id)

@@ -69,6 +69,17 @@ export class Paneles
     }
     tabs(list, now, set) { const n = el('nav', 'pestanas'); for(const [id, label] of list) { const b = el('button', id === now ? 'on' : '', label); b.type = 'button'; b.addEventListener('click', () => { set(id); this.render() }); n.append(b) } this.body.append(n) }
 
+    nota({ titulo, texto, firma, pie }) { this.title.textContent = titulo; this.sub.textContent = ''; const d = el('div', 'papel'); d.append(el('p', '', texto)); if(firma) d.append(el('p', 'firma', firma)); this.body.append(d); if(pie) this.note(pie) }
+    // ── diario: el encargo en marcha, los mapas del tesoro y las leyendas
+    diario(v)
+    {
+        const A = v.aventura, E = this.encargos, S = this.secretos, m = E.meta; this.note(`Encargos cumplidos: ${A.hechos}. ${A.fama < 10 ? 'Todavía no te conoce nadie' : A.fama < 40 ? 'Empiezan a hablar de ti' : A.fama < 90 ? 'Te conocen en todos los pueblos' : 'Hasta los bandidos saben tu nombre'}.`)
+        this.head('Ahora'); if(m) this.row(m.titulo, this.way(m.x, m.z), ['Dejarlo', () => { if(this.dejar !== E.a) { this.dejar = E.a; return 'Vuelve a pulsar para dejarlo' } if(E.a[0][0] === 'h') return 'Esta historia no se deja a medias'; E.deja() }]); else this.note('Nada entre manos. Habla con la gente: quien busca ayuda lo lleva escrito junto al nombre.')
+        this.head('La herencia de Casimiro'); this.note(A.cadena >= 6 ? 'Terminada. Padre e hija viven en la Aldea Blanca.' : A.cadena || E.a?.[0]?.[0] === 'h' ? `Capítulo ${Math.max(1, A.cadena)} de 6.` : A.hechos >= 2 ? 'Don Aurelio, el jefe de estación del pueblo, tiene una carta que nadie quiere llevar.' : 'Cumple un par de encargos y alguien confiará en ti.')
+        this.head('Mapas del tesoro'); const mine = S.sitios.map((_, i) => i).filter(i => S.tiene(i)); if(!mine.length) this.note('Ninguno. Los venden los forasteros, los llevan los bandidos y aparecen en campamentos abandonados.')
+        for(const i of mine) { const w = el('div', 'tesoro'), t = el('div'); t.append(el('b', '', S.sacado(i) ? 'Desenterrado' : `Mapa ${i + 1}`), el('span', '', S.sitios[i].pista)); w.classList.toggle('ya', S.sacado(i)); w.append(this.plano(i), t); this.body.append(w) }
+        this.head('Animales de leyenda'); for(const [i, l] of S.LEYENDAS.entries()) this.row(l.nombre, S.cazada(i) ? 'Ya es historia' : l.pista)
+    }
     // ── en la hoguera: carne y pescado a la brasa, o un guiso
     cocina()
     {
@@ -93,7 +104,7 @@ export class Paneles
     mochila()
     {
         const v = this.vida; this.title.textContent = 'Mochila'
-        this.tabs([['cosas', 'Inventario'], ['aperos', 'Aperos'], ['gente', 'Tu gente'], ['tierras', 'Propiedades'], ['obras_', 'Obras'], ['minas', 'Minas'], ['caballo', 'Caballo']], this.page, p => { if(p === 'obras_') this.view = { kind: 'obras' }; else this.page = p }); if(this.page === 'tierras') this.tierras_(v); else this[this.page](v)
+        this.tabs([['cosas', 'Inventario'], ['aperos', 'Aperos'], ['gente', 'Tu gente'], ['tierras', 'Propiedades'], ['obras_', 'Obras'], ['minas', 'Minas'], ['caballo', 'Caballo'], ['diario', 'Diario']], this.page, p => { if(p === 'obras_') this.view = { kind: 'obras' }; else this.page = p }); if(this.page === 'tierras') this.tierras_(v); else this[this.page](v)
     }
     cosas(v)
     {
@@ -274,10 +285,10 @@ export class Paneles
     tienda({ shop })
     {
         const v = this.vida; this.title.textContent = shop.nombre
-        this.head('Vender')
+        v.mercado = this.crecer?.mercado(shop.x, shop.z) ?? 1; this.head('Vender'); if(v.mercado > 1) this.note(`Desde que hay tren pagan un ${Math.round((v.mercado - 1) * 100)} % más.`)
         const sale = Object.entries(v.bolsa).filter(([id]) => GENERO[id])
         if(!sale.length) this.note('Nada que vender. Trae piedra, oro, cosecha o pescado.')
-        for(const [id, n] of sale) { const c = GENERO[id]; this.row(`${c.nombre} × ${n}`, `${c.precio} $ cada uno`, id, ['Vender', () => { v.sell(id) }]) }
+        for(const [id, n] of sale) { const c = GENERO[id]; this.row(`${c.nombre} × ${n}`, `${(c.precio * v.mercado).toFixed(1).replace('.0', '').replace('.', ',')} $ cada uno`, id, ['Vender', () => { v.sell(id) }]) }
         if(sale.some(([id]) => !GENERO[id].come)) this.row('Todo lo que no se come', '', ['Vender todo', () => `Has ganado ${v.sellAll()} $`])
         this.head('Comida y útiles')
         for(const [id, c] of Object.entries({ ...COMIDA, ...UTIL })) if(id === 'balas') this.row('Balas, media docena', `6 $ · llevas ${v.bolsa.balas ?? 0}`, id, ['Comprar', () => v.dinero >= 6 && v.add('balas', 6) && v.pay(6) ? null : 'No te cabe en la mochila', v.dinero < 6]); else this.row(c.nombre, `${c.precio} $ · llevas ${v.bolsa[id] ?? 0}`, id, ['Comprar', () => v.buy(id) ? null : 'No te cabe en la mochila', v.dinero < c.precio])

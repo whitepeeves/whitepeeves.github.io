@@ -136,6 +136,7 @@ function living(d)
     // campos propios, la despensa y si se da de comer a los obreros
     if(d.rancho !== undefined) out.rancho = num(d.rancho, 1)
     if(d.animo !== undefined) out.animo = num(d.animo, 1)
+    if(d.crece) { out.crece = {}; for(const [k, v] of Object.entries(d.crece).slice(0, 12)) { if(!/^\d{1,2}$/.test(k)) throw bad(); out.crece[k] = num(v, 9) } }
     // encargos y secretos: contadores y el encargo en marcha [tipo, de quién, para quién, x, z, paso, premio, hora]
     if(d.aventura) { const a = d.aventura, o = out.aventura = {}; if(typeof a !== 'object') throw bad(); for(const k of ['hechos', 'cadena', 'fama', 'tesoros', 'leyendas']) o[k] = num(a[k] ?? 0, 1e6); if(a.activo) { if(!Array.isArray(a.activo) || a.activo.length !== 8 || !a.activo.slice(0, 3).every(t => typeof t === 'string' && /^[\p{Ll}\d_]{0,24}$/u.test(t)) || !a.activo.slice(3).every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e5)) throw bad(); o.activo = a.activo } }
     // su caballo: nueve números (nombre, capa, talla, confianza, limpieza, hambre y dónde está)

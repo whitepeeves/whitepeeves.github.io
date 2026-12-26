@@ -114,7 +114,7 @@ export class Montura
             // al paso, al trote y, con Mayúsculas, al galope mientras le quede aire
             this.sigue = wish.mag > 0.3 ? (this.sigue ?? 0) + dt : 0; const run = input.run && wish.mag > 0.3, tope = this.tope(a), fondo = 1 + (this.vida.caballo?.fe ?? 0) / 100; if(this.sueltaPronto) wish = { x: 0, z: 0, mag: 0 }
             this.aire = clamp(this.aire + dt * (a.speed > 5 ? -0.036 / fondo : a.speed > 2.4 ? 0.03 : 0.085), 0, 1); if(this.aire <= 0.01) this.cansado = true; else if(this.aire > 0.25) this.cansado = false
-            const want = wish.mag < 0.1 ? 0 : (run ? this.cansado ? 5 : tope : this.sigue > 1.1 ? TROTE : PASO) * wish.mag; this.anda(a, dt, want, wish.mag > 0.1 ? Math.atan2(wish.x, wish.z) : a.yaw, { salta: input.jump })
+            const want = wish.mag < 0.1 ? 0 : (run ? this.cansado ? 5 : tope : this.sigue > 1.1 ? TROTE : PASO) * wish.mag; const miedo = (this.susto = Math.max(0, (this.susto ?? 0) - dt)) > 0; this.anda(a, dt, miedo ? tope : want, miedo ? this.huir : wish.mag > 0.1 ? Math.atan2(wish.x, wish.z) : a.yaw, { salta: input.jump, ligero: miedo ? 2 : 1 })
             a.w = { neck: a.speed > 5 ? -0.16 : wish.mag > 0.1 ? -0.04 : 0, alert: 0.3, lookYaw: clamp((a.spin ?? 0) * 0.35, -0.5, 0.5), pant: this.aire < 0.4 ? 1 : 0 }
             bow = lerp(0.04, 0.34, smooth(4.5, 9, a.speed)) - (a.vy > 0 ? -0.2 : 0) + clamp(a.cuesta ?? 0, -0.4, 0.4) * 0.5; if(this.sueltaPronto && a.speed < 0.5) { this.sueltaPronto = false; this.baja() }
             if(a === this.mio) { const c = this.vida.caballo; this.lejos = (this.lejos ?? 0) + a.speed * dt; if(this.lejos > 260) { this.lejos = 0; this.confia(1); c.li = Math.max(0, c.li - 3); c.ha = Math.max(0, c.ha - 2) } }
@@ -167,6 +167,9 @@ export class Montura
     }
 
     confia(n) { const c = this.vida.caballo; if(!c) return; const was = lazo(c.fe); c.fe = clamp(c.fe + n * (c.li < 25 || c.ha < 15 ? 0.5 : 1), 0, 100); if(lazo(c.fe) > was) this.ui.toast(`${this.nombre}: ${LAZO[lazo(c.fe)][1].toLowerCase()}. ${['', 'Corre más y aguanta más', 'Viene desde donde esté', 'No le asusta nada'][lazo(c.fe)]}`); this.vida.changed?.() }
+
+    // una fiera cerca: si aún no se fía del todo, se desboca un momento
+    asusta(x, z) { const c = this.vida.caballo; if(this.modo !== 'monta' || !c || c.fe >= 85 || this.susto > 0 || this.t < (this.calma ?? 0)) return; this.calma = this.t + 14; this.susto = 1.9; this.huir = Math.atan2(this.a.x - x, this.a.z - z); this.a.bote = 0; this.ui.toast(`${this.nombre} se desboca. ¡Agárrate!`) }
 
     // ── cuidarlo a pie
     come(id) { const c = this.vida.caballo; if(c.ha > 96) return 'No tiene más hambre'; if(!this.vida.take(id)) return null; c.ha = clamp(c.ha + 18, 0, 100); this.confia(PIENSO[id] * 0.6); const a = this.mio; this.animals.choose(a, 'chew'); a.until = 5; return `${this.nombre} se lo come de tu mano` }

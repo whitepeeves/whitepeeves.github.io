@@ -81,6 +81,13 @@ export class Charla
         if(this.met) { this.say(p, this.welcome(p, c), pick(['saludar', 'hablar', 'asentir'])); this.greeted = true; if(!this.fresh(p, 'hola', 600)) this.change(p, 2) } else { this.say(p, '…', 'escuchar'); this.text.textContent = `${p.nombre === '' ? 'Alguien' : 'Te mira'}${p.sexo === 'f' ? ' una' : ' un'} ${oficio(p) === 'del pueblo' ? 'vecin' + (p.sexo === 'f' ? 'a' : 'o') + ' del pueblo' : oficio(p)}. ¿Qué haces?` }
         this.menu()
     }
+    // lo que dice alguien de paso, con sus respuestas: [[lo que contestas, () => [texto, opciones] | nada]]
+    escena(p, texto, opciones, clip)
+    {
+        const g = this.gente; if(!this.person) { if(!this.ui.openTalk()) return false; this.person = p; g.talking = p; this.keptTool = p.tool; this.greeted = true; this.said = {}; const pl = this.player; pl.heading = Math.atan2(p.x - pl.position.x, p.z - pl.position.z); pl.character.group.rotation.y = pl.heading; this.side = 0; this.root.hidden = false }
+        const $ = (s) => this.root.querySelector(s); $('.quien').textContent = p.nombre; $('.que').textContent = p.rotulo ?? oficio(p); $('.nivel').textContent = ''; $('.barra i').style.width = '0%'; $('.chispa').textContent = ''; $('.barra').style.visibility = 'hidden'; this.say(p, texto, clip ?? pick(['hablar', 'hablar2', 'hablar4']))
+        this.menu(opciones.map(([t, fn]) => [t, () => { const next = fn?.(); if(Array.isArray(next)) this.escena(p, next[0], next[1]); else if(this.person === p) this.close() }])); return true
+    }
     // al volver a verte: a veces se fija en algo, o se acuerda de lo último
     welcome(p, c)
     {
@@ -101,10 +108,11 @@ export class Charla
         if(!list)
         {
             const a = ayuda(p)
-            if(!this.greeted) O.push(['Saludar', () => this.hello(false)], ['Echarle un piropo', () => this.compliments()], ['Ignorar y seguir', () => this.ignore()])
+            if(!this.greeted && this.encargos?.a) for(const [t, fn] of this.encargos.opciones(p)) O.push([t, () => { this.greeted = true; fn() }])
+            if(!this.greeted) O.push(['Saludar', () => this.hello(false)], ['Echarle un piropo', () => this.compliments()], ['Ignorar y seguir', () => this.ignore()]);
             else
             {
-                O.push([this.said.n ? 'Seguir charlando' : 'Charlar un rato', () => this.talk()], ['¿Qué se cuenta por aquí?', () => this.news()]); { const k = this.chapter(p); if(k >= 0) O.push([k ? 'Cuéntame más de tu vida' : 'Cuéntame algo de ti', () => this.story()]) } if(a && !this.said.ayuda) O.push([a.opcion, () => this.help(a)]); if(this.world && Object.keys(this.world.vida.bolsa).some(id => GUSTA[id])) O.push(['Hacerle un regalo', () => this.gift()]); if(!this.said.piropo) O.push(['Echarle un piropo', () => this.compliments()])
+                O.push([this.said.n ? 'Seguir charlando' : 'Charlar un rato', () => this.talk()], ['¿Qué se cuenta por aquí?', () => this.news()]); { const k = this.chapter(p); if(k >= 0) O.push([k ? 'Cuéntame más de tu vida' : 'Cuéntame algo de ti', () => this.story()]) } if(a && !this.said.ayuda) O.push([a.opcion, () => this.help(a)]); for(const q of this.encargos?.opciones(p) ?? []) O.unshift(q); if(this.world && Object.keys(this.world.vida.bolsa).some(id => GUSTA[id])) O.push(['Hacerle un regalo', () => this.gift()]); if(!this.said.piropo) O.push(['Echarle un piropo', () => this.compliments()])
                 if(p.follow) O.push(['Despedirse del paseo', () => { this.say(p, despedida(p, c), 'saludar'); this.gente.release(p); this.close() }]); else O.push(['¿Damos un paseo?', () => this.walk()])
                 if(p.libre && c.amistad >= 50 && !c.juntos && c.chispa >= 35) O.push(['Decirle que te gusta', () => this.love()]); O.push(['Adiós', () => { this.say(p, despedida(p, c), 'saludar2'); this.close(true, 900) }])
             }
@@ -149,7 +157,7 @@ export class Charla
     love() { const p = this.person, r = this.of(p); if(r[1] >= 60) { r[4] = 1; this.say(p, citaSi(p), 'reir'); this.change(p, 8, 10); this.ui.toast(`${p.nombre} y tú: os gustáis`) } else { this.say(p, citaNo(p), 'hombros'); this.change(p, 0, 2) } this.menu() }
     close(tell = true, wait = 0)
     {
-        const p = this.person; if(!p) return; const end = () => { if(this.person !== p) return; this.person = null; this.gente.talking = null; this.root.hidden = true; this.root.classList.remove('haciendo'); if(!p.follow) { p.tool = p.phase === 'do' ? p.task?.tool ?? null : this.keptTool; p.greet = 60; if(p.phase === 'do') { p.until = Math.max(p.until, 3); if(p.task?.clip) p.body.play(p.task.clip, { fade: 0.5 }) } } this.save(); this.onClose?.() }
+        const p = this.person; if(!p) return; const end = () => { if(this.person !== p) return; this.person = null; this.gente.talking = null; this.root.hidden = true; this.root.querySelector('.barra').style.visibility = ''; { const f = this.alCerrar; this.alCerrar = null; f?.() } this.root.classList.remove('haciendo'); if(!p.follow) { p.tool = p.phase === 'do' ? p.task?.tool ?? null : this.keptTool; p.greet = 60; if(p.phase === 'do') { p.until = Math.max(p.until, 3); if(p.task?.clip) p.body.play(p.task.clip, { fade: 0.5 }) } } this.save(); this.onClose?.() }
         if(wait) { this.options.replaceChildren(); setTimeout(end, wait) } else end()
     }
 
@@ -174,6 +182,6 @@ export class Charla
         if((this.hush = (this.hush ?? 5) - dt) < 0) { this.hush = 5 + Math.random() * 7; const l = this.person ? [] : g.people.filter(p => p.shown && p.awake && !p.inside && p.phase === 'do' && !p.task?.talk && !p.follow && p.d < 9 && MURMULLO[TEMA[p.oficio]] && !g.bubbles.some(b => b.p === p)); if(l.length) { const p = pick(l); g.say(p, this.fresco('solo.' + TEMA[p.oficio], MURMULLO[TEMA[p.oficio]]), 3) } }
         const V = this.v ??= this.camera.position.clone(), place = (el, p, up) => { V.set(p.x, p.y + p.size * ((p.sit ? 1.32 : 1.86) + up), p.z).project(this.camera); if(V.z > 1 || Math.abs(V.x) > 1.05 || Math.abs(V.y) > 1.1) { el.hidden = true; return } el.hidden = false; el.style.transform = `translate(${((V.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - V.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, -100%)` }
         g.bubbles = g.bubbles.filter(b => (b.left -= dt) > 0); this.pool.forEach((el, i) => { const b = g.bubbles[i]; if(!b || b.p.d > 14) { el.hidden = true; return } if(el.textContent !== b.text) el.textContent = b.text; place(el, b.p, 0.12) })
-        const n = !this.person && g.near && !g.bubbles.some(b => b.p === g.near) ? g.near : null; if(!n) this.tag.hidden = true; else { const known = this.data.v[n.id]?.[2] > 0, t = known ? n.nombre : oficio(n); if(this.tag.textContent !== t) this.tag.textContent = t; place(this.tag, n, 0.06) }
+        const n = !this.person && g.near && !g.bubbles.some(b => b.p === g.near) ? g.near : null; if(!n) this.tag.hidden = true; else { const known = this.data.v[n.id]?.[2] > 0, t = n.figurante ? n.rotulo : (known ? n.nombre : oficio(n)) + (this.pide?.(n) ? ' · busca ayuda' : ''); if(this.tag.textContent !== t) this.tag.textContent = t; place(this.tag, n, 0.06) }
     }
 }

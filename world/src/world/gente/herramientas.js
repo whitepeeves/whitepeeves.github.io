@@ -28,6 +28,7 @@ const MAKE = {
     maceta: () => [cyl(0.015, 0.018, 0.3, 0.06, WOOD), cyl(0.05, 0.056, 0.15, 0, '#6d4a28', 14).rotateX(Math.PI / 2).translate(0, 0.22, 0), cyl(0.058, 0.058, 0.018, 0, IRON, 14).rotateX(Math.PI / 2).translate(0, 0.22, 0.052), cyl(0.053, 0.053, 0.018, 0, IRON, 14).rotateX(Math.PI / 2).translate(0, 0.22, -0.052)],
     sierra: () => [box(0.03, 0.12, 0.035, 0, 0, 0, LEATHER), shaped([[0, 0.06], [0.52, 0.035], [0.52, -0.03], [0, -0.075]], 0.002, EDGE, g => { g.rotateY(Math.PI / 2); g.rotateX(0); g.translate(0, 0, -0.02); g.rotateY(Math.PI) })],
     brocha: () => [cyl(0.011, 0.014, 0.17, 0.03, WOOD), box(0.075, 0.035, 0.022, 0, 0.135, 0, IRON), box(0.075, 0.07, 0.02, 0, 0.185, 0, '#e8e2d0')],
+    revolver: () => [box(0.022, 0.1, 0.035, 0, -0.035, -0.012, '#4a2a16', 0.35), box(0.02, 0.045, 0.1, 0, 0.022, 0.045, '#33353a'), cyl(0.021, 0.021, 0.045, 0, '#4a4d52', 12).rotateX(Math.PI / 2).translate(0, 0.024, 0.05), cyl(0.0085, 0.0085, 0.16, 0, '#2c2e33', 10).rotateX(Math.PI / 2).translate(0, 0.034, 0.16), box(0.006, 0.02, 0.014, 0, 0.055, -0.004, '#33353a')],
     trapo: () => [box(0.13, 0.03, 0.12, 0, 0.03, 0.04, '#d9d2c0', 0.3), box(0.1, 0.03, 0.1, 0.02, 0.01, 0.05, '#cfc6b0', -0.2)],
     cuchillo: () => [box(0.018, 0.028, 0.11, 0, 0, 0, LEATHER), box(0.003, 0.04, 0.2, 0, -0.004, 0.15, EDGE)],
     taza: () => [lathe([[0, 0], [0.034, 0], [0.04, 0.02], [0.042, 0.09], [0.038, 0.09], [0.036, 0.025], [0, 0.02]].map(([r, y]) => [r, y - 0.03]), '#e9e2d2'), cyl(0.036, 0.036, 0.004, 0.05, '#3a2114'), bent([[0.04, 0.045, 0], [0.068, 0.04, 0], [0.066, -0.005, 0], [0.038, -0.008, 0]], 0.005, '#e9e2d2', 10, 5)],
@@ -49,7 +50,7 @@ const MAKE = {
 // cómo se cologe: two = mango por las dos manos (lead: la mano de arriba); hand = en un puño (along: hacia dónde apunta); arms = entre las dos manos
 const HOW = {
     pico: { two: 0 }, marro: { two: 0 }, guadana: { two: 0 }, azada: { two: 0 }, pala: { two: 0 }, hacha: { two: 0 }, rastrillo: { two: 0 }, escoba: { two: 0 }, horca: { two: 0 }, caña: { rod: 1 },
-    pison: { plumb: 1 }, maceta: { hand: 1 }, martillo: { hand: 1 }, sierra: { blade: 1 }, brocha: { hand: 1 }, trapo: { palm: 1 }, cuchillo: { blade: 1 }, taza: { level: 1 }, tiza: { hand: 1 }, carta: { hand: 1 }, libreta: { hand: 0 }, farol: { hang: 1 }, cubo: { hang: 1 },
+    pison: { plumb: 1 }, maceta: { hand: 1 }, martillo: { hand: 1 }, sierra: { blade: 1 }, brocha: { hand: 1 }, trapo: { palm: 1 }, cuchillo: { blade: 1 }, revolver: { blade: 1 }, taza: { level: 1 }, tiza: { hand: 1 }, carta: { hand: 1 }, libreta: { hand: 0 }, farol: { hang: 1 }, cubo: { hang: 1 },
     violin: { chin: 0 }, arco: { bow: 1 }, cajon: { arms: 1 }, espuerta: { arms: 1 }, tablon: { arms: 1 }, paja: { arms: 1 }, cesta: { arms: 1 },
 }
 // un apero suelto, como malla, para ponérselo en las manos al jugador

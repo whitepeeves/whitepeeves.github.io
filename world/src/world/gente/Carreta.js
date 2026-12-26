@@ -11,9 +11,10 @@ const HORSE = 2.95, ease = (dt, k) => 1 - Math.exp(-dt * k), wrap = (a) => Math.
 const cuts = new Map()
 
 // reparte los triángulos de un modelo en trozos: caja, varas, ruedas delanteras y traseras (cada una con su centro en el origen)
-function split(name, source)
+// vacia: sin los barriles y sacos que trae de serie
+function split(name, source, vacia)
 {
-    if(cuts.has(name)) return cuts.get(name); const T = TYPES[name], out = []; source.updateMatrixWorld(true); const v = new THREE.Vector3()
+    const id = name + (vacia ? '-' : ''); if(cuts.has(id)) return cuts.get(id); const T = TYPES[name], out = []; source.updateMatrixWorld(true); const v = new THREE.Vector3()
     source.traverse(o =>
     {
         if(!o.isMesh || !o.geometry.index) return; const g = o.geometry, P = g.attributes.position, ix = g.index, n = P.count, at = new Float32Array(n * 3), M = o.matrixWorld; for(let i = 0; i < n; i++) v.fromBufferAttribute(P, i).applyMatrix4(M).toArray(at, i * 3)
@@ -22,7 +23,7 @@ function split(name, source)
             const t = [a, b, c]; for(const [k, [wx, wy, wz, r]] of T.wheels.entries()) for(const s of [-1, 1]) if(t.every(i => { const x = at[i * 3] * s; return x > wx - 0.145 && x < wx + 0.16 && Math.hypot(at[i * 3 + 1] - wy, at[i * 3 + 2] - wz) < r }) && !(name === 'simon' && /iron/.test(o.material.name) && t.every(i => Math.abs(at[i * 3 + 2]) < 0.2))) return `r${k}${s}`
             return t.every(i => T.shaft(at[i * 3 + 2], at[i * 3 + 1])) ? 'varas' : 'caja'
         }
-        for(let i = 0; i < ix.count; i += 3) { const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2), k = what(a, b, c); (lists.get(k) ?? lists.set(k, []).get(k)).push(a, b, c) }
+        for(let i = 0; i < ix.count; i += 3) { const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2), k = what(a, b, c); if(vacia && k === 'caja' && /planks|iron|canvas/.test(o.material.name) && [a, b, c].every(i => at[i * 3 + 1] > 1.07 && Math.abs(at[i * 3]) < 0.8 && at[i * 3 + 2] < 1.28)) continue; (lists.get(k) ?? lists.set(k, []).get(k)).push(a, b, c) }
         const N = new THREE.Matrix3().getNormalMatrix(M)
         for(const [k, l] of lists)
         {
@@ -34,15 +35,15 @@ function split(name, source)
             geo.setIndex(idx); geo.computeBoundingSphere(); out.push({ part: k[0] === 'r' ? k : k, geo, material: o.material, at: off })
         }
     })
-    cuts.set(name, out); return out
+    cuts.set(id, out); return out
 }
 
 export class Carreta
 {
-    constructor({ scene, colliders, trazador, name, model, horse, pace })
+    constructor({ scene, colliders, trazador, name, model, horse, pace, vacia = false })
     {
         Object.assign(this, { scene, colliders, trazador, name, horse, pace }); this.T = TYPES[name]; this.group = new THREE.Group(); this.fore = new THREE.Group(); this.fore.position.z = this.T.zf; this.group.add(this.fore); this.axles = [[], []]
-        for(const { part, geo, material, at } of split(name, model))
+        for(const { part, geo, material, at } of split(name, model, vacia))
         {
             const m = new THREE.Mesh(geo, material); m.castShadow = !material.transparent; m.receiveShadow = true; const k = part[0] === 'r' ? +part[1] : -1
             if(k < 0) { (part === 'varas' ? this.fore : this.group).add(m); continue }

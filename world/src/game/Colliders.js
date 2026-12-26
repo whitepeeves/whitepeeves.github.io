@@ -68,25 +68,20 @@ export class Colliders
         return (map[k] * (1 - a) + map[k + 1] * a) * (1 - b) + (map[k + N + 1] * (1 - a) + map[k + N + 2] * a) * b
     }
 
-    // rejilla para no recorrer todos los obstáculos del mapa en cada consulta
+    // rejilla para no recorrer todos los obstáculos del mapa en cada consulta. Son decenas de miles: lo que se añade (los muebles de una casa,
+    // un campamento) entra suelto, y lo que se quita, con remove(). Rehacerla entera era un parón de una décima de segundo
     index()
     {
-        const count = this.circles.length + this.boxes.length * 7 + this.rocks.length * 31
-        if(count === this.count) return
-        this.count = count; this.grid = new Map(); this.moving = []
-        const put = (o, reach) =>
-        {
-            if(o.moving) { this.moving.push(o); return }
-            for(let i = Math.floor((o.x - reach) / CELL); i <= Math.floor((o.x + reach) / CELL); i++) for(let j = Math.floor((o.z - reach) / CELL); j <= Math.floor((o.z + reach) / CELL); j++)
-            {
-                const key = i * 4096 + j
-                let list = this.grid.get(key); if(!list) this.grid.set(key, list = [])
-                list.push(o)
-            }
-        }
-        for(const c of this.circles) put(c, c.r + 1)
-        for(const b of this.boxes) put(b, Math.hypot(b.hw, b.hd) + 1)
-        for(const r of this.rocks) put(r, r.r + 1)
+        const { circles: a, boxes: b, rocks: c } = this, count = a.length + b.length * 7 + c.length * 31; if(count === this.count) return
+        const n = this.done, same = this.count >= 0 && n && a.length >= n[0] && b.length >= n[1] && c.length >= n[2]; this.count = count; if(!same) { this.grid = new Map(); this.moving = [] }
+        const from = same ? n : [0, 0, 0]; [a, b, c].forEach((l, q) => { for(let i = from[q]; i < l.length; i++) this.put(l[i]) }); this.done = [a.length, b.length, c.length]
+    }
+    cells(o, fn) { const e = (o.hw === undefined ? o.r : Math.hypot(o.hw, o.hd)) + 1; for(let i = Math.floor((o.x - e) / CELL); i <= Math.floor((o.x + e) / CELL); i++) for(let j = Math.floor((o.z - e) / CELL); j <= Math.floor((o.z + e) / CELL); j++) fn(i * 4096 + j) }
+    put(o) { if(o.moving) this.moving.push(o); else this.cells(o, k => { const l = this.grid.get(k); if(l) l.push(o); else this.grid.set(k, [o]) }) }
+    remove(list)
+    {
+        if(!list.length) return; this.index(); const old = new Set(list), keep = (l) => l.filter(o => !old.has(o)); for(const o of old) if(o.x !== undefined && (o.r !== undefined || o.hw !== undefined)) this.cells(o, k => { const l = this.grid.get(k); if(l) this.grid.set(k, keep(l)) })
+        this.moving = keep(this.moving); this.circles = keep(this.circles); this.boxes = keep(this.boxes); this.seats = keep(this.seats); this.done = [this.circles.length, this.boxes.length, this.rocks.length]; this.count = this.done[0] + this.done[1] * 7 + this.done[2] * 31
     }
     // `living`: lo que brota alrededor del jugador en las tierras nuevas (Bosque.js), en las mismas celdas
     near(x, z) { this.index(); const k = Math.floor(x / CELL) * 4096 + Math.floor(z / CELL), a = this.grid.get(k), b = this.living?.get(k); return a ? b ? a.concat(b) : a : b ?? EMPTY }

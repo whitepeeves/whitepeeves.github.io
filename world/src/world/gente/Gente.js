@@ -1,3 +1,4 @@
+import { sendasDelValle } from '../wild.js'
 import * as THREE from 'three/webgpu'
 import { Multitud } from './Multitud.js'
 import { Cuerpo, loadClips, wrap } from './cuerpo.js'
@@ -29,7 +30,7 @@ export class Gente
 
     async load()
     {
-        await loadClips(); const shapes = buildShapes(), rails = trackSamples(1)
+        await loadClips(); const shapes = buildShapes(sendasDelValle()), rails = trackSamples(1)
         for(const c of COMARCAS)
         {
             const a = { ...c, people: [], groups: c.plaza.map(q => ({ ...q, who: [], next: 0, speaker: null })), dist: 1e9 }

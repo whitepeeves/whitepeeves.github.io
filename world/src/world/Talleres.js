@@ -16,7 +16,7 @@ import { TALLER, RECETA, JORNAL, TURNO, TOPE, rinde, gastar } from '../game/Vida
 const PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, R = (a, b) => a + Math.random() * (b - a)
 
 // ── piezas comunes. Todo en metros, con la fachada hacia +z; cada paso() es un trocito más de obra
-class Obrador
+export class Obrador
 {
     constructor(seed) { this.k = new Mason(seed); this.marks = [] }
     paso() { this.marks.push(new Map([...this.k.sets].map(([m, o]) => [m, o.i.length]))) }

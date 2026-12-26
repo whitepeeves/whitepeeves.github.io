@@ -53,25 +53,30 @@ export class CameraRig
     // en un vagón en marcha, la cámara va con él
     carry(move, yaw) { move(this.position); move(this.lookAt); this.yaw += yaw }
 
-    // Si la cámara quedara dentro de una casa, se acerca al personaje
-    avoid(from, to, floor = null, y = 0)
+    // Hasta qué parte del camino (0..1) puede ir la cámara desde el personaje sin meterse en una casa, una roca o una loma
+    cast(from, to, floor = null, y = 0)
     {
-        const p = new THREE.Vector3(), far = from.distanceTo(to) + 1, near = this.obstacles?.filter(b => b.h && Math.abs(b.x - from.x) < far + b.hw + b.hd && Math.abs(b.z - from.z) < far + b.hw + b.hd) // solo lo que está al alcance
-        for(let i = 1; i <= 24; i++)
+        const p = new THREE.Vector3(), far = from.distanceTo(to) + 1, near = this.obstacles?.filter(b => b.h && Math.max(b.hw, b.hd) > 0.3 && Math.abs(b.x - from.x) < far + b.hw + b.hd && Math.abs(b.z - from.z) < far + b.hw + b.hd) // solo lo que está al alcance
+        const dentro = (t) =>
         {
-            p.lerpVectors(from, to, i / 24)
-            const inside = this.blocks?.some(f => f(p)) || near?.some(b =>
+            p.lerpVectors(from, to, t)
+            return this.blocks?.some(f => f(p)) || near?.some(b =>
             {
                 if(!b.h || p.y > b.h) return false
                 const dx = p.x - b.x, dz = p.z - b.z, c = Math.cos(b.rot), s = Math.sin(b.rot)
                 return Math.abs(dx * c - dz * s) < b.hw + 0.2 && Math.abs(dx * s + dz * c) < b.hd + 0.2
             })
-            if(inside) { to.lerpVectors(from, to, Math.max(0.12, (i - 1) / 24)); return }
         }
+        // el tope exacto se afina partiendo por la mitad: a pasos fijos, la imagen temblaba
+        const tope = (test, i) => { let a = (i - 1) / 24, b = i / 24; for(let k = 0; k < 5; k++) { const c = (a + b) / 2; if(test(c)) b = c; else a = c } return Math.max(0.12, a) }
+        for(let i = 1; i <= 24; i++) if(dentro(i / 24)) return tope(dentro, i)
         // en el monte, una loma o una pared de roca tampoco se cuela entre la cámara y el personaje
-        if(!floor || valley(from.x, from.z) && valley(to.x, to.z)) return
-        for(let i = 2; i <= 24; i++) { p.lerpVectors(from, to, i / 24); if(floor(p.x, p.z, y) > p.y - 0.22) { to.lerpVectors(from, to, Math.max(0.14, (i - 1.5) / 24)); return } }
+        if(!floor || valley(from.x, from.z) && valley(to.x, to.z)) return 1
+        const loma = (t) => { p.lerpVectors(from, to, t); return floor(p.x, p.z, y) > p.y - 0.22 }
+        for(let i = 2; i <= 24; i++) if(loma(i / 24)) return tope(loma, i)
+        return 1
     }
+    avoid(from, to, floor = null, y = 0) { const t = this.cast(from, to, floor, y); if(t < 1) to.lerpVectors(from, to.clone(), t) }
 
     // Dentro de una casa la cámara no atraviesa paredes ni techo
     confine(from, to)
@@ -133,8 +138,18 @@ export class CameraRig
                 wantLook.z + Math.cos(this.yaw) * cp * this.distance
             )
             { const need = floor(wantPos.x, wantPos.z, target.y) + 0.6 - wantPos.y; if(need > 0) wantPos.y += Math.min(need, 1.6) } // lo que falte lo resuelve avoid(), acercándola
-            const clip = () => { if(this.room) this.confine(wantLook, wantPos); else this.avoid(wantLook, wantPos, floor, target.y) }
-            clip()
+            if(this.room) { this.confine(wantLook, wantPos); this.reach = null }
+            else
+            {
+                // se acerca con decisión pero sin saltos, y se aleja despacio y solo si el sitio sigue libre un momento.
+                // Dos tanteos a los lados la avisan antes de llegar a la esquina
+                const full = wantPos.distanceTo(wantLook), side = (a) => { const s = Math.sin(this.yaw + a), c = Math.cos(this.yaw + a); return this.cast(wantLook, new THREE.Vector3(wantLook.x + s * cp * this.distance, wantPos.y, wantLook.z + c * cp * this.distance), floor, target.y) }
+                const t = this.cast(wantLook, wantPos, floor, target.y), near = Math.min(side(0.2), side(-0.2)), goal = Math.min(t, t * 0.55 + near * 0.45) * full
+                if(this.reach == null || this.snap) this.reach = goal
+                else if(goal < this.reach - 0.01) { this.clear = 0; this.reach += Math.max(goal - this.reach, -dt * (1.2 + (this.reach - goal) * 7)) }
+                else if((this.clear = (this.clear ?? 0) + dt) > 0.25) this.reach = damp(this.reach, goal, 2.6, dt)
+                wantPos.lerpVectors(wantLook, wantPos.clone(), Math.min(1, Math.min(this.reach, full) / full))
+            }
             // en sitios estrechos, cámara al hombro: el cuerpo se queda a un lado y se ve por dónde se va
             const tight = THREE.MathUtils.clamp(1 - (wantPos.distanceTo(wantLook) - 0.5) / 1.9, 0, 1)
             this.shoulder = this.snap ? tight : damp(this.shoulder ?? 0, tight, 5, dt)

@@ -108,7 +108,7 @@ export function buildPaths()
 }
 
 // Claros, caminos y vía. Los usan la máscara del césped, el suelo y la colocación de árboles.
-export function buildShapes()
+export function buildShapes(sendas = [])
 {
     const shapes = []
     shapes.push({ type: 'circle', x: SPAWN.x, z: SPAWN.z, r: 3.6, soft: 1.0 })
@@ -134,6 +134,8 @@ export function buildShapes()
             const [ax, az] = path.points[i], [bx, bz] = path.points[i + 1]
             shapes.push({ type: 'path', ax, az, bx, bz, r: path.r, soft: 0.8, strength: 0.96 })
         }
+    // las sendas de la isla, en lo que les toca del valle: el suelo de allí no las trae pintadas
+    for(const t of sendas) for(let i = 0; i < t.points.length - 1; i++) { const [ax, az] = t.points[i], [bx, bz] = t.points[i + 1]; shapes.push({ type: 'path', ax, az, bx, bz, r: t.r, soft: 0.8, strength: 0.96 }) }
 
     shapes.push({ type: 'path', ax: CASTLE.x - 5, az: CASTLE.z, bx: CASTLE.x + 5, bz: CASTLE.z, r: 11, soft: 3, strength: 0.7 })
     // cauce del río y sus orillas, y el lago

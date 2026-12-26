@@ -2,6 +2,9 @@
 // Pueden levantar un asentamiento junto al trabajo; sin él van y vienen del pueblo y rinden menos.
 import { JORNAL, TURNO, TOPE, COSTE_CAMPO, rinde } from '../../game/Vida.js'
 
+import { Galerias, FUERA } from '../Galerias.js'
+import { alMundo, aLaMina } from '../bocaminas.js'
+
 const LOOKS = [['m', 'Construction_Male_06', 'Baltasar'], ['m', 'Wood_Male_01', 'Ciro'], ['f', 'Female_Adult_04', 'Jacinta'], ['m', 'Gardener_Male_01', 'Macario'], ['m', 'Construction_Male_04', 'Lisardo'], ['f', 'Female_Adult_02', 'Obdulia'],
     ['m', 'Delivery_Male_01', 'Fermín Jr.'], ['m', 'Male_Adult_13', 'Eusebio'], ['f', 'Female_Adult_07', 'Casilda'], ['m', 'Construction_Male_02', 'Ponciano'], ['m', 'Male_Adult_05', 'Aniceto'], ['f', 'Female_Adult_09', 'Fabiola']]
 const VISIBLES = 8 // cuántos se ven a la vez en un tajo: los demás trabajan igual, pero no caben a la vista
@@ -20,7 +23,7 @@ export class Peones
 {
     constructor({ gente, trabajos, vida, player })
     {
-        Object.assign(this, { gente, trabajos, vida, player }); this.list = []; this.hour = null; this.worked = 0; this.onPay = null
+        Object.assign(this, { gente, trabajos, vida, player }); this.list = []; this.hour = null; this.worked = 0; this.onPay = null; this.galerias = trabajos.minas.galerias = new Galerias({ minas: trabajos.minas, colliders: trabajos.colliders, vida, panos: trabajos.panos })
     }
     site(id) { return this.trabajos.sites.find(s => s.id === id) }
     at(id) { return this.vida.peones.filter(k => k === id).length }
@@ -75,7 +78,7 @@ export class Peones
     {
         // un salto largo (dormir) se reparte en cuartos de hora: el material que llega se va refinando y gastando sobre la marcha
         if(this.hour !== null && !this.leap) { const jump = (hour - this.hour + 24) % 24; if(jump > 0.3 && jump <= 13) { this.leap = true; for(let h = this.hour, left = jump; left > 0.25; left -= 0.25) { h = (h + 0.25) % 24; this.clockTo(h) } this.leap = false } }
-        this.tierras?.clockTo(hour); this.ferro?.clockTo(hour); this.caminos?.clockTo(hour); this.talleres?.clockTo(hour); const was = this.hour; this.hour = hour; if(was === null || !this.trabajos.ready) return
+        this.campamentos?.clockTo(hour); this.tierras?.clockTo(hour); this.ferro?.clockTo(hour); this.caminos?.clockTo(hour); this.talleres?.clockTo(hour); const was = this.hour; this.hour = hour; if(was === null || !this.trabajos.ready) return
         const passed = (hour - was + 24) % 24; if(passed <= 0 || passed > 13) return
         let sold = 0, paid = 0; const sent = {}
         for(let left = passed, h = was; left > 1e-6; )
@@ -86,6 +89,7 @@ export class Peones
                 const site = this.site(id); if(!site) continue; const [a, b] = this.hours(site); if(h < a || h > b) continue
                 const n = this.at(id), camp = this.vida.campos[id]
                 if(camp !== undefined && camp < 1) { this.vida.campos[id] = Math.min(1, camp + step * rinde(n) / BUILD_HOURS); this.trabajos.showCamp(site, this.vida.campos[id]); if(this.vida.campos[id] >= 1) this.onPay?.(`¡Campamento listo en ${site.nombre}!`) }
+                if(site.tipo === 'mina' && !(camp < 1)) this.galerias.turno(site.mina, step, Math.min(16, rinde(n)))
                 const key = id; (this.shift ??= {})[key] = (this.shift[key] ?? 0) + step
                 while(this.shift[key] >= TURNO - 1e-6) { this.shift[key] -= TURNO; const eff = rinde(n) / n; if(this.sends(site) && this.vida.dinero + sold - paid >= n * JORNAL) { for(const [m, q] of Object.entries(this.load(site))) { const got = Math.round(q * n * eff); this.vida.acopio[m] += got; sent[m] = (sent[m] ?? 0) + got } paid += n * JORNAL; continue } const [lo, hi] = this.yields(site); for(let i = 0; i < n; i++) { sold += eff * (lo + Math.floor(Math.random() * (hi - lo + 1))); paid += JORNAL } }
             }
@@ -93,12 +97,36 @@ export class Peones
         sold = Math.round(sold); if(sold || paid) { this.vida.dinero = Math.max(0, this.vida.dinero + sold - paid); this.vida.changed?.(); const goods = Object.entries(sent).map(([m, n]) => `${n} de ${m}`).join(', '); if(this.leap) return; this.onPay?.(goods ? `Al almacén: ${goods} · ${sold ? `ventas ${sold} $ · ` : ''}jornales ${paid} $` : `Tus peones traen ${sold} $ · jornales ${paid} $ · ganas ${sold - paid} $`) }
     }
 
+    // los de la mina: entran y salen andando por la boca, pican en su frente o sacan lo que cae
+    minero(p, site, dt, eye, seen, hour)
+    {
+        const m = site.mina, G = this.galerias; p.d = Math.hypot(site.x - eye.x, site.z - eye.z); if(p.d > 120 || this.trabajos.minas.active !== m || !m.dig?.lista) { p.placed = false; return }
+        p.clock += dt; const [a, b] = this.hours(site), working = hour >= a && hour <= b, camp = this.camped(site.id) ? site.camp : null, building = this.vida.campos[site.id] !== undefined && this.vida.campos[site.id] < 1 && p.n === 0 && site.camp, total = Math.min(VISIBLES, this.at(site.id)), fuera = alMundo(m, FUERA[0] + (p.n % 3 - 1) * 0.8, FUERA[1])
+        let goal = null; if(working) goal = building ? { ...site.camp.at(-1.75, 1.8), rot: site.camp.rot - Math.PI / 2, clip: 'clavar', tool: 'martillo', campo: true } : G.tarea(p, p.n, total) ?? { ...fuera, rot: m.rot + p.n, clip: 'esperar', tool: null }
+        else if(camp && hour <= 22 && hour >= 6) { const k = p.n * 1.6 + 0.8; goal = { x: camp.x + Math.sin(k) * 1.15, z: camp.z + Math.cos(k) * 1.15, rot: k + Math.PI, clip: 'esperar', tool: null, campo: true } }
+        else if(p.placed) goal = { ...fuera, rot: m.rot, clip: null, tool: null, adios: true }
+        if(!goal) return
+        // al empezar el turno llegan de fuera; si uno se acerca con la faena en marcha, ya están dentro
+        if(!p.placed) { const q = working && !building && hour > a + 0.4 ? goal : goal.campo ? goal : fuera; p.x = q.x; p.z = q.z; p.yaw = q.rot ?? m.rot + Math.PI; p.placed = true }
+        const [x, z] = aLaMina(m, p.x, p.z), lejos = Math.abs(x) > 12.5 || z > 12.8; let way = goal
+        if(goal.campo) { if(!lejos && Math.hypot(p.x - fuera.x, p.z - fuera.z) > 1 && z < 9) way = G.hacia(p, fuera) ?? fuera } // primero, salir por la boca
+        else if(lejos) way = fuera; else way = G.hacia(p, goal)
+        if(!way) { const q = alMundo(m, ...FUERA); p.x = q.x; p.z = q.z; way = q } // se ha quedado sin paso: vuelve a la explanada
+        const ahi = way === goal; if(caminar(p, way, ahi ? goal.clip : null, dt, goal.lleva ? 'espuerta' : goal.tool) && ahi)
+        {
+            if(goal.adios) { p.placed = false; return }
+            if(goal.f) { const v = p.body.clip?.time ?? 2; p.beat = (p.beat ?? 0) + dt / v; if(p.beat >= 1) { p.beat = 0; G.pica(goal); const d = Math.hypot(p.x - eye.x, p.z - eye.z); if(d < 40) this.onPico?.(d) } } else if(goal.clip === 'coger' && (p.quieto = (p.quieto ?? 0) + dt) > 2.4) { p.quieto = 0; p.cargado = !p.cargado }
+        }
+        if(goal.lleva && !ahi) p.body.carry?.('coger', 22); else p.body.carry?.(null)
+        p.y = this.player.terrain(p.x, p.z, site.y + 0.5); p.d = Math.hypot(p.x - eye.x, p.z - eye.z); if(p.d < 72) seen.push(p)
+    }
+
     update(dt, eye, seen, hour)
     {
-        this.tierras?.update(dt, eye, seen, hour); this.ferro?.update(dt, eye, seen, hour); this.caminos?.update(dt, eye, seen, hour); this.talleres?.update(dt, eye, seen, hour)
+        this.tierras?.update(dt, eye, seen, hour); this.ferro?.update(dt, eye, seen, hour); this.caminos?.update(dt, eye, seen, hour); this.talleres?.update(dt, eye, seen, hour); this.campamentos?.update(dt, eye, seen, hour)
         for(const p of this.list)
         {
-            const site = this.site(p.sitio); p.d = Math.hypot(site.x - eye.x, site.z - eye.z)
+            const site = this.site(p.sitio); if(site.tipo === 'mina') { this.minero(p, site, dt, eye, seen, hour); continue } p.d = Math.hypot(site.x - eye.x, site.z - eye.z)
             if(p.d > 120) { p.placed = false; continue }
             p.clock += dt
             const [a, b] = this.hours(site), working = hour >= a && hour <= b, camp = this.camped(site.id) ? site.camp : null

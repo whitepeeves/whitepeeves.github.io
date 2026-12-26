@@ -86,16 +86,23 @@ export class Trabajos
     camp(site)
     {
         if(site.camp) return site.camp
-        const w = site.mina ? alMundo(site.mina, 13, 11) : { x: site.x + site.w / 2 + 10, z: site.z }, p = this.spot(w.x, w.z, 5.6, 70) ?? { ...w, y: this.player.terrain(w.x, w.z, 90) }, g = new THREE.Group(), rot = Math.atan2(site.x - p.x, site.z - p.z); g.position.set(p.x, p.y, p.z); g.rotation.y = rot; this.scene.add(g)
+        const w = site.mina ? alMundo(site.mina, 13, 11) : { x: site.x + site.w / 2 + 10, z: site.z }, p = this.spot(w.x, w.z, 5.6, 70) ?? { ...w, y: this.player.terrain(w.x, w.z, 90) }
+        const c = site.camp = this.monta(p, Math.atan2(site.x - p.x, site.z - p.z)); cull([{ x: p.x, z: p.z }], [c.group], 200); return c
+    }
+    // las tiendas, la lumbre y el cartel de un campamento cualquiera, aún sin levantar
+    monta(p, rot)
+    {
+        const g = new THREE.Group(); g.position.set(p.x, p.y, p.z); g.rotation.y = rot; this.scene.add(g)
         const stages = [0.02, 0.3, 0.55, 0.8, 1].map((at, i) => { const h = this.piece('camp_' + i); h.visible = false; g.add(h); return { at, h } })
         const fire = stages[2].h; for(const a of [0, 1.05, 2.1]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.85), this.flame); q.position.y = 0.5; q.rotation.y = a; q.renderOrder = 6; fire.add(q) }
-        const text = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.27), new THREE.MeshStandardNodeMaterial({ map: signTexture('CAMPAMENTO', { width: 768, height: 168, bg: '#a98a62', fg: '#3a2412', font: '84px Rye, Georgia, serif' }), roughness: 0.85 })); text.position.set(1.3, 1.35, 3.485); stages[4].h.add(text)
+        const text = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.27), new THREE.MeshStandardNodeMaterial({ map: signTexture('CAMPAMENTO', { width: 768, height: 168, bg: '#a98a62', fg: '#3a2412', font: '84px Rye, Georgia, serif' }), roughness: 0.85 })); text.userData.propio = true; text.position.set(1.3, 1.35, 3.485); stages[4].h.add(text)
         const s = Math.sin(rot), c = Math.cos(rot), at = (x, z) => ({ x: p.x + x * c + z * s, z: p.z - x * s + z * c })
-        cull([{ x: p.x, z: p.z }], [g], 200); return site.camp = { x: p.x, y: p.y, z: p.z, rot, group: g, stages, at, solid: 0, seats: [[0.3, 1.75], [2.4, 1.8], [4.4, 1.8]].map(([a, r]) => ({ ...at(Math.cos(a) * r, Math.sin(a) * r), rot: rot + Math.atan2(-Math.cos(a), -Math.sin(a)) })) }
+        return { x: p.x, y: p.y, z: p.z, rot, group: g, stages, at, solid: 0, seats: [[0.3, 1.75], [2.4, 1.8], [4.4, 1.8]].map(([a, r]) => ({ ...at(Math.cos(a) * r, Math.sin(a) * r), rot: rot + Math.atan2(-Math.cos(a), -Math.sin(a)) })) }
     }
-    showCamp(site, progress)
+    showCamp(site, progress) { return this.alza(this.camp(site), progress) }
+    alza(c, progress)
     {
-        const c = this.camp(site), C = this.colliders; c.stages.forEach((s, i) =>
+        const C = this.colliders; c.stages.forEach((s, i) =>
         {
             s.h.visible = progress >= s.at; if(!s.h.visible || c.solid > i) return; c.solid = i + 1
             const tent = (x, z, r) => { for(const q of [-1, 1]) C.boxes.push({ ...c.at(x + Math.cos(r) * 0.95 * q, z - Math.sin(r) * 0.95 * q), hw: 0.32, hd: 1.55, rot: c.rot + r, h: c.y + 1.4 }) }
@@ -104,7 +111,7 @@ export class Trabajos
         })
         return c
     }
-    fireAt(p) { for(const s of this.sites) if(s.camp && (this.vida.campos[s.id] ?? 0) >= 0.55 && Math.hypot(s.camp.x - p.x, s.camp.z - p.z) < 3) return s; return null }
+    fireAt(p) { for(const s of this.sites) if(s.camp && (this.vida.campos[s.id] ?? 0) >= 0.55 && Math.hypot(s.camp.x - p.x, s.camp.z - p.z) < 3) return s; for(const c of this.campamentos?.list ?? []) if(c.k >= 0.5 && Math.hypot(c.camp.x - p.x, c.camp.z - p.z) < 3) return c; return null }
 
     // ── qué hay delante de ti
     siteAt(p)

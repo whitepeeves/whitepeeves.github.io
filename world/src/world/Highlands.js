@@ -103,7 +103,7 @@ export class Highlands
     // ── Al borde de la senda: escalones, pasamanos e hitos
     trailside()
     {
-        const hung = []
+        const hung = [], steps = []
         const wood = stuff('drift'), stone = stuff('rock'), rope = new THREE.MeshStandardNodeMaterial({ color: '#8f7a55', roughness: 0.95, vertexColors: true })
         for(const t of TRAILS.filter(t => !/Oasis|Barranco|Charca|Dos Tierras|Vega|Lavanda|Viejo|Leñador/.test(t.name)))
         {
@@ -116,7 +116,7 @@ export class Highlands
                 walked += Math.hypot(x - ax, z - az); if(border(x, z) < -8) continue; from ??= [x, z]
                 const grade = (sample(bx, bz) - sample(ax, az)) / l
                 // escalones de tronco donde aprieta la cuesta
-                if(Math.abs(grade) > 0.24) for(const u of [-0.5, 0.5]) { const X = x + tx * u, Z = z + tz * u, Y = sample(X, Z); mason.log(wood, [X - tz * (t.r + 0.1), Y - 0.02 + mason.R(-0.02, 0.02), Z + tx * (t.r + 0.1)], [X + tz * (t.r + 0.1), Y - 0.02, Z - tx * (t.r + 0.1)], mason.R(0.065, 0.09), { sides: 8 }) }
+                if(Math.abs(grade) > 0.24) for(const u of [-0.5, 0.5]) { const X = x + tx * u, Z = z + tz * u, Y = sample(X, Z); steps.push({ x: X, z: Z, y: Y - 0.02 + mason.R(-0.012, 0.012), yaw: Math.atan2(-tx, -tz), w: (t.r + 0.1) * 2, r: mason.R(0.065, 0.09) / 0.078 }) }
                 // pasamanos de cuerda del lado del cortado
                 let drop = 0, side = 0; for(const s of [-1, 1]) { const q = y - sample(x - tz * s * 4.5, z + tx * s * 4.5); if(q > drop) { drop = q; side = s } }
                 if(drop > 3.1 && t.name !== 'La Cañada')
@@ -142,7 +142,19 @@ export class Highlands
             }
             flush()
         }
-        this.lamps.push(...placeLamps(this.scene, hung, 'farolillo', { cell: 30, distance: 95 }))
+        this.lamps.push(...placeLamps(this.scene, hung, 'farolillo', { cell: 30, distance: 95 })); this.escalones(steps, wood)
+    }
+    // los escalones van sueltos, para poder quitarlos de donde se cava o se empiedra el camino (Caminos.js)
+    escalones(steps, wood)
+    {
+        const mold = new THREE.Group(), k = new Mason(77), O = new THREE.Object3D(), cells = new Map(); k.log(wood, [-0.5, 0, 0], [0.5, 0, 0], 0.078, { sides: 9 }); k.build(mold, { distance: 0 }); const src = mold.children[0]; if(!src) return
+        for(const s of steps) { const key = Math.floor(s.x / 40) + ',' + Math.floor(s.z / 40); (cells.get(key) ?? cells.set(key, []).get(key)).push(s) }
+        for(const l of cells.values())
+        {
+            const mesh = new THREE.InstancedMesh(src.geometry, src.material, l.length); mesh.castShadow = mesh.receiveShadow = true
+            l.forEach((s, i) => { O.position.set(s.x, s.y, s.z); O.rotation.set(0, s.yaw, 0); O.scale.set(s.w, s.r, s.r); O.updateMatrix(); mesh.setMatrixAt(i, O.matrix); Object.assign(s, { mesh, i, m: O.matrix.clone(), off: false }) }); mesh.computeBoundingSphere(); this.scene.add(mesh); cull(l, [mesh], 95)
+        }
+        this.steps = steps
     }
 
     // ── El refugio del puerto: piedra, pizarra y chimenea

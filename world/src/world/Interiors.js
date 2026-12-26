@@ -518,12 +518,14 @@ export class Interiors
     }
 
     // construye y amuebla una planta; la de arriba, un momento después para que no se note al llegar
-    furnish(h, n)
+    furnish(h, n) { for(const _ of this.amuebla(h, n)) void _ }
+    // en varios fotogramas: las paredes, los muebles y los remates
+    *amuebla(h, n)
     {
         const l = h.levels[n], group = new THREE.Group(); if(!h.interior) h.home.add(h.interior = new THREE.Group()); h.interior.add(group)
         const room = new Estancia(this, h, l, group), look = room.look
         for(const [part, geometry] of this.shell(l)) { const solid = part.endsWith('|'), role = solid ? part.slice(0, -1) : part, [name, repeat, tint] = look[role] ?? look.madera, m = new THREE.Mesh(tiled(geometry, repeat ?? 1), this.inside(name, 1, tint)); m.receiveShadow = true; m.castShadow = false; group.add(m) }
-        room.fill(); room.finish(); if(h.walls?.[n]) h.places[n].room.walls = h.walls[n]
+        yield; room.fill(); yield; room.finish(); if(h.walls?.[n]) h.places[n].room.walls = h.walls[n]
         this.clearPockets(h, l)
     }
 
@@ -637,7 +639,7 @@ export class Interiors
             }
             // cristales y muebles: solo cerca. Se preparan un poco antes de que se vean, una planta por fotograma
             const show = d < reach.rooms
-            if(d < reach.rooms + 12 && this.items && !building && (h.built ?? 0) < h.levels.length) { building = true; if(this.rest) this.rest--; else { this.furnish(h, h.built ?? 0); h.built = (h.built ?? 0) + 1; this.rest = 3 } }
+            if(d < reach.rooms + 12 && this.items && !building && (h.built ?? 0) < h.levels.length) { building = true; if(this.rest) this.rest--; else { const w = h.work ??= this.amuebla(h, h.built ?? 0); if(w.next().done) { h.work = null; h.built = (h.built ?? 0) + 1; this.rest = 3 } else this.rest = 1 } }
             if(h.interior) h.interior.visible = show
             const ready = show && h.built > 0
             if(ready !== h.seen) { h.seen = ready; for(const pane of h.panes ?? []) pane.material = ready ? pane.userData.swap.near : pane.userData.swap.far }

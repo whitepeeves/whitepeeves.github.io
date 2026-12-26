@@ -20,13 +20,13 @@ export class Camino
     // avanza la construcción durante unos milisegundos como mucho (así no da un tirón al llegar a un pueblo); true cuando está lista
     build(ms = 2)
     {
-        if(this.ready) return true; if(ms <= 0) return false
+        if(this.ready) return true; if(ms <= 0) return false; if(!this.row) { this.job = null; this.last = false } // se empieza de cero
         for(const t = performance.now(); performance.now() - t < ms && this.row < this.h; this.row++)
         {
             const j = this.row, z = this.z0 + (j + 0.5) * CELL
             for(let i = 0; i < this.w; i++) { const x = this.x0 + (i + 0.5) * CELL, k = j * this.w + i, y = this.ground(x, z); this.y[k] = y; this.cost[k] = riverMargin(x, z) < 0.35 && y < 0.02 ? 0 : 9 }
         }
-        if(this.row >= this.h) { if(!this.last) { this.last = true; return false } this.last = false; this.join = null; this.paint(); this.ready = true } // pintar, en un fotograma aparte
+        if(this.row >= this.h) { if(!this.last) { this.last = true; return false } this.join = null; this.job ??= this.paint(); const t = performance.now(); do if(this.job.next().done) { this.job = null; this.last = false; this.ready = true; break } while(performance.now() - t < ms) } // pintar, también a trocitos
         return this.ready
     }
     each(x0, z0, x1, z1, fn)
@@ -34,15 +34,16 @@ export class Camino
         const i0 = Math.max(0, Math.floor((x0 - this.x0) / CELL)), i1 = Math.min(this.w - 1, Math.floor((x1 - this.x0) / CELL)), j0 = Math.max(0, Math.floor((z0 - this.z0) / CELL)), j1 = Math.min(this.h - 1, Math.floor((z1 - this.z0) / CELL))
         for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++) fn(j * this.w + i, this.x0 + (i + 0.5) * CELL, this.z0 + (j + 0.5) * CELL)
     }
-    paint()
+    *paint()
     {
         const { cost, y } = this
-        for(const s of this.shapes)
+        let n = 0; for(const s of this.shapes)
         {
+            if(++n % 6 === 0) yield
             if(s.type === 'circle') this.each(s.x - s.r, s.z - s.r, s.x + s.r, s.z + s.r, (k, x, z) => { if(cost[k] && Math.hypot(x - s.x, z - s.z) < s.r) cost[k] = 5 })
             else { const bx = s.bx - s.ax, bz = s.bz - s.az, l = bx * bx + bz * bz || 1; this.each(Math.min(s.ax, s.bx) - s.r, Math.min(s.az, s.bz) - s.r, Math.max(s.ax, s.bx) + s.r, Math.max(s.az, s.bz) + s.r, (k, x, z) => { const t = Math.min(1, Math.max(0, ((x - s.ax) * bx + (z - s.az) * bz) / l)); if(cost[k] && Math.hypot(x - s.ax - bx * t, z - s.az - bz * t) < s.r) cost[k] = 5 }) }
         }
-        for(const p of this.rails) this.each(p.x - 1.8, p.z - 1.8, p.x + 1.8, p.z + 1.8, (k, x, z) => { if(cost[k] && y[k] < 0.8 && Math.hypot(x - p.x, z - p.z) < 1.8) cost[k] = 40 })
+        for(const p of this.rails) { if(++n % 40 === 0) yield; this.each(p.x - 1.8, p.z - 1.8, p.x + 1.8, p.z + 1.8, (k, x, z) => { if(cost[k] && y[k] < 0.8 && Math.hypot(x - p.x, z - p.z) < 1.8) cost[k] = 40 }) }
         const C = this.colliders, r = R
         const block = (o) =>
         {
@@ -54,12 +55,13 @@ export class Camino
                 cost[k] = o.soft ? Math.max(cost[k], 30) : 0
             })
         }
-        C.circles.forEach(block); C.boxes.forEach(block)
+        yield; for(const l of [C.circles, C.boxes]) for(const o of l) { block(o); if(++n % 400 === 0) yield } yield
         // pegado a un obstáculo se anda algo peor: así pasan por el centro de los huecos
         const wall = new Uint8Array(cost.length); for(let k = 0; k < cost.length; k++) if(!cost[k]) { wall[k - 1] = wall[k + 1] = wall[k - this.w] = wall[k + this.w] = 1 } for(let k = 0; k < cost.length; k++) if(wall[k] && cost[k]) cost[k] += 4
+        yield
         // adónde se puede llegar andando desde la plaza
         const hub = this.snap(this.hub.x, this.hub.z), { w, y: Y } = this, join = this.join = new Uint8Array(cost.length), list = hub >= 0 ? [hub] : []; if(hub >= 0) join[hub] = 1
-        while(list.length) { const k = list.pop(), i = k % w; for(const q of [i ? k - 1 : -1, i < w - 1 ? k + 1 : -1, k - w, k + w]) if(q >= 0 && q < cost.length && !join[q] && cost[q] && Math.abs(Y[q] - Y[k]) <= STEP) { join[q] = 1; list.push(q) } }
+        while(list.length) { if(++n % 9000 === 0) yield; const k = list.pop(), i = k % w; for(const q of [i ? k - 1 : -1, i < w - 1 ? k + 1 : -1, k - w, k + w]) if(q >= 0 && q < cost.length && !join[q] && cost[q] && Math.abs(Y[q] - Y[k]) <= STEP) { join[q] = 1; list.push(q) } }
     }
     reach(x, z) { const k = this.cell(x, z); return k >= 0 && this.join?.[k] === 1 }
     free(x, z) { const k = this.cell(x, z); return k >= 0 && this.cost[k] > 0 }

@@ -152,7 +152,7 @@ class Convoy
     bind(m)
     {
         if(this.m) this.m.convoy = null
-        this.m = m; for(const b of this.boxes) { b.off = !m; if(!m) { b.x = 0; b.z = 9000 } } if(this.cars) for(const c of this.cars) c.group.visible = false
+        this.m = m; if(!m) this.rider = null; for(const b of this.boxes) { b.off = !m; if(!m) { b.x = 0; b.z = 9000 } } if(this.cars) for(const c of this.cars) c.group.visible = false
         if(!m) return
         m.convoy = this; this.ready = undefined; this.last = null; this.hinges = {}; for(const c of COACHES) { this.gates[c].fill(0); this.doors[c].fill(0) }
         this.place(); this.face()
@@ -545,7 +545,7 @@ export class Train
     // ── el tren de ahora
     get cars() { return this.ready ? this.cur.cars : null }
     get boxes() { return this.cur.boxes }
-    get speed() { return this.cur.m.speed } get s() { return this.cur.m.s } get track() { return this.cur.track } get length() { return this.cur.length } get line() { return this.cur.m.line }
+    get speed() { return this.cur.m?.speed ?? 0 } get s() { return this.cur.m.s } get track() { return this.cur.track } get length() { return this.cur.length } get line() { return this.cur.m.line }
     get stopped() { return this.cur.stopped } get open() { return this.cur.open }
     get rider() { return this.cur.rider ?? null }
     local(c, x, z) { return this.cur.local(c, x, z) } world(c, x, z) { return this.cur.world(c, x, z) }
@@ -613,7 +613,7 @@ export class Train
         this.railway.via?.update(player.position); this.station.update(dt, player, { night: day.night.value, hour: this.hour, sun: day.sun.value, sunColor: day.shine.value }); this.central?.update(dt, elapsed, player)
         this.railway.stops.update(this.hour ?? 10, snow.depth.value, dt)
         if(!this.ready) return
-        if((this.clock += dt) > 0.4) { this.clock = 0; this.assign(player.position) }
+        if((this.clock += dt) > 0.4 || !this.cur.m) { this.clock = 0; this.assign(player.position) }
         for(const m of this.trains) if(!m.convoy) m.advance(dt); this.gran?.advance(dt)
         for(const v of this.convoys) v.update(dt, elapsed, player, rig)
     }

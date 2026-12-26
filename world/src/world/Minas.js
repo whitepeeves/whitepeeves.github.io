@@ -100,7 +100,7 @@ export class Minas
         {
             const g = m.group = new THREE.Group(); g.position.set(m.x, m.y, m.z); g.rotation.y = m.rot; this.scene.add(g)
             const own = this.siteRock(m), add = (geo, mat, cast = true) => { const q = new THREE.Mesh(geo, mat); q.castShadow = cast; q.receiveShadow = true; g.add(q); return q }
-            add(boca, own); add(bin, own); add(heap, this.bulk); g.add(this.panos.piece(root, 'fuera'))
+            add(boca, own); add(bin, own); m.heap = add(heap, this.bulk); heap.computeBoundingBox(); m.heapAt = heap.boundingBox.getCenter(new THREE.Vector3()); this.galerias?.monton(m, (this.vida.minas[m.id]?.length ?? 0) / 4); g.add(this.panos.piece(root, 'fuera'))
             const cart = this.panos.piece(root, 'vagoneta'); cart.position.set(0, 0.155, 6.2); cart.add(new THREE.Mesh(load, own)); g.add(cart)
             const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.36), new THREE.MeshStandardNodeMaterial({ map: signTexture(m.nombre.toUpperCase(), { width: 1024, height: 168, bg: '#4a3220', fg: '#f0d9a4', font: `${m.nombre.length > 17 ? 74 : 88}px Rye, Georgia, serif` }), roughness: 0.8 })); plate.position.set(0, 3.02, 0.757); plate.receiveShadow = true; g.add(plate)
             cull([{ x: m.x, z: m.z }], [g], 260); this.solids(m)
@@ -130,10 +130,10 @@ export class Minas
     choose(eye)
     {
         let best = null, near = NEAR; for(const m of MINAS) { const d = Math.hypot(m.x - eye.x, m.z - eye.z); if(d < near) { near = d; best = m } } if(best === this.active) return
-        if(this.active) { this.active.at = sinTocar(this.hollow); this.active.dig.dispose(); this.active.dig = null; this.inside.removeFromParent() } this.active = best; if(!best) return
+        if(this.active) { this.active.at = sinTocar(this.hollow); this.active.dig.dispose(); this.active.dig = null; this.inside.removeFromParent() } this.active = best; if(!best) return this.galerias?.mira(null)
         const m = best; this.mouth.value.set(m.x, m.y, m.z); this.way.value.set(m.s, m.c)
-        m.dig = new Excavacion({ base: this.hollow, mine: m, material: this.stone, digs: Excavacion.unpack(this.vida.minas[m.id] ?? '') }); m.at = (x, y, z) => m.dig.at(x, y, z)
-        const g = this.inside ??= this.furnish(); g.position.set(m.x, m.y, m.z); g.rotation.y = m.rot; g.add(m.dig.group); this.scene.add(g); this.stand()
+        m.dig = new Excavacion({ base: this.hollow, mine: m, material: this.stone, digs: Excavacion.unpack(this.vida.minas[m.id] ?? ''), aparte: near > 32 }); m.dig.onLista = () => { if(this.active === m) { this.galerias?.monton(m, m.dig.digs.length); this.galerias?.mira(m) } }; m.at = (x, y, z) => m.dig.at(x, y, z)
+        const g = this.inside ??= this.furnish(); g.position.set(m.x, m.y, m.z); g.rotation.y = m.rot; g.add(m.dig.group); this.scene.add(g); this.stand(); this.galerias?.monton(m, m.dig.digs.length); this.galerias?.mira(m)
     }
     reload() { const p = this.player.position, m = this.active; if(!m) return; this.choose({ x: 1e5, z: 1e5 }); this.choose(p) }
     furnish()
@@ -178,9 +178,9 @@ export class Minas
     }
     dig(p, heading)
     {
-        const m = this.active, a = this.aim(p, heading); if(!a) return null; const dx = Math.sin(heading - m.rot), dz = Math.cos(heading - m.rot), at = { x: a.x + dx * 0.1, y: Math.max(0.15, a.y), z: a.z + dz * 0.1 }, w = alMundo(m, a.x, a.z), over = sample(w.x, w.z) - m.y; let stop = null
+        if(this.active && !this.active.dig.lista) return null; const m = this.active, a = this.aim(p, heading); if(!a) return null; const dx = Math.sin(heading - m.rot), dz = Math.cos(heading - m.rot), at = { x: a.x + dx * 0.1, y: Math.max(0.15, a.y), z: a.z + dz * 0.1 }, w = alMundo(m, a.x, a.z), over = sample(w.x, w.z) - m.y; let stop = null
         if(at.z > -2.9) stop = 'Aquí no: se vendría abajo la entrada'; else if(at.z < -35 || Math.abs(at.x) > 15.6) stop = 'La roca es demasiado dura para seguir por aquí'; else if(over < at.y + 1.5) stop = 'Por aquí saldrías al monte'; else if(m.dig.digs.length >= TOPE) stop = 'Esta mina ya no da más de sí'
-        const vein = Math.max(m.dig.vein(at.x, at.y, at.z), m.dig.vein(a.x, a.y, a.z)); if(!stop) { m.dig.bite(at.x, at.y, at.z); this.vida.minas[m.id] = Excavacion.pack(m.dig.digs); this.vida.dug = true }
+        const vein = Math.max(m.dig.vein(at.x, at.y, at.z), m.dig.vein(a.x, a.y, a.z)); if(!stop) { m.dig.bite(at.x, at.y, at.z); this.vida.minas[m.id] = Excavacion.pack(m.dig.digs); this.vida.dug = true; this.galerias?.mira(m) }
         this.burst(w.x, m.y + a.y, w.z, heading, vein); return { stop, vein, mine: m, x: w.x, y: m.y + a.y, z: w.z }
     }
 
@@ -206,7 +206,7 @@ export class Minas
     {
         if(!this.ready) return; const p = this.player.position; if((this.clock -= dt) < 0) { this.clock = 0.4; this.choose(p) } const m = this.active
         m?.dig.work(this.within(p) || Math.hypot(m.x - p.x, m.z - p.z) < 25 ? 24 : 5); if(this.bits.length || this.flying.some(f => f.visible)) this.fly(dt)
-        const inside = this.within(p), z = m ? aLaMina(m, p.x, p.z)[1] : 0, want = inside ? THREE.MathUtils.smoothstep(-z, 1.5, 9) : 0; this.deep += (want - this.deep) * Math.min(1, dt * 3); if(this.deep < 0.004) this.deep = 0; this.daylight.cave = this.deep; this.daylight.caveSpots = m ? [...m.lamps, ...(m.own ?? [])] : []
+        const inside = this.within(p), z = m ? aLaMina(m, p.x, p.z)[1] : 0, want = inside ? THREE.MathUtils.smoothstep(-z, 1.5, 9) : 0; this.deep += (want - this.deep) * Math.min(1, dt * 3); if(this.deep < 0.004) this.deep = 0; this.daylight.cave = this.deep; this.daylight.caveSpots = m ? [...m.lamps, ...(m.own ?? []), ...(m.crew ?? [])] : []
         if(!m) return
         // las seis luces van a los faroles más cercanos, sin saltos: se apagan antes de mudarse
         const near = this.daylight.caveSpots.map(q => ({ q, d: (q.x - p.x) ** 2 + (q.z - p.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 6).map(o => o.q), taken = new Set(); for(const l of this.lamps) if(near.includes(l.spot)) taken.add(l.spot)

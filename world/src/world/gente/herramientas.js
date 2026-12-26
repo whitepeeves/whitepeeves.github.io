@@ -38,6 +38,8 @@ const MAKE = {
     cubo: () => [lathe([[0, 0], [0.11, 0], [0.145, 0.26], [0.135, 0.26], [0.105, 0.015], [0, 0.015]].map(([r, y]) => [r, y - 0.52]), '#8f7a55', 16), cyl(0.121, 0.124, 0.022, -0.45, IRON, 16), cyl(0.138, 0.14, 0.022, -0.31, IRON, 16), bent([[-0.142, -0.27, 0], [-0.1, -0.08, 0], [0, -0.01, 0], [0.1, -0.08, 0], [0.142, -0.27, 0]], 0.005, IRON, 14, 5)],
     // en brazos
     cajon: () => { const L = []; for(const s of [-1, 1]) { for(let i = 0; i < 3; i++) { L.push(box(0.46, 0.075, 0.014, 0, -0.1 + i * 0.09, s * 0.16, i % 2 ? PALE : '#a37b4a')); L.push(box(0.014, 0.075, 0.32, s * 0.23, -0.1 + i * 0.09, 0, i % 2 ? '#a37b4a' : PALE)) } } L.push(box(0.46, 0.014, 0.32, 0, -0.14, 0, WOOD)); const c = ['#b8402a', '#c9562c', '#a8341f', '#d07a2e']; for(let i = 0; i < 15; i++) { const g = new THREE.IcosahedronGeometry(0.05, 1); g.translate(-0.17 + (i % 5) * 0.085, 0.08 + (i * 7 % 3) * 0.012, -0.1 + Math.floor(i / 5) * 0.1); L.push(paint(g, c[i % 4])) } return L },
+    // espuerta de esparto con dos asas, llena de piedra
+    espuerta: () => [lathe([[0, -0.14], [0.15, -0.14], [0.215, 0.02], [0.225, 0.07], [0.205, 0.07], [0.14, -0.12], [0, -0.12]], '#9a7a45', 18), cyl(0.227, 0.227, 0.02, 0.065, '#6f5228', 18), cyl(0.196, 0.202, 0.012, -0.03, '#7d5f33', 18), ...[-1, 1].map(s => bent([[s * 0.215, 0.06, -0.06], [s * 0.255, 0.13, -0.03], [s * 0.255, 0.13, 0.03], [s * 0.215, 0.06, 0.06]], 0.011, '#6f5228', 10, 5)), ...Array.from({ length: 17 }, (_, i) => { const r = i < 11 ? 0.125 : 0.05, a = i * 2.4, k = 0.05 + (i * 7 % 5) * 0.007, g = new THREE.IcosahedronGeometry(k, 1); g.scale(1.25, 0.8, 1); g.rotateY(i * 1.7); g.translate(Math.cos(a) * r, i < 11 ? 0.06 : 0.105, Math.sin(a) * r); return paint(g, ['#8d8a84', '#a39e94', '#77746f', '#b3aa9b'][i % 4]) })],
     tablon: () => [box(2.3, 0.035, 0.18, 0, 0, 0, PALE), box(2.25, 0.035, 0.17, 0.02, 0.037, 0.005, '#a88250')],
     paja: () => [paint(new THREE.IcosahedronGeometry(0.27, 2).scale(1.15, 0.7, 0.85), STRAW), ...Array.from({ length: 26 }, (_, i) => box(0.008, 0.3, 0.008, Math.cos(i * 2.4) * 0.22, 0.05 + Math.sin(i * 1.7) * 0.1, Math.sin(i * 2.4) * 0.17, i % 2 ? STRAW : '#dbb965', Math.sin(i) * 1.2, Math.cos(i * 1.3) * 1.2))],
     cesta: () => [lathe([[0, -0.12], [0.15, -0.12], [0.2, 0.05], [0.185, 0.05], [0.14, -0.1], [0, -0.1]], '#a8803f', 16), cyl(0.205, 0.205, 0.025, 0.05, '#8a642c', 16), ...Array.from({ length: 9 }, (_, i) => { const g = new THREE.IcosahedronGeometry(0.055, 1); g.translate(Math.cos(i * 2.4) * 0.11 * (i ? 1 : 0), 0.035, Math.sin(i * 2.4) * 0.11 * (i ? 1 : 0)); return paint(g, ['#e8dcc0', '#d9a441', '#c9702c'][i % 3]) })],
@@ -46,7 +48,7 @@ const MAKE = {
 const HOW = {
     pico: { two: 0 }, azada: { two: 0 }, pala: { two: 0 }, hacha: { two: 0 }, rastrillo: { two: 0 }, escoba: { two: 0 }, horca: { two: 0 }, caña: { rod: 1 },
     pison: { plumb: 1 }, maceta: { hand: 1 }, martillo: { hand: 1 }, sierra: { blade: 1 }, brocha: { hand: 1 }, trapo: { palm: 1 }, cuchillo: { blade: 1 }, taza: { level: 1 }, tiza: { hand: 1 }, carta: { hand: 1 }, libreta: { hand: 0 }, farol: { hang: 1 }, cubo: { hang: 1 },
-    violin: { chin: 0 }, arco: { bow: 1 }, cajon: { arms: 1 }, tablon: { arms: 1 }, paja: { arms: 1 }, cesta: { arms: 1 },
+    violin: { chin: 0 }, arco: { bow: 1 }, cajon: { arms: 1 }, espuerta: { arms: 1 }, tablon: { arms: 1 }, paja: { arms: 1 }, cesta: { arms: 1 },
 }
 // un apero suelto, como malla, para ponérselo en las manos al jugador
 export function apero(name, material)

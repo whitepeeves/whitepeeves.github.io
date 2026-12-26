@@ -239,7 +239,7 @@ export class Ferrocarril
     }
 
     // ── la cuadrilla y sus montones
-    team(t, s) { const n = this.state(t.i)[1]; while(s.crew.length < Math.min(n, GENTE.length)) { const [sexo, avatar, nombre] = GENTE[s.crew.length], body = new this.gente.Cuerpo(sexo), size = 0.96 + s.crew.length * 0.009; body.size = size; s.crew.push({ sitio: 'gran' + t.i, id: 'via' + t.i + s.crew.length, n: s.crew.length, nombre, sexo, avatar, body, size, dye: [0, 0, 0, 0], x: 0, y: 0, z: 0, yaw: 0, speed: 0, tool: null, d: 1e9, placed: false }) } s.crew.length = Math.min(n, GENTE.length); return s.crew }
+    team(t, s) { const n = this.state(t.i)[1] - (this.campamentos?.fuera(t) ?? 0); while(s.crew.length < Math.min(n, GENTE.length)) { const [sexo, avatar, nombre] = GENTE[s.crew.length], body = new this.gente.Cuerpo(sexo), size = 0.96 + s.crew.length * 0.009; body.size = size; s.crew.push({ sitio: 'gran' + t.i, id: 'via' + t.i + s.crew.length, n: s.crew.length, nombre, sexo, avatar, body, size, dye: [0, 0, 0, 0], x: 0, y: 0, z: 0, yaw: 0, speed: 0, tool: null, d: 1e9, placed: false }) } s.crew.length = Math.min(n, GENTE.length); return s.crew }
     // punto a u metros de obra y l de lado de la vía 1, mirando hacia donde se diga (0: hacia delante)
     spot(t, u, l, turn = 0) { const [a, b] = this.range(t.i), ahead = this.state(t.i)[3], s = clamp(this.along(t.i, u), a, b), p = eje(s), w = l + aparta(s), k = ahead ? 1 : -1; return { x: p.x - p.tz * w, z: p.z + p.tx * w, rot: Math.atan2(p.tx * k, p.tz * k) + turn } }
     task(t, p)

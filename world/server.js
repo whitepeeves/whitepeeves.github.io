@@ -132,13 +132,14 @@ function living(d)
     if(d.talleres) { out.talleres = {}; for(const [k, v] of Object.entries(d.talleres).slice(0, 8)) { if(!Array.isArray(v) || v.length !== 2) throw bad(); out.talleres[word(k)] = [num(v[0], 1), num(v[1], 999)] } }
     if(d.oficiales) out.oficiales = many(d.oficiales, 16, 999)
     if(d.envio !== undefined) out.envio = num(d.envio, 1)
+    if(d.porte !== undefined) out.porte = num(d.porte, 1)
     return out
 }
 // lo excavado en cada mina (tres bytes por golpe, en base64) y los faroles que ha dejado
 function works(d)
 {
     const bad = () => new Fail(400, 'Datos no válidos.'), out = { minas: {}, faroles: {} }, each = (o, f) => { if(o && (typeof o !== 'object' || Array.isArray(o))) throw bad(); for(const [k, v] of Object.entries(o ?? {}).slice(0, 8)) { if(!/^[a-z]{1,16}$/.test(k)) throw bad(); f(k, v) } }
-    each(d.minas, (k, v) => { if(typeof v !== 'string' || v.length > 10500 || !/^[A-Za-z0-9+/]*={0,2}$/.test(v)) throw bad(); out.minas[k] = v })
+    each(d.minas, (k, v) => { if(typeof v !== 'string' || v.length > 20400 || !/^[A-Za-z0-9+/]*={0,2}$/.test(v)) throw bad(); out.minas[k] = v })
     each(d.faroles, (k, v) => { if(!Array.isArray(v) || v.length > 24) throw bad(); out.faroles[k] = v.map(q => { if(!Array.isArray(q) || q.length !== 2 || !q.every(n => typeof n === 'number' && Math.abs(n) < 60)) throw bad(); return q.map(n => Math.round(n * 100) / 100) }) })
     return JSON.stringify(out)
 }
@@ -187,7 +188,7 @@ const API = {
     },
     'POST /api/minas': async (req, res) =>
     {
-        const data = await body(req, 65536), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
+        const data = await body(req, 131072), me = session(req, res); if(!me) throw new Fail(401, 'Vuelve a entrar en tu cuenta.')
         spend('minas ' + me.id, 30, 60e3); Q.mines.run(works(data), me.id); return { bien: true }
     },
     'POST /api/borrar': async (req, res, ip) =>

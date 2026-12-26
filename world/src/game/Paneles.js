@@ -13,6 +13,9 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) 
 export function icono(id, size = '') { const k = ICONOS.indexOf(id), i = el('i', 'cosa ' + size); if(k >= 0) { i.style.backgroundImage = `url(${import.meta.env.BASE_URL}tex/vida_iconos.webp)`; i.style.backgroundPosition = `${(k % 6) / 5 * 100}% ${Math.floor(k / 6) / 5 * 100}%` } return i }
 const CLASES = [['todo', 'Todo'], ['mineral', 'Mineral'], ['campo', 'Cosecha'], ['comida', 'Comida'], ['util', 'Útiles']]
 
+// lo excavado en una mina: los bocados de los mineros son mayores que los tuyos
+const metros = (t) => { let q = 0; const d = atob(t); for(let i = 1; i < d.length; i += 3) q += d.charCodeAt(i) >> 6 ? 0.3 : 0.12; return Math.round(q).toLocaleString('es') }
+
 export class Paneles
 {
     constructor({ vida, ui, armario, peones, tierras })
@@ -97,7 +100,7 @@ export class Paneles
     minas(v)
     {
         this.note('Cada golpe de pico se lleva un trozo de roca. Sigue el cuarzo blanco: ahí está el oro. Con G dejas un farol en el suelo.')
-        for(const s of this.peones.trabajos.sites.filter(q => q.tipo === 'mina')) { const n = (v.minas[s.id]?.length ?? 0) / 4; this.row(s.nombre, n ? `Has excavado ${(n * 0.12).toFixed(1).replace('.', ',')} m³ · ${(v.faroles[s.id] ?? []).length} faroles puestos` : 'Sin tocar todavía') }
+        for(const s of this.peones.trabajos.sites.filter(q => q.tipo === 'mina')) { const n = (v.minas[s.id]?.length ?? 0) / 4; this.row(s.nombre, n ? `Excavados ${metros(v.minas[s.id])} m³ · ${(v.faroles[s.id] ?? []).length} faroles puestos` : 'Sin tocar todavía') }
     }
 
     // hacia dónde queda algo desde donde estás
@@ -134,6 +137,7 @@ export class Paneles
         const lack = this.lacks(), mine = CRUDO.reduce((s, m) => s + (v.bolsa[m] ?? 0), 0); this.note('De aquí sale el material de todas tus obras. Lo consigues tú, lo mandan tus peones, lo hacen los talleres, o lo compras.')
         this.row('Lo que llevas en la mochila', mine ? CRUDO.filter(m => v.bolsa[m]).map(m => `${v.bolsa[m]} de ${COSA[m].nombre.toLowerCase()}`).join(', ') : 'Pica en las minas (piedra y hierro) o corta en las talas (madera)', ['Mandar', () => `${v.send()} al almacén`, !mine])
         this.row('Lo que sacan tus mineros y leñadores', v.envio ? 'Va al almacén: cobran su jornal, pero no lo venden' : 'Se vende. Puedes hacer que lo manden aquí', [v.envio ? 'Que lo vendan' : 'Que lo manden', () => { v.envio = !v.envio; v.changed?.() }])
+        this.row('Que el arriero compre lo que falte', v.porte ? 'Las obras con cuadrilla no se paran: el carro trae del pueblo lo justo, y lo pagas al llegar' : 'Un carro del pueblo más cercano traería el material de caminos y vías según se gasta', [v.porte ? 'Que no compre' : 'Encargarlo', () => { v.porte = !v.porte; v.changed?.() }])
         const buy = (m, n) => { n = Math.min(n, Math.floor(v.dinero / PRECIO[m])); if(n > 0 && v.pay(n * PRECIO[m])) { v.acopio[m] += n; v.changed?.() } }
         for(const [title, list] of [['En bruto', CRUDO], ['Refinado', ALMACEN.slice(CRUDO.length)]]) { this.head(title); for(const m of list) this.row(`${COSA[m].nombre}: ${Math.floor(v.acopio[m])}`, `${lack[m] ? `Faltan ${lack[m]} para tus obras` : COSA[m].texto} · ${String(PRECIO[m]).replace('.', ',')} $`, m, ['+20', () => buy(m, 20), v.dinero < PRECIO[m]], ...(lack[m] ? [[`${Math.ceil(lack[m] * PRECIO[m])} $`, () => buy(m, lack[m]), v.dinero < PRECIO[m]]] : [])) }
     }

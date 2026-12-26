@@ -49,14 +49,18 @@ export class Controls
             if(!this.enabled || e.pointerType === 'touch') return
             this.dragging = true
             canvas.setPointerCapture?.(e.pointerId)
-            if(!this.isTouch) canvas.requestPointerLock?.()
+            // sin la aceleración del sistema el giro es más fiel; donde no se puede, como siempre
+            if(!this.isTouch && document.pointerLockElement !== canvas) { const plain = () => { try { canvas.requestPointerLock?.()?.catch?.(() => {}) } catch { /* sin bloqueo */ } }; try { const q = canvas.requestPointerLock?.({ unadjustedMovement: true }); q?.catch?.(e => { if(e.name === 'NotSupportedError') plain() }) } catch { plain() } }
         })
         addEventListener('pointerup', (e) => { if(e.pointerType !== 'touch') this.dragging = false })
         addEventListener('pointermove', (e) =>
         {
             if(!this.enabled || e.pointerType === 'touch') return
             const locked = document.pointerLockElement === canvas
-            if(locked || this.dragging) cameraRig.rotate(e.movementX * 0.0026, e.movementY * 0.0026)
+            if(!locked && !this.dragging) return
+            // Chrome a veces cuela un salto suelto de cientos de píxeles: no es la mano
+            const size = Math.hypot(e.movementX, e.movementY), usual = this.usual ?? 12; if(size > 140 && size > usual * 7 + 60 && !this.odd) { this.odd = true; return } this.odd = false; this.usual = usual * 0.85 + size * 0.15
+            cameraRig.rotate(e.movementX * 0.0026, e.movementY * 0.0026)
         })
         canvas.addEventListener('wheel', (e) =>
         {

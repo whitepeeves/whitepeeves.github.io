@@ -20,7 +20,7 @@ import { eje, aparta } from './gran.js'
 const VISTA = 175, FINO = 13, CUERPOS = 9
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, R = (a, b) => a + Math.random() * (b - a)
 export const suelo = (x, z) => { const w = wildGround(x, z, 90); if(w != null) return w; const h = avenueHeight(x, z); return h > 0 ? h : riverGround(x, z) }
-const TAJOS = 3, CERCA = 95, sentido = (o) => o.f % 2 ? -o.dir : o.dir, faena = (o) => FAENAS[o.to][o.f] // las faenas de un trozo se hacen yendo y viniendo
+const NADA = new THREE.Matrix4().makeScale(0, 0, 0), TAJOS = 3, CERCA = 95, sentido = (o) => o.f % 2 ? -o.dir : o.dir, faena = (o) => FAENAS[o.to][o.f] // las faenas de un trozo se hacen yendo y viniendo
 
 export class Caminos
 {
@@ -163,9 +163,10 @@ export class Caminos
     // la hierba se quita de donde ya hay firme
     shave(eye)
     {
-        const key = this.version + '|' + this.vida.obras.map(o => o.i + '.' + (o.f || o.p > 0 ? 1 : 0)).join(); if(key === this.shaved && !lejosDelMapa(eye.x, eye.z)) return; this.shaved = key; const list = []
+        const key = this.version + '|' + this.vida.obras.map(o => o.i + '.' + (o.f || o.p > 0 ? 1 : 0)).join() + '|' + (this.campamentos?.pisado.length ?? 0) + (this.campamentos?.pisado[0]?.x ?? ''); if(key === this.shaved && !lejosDelMapa(eye.x, eye.z)) return; this.shaved = key; const list = []
         for(const l of this.lots) { if(Math.max(Math.abs(l.x - eye.x), Math.abs(l.z - eye.z)) > 135) continue; const o = this.vida.obras.find(o => o.k === l.r.k && o.i === l.i); if(o && (o.f || o.p > 0)) list.push({ r: { ...l.r, ancho: l.r.ancho + 1 }, i: l.i, a: l.a, b: l.b, W: l.r.ancho + BORDE + 0.1 }); else if(this.level(l.r, l.i)) list.push(l) }
-        pela(this.renderer, eye.x, eye.z, list, this.tied, (x, z) => this.via(x, z))
+        for(const s of this.highlands?.steps ?? []) { let off = false; if(this.any) vecinos(s.x, s.z, (r, k, d) => { if(off || d > (r.ancho + 1) ** 2) return; const i = Math.min(r.trozos - 1, Math.floor(k / r.largo * r.trozos)); off = this.level(r, i) > 0 || this.vida.obras.some(o => o.k === r.k && o.i === i && (o.f || o.p > 0)) }); if(off !== s.off) { s.off = off; s.mesh.setMatrixAt(s.i, off ? NADA : s.m); s.mesh.instanceMatrix.needsUpdate = true } }
+        pela(this.renderer, eye.x, eye.z, list, [...this.tied, ...this.campamentos?.pisado ?? []], (x, z) => this.via(x, z))
     }
     // los trozos abiertos que se ven de cerca: hasta tres a la vez. Lo dibujado sigue a la obra poco a poco: las piedras van apareciendo de una en una
     abiertos(eye, dt)
@@ -182,7 +183,7 @@ export class Caminos
     }
     look(eye, dt)
     {
-        if(!this.any) return; this.tick += dt; if(this.tick > 0.3 || this.seenVersion !== this.version) { this.tick = 0; this.seenVersion = this.version; const near = []; for(const l of this.lots) { const d = Math.hypot(l.x - eye.x, l.z - eye.z); if(d < VISTA) near.push(l); else if(l.key && d > VISTA + 20) { for(const m of l.parts) this.lift_(m); l.parts = []; l.key = '' } } this.near = near; this.tie(eye); this.shave(eye) }
+        if(!this.any) { if((this.campamentos?.pisado.length || this.pise) && (this.tick += dt) > 0.6) { this.tick = 0; this.tied ??= []; this.pise = this.campamentos.pisado.length > 0; this.shave(eye) } return } this.tick += dt; if(this.tick > 0.3 || this.seenVersion !== this.version) { this.tick = 0; this.seenVersion = this.version; const near = []; for(const l of this.lots) { const d = Math.hypot(l.x - eye.x, l.z - eye.z); if(d < VISTA) near.push(l); else if(l.key && d > VISTA + 20) { for(const m of l.parts) this.lift_(m); l.parts = []; l.key = '' } } this.near = near; this.tie(eye); this.shave(eye) }
         // las casas llegan más tarde que el resto: al completarse, se vuelve a mirar dónde hay hueco
         const built = this.player.interiors?.houses.length; const vias = Object.keys(this.vida.tramos).join(); if(built !== this.built || vias !== this.vias) { this.built = built; this.vias = vias; this.shaved = ''; this.knots?.forEach(c => { if(c.mesh) { this.lift_(c.mesh); c.mesh = null } }); this.knots = null; for(const t of this.tajos.values()) { t.quita(); t.l.key = 'x' } this.tajos.clear(); abre([]); for(const l of this.lots) { l.holes = null; if(l.key) l.key = 'x' } }
         this.abiertos(eye, dt); const works = new Map([...this.tajos].map(([o, t]) => [this.first[o.k] + t.l.i, t])); let best = null, m = Infinity
@@ -202,7 +203,7 @@ export class Caminos
         const w = RUTAS[o.k].ancho, q = faena(o), n = p.n, H = this.sites.get(o), to = (u, v, turn, q) => ({ ...this.spot(o, u, v, turn), until: R(5, 9), ...q }), v = ((n % 3) - 1) * w * 0.55 + R(-0.2, 0.2), pila = (h, more) => { const a = H?.[h]; return a ? { ...a, x: a.x + R(-0.4, 0.4), z: a.z + R(-0.4, 0.4), until: R(4, 7), ...more } : to(-1.5, w + 0.8, -Math.PI / 2, more) }
         if(n === 3) return to(-2.6, -w - 0.9, Math.PI / 2, { clip: 'anotar', tool: 'libreta', until: 12 })
         // los que acarrean: de la pila al tajo
-        const lleva = (h) => { p.loaded = !p.loaded; return p.loaded ? pila(h, { until: 1.6, clip: 'coger' }) : to(-0.5, v, 0, { clip: 'coger', until: 2, carry: 'cajon' }) }
+        const lleva = (h) => { p.loaded = !p.loaded; return p.loaded ? pila(h, { until: 1.6, clip: 'coger' }) : to(-0.5, v, 0, { clip: 'coger', until: 2, carry: 'espuerta' }) }
         if(q.id === 'cavar') return n % 2 ? to(0.35, v, Math.PI, { clip: 'cavar', tool: 'pala' }) : to(-0.75, v, 0, { clip: 'cortar', tool: 'pico' })
         if(q.id === 'base' || q.id === 'ripio') return n % 4 === 0 ? pila('grava', { clip: 'cavar2', tool: 'pala' }) : n % 2 ? to(0.5, v, Math.PI, { clip: 'rastrillar', tool: 'rastrillo' }) : to(-0.7, v, 0, { clip: 'cavar2', tool: 'pala' })
         if(q.id === 'recebo' || q.id === 'arena') return n % 4 === 0 ? pila(q.id === 'arena' ? 'arena' : 'grava', { clip: 'cavar2', tool: 'pala' }) : to(-0.6, v, 0, { clip: 'rastrillar', tool: 'rastrillo' })
@@ -242,7 +243,7 @@ export class Caminos
         {
             const p0 = this.spot(o, 0, 0), d = Math.hypot(p0.x - eye.x, p0.z - eye.z); let s = this.sites.get(o); if(d > 150) { if(s) { s.props.visible = false; for(const p of s.crew) p.placed = false } continue }
             if(!s) { if(!this.piedras) continue; this.sites.set(o, s = { crew: [], props: this.heap() }); this.group.add(s.props) } s.props.visible = true; this.place(o, s); if(d > 100) continue
-            const n = Math.min(o.n, CUERPOS), on = hour >= HORAS[0] && hour <= HORAS[1] && !o.short; while(s.crew.length < n) s.crew.push(this.gente.obrero(s.crew.length, 'camino')); s.crew.length = n
+            const n = Math.min(Math.max(0, o.n - (this.campamentos?.fuera(o) ?? 0)), CUERPOS), on = hour >= HORAS[0] && hour <= HORAS[1] && !o.short; while(s.crew.length < n) s.crew.push(this.gente.obrero(s.crew.length, 'camino')); s.crew.length = n
             for(const p of s.crew)
             {
                 if(!on) { p.placed = false; p.goal = null; continue } if(!p.goal || p.rest <= 0 || p.fae !== o.i + faena(o).id) { p.fae = o.i + faena(o).id; p.goal = this.task(o, p); p.rest = p.goal.until; if(p.goal.carry) p.body.carry('coger', 22); else p.body.carry(null) }

@@ -70,6 +70,8 @@ export const TRESTLE = (() =>
 const onTrestle = (x, z) => { for(const p of TRESTLE.points) if((p.x - x) ** 2 + (p.z - z) ** 2 < 4.2) return true; return false }
 
 // el llano de los dos valles de siempre, que tiene su propio suelo (Ground.js)
+// los trozos de senda que caen en el valle, para pintarlos en su suelo (shapes.js)
+export const sendasDelValle = () => TRAILS.map(t => ({ r: t.r, points: t.points.slice(0, t.points.findIndex(p => border(p[0], p[1]) > 2) + 1) })).filter(t => t.points.length > 1)
 export const valley = (x, z) => border(x, z) < -12.5 && z < coastZ(x)
 // suelo que se pisa fuera de esos valles (y bajo el mar); null dentro de ellos y en el monte nevado
 export function wildGround(x, z, y = 0)

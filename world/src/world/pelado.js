@@ -14,7 +14,7 @@ export const lejosDelMapa = (x, z) => Math.max(Math.abs(centro.value.x - x), Mat
 // la textura se sube a mano: los materiales quietos no miran si ha cambiado
 export function pela(renderer, x, z, trozos, corros = [], tablas = () => false)
 {
-    centro.value.set(Math.round(x), Math.round(z)); if(!trozos.length && vacio) return; vacio = !trozos.length; bits.fill(0); const P = {}, x0 = centro.value.x - MEDIO, z0 = centro.value.y - MEDIO
+    centro.value.set(Math.round(x), Math.round(z)); const nada = !trozos.length && !corros.length; if(nada && vacio) return; vacio = nada; bits.fill(0); const P = {}, x0 = centro.value.x - MEDIO, z0 = centro.value.y - MEDIO
     const pon = (x, z, k, c = 0) => { const i = Math.floor((x - x0) / PASO), j = Math.floor((z - z0) / PASO), o = (j * LADO + i) * 2 + c; if(i >= 0 && j >= 0 && i < LADO && j < LADO && bits[o] < k) bits[o] = k }
     // el borde va en rampa, y donde el firme se acaba también: la nieve apartada cae en talud y no a pico
     const TALUD = 0.85, puesto = new Set(trozos.map(t => t.r.k * 1e5 + t.i))
@@ -23,6 +23,6 @@ export function pela(renderer, x, z, trozos, corros = [], tablas = () => false)
         const s0 = puesto.has(r.k * 1e5 + i - 1) ? a : Math.max(0, a - TALUD), s1 = puesto.has(r.k * 1e5 + i + 1) ? b : Math.min(r.largo, b + TALUD), w = r.ancho + 0.2 + TALUD
         for(let s = s0; s <= s1; s += PASO * 0.5) { punto(r, s, P); const e = Math.max(a - s, s - b, 0), paso = !e && !W && tablas(P.x, P.z) ? r.ancho + 0.3 : W; for(let v = -w; v <= w; v += PASO * 0.5) { const x = P.x - P.tz * v, z = P.z + P.tx * v; pon(x, z, Math.min(255, (1 - Math.hypot(e, Math.max(0, Math.abs(v) - w + TALUD)) / TALUD) * 255)); if(paso && !e && Math.abs(v) < paso) pon(x, z, 255, 1) } }
     }
-    for(const c of corros) { const w = c.R + TALUD; for(let j = -w; j <= w; j += PASO * 0.5) for(let i = -w; i <= w; i += PASO * 0.5) pon(c.x + i, c.z + j, Math.min(255, Math.max(0, w - Math.hypot(i, j)) / TALUD * 255)) }
+    for(const c of corros) { const w = c.R + TALUD, top = 255 * (c.k ?? 1); for(let j = -w; j <= w; j += PASO * 0.5) for(let i = -w; i <= w; i += PASO * 0.5) { const a = c.k ? Math.atan2(j, i) : 0; pon(c.x + i, c.z + j, Math.min(top, Math.max(0, w - Math.hypot(i, j) + (c.k ? Math.sin(a * 3 + c.x) * 0.5 + Math.sin(a * 7 + c.z) * 0.25 : 0)) / TALUD * 255)) } }
     mapa.needsUpdate = true; renderer.initTexture(mapa)
 }

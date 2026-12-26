@@ -35,6 +35,16 @@ export class Revelado
             const shade = mix(smooth, 1, smoothstep(0.35, 1.3, luma(colour)).mul(0.55)); colour = colour.mul(mix(vec3(0.16, 0.18, 0.24), vec3(1), shade).toVar())
         }
 
+        // ── nitidez: se realza lo que ya contrasta con sus vecinos, con tope para no sacar halos ni grano
+        this.crisp = uniform(quality.crisp ?? 0.4); this.dot = uniform(new THREE.Vector2(1 / 960, 1 / 540))
+        const edges = Fn(() =>
+        {
+            const at = (x, y) => luma(beauty.sample(uv().add(vec2(x, y).mul(this.dot))).rgb.max(0).min(12)), a = at(1, 0), b = at(-1, 0), c = at(0, 1), d = at(0, -1), o = luma(safe)
+            const hi = max(max(a, b), max(c, d)).max(o), lo = a.min(b).min(c.min(d)).min(o), calm = float(1).sub(hi.sub(lo).div(hi.add(0.02))).clamp(0, 1).sqrt() // donde ya hay un borde fuerte, menos
+            return o.sub(a.add(b).add(c).add(d).mul(0.25)).div(o.add(0.02)).mul(calm).mul(this.crisp).clamp(-0.16, 0.16).add(1)
+        })()
+        colour = colour.mul(edges)
+
         // ── rayos: el cielo que se ve entre las ramas, estirado desde el sol
         if(quality.rays)
         {
@@ -68,6 +78,7 @@ export class Revelado
     {
         const cam = this.camera
         this.bloom.threshold.value = 0.95 + day.glare.value * 2.6; this.bloom.strength.value = 0.22 - day.glare.value * 0.1
+        this.dot.value.set(1 / width, 1 / height)
         if(this.texel) this.texel.value.set(1 / width, 1 / height)
         if(this.rays)
         {

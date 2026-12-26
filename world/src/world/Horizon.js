@@ -10,7 +10,7 @@ import { valueNoise, fbm } from './noise.js'
 import { CORE, fresh, sample, shore, valley, slope, clear, trailGap, aridity, coldness, autumn, golden, ashes } from './wild.js'
 import { aridNode, ashNode, eternalNode } from './wildnodes.js'
 import { mountainMaterial } from './Mountains.js'
-import { SWAP, GIANT } from './Bosque.js'
+import { relevo } from './Bosque.js'
 import { border, beyond } from './bounds.js'
 
 const haze = (node) => mix(node, day.haze, smoothstep(170, 1500, positionView.length()).mul(0.8))
@@ -29,7 +29,7 @@ function treeSkin(map, crossed, far)
     const n = texture(map.relief, at2).xyz.mul(2).sub(1), nx = far ? n.x : n.x.mul(faceDirection), world = normalize(right.mul(nx).add(vec3(0, n.y, 0)).add(toEye.mul(n.z)))
     material.normalNode = normalize(cameraViewMatrix.mul(vec4(world, 0)).xyz)
     const p = positionWorld, frost = max(snow.dust, eternalNode(p.xz, p.y).mul(0.88)).mul(aridNode(p.xz).oneMinus()).mul(ashNode(p.xz).oneMinus())
-    const lump = texture(snow.noise, p.xz.mul(0.31).add(p.y.mul(0.43))).r, white = smoothstep(0.32, 0.72, world.y.mul(0.62).add(lump.mul(0.75))).mul(frost).mul(0.86)
+    const lump = texture(snow.noise, p.xz.mul(0.31).add(p.y.mul(0.43))).r, white = smoothstep(mix(float(0.7), float(0.28), frost), mix(float(1.02), float(0.7), frost), world.y.mul(0.62).add(lump.mul(0.75))).mul(smoothstep(0, 0.45, frost)).mul(0.9)
     const foliage = smoothstep(-0.012, 0.012, max(sample.g.sub(sample.r), sample.b.sub(sample.g))) // el tinte es de las hojas, no del tronco
     const leaf = sample.rgb.mul(mix(vec3(1), varying(vec3(attribute('tone', 'vec3'))), foliage)), body = mix(leaf, vec3(0.86, 0.9, 0.95), white)
     material.colorNode = vec4(body, sample.a)
@@ -42,7 +42,7 @@ function treeSkin(map, crossed, far)
     }
     // los de las laderas se vuelven siempre hacia la cámara: de canto parecerían lápices
     if(far) { const at = attribute('root', 'vec3'), local = positionLocal.sub(at), d = cameraPosition.xz.sub(at.xz).normalize(); const whole = vec3(d.y.mul(local.x), local.y, d.x.negate().mul(local.x)), gap = watch.eye.sub(at.xz).length()
-        material.positionNode = at.add(far === 'vivo' ? whole.mul(step(mix(float(SWAP), float(GIANT), step(7.5, attribute('tile', 'float'))), gap)) : whole) }
+        material.positionNode = at.add(far === 'vivo' ? whole.mul(step(mix(relevo.swap, relevo.giant, step(7.5, attribute('tile', 'float'))), gap)) : whole) }
     return material
 }
 export function billboards(map, items, crossed = false, far = false)

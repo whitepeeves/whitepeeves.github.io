@@ -7,6 +7,7 @@ export const pelo = { on: uniform(1), snow: uniform(0) }
 
 // largo del pelo en metros y cuánto se peina hacia atrás y hacia abajo; dens: pelos por metro; rizo: lana
 const PELO = {
+    horse: { body: 0.004, neck: 0.005, legs: 0.004, face: 0.003, dens: 340 },
     stag: { body: 0.016, neck: 0.05, legs: 0.004, face: 0.004, dens: 230 }, doe: { body: 0.013, neck: 0.016, legs: 0.004, face: 0.004, dens: 250 },
     rabbit: { body: 0.011, neck: 0.013, legs: 0.006, face: 0.005, dens: 420 }, sheep: { body: 0.03, neck: 0.024, legs: 0.003, face: 0.003, dens: 130, rizo: 1 },
     goat: { body: 0.02, neck: 0.024, legs: 0.006, face: 0.005, dens: 230 }, cow: { body: 0.008, neck: 0.012, legs: 0.005, face: 0.006, dens: 260 },

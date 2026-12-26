@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu'
-import { Fn, attribute, positionGeometry, normalGeometry, normalLocal, vec3, vec4, float, int, ivec2, mix, textureLoad, texture, uv, instanceIndex, varying, step, normalMap, luminance, smoothstep } from 'three/tsl'
+import { Fn, attribute, positionGeometry, normalGeometry, normalLocal, vec2, vec3, vec4, float, int, ivec2, mix, textureLoad, texture, uv, instanceIndex, varying, step, normalMap, luminance, smoothstep } from 'three/tsl'
 import { unpack, BONES } from './cuerpo.js'
+import { vestir, pano } from './atuendo.js'
+import { farGeometry } from '../lod.js'
+import { tex } from '../materials.js'
 
 // Dibuja a la gente. Cada avatar es una malla repetida: los huesos de cada persona van en una textura y la tarjeta gráfica deforma
 // la piel, así diez vecinos con el mismo avatar son un solo dibujo. Los avatares se cargan al acercarse a donde vive alguien que lo
@@ -41,7 +44,7 @@ export class Multitud
     {
         let s = this.sets.get(name); if(!s) { this.sets.set(name, s = { name, state: 'idle', used: 0, count: 0 }) }
         s.used = performance.now(); if(s.state === 'ready') return s.model
-        if(s.state === 'idle' && this.loading < 2) { s.state = 'loading'; this.loading++; load(name, this.detail ?? 1024).then(m => { this.build(s, m); s.state = 'ready' }).catch(e => { s.state = 'failed'; console.warn('persona', name, e) }).finally(() => this.loading--) }
+        if(s.state === 'idle' && this.loading < 2) { s.state = 'loading'; this.loading++; load(name, this.detail ?? 1024).then(async m => { m.ropa = await vestir(m).catch(e => { console.warn('atuendo', name, e); return null }); this.build(s, m); s.state = 'ready' }).catch(e => { s.state = 'failed'; console.warn('persona', name, e) }).finally(() => this.loading--) }
         return null
     }
 
@@ -49,21 +52,32 @@ export class Multitud
     {
         s.model = model; s.data = new Float32Array(WIDTH * ROWS * 4); s.texture = new THREE.DataTexture(s.data, WIDTH, ROWS, THREE.RGBAFormat, THREE.FloatType); s.texture.needsUpdate = true
         const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 }), row = int(instanceIndex), at = (x) => textureLoad(s.texture, ivec2(x, row), int(0)); m.name = 'persona'; m.userData.snow = 'body'; m.userData.live = true
-        m.positionNode = Fn(() =>
+        const skin = (hat) => Fn(() =>
         {
             const j = attribute('huesos', 'vec4'), w = attribute('pesos', 'vec4'), a = vec4(0).toVar(), b = vec4(0).toVar(), c = vec4(0).toVar()
             for(const k of ['x', 'y', 'z', 'w']) { const o = int(j[k].add(0.5)).mul(3).toVar(); a.addAssign(at(o).mul(w[k])); b.addAssign(at(o.add(1)).mul(w[k])); c.addAssign(at(o.add(2)).mul(w[k])) }
             const p = vec4(positionGeometry, 1), n = normalGeometry
             normalLocal.assign(vec3(a.xyz.dot(n), b.xyz.dot(n), c.xyz.dot(n)).normalize())
-            return vec3(a.dot(p), b.dot(p), c.dot(p))
+            const out = vec3(a.dot(p), b.dot(p), c.dot(p)); if(!hat) return out
+            // echado a dormir, el sombrero no se lleva
+            const up = at(int(16)).y, pin = vec3(at(int(0)).w, at(int(1)).w, at(int(2)).w); return mix(out, pin, step(1.5, attribute('tono', 'vec4').w).mul(step(up, float(0.35))))
         })()
-        const t = texture(model.map, uv()), right = step(0.5, uv().x), hair = right.mul(step(0.625, uv().y)), cloth = right.oneMinus().mul(smoothstep(0.72, 0.9, t.a)), dye = varying(at(int(BONES * 3)))
+        m.positionNode = skin(false)
+        const raw = texture(model.map, uv()), print = /^Female_Adult_(01|08|13|17)$/.test(model.name), soft = print ? texture(model.map, uv()).level(model.map.image.width > 1500 ? 6 : 5) : null, t = print ? vec4(mix(raw.rgb, soft.rgb.mul(raw.g.sub(texture(model.map, uv()).level(3).g).mul(1.5).add(1)), uv().x.lessThan(0.5).select(smoothstep(0.72, 0.9, raw.a), 0)), raw.a) : raw, right = step(0.5, uv().x), hair = right.mul(step(0.625, uv().y)), cloth = right.oneMinus().mul(smoothstep(0.72, 0.9, t.a)), dye = varying(at(int(BONES * 3)))
         // la ropa de cada uno, de su color
         const dyed = dye.rgb.mul(luminance(t.rgb)).mul(2.6).add(t.rgb.mul(0.12))
-        m.colorNode = vec4(mix(t.rgb, dyed, cloth.mul(dye.a)), mix(float(1), t.a, hair)); m.alphaTest = 0.5; m.side = THREE.DoubleSide
-        m.normalNode = normalMap(texture(model.bump, uv())); m.roughnessNode = mix(mix(float(0.58), float(0.9), cloth), float(0.62), hair)
+        // el hilo del paño (el mismo escaneo que viste al jugador), que de cerca se ve y de lejos se promedia solo
+        const q = positionGeometry, thread = texture(tex('ropa_t.webp'), vec2(q.x.add(q.z.mul(0.8)), q.y).div(0.27)), weave = mix(thread.g, thread.r, step(1.05, q.y)).sub(0.5).mul(cloth).mul(0.85).add(1)
+        const shoe = cloth.mul(smoothstep(0.15, 0.12, q.y)) // nada de zapatillas blancas: cuero
+        m.colorNode = vec4(mix(mix(t.rgb, mix(luminance(t.rgb).mul(vec3(1.06, 0.98, 0.86)), t.rgb.mul(vec3(1, 0.95, 0.84)), 0.42), cloth).mul(cloth.mul(dye.a).oneMinus()).add(dyed.mul(cloth.mul(dye.a))).mul(weave), vec3(0.13, 0.075, 0.042).mul(luminance(t.rgb).mul(1.2).add(0.55)), shoe), mix(float(1), t.a, hair)); m.alphaTest = 0.5; m.side = THREE.DoubleSide
+        m.normalNode = normalMap(texture(model.bump, uv())); m.roughnessNode = mix(mix(float(0.58), float(0.92), cloth), float(0.75), hair); m.metalnessNode = hair.mul(0.85) // el pelo refleja con su color, no con el del cielo
         const mesh = s.mesh = new THREE.InstancedMesh(model.geometry, m, ROWS), one = new THREE.Matrix4(); for(let i = 0; i < ROWS; i++) mesh.setMatrixAt(i, one)
         mesh.castShadow = this.shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false; mesh.count = 0; mesh.userData.noShelter = true; this.scene.add(mesh)
+        if(model.ropa)
+        {
+            const r = s.ropa = new THREE.InstancedMesh(model.ropa, pano(skin(true), dye), ROWS); for(let i = 0; i < ROWS; i++) r.setMatrixAt(i, one)
+            r.castShadow = this.shadow; r.receiveShadow = true; r.frustumCulled = false; r.visible = false; r.count = 0; r.userData.noShelter = true; model.ropaLejos = farGeometry(model.ropa, 0.4) ?? model.ropa; this.scene.add(r)
+        }
     }
 
     begin() { for(const s of this.sets.values()) { s.count = 0; s.near = 99 } }
@@ -78,9 +92,9 @@ export class Multitud
         for(const s of this.sets.values())
         {
             if(s.state !== 'ready') continue
-            const m = s.mesh; m.visible = s.count > 0; if(s.count) { m.count = s.count; const g = s.near > 13 ? s.model.far : s.model.geometry; if(m.geometry !== g) m.geometry = g; s.texture.needsUpdate = true }
+            const m = s.mesh; m.visible = s.count > 0; if(s.ropa) s.ropa.visible = m.visible; if(s.count) { m.count = s.count; const g = s.near > (this.fino ?? 15) ? s.model.far : s.model.geometry; if(m.geometry !== g) m.geometry = g; if(s.ropa) { s.ropa.count = s.count; const w = g === s.model.far ? s.model.ropaLejos : s.model.ropa; if(s.ropa.geometry !== w) s.ropa.geometry = w } s.texture.needsUpdate = true }
             else if(now - s.used > 45000) this.drop(s)
         }
     }
-    drop(s) { this.scene.remove(s.mesh); s.mesh.material.dispose(); s.mesh.dispose?.(); s.model.geometry.dispose(); s.model.far.dispose(); s.model.map.image?.close?.(); s.model.map.dispose(); s.model.bump.dispose(); s.texture.dispose(); this.sets.delete(s.name) }
+    drop(s) { if(s.ropa) { this.scene.remove(s.ropa); s.ropa.material.dispose(); s.ropa.dispose?.(); s.model.ropa.dispose(); s.model.ropaLejos.dispose() } this.scene.remove(s.mesh); s.mesh.material.dispose(); s.mesh.dispose?.(); s.model.geometry.dispose(); s.model.far.dispose(); s.model.map.image?.close?.(); s.model.map.dispose(); s.model.bump.dispose(); s.texture.dispose(); this.sets.delete(s.name) }
 }

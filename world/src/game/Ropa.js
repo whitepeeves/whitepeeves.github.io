@@ -107,17 +107,19 @@ export class Ropa
     dye(warmth)
     {
         const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); m.name = 'ropa'; m.userData.snow = 'body'
-        const relief = tex('ropa_n.webp'), shade = tex('ropa_d.webp'); relief.flipY = shade.flipY = false; const weave = normalOf('canvas'), grain = normalOf('st_leather')
+        const relief = tex('ropa_n.webp'), shade = tex('ropa_d.webp'); relief.flipY = shade.flipY = false; const scans = tex('ropa_t.webp'), weave = normalOf('canvas'), grain = normalOf('st_leather')
         const cloth = attribute('tela', 'vec4'), second = attribute('dibujo', 'vec3'), kind = varying(cloth.w).setInterpolation(THREE.InterpolationSamplingType.FLAT, THREE.InterpolationSamplingMode.EITHER), at = attribute('metros', 'vec2')
         const is = (t) => abs(kind.sub(t)).lessThan(0.5)
-        // el color de la tela con su dibujo
+        // arrugas del uso: pliegues atravesados, más marcados donde la prenda se dobla
+        const crease = (q) => texture(snow.noise, q.mul(vec2(1.9, 3.7)).add(texture(snow.noise, q.mul(1.1)).r.mul(0.5))).r.mul(0.7).add(texture(snow.noise, q.mul(vec2(4.1, 8.7))).r.mul(0.3))
+        // el color de la tela con su dibujo. El hilo es de paños escaneados: r lana, g algodón, b mezclilla
         const look = Fn(() =>
         {
             const px = at.fwidth().length().max(1e-5).toVar(), p = at.toVar(), base = cloth.rgb.toVar(), other = second, k = float(0).toVar()
             // franja suave: 0..1 con el borde a un píxel, y a lo lejos su media para que no centellee
             const band = (x, per, duty) => { const w = px.div(per).mul(1.6), f = abs(fract(x.div(per)).sub(0.5)).mul(2); return mix(smoothstep(duty.add(w), duty.sub(w), f), duty, smoothstep(0.35, 0.95, w)) }
             const far = (size) => smoothstep(size * 0.55, size * 0.16, px)
-            const n = texture(snow.noise, p.mul(9)).r.toVar(), warp = vec2(n, texture(snow.noise, p.mul(7).yx).r).mul(7), fine = texture(snow.noise, p.mul(vec2(70, 46)).add(warp)).r.toVar(), slub = texture(snow.noise, p.mul(vec2(150, 6)).add(warp.mul(0.5))).r.toVar()
+            const n = texture(snow.noise, p.mul(9)).r.toVar(), scan = texture(scans, p.div(0.27)).rgb.toVar(), wool = is(T.tweed).or(is(T.pano)).or(is(T.espiga)).or(is(T.diplomatica)).or(is(T.fieltro)).or(is(T.punto)).or(is(T.sarape)).or(is(T.borrego)), fine = wool.select(scan.r, is(T.vaquero).select(scan.b, scan.g)).toVar(), slub = texture(scans, p.mul(vec2(1, 0.35)).div(0.27)).b.toVar()
             If(is(T.rayas), () => { k.assign(band(p.x, float(0.0125), float(0.26))) })
             .ElseIf(is(T.diplomatica), () => { k.assign(band(p.x, float(0.021), float(0.09)).mul(0.8)) })
             .ElseIf(is(T.cuadros), () => { const a = band(p.x, float(0.058), float(0.42)), b = band(p.y, float(0.058), float(0.42)), c = band(p.x.add(0.029), float(0.058), float(0.07)), d = band(p.y.add(0.029), float(0.058), float(0.07)); k.assign(a.mul(0.5).add(b.mul(0.5)).max(c.max(d).mul(0.55))) })
@@ -137,7 +139,7 @@ export class Ropa
             .ElseIf(is(T.borrego), () => { const a = texture(snow.noise, p.mul(17)).r, e = texture(snow.noise, p.mul(17).add(vec2(0.021, 0))).r, h = texture(snow.noise, p.mul(17).add(vec2(0, 0.021))).r; k.assign(0); base.mulAssign(a.mul(0.75).add(0.6)) })
             base.assign(mix(base, other, k))
             // ninguna tela es de un solo color: aguas grandes y grano menudo
-            base.mulAssign(n.sub(0.5).mul(0.16).add(fine.sub(0.5).mul(0.2)).add(1))
+            const plain = is(T.metal).or(is(T.cuero)).or(is(T.ante)).or(is(T.paja)); base.mulAssign(n.sub(0.5).mul(0.2).add(fine.sub(0.5).mul(plain.select(0, wool.select(0.95, 0.75)))).add(1)); base.mulAssign(plain.select(1, crease(p).sub(0.5).mul(0.16).add(1)))
             return base
         })
         const s = texture(shade, uv())
@@ -152,8 +154,9 @@ export class Ropa
             const r = texture(relief, uv()).xyz, w = texture(weave, at.mul(5.5)).xy.sub(0.5), l = texture(grain, at.mul(3.2)).xy.sub(0.5)
             const micro = metal.select(vec2(0), leather.select(l.mul(0.9), suede.select(w.mul(0.5), felt.select(w.mul(0.35), w.mul(0.75)))))
             const pana = is(T.pana).select(sin(at.x.div(0.0052).mul(6.2832).add(1.57)).mul(0.22), 0), punto = is(T.punto).select(fract(at.x.div(0.0055)).sub(0.5).mul(0.5), 0), paja = is(T.paja).select(fract(at.y.div(0.0065)).sub(0.5).mul(0.6), 0)
+            const soft = metal.or(is(T.paja)).or(felt).select(0, leather.select(0.35, 1)), e = 0.006, h0 = crease(at), fold = vec2(h0.sub(crease(at.add(vec2(e, 0)))), h0.sub(crease(at.add(vec2(0, e))))).mul(soft).mul(2)
             const curl = is(T.borrego).select(vec2(texture(snow.noise, at.mul(17)).r.sub(texture(snow.noise, at.mul(17).add(vec2(0.021, 0))).r), texture(snow.noise, at.mul(17)).r.sub(texture(snow.noise, at.mul(17).add(vec2(0, 0.021))).r)).mul(3), vec2(0))
-            return normalMap(vec3(r.xy.add(micro.add(vec2(pana.add(punto), paja)).add(curl).mul(near)), r.z), vec2(1, -1))
+            return normalMap(vec3(r.xy.add(micro.add(vec2(pana.add(punto), paja)).add(curl).mul(near)).add(fold), r.z), vec2(1, -1))
         })()
         m.emissiveNode = diffuseColor.rgb.mul(vec3(1, 0.7, 0.4)).mul(warmth).mul(normalWorld.y.mul(0.35).add(0.65))
         return m

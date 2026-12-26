@@ -9,16 +9,17 @@ import { snow as snowfall } from '../world/snowcover.js'
 // La hierba. Tres campos de briznas que se reciclan alrededor del jugador (mod sobre el tamaño):
 //   cerca   briznas finas de verdad (1 a 2 cm), curvas, con nervio, espiga y matas que se abren desde su centro
 //   medio   menos briznas y algo más anchas, hasta donde ya no se distinguen
-//   lejos   haces sueltos que se funden con el color del suelo: el prado no se corta a la vista
+//   lejos   haces sueltos en dos tandas, hasta 130 m, que se funden con el color del suelo: el prado no se corta a la vista
 // La altura la manda lo pisado que está el sitio (GrassMask.wear): a ras en los caminos, corta y aplastada en la
 // orilla, y crece poco a poco hasta la pradera, con zonas altas, bajas y secas. Se aparta al paso del jugador
 // (Tread.js) y asoma menos cuanta más nieve hay.
 const FULL = 280 // «subdivisions» de la calidad alta: el resto escala con ella
 // alturas de los vértices de cada brizna y su anchura (la punta cierra en un solo vértice)
 const FIELDS = [
-    { name: 'near', radius: 9.5, density: 250, power: 1.8, levels: [0, 0.38, 0.74, 1], wide: 1.12, from: 0 },
-    { name: 'mid', radius: 23, density: 36, power: 1.8, levels: [0, 0.5, 1], wide: 2.05, from: 9.5 },
-    { name: 'far', radius: 52, density: 5, power: 1.5, levels: [0, 1], wide: 5.2, from: 23 },
+    { name: 'near', radius: 9.5, density: 290, power: 1.8, levels: [0, 0.38, 0.74, 1], wide: 1.12, from: 0 },
+    { name: 'mid', radius: 23, density: 44, power: 1.8, levels: [0, 0.5, 1], wide: 2.05, from: 9.5 },
+    { name: 'far', radius: 52, density: 7, power: 1.5, levels: [0, 1], wide: 4.6, from: 23 },
+    { name: 'far', radius: 118, density: 1.15, power: 1.2, levels: [0, 1], wide: 13, from: 52 },
 ]
 
 // cómo es el prado en cada punto (lo comparten las briznas y el suelo que tienen debajo):
@@ -125,7 +126,7 @@ export class Grass
             tall.mulAssign(mix(float(1), float(0.6), smoothstep(9, 45, ground)))
 
             // la nevada la va enterrando
-            if(this.snow) If(snowfall.depth.greaterThan(0.004), () => { tall.mulAssign(this.snow(p)) })
+            if(this.snow) If(snowfall.depth.greaterThan(0.004), () => { tall.mulAssign(this.snow(p)); if(far) tall.mulAssign(smoothstep(0.07, 0.01, snowfall.depth)) })
 
             // dónde sale: rala en lo pisado, tupida en el prado, y relevo sin corte entre un campo y el siguiente
             const alive = smoothstep(0.1, 0.72, g.add(warp.sub(0.5).mul(0.3))).mul(mix(float(0.55), float(1), grown)).mul(smoothstep(0.85, 0.45, pelado(p).x)).toVar()
@@ -168,7 +169,7 @@ export class Grass
             const straw = max(ear, step(float(0.955).sub(dry.mul(0.3)), seedA)).toVar()
             const turf = mix(color('#6d7f35'), color('#8c8442'), dry).mul(u1.mul(0.35).add(0.85)) // la corta, más clara: le da el sol hasta el pie
             green.assign(mix(turf, green, smoothstep(0.06, 0.26, tall)))
-            vTint.assign(mix(green, mix(color('#a8904f'), color('#8f7a44'), u2), straw.mul(0.82)).mul(seedB.mul(0.3).add(0.82)))
+            vTint.assign(mix(green, mix(color('#a8904f'), color('#8f7a44'), u2), straw.mul(near ? 0.8 : 0.48)).mul(seedB.mul(0.3).add(0.82)))
             vData.assign(vec3(smoothstep(0.0, 0.3, tall).mul(alive), dry, smoothstep(float(spec.radius * 0.4), float(spec.radius * EDGE), away)))
             vUp.assign(up); vSide.assign(side)
             // la que no sale se recoge en un punto bajo tierra

@@ -8,7 +8,7 @@ import { day } from './daylight.js'
 //  · la bruma del día: azulea y aclara lo lejano, más espesa abajo que en las cumbres
 //  · la neblina del amanecer y del anochecer, pegada al suelo de los valles y al agua
 // y todo ello se tiñe de la luz del sol al mirar hacia él.
-const near = uniform(120), far = uniform(900), tint = uniform(new THREE.Color('#cdc6cc')), haze = uniform(0.00085), mist = uniform(0), clear = uniform(1)
+const near = uniform(240), far = uniform(1500), tint = uniform(new THREE.Color('#cdc6cc')), haze = uniform(0.00085), mist = uniform(0), clear = uniform(1)
 
 // cuánto aire se atraviesa entre dos alturas, si se enrarece a razón de 1/e cada `scale` metros
 const path = (y0, y1, scale) => { const a = y0.max(-2).div(scale), b = y1.max(-2).div(scale), d = b.sub(a); return mix(exp(a.negate()).sub(exp(b.negate())).div(d.abs().max(1e-3).mul(d.sign().add(1e-6).sign())), exp(a.negate()), smoothstep(0.02, 0.002, d.abs())) }
@@ -32,5 +32,5 @@ export function updateAir(scene, hour, cloud)
 {
     const f = scene.fog, S = THREE.MathUtils.smoothstep; near.value = f.near; far.value = f.far; tint.value.copy(f.color)
     const h = hour % 24, dawn = S(h, 4.6, 6.2) * (1 - S(h, 7.4, 9.6)), dusk = S(h, 17.4, 18.8) * (1 - S(h, 21, 23.5) * 0.6)
-    clear.value = 1 - cloud; mist.value = dawn * 0.011 + dusk * 0.0035; haze.value = 0.00085 + dawn * 0.0005 + dusk * 0.0003
+    clear.value = 1 - cloud; mist.value = dawn * 0.011 + dusk * 0.0035; haze.value = 0.0006 + dawn * 0.0005 + dusk * 0.0003
 }

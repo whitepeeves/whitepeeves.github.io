@@ -10,7 +10,7 @@ import { aridNode, marshNode } from './wildnodes.js'
 import { LIGHTHOUSE } from './Lighthouse.js'
 import { LAKE_JETTY } from '../config.js'
 import { cull } from './Chunks.js'
-import { shadeWater, rippleNormals } from './water.js'
+import { shadeWater, rippleNormals, foamLace } from './water.js'
 import { albedo } from './materials.js'
 import { batch } from './batch.js'
 
@@ -105,13 +105,14 @@ export class Sea
             // espuma: burbujas a dos escalas, rompientes que avanzan y la lámina de la orilla
             const n1 = texture(noises.perlin, p.mul(0.045).add(vec2(time.mul(0.012), time.mul(-0.02)))).r
             const n2 = texture(noises.perlin, p.mul(0.13).add(vec2(time.mul(-0.03), time.mul(-0.017)))).r
-            const bubbles = texture(noises.voronoi ?? noises.perlin, p.mul(0.9).add(detail.mul(0.3))).r
-            const lace = texture(noises.perlin, p.mul(1.3).add(vec2(time.mul(0.09), time.mul(-0.05)))).r.add(bubbles.mul(0.35))
+            // hilos de burbujas a dos tamaños, arrastrados por la ola: nada de redecilla
+            const drift = detail.mul(0.5).add(vec2(n1, n2).sub(0.5).mul(0.5)), big = texture(foamLace(), p.mul(0.115).add(drift).add(vec2(time.mul(0.01), time.mul(-0.016)))), fine = texture(foamLace(), p.mul(0.37).add(drift.mul(1.7)).add(vec2(time.mul(-0.014), time.mul(-0.02))))
+            const lace = big.r.mul(0.62).add(fine.g.mul(0.34)).add(big.b.mul(0.16))
             const swash = sin(time.mul(0.8).add(p.x.mul(0.09)).add(n1.mul(4))).mul(1.1)
             const edge = smoothstep(1.5, 0.1, d.add(n2.sub(0.5).mul(2.6)).add(swash))
             const breakers = smoothstep(0.82, 1.0, sin(d.mul(0.75).add(time.mul(1.45)).add(n1.mul(7)))).mul(smoothstep(15, 4, d)).mul(smoothstep(1, 3, d))
-            const whitecaps = smoothstep(0.17, 0.22, crest.add(n2.mul(0.1))).mul(smoothstep(8, 20, d))
-            const foam = edge.add(breakers).add(whitecaps.mul(0.5)).mul(smoothstep(0.42, 0.95, lace)).add(edge.mul(0.35)).clamp(0, 1).mul(flow.mul(0.94).oneMinus())
+            const whitecaps = smoothstep(0.17, 0.25, crest.add(n2.sub(0.5).mul(0.16)).add(0.05)).mul(smoothstep(0.5, 0.66, n1.mul(0.7).add(n2.mul(0.3)))).mul(smoothstep(8, 20, d))
+            const foam = edge.add(breakers).add(whitecaps.mul(0.5)).mul(smoothstep(0.3, 0.8, lace)).add(edge.mul(0.35)).clamp(0, 1).mul(flow.mul(0.94).oneMinus())
 
             // la playa baja suave y luego cae: el fondo de arena se ve con sus cáusticas hasta un par de metros
             const depth = smoothstep(0, 9, d).mul(d.max(0)).mul(0.11).add(smoothstep(12, 60, d).mul(9)).add(crest.mul(0.8)).max(0.01).mul(flow.mul(1.6).add(1))

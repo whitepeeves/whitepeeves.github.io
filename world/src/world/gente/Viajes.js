@@ -36,7 +36,7 @@ export class Viajes
         if(this.loops.length && port?.get && this.animals.models?.horse)
         {
             const horses = drivers.map(() => ({ x: 0, z: 9000, y: 0, led: true, hidden: true, size: 1 })); this.animals.herd('horse', horses, { distance: 115 }); const herd = this.animals.herds[this.animals.herds.length - 1].items
-            for(const [i, p] of drivers.entries()) { const name = i % 5 === 3 ? 'simon' : 'carretero', c = new Carreta({ scene: this.scene, colliders: this.colliders, trazador: this.trazador, name, model: port.get(name), horse: herd[i], pace: i % 2 ? R(1.7, 2) : R(2.3, 2.8) }); c.driver = p; c.people = [p]; p.trip = { kind: 'carro', cart: c, seat: 0 }; const v = this.loops[i % this.loops.length]; c.put(v, Math.random() * v.length); this.carts.push(c); yield }
+            for(const [i, p] of drivers.entries()) { const name = i % 5 === 3 ? 'simon' : 'carretero', c = new Carreta({ scene: this.scene, colliders: this.colliders, trazador: this.trazador, name, toldo: i % 5 === 1 || i % 5 === 2, model: port.get(name), horse: herd[i], pace: i % 2 ? R(1.7, 2) : R(2.3, 2.8) }); c.driver = p; c.people = [p]; p.trip = { kind: 'carro', cart: c, seat: 0 }; const v = this.loops[i % this.loops.length]; c.put(v, Math.random() * v.length); this.carts.push(c); yield }
         }
         // los demás, repartidos: unos en marcha por los caminos y otros en los trenes
         const rest = this.people.filter(p => !p.trip); for(const [i, p] of rest.entries()) { if(p.oficio === 'viajante' || i % 5 === 4) this.seat(p, pick(train.trains)); else if(!this.scatter(p)) this.seat(p, pick(train.trains)); if(i % 2) yield }

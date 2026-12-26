@@ -77,8 +77,8 @@ export const snowTint = (p) => mix(vec3(0.70, 0.78, 0.90), vec3(0.93, 0.95, 0.98
 const rides = (mode) => mode === 'rides' || mode === 'coach'
 // el punto en metros y en los ejes de la propia pieza, para que la nieve no se quede atrás cuando se mueve
 const carried = () => { const o = modelWorldMatrix, d = positionWorld.sub(o.element(3).xyz), axis = (i) => o.element(i).xyz.normalize(); return vec3(d.dot(axis(0)), d.dot(axis(1)), d.dot(axis(2))) }
-// el suelo lejano blanquea a la vez que el manto de cerca, que con cinco centímetros ya lo tapa todo
-export const groundDust = () => snow.dust.max(snow.depth.div(0.055).clamp(0, 1).mul(0.8))
+// el suelo lejano blanquea a la vez que el manto de cerca, que con tres centímetros ya lo tapa todo
+export const groundDust = () => snow.dust.max(snow.depth.div(0.028).clamp(0, 1).mul(0.92))
 const lies = (mode) => mode === 'body' ? snow.body : mode === 'relief' ? groundDust() : (mode === 'ground' ? groundDust() : snow.dust).max(eternalNode(positionWorld.xz, positionWorld.y).mul(0.78)) // el monte pinta la suya
 function cover(mode, double)
 {

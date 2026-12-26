@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { materialColor, normalWorld, vec3 } from 'three/tsl'
+import { Fn, float, materialColor, normalWorld, texture, vec3 } from 'three/tsl'
 import { uniform } from '../engine/Still.js'
 
 const damp = (current, target, lambda, dt) => THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt))
@@ -53,8 +53,12 @@ export class Character
             {
                 m.transparent = false
                 m.depthWrite = true
-                m.alphaTest = 0.4
                 m.side = THREE.DoubleSide
+                // el borde de cada mechón se deshilacha en vez de cortarse a tijera, y el pelo no refleja el cielo como un plástico
+                m.alphaToCoverage = true; m.alphaTest = 0.12
+                m.roughness = 0.8; m.metalness = 0.9; m.aoNode = float(0.7) // casi metal: así lo que refleja sale del color del pelo y no azul del cielo
+                m.colorNode = Fn(() => { const c = materialColor.rgb, strand = c.dot(vec3(0.3, 0.6, 0.1)); return c.mul(vec3(1.22, 1.08, 0.94)).mul(strand.mul(1.6).add(0.9)) })()
+                m.opacityNode = texture(m.map).a.mul(1.25).clamp(0, 1)
             }
             if(m.name === 'avatar_body') { m.roughness = 0.92; m.metalness = 0; m.normalScale?.set(1.25, 1.25) }
             if(m.name === 'avatar_head') { m.roughness = 0.62; m.metalness = 0 }
@@ -88,6 +92,10 @@ export class Character
         this.flat = this.legs.map(leg => leg[2].getWorldQuaternion(Q()).premultiply(this.group.getWorldQuaternion(Q()).invert()))
         this.ankle = this.legs.reduce((s, leg) => s + leg[2].getWorldPosition(A).y - this.group.position.y, 0) / 2
         this.stature = this.root.getWorldPosition(A).y - this.group.position.y // altura de la cadera de pie
+        // la cara: párpados que giran alrededor del ojo, ojos que miran y mandíbula
+        const head = this.head, back = head.getWorldQuaternion(Q()).invert(), hinge = V().set(1, 0, 0).applyQuaternion(this.group.getWorldQuaternion(Q())).applyQuaternion(back).normalize(), plumb = V().set(0, 1, 0).applyQuaternion(back).normalize()
+        const part = (name, pivot) => { const b = bone(name); return b && b.parent === head ? { b, p: b.position.clone(), q: b.quaternion.clone(), c: (pivot ? bone(pivot) ?? b : b).position.clone() } : null }
+        this.face = { hinge, plumb, lids: ['L', 'R'].map(s => part(`${s}EyeBlinkTop`, `${s}Eye`)), lower: ['L', 'R'].map(s => part(`${s}EyeBlinkBottom`, `${s}Eye`)), eyes: ['L', 'R'].map(s => part(`${s}Eye`)), brows: ['LInnerEyebrow', 'RInnerEyebrow', 'MMiddleEyebrow'].map(n => part(n)), jaw: part('MJaw'), next: 2, t: 1, yaw: 0, pitch: 0, dart: [0, 0], wait: 1 }
     }
 
     // en primera persona el cuerpo no se dibuja, pero sigue dando sombra
@@ -199,6 +207,7 @@ export class Character
         this.look.pitch = damp(this.look.pitch, clamp(state.lookPitch ?? 0, -0.45, 0.45) * rest * k, 5, dt)
         for(const [b, s] of [[this.chest, 0.14], [this.neck, 0.36], [this.head, 0.44]]) { turnBone(b, UP, this.look.yaw * s); turnBone(b, right(group), this.look.pitch * s) }
 
+        this.express(dt, state)
         if(this.afloat > 0.02) { const up = -(this.prone ?? 0) * this.afloat; turnBone(this.chest, right(group), up * 0.12); turnBone(this.neck, right(group), up * 0.42); turnBone(this.head, right(group), up * 0.4) } // la cara, fuera del agua
 
         // el tronco se echa sobre la mano que apoya
@@ -219,6 +228,22 @@ export class Character
         })
         this.head.getWorldPosition(A)
         this.eye = damp(this.eye, A.y - group.position.y + 0.12, 14, dt)
+    }
+
+    // la cara vive: parpadea, los ojos se adelantan a la cabeza y saltan de un punto a otro, y la boca se abre al recuperar el aliento
+    express(dt, state)
+    {
+        const f = this.face, set = (o, pitch, yaw = 0, lift = 0) => { if(!o) return; q1.setFromAxisAngle(f.hinge, pitch); if(yaw) q1.premultiply(q2.setFromAxisAngle(f.plumb, yaw)); o.b.position.copy(o.p).sub(o.c).applyQuaternion(q1).add(o.c).addScaledVector(f.plumb, lift); o.b.quaternion.copy(o.q).premultiply(q1) }
+        f.t += dt; if((f.next -= dt) < 0) { f.t = 0; f.next = Math.random() < 0.16 ? 0.28 : 1.8 + Math.random() * 4.2 } // de vez en cuando, dos seguidos
+        if((f.wait -= dt) < 0) { f.wait = 0.5 + Math.random() * 2.4; f.dart = [(Math.random() - 0.5) * 0.2, (Math.random() - 0.5) * 0.09]; if(Math.random() < 0.2) f.next = Math.min(f.next, 0.05) }
+        const near = Math.abs(state.lookYaw ?? 0) > 2.2 ? 0 : 1, k = state.lookFree ?? 1
+        f.yaw = damp(f.yaw, clamp(((state.lookYaw ?? 0) * near * k - this.look.yaw) * 0.8 + f.dart[0], -0.42, 0.42), 26, dt); f.pitch = damp(f.pitch, clamp(((state.lookPitch ?? 0) * near * k - this.look.pitch) * 0.8 + f.dart[1], -0.2, 0.24), 26, dt)
+        // cierra en 70 ms y abre en 130
+        const shut = f.t < 0.07 ? f.t / 0.07 : f.t < 0.2 ? 1 - (f.t - 0.07) / 0.13 : 0, effort = clamp01(this.tired * 0.6 + (state.brace ?? 0)), squint = 0.07 + effort * 0.12
+        for(const o of f.eyes) set(o, f.pitch, f.yaw)
+        for(const o of f.lids) set(o, lerp(squint + f.pitch * 0.45, 0.78, shut)); for(const o of f.lower) set(o, -shut * 0.06 - effort * 0.05)
+        for(const o of f.brows) set(o, 0, 0, (-effort * 0.003 + shut * -0.0008) * (this.unit ??= 1 / this.head.getWorldScale(A).y))
+        set(f.jaw, this.tired * (0.05 + Math.sin(this.breath ?? 0) * 0.03))
     }
 
     // cadera y pies en el sitio que dice el juego: pasar una valla, subirse a algo, auparse

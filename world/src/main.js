@@ -28,7 +28,7 @@ import { Prairie } from './world/Prairie.js'
 import { Desert } from './world/Desert.js'
 import { aridity, coldness, tunnelOf, TRAILS, PADS, sendasDelValle, loadIsland, clear } from './world/wild.js'
 import { Mountains } from './world/Mountains.js'
-import { Bosque } from './world/Bosque.js'
+import { Bosque, alcance } from './world/Bosque.js'
 import { Puentes } from './world/Puentes.js'
 import { Horizon } from './world/Horizon.js'
 import { Sea } from './world/Sea.js'
@@ -128,7 +128,7 @@ async function main()
     const scene = new THREE.Scene(); mirror.on = quality.effects
     const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 3600)
     const horizon = new THREE.Color('#e8c9a6')
-    scene.fog = new THREE.Fog(horizon, 120, 900); installAir(scene)
+    scene.fog = new THREE.Fog(horizon, 240, 1500); installAir(scene)
 
     // ── Ruido y viento: los del portfolio antiguo
     setProgress(0.15, 'Generando viento…')
@@ -431,6 +431,7 @@ async function main()
         saveQuality(q.id)
         resolution = q.scale
         applyResolution(); refreshAll()
+        alcance(q); bosque.at = null; revelado.crisp.value = q.crisp ?? 0.4
         reach.near = q.near; reach.lod = q.lod; reach.rooms = q.rooms; reach.shadow = q.reach; reach.shadows = q.shadows
         sun.castShadow = q.shadows
         if(sun.shadow.mapSize.x !== q.shadowMap)
@@ -442,7 +443,7 @@ async function main()
         grass.setSubdivisions(q.grass)
         vegetation.applyQuality(q)
         flora.applyQuality(q)
-        gente.crowd.detail = q.id === 'high' ? 2048 : 1024; gente.most = { low: 22, medium: 32, high: 44 }[q.id] ?? 32
+        gente.crowd.fino = 11 + q.lod * 0.16; gente.crowd.detail = q.textures && q.lod > 50 ? 2048 : 1024; gente.most = { low: 22, medium: 32, high: 44, ultra: 52 }[q.id] ?? 32
         ui.setQuality(q.id)
         if(cabin.lanternLight) cabin.lanternLight.visible = q.lights
     }
@@ -629,7 +630,7 @@ async function main()
         // las sombras, un fotograma sí y otro no salvo en calidad alta (la cascada lejana, uno de cada cuatro)
         if(sun.castShadow)
         {
-            tick++; const every = quality.id === 'high' ? 1 : 2, list = cascades?.lights?.length ? cascades.lights : [sun]
+            tick++; const every = quality.lod > 50 ? 1 : 2, list = cascades?.lights?.length ? cascades.lights : [sun]
             list.forEach((l, i) => { const s = l.shadow; if(!s) return; s.autoUpdate = false; if((tick + i) % (every << i) === 0 || tick < 8) s.needsUpdate = true })
         }
 

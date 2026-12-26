@@ -7,11 +7,14 @@ import { FLOWERS } from './Flora.js'
 import { billboards } from './Horizon.js'
 import { Mason, stuff } from './mason.js'
 import { cull } from './Chunks.js'
+import { uniform } from '../engine/Still.js'
 
 // El campo de las tierras nuevas. De lejos, cada árbol es su silueta; alrededor de ti se cambian por árboles de verdad con su
 // tronco macizo, y brotan matas, helechos, flores, juncos, cactus y peñas. Todo sale de una semilla por celda, así que no se
 // carga ni se guarda nada: por mucho que crezca el mapa, solo existe lo que tienes cerca.
-export const SWAP = 62, GIANT = 118 // metros a los que la silueta pasa a árbol: los normales y las secuoyas
+// metros a los que la silueta pasa a árbol (los normales y las secuoyas) y cuánto más lejos llegan matas, flores y peñas: lo manda la calidad
+export const relevo = { swap: uniform(62), giant: uniform(118), k: 1 }
+export const alcance = (q) => { relevo.swap.value = q.trees ?? 62; relevo.giant.value = (q.trees ?? 62) * 1.45 + 28; relevo.k = q.wide ?? 1 }
 const CELL = 16, STEP = 5, KINDS = ['oak', 'birch', 'cherry', 'pine'], TRUNK = { oak: 0.45, birch: 0.3, cherry: 0.36, pine: 0.3 }
 const groves = valueNoise(141), patches = valueNoise(59), V = THREE.Vector3, UP = new V(0, 1, 0)
 const seed = (i, j) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0
@@ -55,12 +58,12 @@ export class Bosque
     build(highlands, prairie, desert)
     {
         const { trees, rocks } = this.assets
-        for(const k of KINDS) { const [bark, leaf] = this.vegetation.treeMaterials[k], src = trees[k]; this.pool(k + 'T', src.trunk.geometry, bark, 300); this.pool(k + 'C', src.canopy.geometry, leaf, 130); this.pool(k + 'F', src.canopy.geometry.userData.far, leaf, 300) }
-        this.pool('mata', highlands.bush.geometry, highlands.bush.material, 300, { reach: 74 }); this.pool('matita', highlands.bush.geometry.userData.far ?? highlands.bush.geometry, highlands.bush.material, 300, { reach: 74 })
-        for(const k of ['fern', 'daisy', 'poppy', 'bluebell', 'buttercup', 'lavender', 'tuft']) this.pool(k, FLOWERS[k](), prairie.flowerSkin, k === 'fern' ? 700 : 500, { reach: 46, cast: false, sink: 0.02 })
-        prairie.reedShapes.forEach((g, i) => this.pool('junco' + i, g, prairie.reedSkin, 420, { reach: 78 }))
-        desert.sown.forEach((s, i) => s.shapes.slice(0, i ? 2 : 3).forEach((g, q) => this.pool(`seco${i}${q}`, g, s.material, i ? 160 : 60, { reach: i ? 70 : 190, sink: 0.05 })))
-        this.stones = [0, 1, 2, 3].map(k => k % rocks.length); this.stones.forEach(k => this.pool('roca' + k, rocks[k].geometry, rocks[k].material, 200, { reach: 120 }))
+        for(const k of KINDS) { const [bark, leaf] = this.vegetation.treeMaterials[k], src = trees[k]; this.pool(k + 'T', src.trunk.geometry, bark, 1100); this.pool(k + 'C', src.canopy.geometry, leaf, 240); this.pool(k + 'F', src.canopy.geometry.userData.far, leaf, 1100) }
+        this.pool('mata', highlands.bush.geometry, highlands.bush.material, 420, { reach: 74 }); this.pool('matita', highlands.bush.geometry.userData.far ?? highlands.bush.geometry, highlands.bush.material, 900, { reach: 74 })
+        for(const k of ['fern', 'daisy', 'poppy', 'bluebell', 'buttercup', 'lavender', 'tuft']) this.pool(k, FLOWERS[k](), prairie.flowerSkin, k === 'fern' ? 1700 : 1100, { reach: 46, cast: false, sink: 0.02 })
+        prairie.reedShapes.forEach((g, i) => this.pool('junco' + i, g, prairie.reedSkin, 900, { reach: 78 }))
+        desert.sown.forEach((s, i) => s.shapes.slice(0, i ? 2 : 3).forEach((g, q) => this.pool(`seco${i}${q}`, g, s.material, i ? 380 : 120, { reach: i ? 70 : 190, sink: 0.05 })))
+        this.stones = [0, 1, 2, 3].map(k => k % rocks.length); this.stones.forEach(k => this.pool('roca' + k, rocks[k].geometry, rocks[k].material, 460, { reach: 120 }))
     }
 
     // lo que hay en una celda, siempre lo mismo
@@ -111,22 +114,22 @@ export class Bosque
         const P = this.pools, M = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new V(), s = new V(), c = new THREE.Color(), solid = new Map(); for(const k in P) P[k].n = 0
         const add = (k, it, size, tall, turn, sink, t) => { const o = P[k]; if(!o || o.n >= o.cap) return; M.compose(p.set(it.x, it.y - sink, it.z), q.setFromAxisAngle(UP, turn), s.set(size, size * tall, size)); o.mesh.setMatrixAt(o.n, M); o.off.setXY(o.n, it.x, it.z); o.mesh.setColorAt(o.n, c.setRGB(t[0], t[1], t[2])); o.n++ }
         const block = (o) => { for(let i = Math.floor((o.x - o.r - 1) / 8); i <= Math.floor((o.x + o.r + 1) / 8); i++) for(let j = Math.floor((o.z - o.r - 1) / 8); j <= Math.floor((o.z + o.r + 1) / 8); j++) { const k = i * 4096 + j; (solid.get(k) ?? solid.set(k, []).get(k)).push(o) } }
-        const white = [1, 1, 1], G = GIANT + STEP + 2, near = [eye]
+        const white = [1, 1, 1], swap = relevo.swap.value, far0 = 30 + (swap - 62) * 0.3, K = relevo.k, G = Math.max(relevo.giant.value, swap) + STEP + 2
         for(let i = Math.floor((eye.x - G) / 32); i <= Math.floor((eye.x + G) / 32); i++) for(let j = Math.floor((eye.z - G) / 32); j <= Math.floor((eye.z + G) / 32); j++) for(const it of this.trees.get(i * 4096 + j) ?? [])
         {
-            const d = Math.hypot(it.x - eye.x, it.z - eye.z); if(d > (it.big ? G : SWAP + STEP + 2)) continue
+            const d = Math.hypot(it.x - eye.x, it.z - eye.z); if(d > (it.big ? G : swap + STEP + 2)) continue
             const t = it.tint ?? white, r = it.rand, tall = 0.92 + (r * 7 % 1) * 0.22, tone = [(0.82 + (r * 13 % 1) * 0.36) * t[0], (0.88 + (r * 5 % 1) * 0.2) * t[1], (0.8 + (r * 3 % 1) * 0.3) * t[2]]
-            add(it.kind + 'T', it, it.scale, tall, r * 40, 0, white); add(it.kind + (d < (it.big ? 52 : 30) && P[it.kind + 'C'].n < P[it.kind + 'C'].cap ? 'C' : 'F'), it, it.scale, tall, r * 40, 0, tone); block(it.body ??= { x: it.x, z: it.z, r: TRUNK[it.kind] * it.scale * (it.big ? 0.95 : 1) })
+            add(it.kind + 'T', it, it.scale, tall, r * 40, 0, white); add(it.kind + (d < (it.big ? 52 : far0) && P[it.kind + 'C'].n < P[it.kind + 'C'].cap ? 'C' : 'F'), it, it.scale, tall, r * 40, 0, tone); block(it.body ??= { x: it.x, z: it.z, r: TRUNK[it.kind] * it.scale * (it.big ? 0.95 : 1) })
         }
-        const F = 190 + CELL; for(let i = Math.floor((eye.x - F) / CELL); i <= Math.floor((eye.x + F) / CELL); i++) for(let j = Math.floor((eye.z - F) / CELL); j <= Math.floor((eye.z + F) / CELL); j++)
+        const F = 190 * Math.max(1, K * 0.8) + CELL; for(let i = Math.floor((eye.x - F) / CELL); i <= Math.floor((eye.x + F) / CELL); i++) for(let j = Math.floor((eye.z - F) / CELL); j <= Math.floor((eye.z + F) / CELL); j++)
         {
-            const far = Math.hypot((i + 0.5) * CELL - eye.x, (j + 0.5) * CELL - eye.z); if(far > F || (far > 132 && aridity((i + 0.5) * CELL, (j + 0.5) * CELL) < 0.5)) continue
+            const far = Math.hypot((i + 0.5) * CELL - eye.x, (j + 0.5) * CELL - eye.z); if(far > F || (far > 132 * K && aridity((i + 0.5) * CELL, (j + 0.5) * CELL) < 0.5)) continue
             const { list, solid: hard } = this.cell(i, j)
             for(const it of list)
             {
                 if(this.vetos.length && this.vetos.some(v => Math.hypot(v.x - it.x, v.z - it.z) < v.R) || this.campos?.some(h => { const dx = it.x - h.x, dz = it.z - h.z, c = Math.cos(h.r), s = Math.sin(h.r); return Math.abs(dx * c - dz * s) < h.w && Math.abs(dx * s + dz * c) < h.d })) continue
-                const o = P[it.id]; if(!o) continue; const d = Math.hypot(it.x - eye.x, it.z - eye.z), size = it.s * Math.min(1, (o.reach - d) / (o.reach * 0.22)); if(size < 0.06 * it.s) continue // en el borde nacen pequeños
-                const t = it.tint ?? white, w = 0.86 + it.tone * 0.26; add(it.id === 'mata' && d > 34 ? 'matita' : it.id, it, size, it.tall ?? 1, it.turn, o.sink * size, it.rock !== undefined || it.id.startsWith('roca') ? white : [w * t[0], (0.9 + it.tone * 0.16) * t[1], w * t[2]])
+                const o = P[it.id]; if(!o) continue; const d = Math.hypot(it.x - eye.x, it.z - eye.z), span = o.reach * K, size = it.s * Math.min(1, (span - d) / (span * 0.22)); if(size < 0.06 * it.s) continue // en el borde nacen pequeños
+                const t = it.tint ?? white, w = 0.86 + it.tone * 0.26; add(it.id === 'mata' && d > 34 * K ? 'matita' : it.id, it, size, it.tall ?? 1, it.turn, o.sink * size, it.rock !== undefined || it.id.startsWith('roca') ? white : [w * t[0], (0.9 + it.tone * 0.16) * t[1], w * t[2]])
                 if(it.rock && d < 60) block(it.body ??= this.colliders.rockOf(this.assets.rocks[+it.id.slice(4)].geometry, new THREE.Matrix4().compose(new V(it.x, it.y, it.z), new THREE.Quaternion().setFromAxisAngle(UP, it.turn), new V(it.s, it.s * it.tall, it.s))))
             }
             if(far < 70) hard.forEach(block)

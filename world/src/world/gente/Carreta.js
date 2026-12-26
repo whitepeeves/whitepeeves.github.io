@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { snowRides } from '../snowcover.js'
+import { fromLibrary } from '../materials.js'
 
 // Una carreta con su caballo y quien la lleva. El modelo (blender/build_puerto.py) viene de una pieza: aquí se le separan las ruedas, para
 // que rueden, y las varas con el tren delantero, para que gire con el caballo. La caja va detrás, a remolque del eje, como las de verdad.
@@ -38,9 +40,37 @@ function split(name, source, vacia)
     cuts.set(id, out); return out
 }
 
+// Lo que cuelga de un carromato de camino: toldo de lona sobre aros de fresno (con su panza entre aro y aro y la boca fruncida),
+// barrica de agua en el costado, cubo bajo el eje, farol en el pescante y la palanca del freno.
+let kit = null
+function avios()
+{
+    if(kit) return kit
+    const lona = fromLibrary('tela', { repeat: 5, side: THREE.DoubleSide, color: '#e2d3b0' }), palo = fromLibrary('drift', { repeat: 1.5, color: '#b08b62' }), hierro = fromLibrary('iron'), HOOPS = [-1.62, -0.98, -0.34, 0.3, 0.94], W = 0.86, LOW = 1.12, TOP = 2.3
+    const arch = (a, k = 1) => [Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), 0.62) * W * k, LOW + Math.pow(Math.max(0, Math.sin(a)), 0.78) * (TOP - LOW) * (0.35 + 0.65 * k)]
+    const U = 40, Z = 56, pos = [], st = [], ix = [], z0 = HOOPS[0] - 0.24, z1 = HOOPS.at(-1) + 0.3
+    for(let i = 0; i <= Z; i++) for(let j = 0; j <= U; j++)
+    {
+        const t = i / Z, z = z0 + (z1 - z0) * t, a = j / U * Math.PI; let sag = 0; for(let h = 0; h < HOOPS.length - 1; h++) if(z > HOOPS[h] && z < HOOPS[h + 1]) sag = Math.sin((z - HOOPS[h]) / (HOOPS[h + 1] - HOOPS[h]) * Math.PI)
+        const mouth = Math.max(0, HOOPS[0] - z) / 0.24 + Math.max(0, z - HOOPS.at(-1)) / 0.3, pucker = Math.sin(a * 23) * 0.022 * mouth + Math.sin(a * 9 + z * 5) * 0.006, [x, y] = arch(a, 1 - mouth * mouth * (z < 0 ? 0.4 : 0.16) - sag * 0.045 * Math.sin(a) + pucker)
+        pos.push(x * (1 + 0.02), y + 0.02 - sag * 0.035 * Math.sin(a), z); st.push(a * 0.42, z * 0.33)
+    }
+    for(let i = 0; i < Z; i++) for(let j = 0; j < U; j++) { const a = i * (U + 1) + j; ix.push(a, a + 1, a + U + 1, a + 1, a + U + 2, a + U + 1) }
+    const cloth = new THREE.BufferGeometry(); cloth.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cloth.setAttribute('uv', new THREE.Float32BufferAttribute(st, 2)); cloth.setIndex(ix); cloth.computeVertexNormals()
+    const tube = (pts, r, n = 20, s = 7) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), n, r, s), hoops = HOOPS.map(z => tube(Array.from({ length: 15 }, (_, i) => { const [x, y] = arch(i / 14 * Math.PI, 0.985); return [x, i % 14 ? y : 0.92, z] }), 0.016, 30))
+    const lash = [-1, 1].flatMap(s => HOOPS.map(z => tube([[s * 0.885, 1.2, z + 0.1], [s * 0.9, 1.06, z + 0.06], [s * 0.88, 0.95, z + 0.1]], 0.006, 6, 5))), hem = [-1, 1].map(s => tube([[s * 0.886, 1.13, z0 + 0.1], [s * 0.89, 1.12, -0.3], [s * 0.886, 1.13, z1 - 0.1]], 0.009, 20, 5))
+    // barrica: duelas con panza y tres aros
+    const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z), keg = at(new THREE.LatheGeometry([[0, -0.24], [0.13, -0.24], [0.158, -0.12], [0.168, 0], [0.158, 0.12], [0.13, 0.24], [0, 0.235]].map(p => new THREE.Vector2(...p)), 22), 1.04, 0.9, -0.35), rings = [-0.17, 0, 0.17].map(y => at(new THREE.TorusGeometry(0.168 - Math.abs(y) * 0.13, 0.006, 6, 26), 1.04, 0.9 + y, -0.35, Math.PI / 2)), shelf = new THREE.BoxGeometry(0.34, 0.03, 0.36).translate(1.03, 0.65, -0.35)
+    const pail = at(new THREE.CylinderGeometry(0.13, 0.1, 0.22, 20, 1, true), 0.12, 0.42, -1.72), pailIron = [0.09, -0.08].map(y => at(new THREE.TorusGeometry(0.115 + y * 0.12, 0.006, 5, 22), 0.12, 0.42 + y, -1.72, Math.PI / 2)), bail = tube([[-0.01, 0.52, -1.72], [0.12, 0.72, -1.72], [0.25, 0.52, -1.72]], 0.005, 12, 5), foot = new THREE.CircleGeometry(0.1, 18).rotateX(-Math.PI / 2).translate(0.12, 0.33, -1.72)
+    const lever = [tube([[-0.93, 0.62, 1.0], [-0.95, 1.2, 1.12], [-0.97, 1.72, 1.32]], 0.014, 12, 7), at(new THREE.SphereGeometry(0.028, 10, 8), -0.97, 1.74, 1.33)]
+    const L = [-0.66, 1.98, 1.02], lamp = [at(new THREE.CylinderGeometry(0.055, 0.065, 0.03, 14), L[0], L[1] - 0.11, L[2]), at(new THREE.ConeGeometry(0.062, 0.06, 14), L[0], L[1] + 0.1, L[2]), tube([[L[0] - 0.05, L[1] + 0.07, L[2]], [L[0], L[1] + 0.2, L[2]], [L[0] + 0.05, L[1] + 0.07, L[2]]], 0.004, 10, 5), ...[0, 1, 2, 3].map(i => at(new THREE.CylinderGeometry(0.004, 0.004, 0.18, 5), L[0] + Math.cos(i * 1.57) * 0.055, L[1], L[2] + Math.sin(i * 1.57) * 0.055))], glass = at(new THREE.CylinderGeometry(0.042, 0.05, 0.16, 14), ...L)
+    const join = (list) => mergeGeometries(list.map(g => g.index ? g.toNonIndexed() : g)), vidrio = new THREE.MeshStandardNodeMaterial({ color: '#f3dfae', roughness: 0.25, emissive: '#ffb44a', emissiveIntensity: 0.25 })
+    return kit = { toldo: [[cloth, lona], [join([...hoops]), palo], [join([...lash, ...hem]), lona]], enseres: [[join([keg, shelf, pail, foot]), palo], [join([...rings, ...pailIron, bail, ...lever]), hierro]], farol: [[join(lamp), hierro], [glass, vidrio]] }
+}
+
 export class Carreta
 {
-    constructor({ scene, colliders, trazador, name, model, horse, pace, vacia = false })
+    constructor({ scene, colliders, trazador, name, model, horse, pace, vacia = false, toldo = false })
     {
         Object.assign(this, { scene, colliders, trazador, name, horse, pace }); this.T = TYPES[name]; this.group = new THREE.Group(); this.fore = new THREE.Group(); this.fore.position.z = this.T.zf; this.group.add(this.fore); this.axles = [[], []]
         for(const { part, geo, material, at } of split(name, model, vacia))
@@ -49,6 +79,7 @@ export class Carreta
             if(k < 0) { (part === 'varas' ? this.fore : this.group).add(m); continue }
             m.position.set(at[0], at[1], at[2] - (k === 0 ? this.T.zf : 0)); (k === 0 ? this.fore : this.group).add(m); this.axles[k].push(m)
         }
+        if(name === 'carretero') for(const [g, material] of [...avios().enseres, ...(toldo ? [...avios().toldo, ...avios().farol] : [])]) { const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; this.group.add(m) }
         // riendas: de las manos a la boca del caballo, con su comba
         const [hy, hz] = this.T.hold, seat = this.T.seats[0], line = (s) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[seat.x + s * 0.13, hy, hz], [s * 0.2, 1.62, 2.5], [s * 0.2, 1.52, 3.35], [s * 0.12, 1.58, HORSE + 1.02]].map(p => new THREE.Vector3(...p))), 18, 0.009, 4); this.reins = new THREE.Group(); const hide = new THREE.MeshStandardNodeMaterial({ color: '#2a1c14', roughness: 0.7 }); for(const s of [-1, 1]) this.reins.add(new THREE.Mesh(line(s), hide)); this.group.add(this.reins)
         snowRides(this.group); this.group.visible = false; scene.add(this.group); this.box = { x: 0, z: 9000, hw: 1.02, hd: 3.2, rot: 0, h: 2.2, lid: 2.6, moving: true, off: true }; colliders.boxes.push(this.box)

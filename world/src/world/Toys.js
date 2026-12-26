@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { Fn, positionGeometry, vec3, float, mix, smoothstep, normalize, dot, max, uv, vec2, materialColor, materialRoughness } from 'three/tsl'
+import { Fn, positionGeometry, vec3, float, mix, smoothstep, normalize, max, sin, texture, uv, vec2, materialColor, materialRoughness } from 'three/tsl'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CASTLE, FIELDS, HOUSES, LAKE_JETTY, STATION, CABIN } from '../config.js'
@@ -7,6 +7,7 @@ import { AVENUE } from './avenue.js'
 import { coastZ } from './coast.js'
 import { LIGHTHOUSE } from './Lighthouse.js'
 import { fromLibrary } from './materials.js'
+import { snow } from './snowcover.js'
 import { worn, dull } from './desgaste.js'
 import { boxGeometry } from './Interiors.js'
 import { riverAt } from './river.js'
@@ -103,15 +104,16 @@ export class Toys
         const log = scaleUV(new THREE.CylinderGeometry(0.128, 0.132, 1.1, 18, 1, true), 1, 1.2), ends = mergeGeometries([-1, 1].map(e => { const c = new THREE.CircleGeometry(0.129, 18); c.rotateX(-e * Math.PI / 2); c.translate(0, e * 0.55, 0); return c }))
         const buoy = new THREE.SphereGeometry(0.23, 26, 18), paint = new THREE.MeshStandardNodeMaterial({ roughness: 0.5 }); paint.colorNode = mix(vec3(0.62, 0.05, 0.03), vec3(0.88, 0.85, 0.78), smoothstep(0.075, 0.08, positionGeometry.y.sub(0.02).abs()).oneMinus())
         const eye = new THREE.TorusGeometry(0.035, 0.01, 6, 14); eye.translate(0, 0.255, 0)
-        // balón de cuero: pentágonos negros en los doce vértices del icosaedro, y costuras
-        const ball = new THREE.IcosahedronGeometry(0.125, 5), leather = new THREE.MeshStandardNodeMaterial({ roughness: 0.45 })
-        const phi = (1 + Math.sqrt(5)) / 2, dirs = [[0, 1, phi], [0, -1, phi], [0, 1, -phi], [0, -1, -phi], [1, phi, 0], [-1, phi, 0], [1, -phi, 0], [-1, -phi, 0], [phi, 0, 1], [phi, 0, -1], [-phi, 0, 1], [-phi, 0, -1]].map(d => new THREE.Vector3(...d).normalize())
+        // balón de cuero de los de entonces: seis caras de tres tiras cosidas a mano, engrasado y gastado
+        const ball = new THREE.IcosahedronGeometry(0.125, 6), leather = new THREE.MeshStandardNodeMaterial({ roughness: 0.62 })
         leather.colorNode = Fn(() =>
         {
-            const n = normalize(positionGeometry); let first = float(-1), second = float(-1)
-            for(const d of dirs) { const c = dot(n, vec3(d.x, d.y, d.z)); second = max(second, c.min(first)); first = max(first, c) }
-            const pent = smoothstep(0.936, 0.941, first), seam = smoothstep(0.012, 0.004, first.sub(second)).max(smoothstep(0.006, 0.002, first.sub(0.9385).abs()))
-            return mix(mix(vec3(0.82, 0.8, 0.74), vec3(0.04), pent), vec3(0.12), seam.mul(0.75))
+            const n = normalize(positionGeometry), w = n.abs().toVar(), top = max(w.x, max(w.y, w.z)).toVar()
+            // en cada cara, (a lo largo, a lo ancho) de sus tiras
+            const q = w.x.equal(top).select(vec2(n.y, n.z), w.y.equal(top).select(vec2(n.z, n.x), vec2(n.x, n.y))).div(top).toVar(), side = max(q.x.abs(), q.y.abs()).oneMinus(), strip = q.y.abs().sub(0.36).abs()
+            const seam = smoothstep(0.012, 0.045, side.min(strip)), stitch = smoothstep(0.02, 0.05, strip.min(side)).mul(smoothstep(0.1, 0.07, strip.min(side))).mul(smoothstep(0.1, 0.5, sin(q.x.add(q.y.mul(0.2)).mul(46)))).mul(0.5)
+            const worn = texture(snow.noise, q.mul(0.33).add(n.xy)).r, hide = mix(vec3(0.19, 0.085, 0.035), vec3(0.36, 0.19, 0.09), worn)
+            return mix(hide.mul(mix(float(0.25), float(1), seam)), vec3(0.62, 0.5, 0.33), stitch)
         })()
         const looks = {
             crate: [[crate, plank]], barrel: [[barrel, wood], [hoops, iron]], bale: [[scaleUV(new RoundedBoxGeometry(0.92, 0.42, 0.48, 2, 0.05), 1, 0.6), straw ?? wood], [mergeGeometries([-0.2, 0.2].map(x => { const g = new THREE.BoxGeometry(0.014, 0.428, 0.488); g.translate(x, 0, 0); return g })), cut]],

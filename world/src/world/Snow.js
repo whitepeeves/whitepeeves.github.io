@@ -397,7 +397,8 @@ export class Snow
         this.filled = (this.filled ?? 0) + (w.fall * 0.0042 + Math.max(0, wind.gust * wind.force - 0.9) * 0.0022) * dt
         const depth = Math.max(w.depth, high * 0.24)
         snow.depth.value = w.depth
-        snow.dust.value = THREE.MathUtils.smoothstep(w.depth, 0, 0.16) * 0.75 + Math.min(1, w.depth / DEEP) * 0.25
+        // copas y tejados cuajan casi a la vez que el suelo: con tres dedos ya se ve blanco a lo lejos
+        snow.dust.value = Math.pow(Math.min(1, w.depth / 0.085), 0.6) * 0.82 + Math.min(1, w.depth / DEEP) * 0.18
         snow.body.value += ((this.sheltered ? 0 : Math.min(0.9, w.fall * 0.7 + w.storm * 0.4)) - snow.body.value) * (1 - Math.exp(-dt / (w.fall > 0.05 ? 16 : 7)))
         snow.plaster.value += ((w.storm > 0.5 ? 1 : 0) * Math.min(1, w.depth * 6) - snow.plaster.value) * (1 - Math.exp(-dt / (w.storm > 0.5 ? 22 : 60)))
         snow.wind.value.copy(wind.direction.value)

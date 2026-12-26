@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Fn, attribute, positionGeometry, normalGeometry, normalLocal, vec3, vec4, float, int, ivec2, mix, textureLoad, materialColor, instanceIndex, varying, uniform, smoothstep } from 'three/tsl'
 import { farGeometry } from '../lod.js'
+import { arreos, cuero } from './arreos.js'
 import { prepare, coat, strands, pelo, LAYERS, FUR_FAR } from './pelaje.js'
 
 // Malla con huesos para muchos animales a la vez: las matrices de cada hueso de cada ejemplar viajan en una textura (una fila por
@@ -9,7 +10,7 @@ const NEAR = 4
 
 export class Rebano
 {
-    constructor(scene, model, rig, capacity, { shadow = true, tone = [0.86, 1.1], dress = null } = {})
+    constructor(scene, model, rig, capacity, { shadow = true, tone = [0.86, 1.1], dress = null, tiro = false } = {})
     {
         this.rig = rig; this.capacity = capacity; this.width = rig.n * 3 + 1; this.data = new Float32Array(this.width * capacity * 4); this.name = rig.name; const fur = prepare(rig.name, model)
         this.texture = new THREE.DataTexture(this.data, this.width, capacity, THREE.RGBAFormat, THREE.FloatType); this.texture.needsUpdate = true
@@ -20,6 +21,11 @@ export class Rebano
             mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false; mesh.userData.noShelter = true; scene.add(mesh)
             return { mesh, high: geometry, low }
         })
+        if(tiro)
+        {
+            const g = model.arreos ??= arreos(model), mesh = new THREE.InstancedMesh(g, cuero(this.skin(int(instanceIndex))), capacity), one = new THREE.Matrix4(); for(let i = 0; i < capacity; i++) mesh.setMatrixAt(i, one)
+            mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false; mesh.userData.noShelter = true; scene.add(mesh); this.meshes.push({ mesh, high: g, low: g })
+        }
         this.shown = 0; this.close = 0
         // de cerca, pelo: los más próximos (hasta NEAR) se dibujan otra vez en capas
         this.shells = fur ? model.parts.map(({ geometry, source }) =>

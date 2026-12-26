@@ -86,7 +86,7 @@ export class Animals
             if(a.area) { const key = `${BIG.has(name) ? '' : name}${Math.round(a.area.x)},${Math.round(a.area.z)}`; let g = this.groups.get(key); if(!g) this.groups.set(key, g = { calm: this.rand() < 0.3 ? 1 : 0, until: this.R(20, 90), items: [], fear: 0 }); g.items.push(a); a.group = g }
             return a
         })
-        this.herds.push({ name, kind, items, distance, mesh: new Rebano(this.scene, model, model.rig, items.length, { shadow }), wing: wing ? new Rebano(this.scene, wing, wing.rig, items.length, { shadow }) : null })
+        this.herds.push({ name, kind, items, distance, mesh: new Rebano(this.scene, model, model.rig, items.length, { shadow, tiro: name === 'horse' && items.some(a => a.led) }), wing: wing ? new Rebano(this.scene, wing, wing.rig, items.length, { shadow }) : null })
     }
 
     tether(list) { if(this.models?.horse) this.herd('horse', list, { distance: 110 }); else this.waiting = list }

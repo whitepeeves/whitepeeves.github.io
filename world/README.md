@@ -57,6 +57,16 @@ El mundo mide unos 4,1 × 3 km: la isla de siempre (1,9 × 1,4 km) y, alrededor,
 - `mason.js`: taller de sillares, maderos y piedras; todo lo de un mismo material acaba en una sola malla.
 - En el desierto y el volcán no cuaja la nieve; en la costa del norte no se va nunca.
 
+## Aventura
+
+- **Tu caballo** (`Montura.js`): acercarse despacio a una manada, hablarle (E), subirse de un salto y aguantar los botes con A y D. Ya domado, E para montar, Mayúsculas para galopar, Espacio para saltar, X para silbarle y F para cepillarlo y darle de comer. La silla sale de `animales/arreos.js`. Se guarda en `vida.caballo`.
+- **Caza** (`Caza.js`): rifle (clic derecho apunta, izquierdo dispara), huellas que llevan a los ciervos, pieles para vender o para el sastre, hogueras propias (madera en la mochila) y cocina.
+- **Fieras** (`Fieras.js`): lobos de noche lejos de los pueblos; el fuego, los gritos y los tiros los echan. Osos en `OSERAS`: avisan antes de cargar.
+- **Encargos** (`Encargos.js`): cartas, medicinas con prisa, animales perdidos, mineros, carretas y pieles; salen del nombre del vecino y del día. La herencia de Casimiro va por capítulos (`capitulo`). El que está en marcha va en `vida.aventura.activo`.
+- **Sorpresas y bandidos** (`Sucesos.js`): aparecen de uno en uno, por delante y fuera de la vista. La gente de paso son `Figurantes.js`, y hablan con `charla.escena`.
+- **Secretos** (`Secretos.js`): seis tesoros con su mapa, tres animales de leyenda, un caballo único y la Mina del Diablo de noche.
+- **Pueblos que crecen** (`Crecer.js`): donde llega el Gran Ferrocarril se levantan una taberna y casas, y las tiendas pagan hasta un 40 % más.
+
 ## Interiores, trenes e Iron Bay
 
 - **Interiores**: todas las casas, granjas, talleres, molinos, adobes y casetas se visitan (191 plantas). `houses.js` dice cómo es cada planta, `Interiors.js` recorta la puerta, levanta paredes y escaleras y reparte la luz, y `amueblar.js` y `oficios.js` colocan los muebles con una receta por oficio. Una planta se amuebla la primera vez que alguien se acerca; `clearPockets` quita de en medio lo que deje un rincón encerrado.

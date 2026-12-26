@@ -75,6 +75,7 @@ import { Cuenta } from './game/Cuenta.js'
 import { Charla } from './game/Charla.js'
 import { Ropa } from './game/Ropa.js'
 import { Armario } from './game/Armario.js'
+import { Montura } from './game/Montura.js'
 import { Vida } from './game/Vida.js'
 import { Paneles } from './game/Paneles.js'
 import { Trabajos } from './world/Trabajos.js'
@@ -280,6 +281,7 @@ async function main()
     vida.onEat = (id) => trabajos.consume(id, 'cafe'); cameraRig.blocks.push(p => minas.blocks(p, player.position))
     const sound = new Sound({ shapes })
     player.sound = (kind) => sound.body(kind)
+    const montura = new Montura({ animals, player, vida, colliders, vapour, sound, ui, gente }); montura.onCuidar = () => paneles.open({ kind: 'caballo' }); montura.onNews = () => account.save(); paneles.montura = montura
     baules.onOpen = (b) => { sound.chest(); armario.find(b.da); account.save() }; armario.onChange = () => account.save()
     toys.onKnock = (kind, force) => sound.knock(kind, force)
     peones.onPico = (d) => sound.knock('metal', 0.4 / (1 + d * 0.2)); campamentos.onBeat = caminos.onBeat = talleres.onBeat = (d) => sound.knock('metal', 0.5 / (1 + d * 0.12)); talleres.onNews = () => account.save()
@@ -306,6 +308,7 @@ async function main()
             const cuadro = !player.seat && !toys.held && !player.busy ? cuadroDelante(player) : null; if(cuadro) return portfolio.open(cuadro.id)
             if(!toys.held && !player.seat && gente.near && !player.busy) { if(ui.openTalk()) charla.open(gente.near); return }
             if(!toys.held && baules.interact()) return
+            const jaco = !toys.held ? montura.action() : null; if(jaco) return jaco.run()
             const act = !toys.held && !player.seat && !player.busy ? trabajos.action(jobs) : null; if(act) return act.run()
             if(!toys.held && player.interact()) return
             toys.interact()
@@ -317,12 +320,14 @@ async function main()
         onBag: () => { if(state.mode === 'play') paneles.toggle({ kind: 'mochila' }) },
         onEat: () => { if(state.mode !== 'play' || ui.isOpen) return; const what = vida.bite(); ui.toast(what ? `${COSA[what].nombre}: mucho mejor` : 'No llevas nada de comer') },
         onLantern: () => { if(state.mode === 'play' && !ui.isOpen) { const why = minas.plant(); if(why) ui.toast(why) } },
+        onWhistle: () => { if(state.mode === 'play' && !ui.isOpen) montura.silba() },
         onCloset: () => { if(state.mode === 'play' && !player.lying) armario.toggle() },
         onSleep: () =>
         {
             if(state.mode !== 'play' || ui.isOpen) return
             if(cultivos.marca) return cultivos.deja()
             if(player.seat?.bed) return sleep()
+            const cuida = montura.action()?.otro; if(cuida) return cuida.run()
             if(trabajos.fireAt(player.position)) return rest()
             const shop = talleres.here(player.position); if(shop) { trabajos.stop(); return paneles.open({ kind: 'taller', taller: shop }) }
             const site = trabajos.siteAt(player.position); if(site) { trabajos.stop(); paneles.open({ kind: 'tajo', site }) }
@@ -382,17 +387,17 @@ async function main()
     let world = null // se cumple cuando hay casas y tren: sin ellos no hay suelo en el que dejarlo
     const placeNow = () =>
     {
-        if(state.mode !== 'play' || player.action || player.wall || !player.seat && !player.grounded && !player.swimming) return null
+        if(state.mode !== 'play' || player.action || player.wall || player.montura?.salvaje || !player.seat && !player.grounded && !player.swimming) return null
         // sentado, se guarda el hueco de delante del asiento
         const seat = player.seat && (train.follow(player.seat) ?? player.seat), k = seat ? seat.ahead ?? 0.5 : 0
-        const p = seat ? { ...(seat.exit ?? { x: seat.x + Math.sin(seat.rot) * k, z: seat.z + Math.cos(seat.rot) * k }), y: player.position.y } : player.position, c = train.aboard(player.position)
+        const p = player.montura ? { ...player.montura.junto() } : seat ? { ...(seat.exit ?? { x: seat.x + Math.sin(seat.rot) * k, z: seat.z + Math.cos(seat.rot) * k }), y: player.position.y } : player.position, c = train.aboard(player.position)
         const place = { x: p.x, y: p.y, z: p.z, giro: player.heading % (Math.PI * 2), camara: cameraRig.yaw % (Math.PI * 2) }
         if(c) { const [x, z] = train.local(c, p.x, p.z); place.tren = { linea: train.line.id, s: train.s, coche: c, x, z, giro: (player.heading - train.boxes[c].rot) % (Math.PI * 2) } }
         place.ropa = armario.data(); place.vida = vida.data(); return place
     }
     function goTo({ x, y, z, giro, camara, tren, ropa: worn, vida: how })
     {
-        armario.restore(worn); vida.restore(how); peones.sync(); if(train.ready && !train.cur.m) train.assign(player.position) // el tren que se tenía delante puede ser de una vía que en esta partida no está
+        armario.restore(worn); vida.restore(how); montura.trae(); peones.sync(); if(train.ready && !train.cur.m) train.assign(player.position) // el tren que se tenía delante puede ser de una vía que en esta partida no está
         if(minas.active) minas.reload()
         if(tren)
         {
@@ -494,7 +499,7 @@ async function main()
     const step = (label, job) => async () => { setProgress(0.55 + 0.25 * etapa++ / etapas, label); await new Promise(r => setTimeout(r, 0)); try { return await job() } catch(e) { console.warn(label, e); if(job === muebles) interiors.failed = true } }
     const muebles = () => interiors.load()
     world = step('Amueblando las casas…', muebles)().then(step('Enganchando los trenes…', () => train.load())).then(step('Levantando la ciudad…', () => city.load()))
-    const resto = world.then(step('Soltando a los animales…', () => animals.load())).then(step('Repartiendo herramientas…', async () => { await toys.load(); await trabajos.build(); await gestos(player.character) }))
+    const resto = world.then(step('Soltando a los animales…', () => animals.load().then(() => montura.prepara()))).then(step('Repartiendo herramientas…', async () => { await toys.load(); await trabajos.build(); await gestos(player.character) }))
         .then(step('Despertando a los vecinos…', async () =>
         {
             gente.prisa = true; await gente.load(); for(const [name, piece] of [['pico', 'pico'], ['azada', 'azada'], ['caña', 'cana']]) gente.tools.adopt(name, trabajos.piece(piece)); tierras.build(); peones.sync()
@@ -584,7 +589,7 @@ async function main()
             if(!ui.isOpen && !document.hidden && !fainted)
             {
                 const seat = player.seat, indoors = !!cameraRig.room || !!interiors.current
-                vida.tick(dt, trabajos.climate({ weather, hour: daylight.hour, indoors, puesto: armario.puesto }), { rest: trabajos.fireAt(player.position) ? 'fuego' : seat ? 'sentado' : null, running: input.run && player.speed > 4 })
+                vida.tick(dt, trabajos.climate({ weather, hour: daylight.hour, indoors, puesto: armario.puesto }), { rest: trabajos.fireAt(player.position) ? 'fuego' : seat ? 'sentado' : null, running: input.run && player.speed > 4 && !player.montura })
                 peones.clockTo(daylight.hour); player.weary = vida.floja
                 const warn = vida.warning(elapsed); if(warn) ui.toast(warn)
                 if(vida.salud <= 0) faint()
@@ -592,8 +597,8 @@ async function main()
             paneles.draw()
             if((saveClock += dt) > 5) { saveClock = 0; vida.save(); if(vida.unsent && elapsed - (state.mined ?? -99) > 20) { state.mined = elapsed; vida.unsent = false; account.mines(vida.works()).then(ok => { if(!ok) vida.unsent = true }) } }
             charla.update(dt)
-            const nap = player.seat?.bed && !player.lying && !player.action ? night() ? 'Dormir hasta mañana' : 'Echar la siesta' : null, job = player.seat || toys.held || player.busy ? null : trabajos.action(jobs), cuadro = player.seat || toys.held || player.busy ? null : cuadroDelante(player), rest = cuadro ? 'Ver ' + cuadro.titulo : player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : trabajos.work ? job?.label : gente.near && !player.busy ? 'Hablar' : baules.near() ? 'Abrir el baúl' : job ? job.label : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
-            const other = nap ?? (cultivos.marca ? 'Dejarlo' : trabajos.fireAt(player.position) ? 'Descansar junto al fuego' : talleres.here(player.position) ? 'Poner oficiales' : trabajos.siteAt(player.position) ? 'Contratar peones' : null)
+            const nap = player.seat?.bed && !player.lying && !player.action ? night() ? 'Dormir hasta mañana' : 'Echar la siesta' : null, jaco = toys.held || trabajos.work ? null : montura.action(), job = player.seat || toys.held || player.busy ? null : trabajos.action(jobs), cuadro = player.seat || toys.held || player.busy ? null : cuadroDelante(player), rest = cuadro ? 'Ver ' + cuadro.titulo : player.seat ? 'Levantarse' : toys.held ? 'Lanzar' : trabajos.work ? job?.label : gente.near && !player.busy ? 'Hablar' : baules.near() ? 'Abrir el baúl' : jaco ? jaco.label : job ? job.label : player.seatNear() ? 'Sentarse' : toys.reachable() ? 'Coger' : null
+            const other = nap ?? jaco?.otro?.label ?? (cultivos.marca ? 'Dejarlo' : trabajos.fireAt(player.position) ? 'Descansar junto al fuego' : talleres.here(player.position) ? 'Poner oficiales' : trabajos.siteAt(player.position) ? 'Contratar peones' : null)
             ui.showPrompt(ui.isOpen ? null : rest, ui.isOpen ? null : other)
         }
 
@@ -605,7 +610,7 @@ async function main()
         cabin.update(dt, elapsed, wind)
         village.update(dt, elapsed, wind)
         sea.update(elapsed)
-        viajes.roll(dt, player.position); animals.update(dt, elapsed, player); gente.update(dt, player)
+        viajes.roll(dt, player.position); montura.update(dt); animals.update(dt, elapsed, player); gente.update(dt, player)
         gente.hour = train.hour = city.hour = animals.hour = daylight.hour
         city.update(dt, elapsed, player)
         if(state.mode === 'welcome') train.update(dt, elapsed, player, wind)
@@ -638,7 +643,7 @@ async function main()
         sun.target.position.copy(shadowFocus)
         sound.update(dt, { player, camera, wind, train, interiors, river, night: day.night.value, paused: ui.isOpen, playing: state.mode === 'play', snow }); if(state.mode === 'play') { sound.people(dt, gente); sound.carts(dt, viajes.carts, weather.depth > 0.05) }
         camera.updateMatrixWorld(); snow.update(dt, { camera, player, focus, wind, train, animals, gente, indoors, elapsed }); vapour.update(dt, camera, wind)
-        map.update({ player, train, baules, trabajos, vida, tierras, ferro, caminos, talleres, yaw: cameraRig.yaw, night: day.night.value })
+        map.update({ player, montura, train, baules, trabajos, vida, tierras, ferro, caminos, talleres, yaw: cameraRig.yaw, night: day.night.value })
         sky.update(camera.position)
         updateChunks(camera.position); mountains.update(camera.position); bosque.update(camera.position); tunnels.update(train)
         place()
@@ -654,7 +659,7 @@ async function main()
     const place = placeVisible(scene); keepStill(renderer, scene)
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { THREE, preparado, campamentos, cultivos, ferro, caminos, talleres, clearAt: clear, bosque, puentes, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
+    window.__mundo = { THREE, montura, preparado, campamentos, cultivos, ferro, caminos, talleres, clearAt: clear, bosque, puentes, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
 }
 
 main().catch((err) =>

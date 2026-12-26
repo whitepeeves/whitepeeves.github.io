@@ -72,13 +72,13 @@ export class Animals
 
     async load() { this.models = await cargar(); this.populate(); if(this.waiting) this.tether(this.waiting) }
 
-    herd(name, list, { scale = [0.92, 1.08], shadow = true, distance = 75 } = {})
+    herd(name, list, { scale = [0.92, 1.08], shadow = true, distance = 75, silla = false } = {})
     {
         const model = this.models[name]; if(!model || !list.length) return
         const kind = KINDS[name], wing = kind.wings && this.models[kind.wings], items = list.map(it =>
         {
             const a = { size: this.R(...scale), yaw: this.R(0, 6.28), phase: 0, seed: this.rand(), speed: 0, y: 0, name, until: 0, act: 'look', w: {}, spin: 0, ...it }
-            if(kind.r > 0.5 && !a.led) { a.body = { x: a.x, z: a.z, r: kind.r }; this.colliders.circles.push(a.body) }
+            if(kind.r > 0.5 && !a.led && !a.propio) { a.body = { x: a.x, z: a.z, r: kind.r }; this.colliders.circles.push(a.body) }
             a.rig = kind.gait === 'fly' ? new Volador(model.rig, a) : name === 'cat' ? new Gato(model.rig, a) : name === 'rabbit' ? new Conejo(model.rig, a) : kind.gait === 'walk' ? new Cuadrupedo(model.rig, a) : new Ave(model.rig, a)
             if(kind.gait === 'fly') a.path = new Vuelo(a)
             if(wing) a.wings = new Volador(wing.rig, a)
@@ -86,9 +86,11 @@ export class Animals
             if(a.area) { const key = `${BIG.has(name) ? '' : name}${Math.round(a.area.x)},${Math.round(a.area.z)}`; let g = this.groups.get(key); if(!g) this.groups.set(key, g = { calm: this.rand() < 0.3 ? 1 : 0, until: this.R(20, 90), items: [], fear: 0 }); g.items.push(a); a.group = g }
             return a
         })
-        this.herds.push({ name, kind, items, distance, mesh: new Rebano(this.scene, model, model.rig, items.length, { shadow, tiro: name === 'horse' && items.some(a => a.led) }), wing: wing ? new Rebano(this.scene, wing, wing.rig, items.length, { shadow }) : null })
+        this.herds.push({ name, kind, silla, items, distance, mesh: new Rebano(this.scene, model, model.rig, items.length, { shadow, tiro: name === 'horse' && items.some(a => a.led), silla }), wing: wing ? new Rebano(this.scene, wing, wing.rig, items.length, { shadow }) : null })
     }
 
+    // el caballo del jugador (game/Montura.js): va aparte porque lleva silla
+    ensillar(a) { this.herd('horse', [a], { distance: 160, silla: true }); return this.herds[this.herds.length - 1].items[0] }
     tether(list) { if(this.models?.horse) this.herd('horse', list, { distance: 110 }); else this.waiting = list }
     populate()
     {
@@ -135,17 +137,18 @@ export class Animals
             for(const a of h.items)
             {
                 if(k.gait === 'fly') { a.path.update(dt); a.rig.w = a.path.w }
+                if(a.fuera) continue
                 const dx = a.x - eye.x, dz = a.z - eye.z, d = Math.hypot(dx, dz); if(d > h.distance + 8 && !a.fly) { a.awake = false; continue }
                 if(!a.awake) { a.awake = true; if(a.led) a.rig.reset(); else this.wake(a, k) }
-                if(a.led) { if(a.hidden) { a.awake = false; continue } a.w = LED } else if(k.gait !== 'fly') { if(a.fly) this.flight(a, k, dt, eye); else this.live(a, k, dt, elapsed, eye, d, player) }
+                if(a.led) { if(a.hidden) { a.awake = false; continue } a.w = LED } else if(a.mando) { /* lo lleva Montura */ } else if(k.gait !== 'fly') { if(a.fly) this.flight(a, k, dt, eye); else this.live(a, k, dt, elapsed, eye, d, player) }
                 if(d > h.distance) continue
                 this.ground(a, k)
-                const body = a.fly ? a.wings : a.rig; body.update(dt, a.fly ? a.fly.path.w : k.gait === 'fly' ? a.path.w : a.w); a.phase = (body.phase ?? 0) * (k.gait === 'walk' ? 6.283 : 1)
+                const body = a.fly ? a.wings : a.rig; if(a.mando !== 'montado') body.update(dt, a.fly ? a.fly.path.w : k.gait === 'fly' ? a.path.w : a.w); a.phase = (body.phase ?? 0) * (k.gait === 'walk' ? 6.283 : 1)
                 // a la espalda y lejos no se dibujan, pero siguen con lo suyo
                 if(cam && d > 26 && dx * fx + dz * fz < -d * 0.25) continue
                 nearest = Math.min(nearest, d)
                 // los pequeños andan por encima de la nieve; a los grandes les llega a las patas
-                const lift = this.snow && k.gait !== 'fly' && k.gait !== 'swim' && !a.still && !a.tied && !a.fly ? Math.max(this.snow.weather.depth * 0.16, this.snow.weather.depth - k.r * 0.7) : 0
+                const lift = this.snow && k.gait !== 'fly' && k.gait !== 'swim' && !a.still && !a.tied && !a.fly && !a.propio && !a.mando ? Math.max(this.snow.weather.depth * 0.16, this.snow.weather.depth - k.r * 0.7) : 0
                 ;(a.fly ? h.wing : h.mesh).add(body.pose, a, a.y + a.g + lift, d)
             }
             const simple = nearest > reach.lod * 0.7; h.mesh.end(simple); h.wing?.end(simple)
@@ -155,7 +158,7 @@ export class Animals
     // altura y cuesta del terreno bajo el animal: fuera de los dos valles llanos, la isla tiene relieve
     ground(a, k)
     {
-        if(a.led) return // lo lleva la carreta
+        if(a.led || a.propio || a.mando) return // lo lleva la carreta, o su dueño
         if(k.gait === 'fly' || k.gait === 'swim' || a.still || a.tied || a.fly || valley(a.x, a.z)) { a.g = a.gx = a.gz = 0; return }
         const e = Math.max(0.3, k.r); a.g = Math.max(sample(a.x, a.z), -0.3)
         a.gx = clamp((sample(a.x + e, a.z) - sample(a.x - e, a.z)) / (2 * e), -0.6, 0.6); a.gz = clamp((sample(a.x, a.z + e) - sample(a.x, a.z - e)) / (2 * e), -0.6, 0.6)
@@ -199,10 +202,10 @@ export class Animals
         if(a.still) { if(a.until <= 0) this.choose(a); if(d < 5 && a.act === 'look') see(); else w.lookYaw = w.lookPitch = undefined; return }
 
         // ── miedo: primero levanta la cabeza y mira, luego se aparta, y si corres hacia él, huye; los demás se contagian
-        const moving = player.speed > 0.3, fast = player.speed > 3, shy = k.shy * (fast ? 1.25 : 0.75), g = a.group
+        const moving = player.speed > 0.3, fast = player.speed > 3, shy = k.shy * (fast ? 1.25 : 0.75) * (a.propio ? 0 : 1 - (a.fe ?? 0) * (fast ? 0.2 : 0.95)), g = a.group
         if(k.shy && moving && d < shy && a.act !== 'flee') { this.scare(a, k); if(g) g.fear = Math.max(g.fear, 1.2) }
         else if(g?.fear > 0 && a.act !== 'flee' && k.shy > 3 && d < shy * 2.6 && Math.random() < dt * 5) this.scare(a, k)
-        else if(k.shy > 1 && moving && d < k.shy * 1.7 + 2 && !/flee|alert|lie|nap|nest/.test(a.act) && Math.random() < dt * 2.5) { this.choose(a, 'alert'); a.w = { alert: 1, neck: -0.12 }; a.until = 2.5 + Math.random() * 3 }
+        else if(k.shy > 1 && !a.propio && !(a.fe > 0.5) && moving && d < k.shy * 1.7 + 2 && !/flee|alert|lie|nap|nest/.test(a.act) && Math.random() < dt * 2.5) { this.choose(a, 'alert'); a.w = { alert: 1, neck: -0.12 }; a.until = 2.5 + Math.random() * 3 }
         if(a.fly) return
 
         if(a.name === 'dog') this.dog(a, k, dt, d, toYou, eye, player)

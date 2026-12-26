@@ -46,12 +46,12 @@ export class Player
         this.character.group.rotation.y = this.heading
     }
 
-    get riding() { return !!this.seat }
-    get busy() { return !!(this.action || this.wall || this.seat) }
+    get riding() { return !!(this.seat || this.montura) }
+    get busy() { return !!(this.action || this.wall || this.seat || this.montura) }
 
     teleport(x, z, heading = Math.PI, y = 0)
     {
-        this.swimming = null; if(this.lying) this.onRise?.(); this.action = this.seat = this.wall = this.lying = null
+        this.montura?.suelta(); this.montura = null; this.swimming = null; if(this.lying) this.onRise?.(); this.action = this.seat = this.wall = this.lying = null
         this.position.set(x, this.groundAt(x, z, y + 0.6), z)
         this.velocity.set(0, 0, 0)
         this.heading = heading
@@ -457,7 +457,8 @@ export class Player
         this.aboard = this.train?.aboard(this.position) || (this.city?.tram?.aboard(this.position) ? 99 : 0)
         const before = this.speed
 
-        if(this.seat)
+        if(this.montura) this.montura.lleva(dt, input, wish, state)
+        else if(this.seat)
         {
             const s = this.train?.follow?.(this.seat) ?? this.seat
             this.seated += dt
@@ -485,7 +486,7 @@ export class Player
         const hang = this.wall ? 1 : this.action?.kind === 'mantle' ? 1 - smooth(this.action.hang + 0.25, this.action.hang + 0.55, this.action.t) : 0; state.cling = hang * smooth(0.04, 0.26, (this.wall ?? this.action)?.t ?? 0)
         if(hang > 0) { const p = this.position, w = this.wall ?? this.action, c = Math.cos(w.yaw), n = Math.sin(w.yaw), C = this.colliders; state.wall = (side, y) => { const x = p.x + c * side, z = p.z - n * side; for(let d = 0; d < 0.95; d += 0.04) if(C.column(x + n * d, z + c * d) > y) return d; return null } }
         state.accel = this.grounded && !this.action ? (this.rate = damp(this.rate ?? 0, clamp((this.speed - before) / Math.max(dt, 1e-3), -14, 12), 9, dt)) : 0
-        if(!this.lying && (state.sitting || state.stepping || (this.grounded && !this.action)))
+        if(!this.lying && !this.montura && (state.sitting || state.stepping || (this.grounded && !this.action)))
         {
             const y = this.position.y, base = state.sitting ? (this.seat?.y ?? this.position.y + SEAT) - 0.05 : y
             state.floor = (x, z) => Math.max(this.terrain(x, z, base), this.colliders.support(x, z, state.sitting ? base - 0.2 : y + 0.55, state.sitting ? 0.02 : -0.035))

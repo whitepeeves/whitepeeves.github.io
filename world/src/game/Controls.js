@@ -1,7 +1,7 @@
 // Entrada: teclado (WASD y flechas), ratón (arrastrar o bloqueo de puntero) y táctil (joystick + arrastre).
 export class Controls
 {
-    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap, onWeather, onCloset, onSleep, onBag, onEat, onLantern })
+    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap, onWeather, onCloset, onSleep, onBag, onEat, onLantern, onWhistle })
     {
         this.canvas = canvas
         this.cameraRig = cameraRig
@@ -31,6 +31,7 @@ export class Controls
             else if(e.code === 'KeyQ') onEat?.()
             else if(e.code === 'KeyG') onLantern?.()
             else if(e.code === 'KeyF') onSleep?.()
+            else if(e.code === 'KeyX') onWhistle?.()
             else if(e.code === 'KeyN') onSound?.()
             else if(e.code === 'KeyT') onTime?.()
             else if(e.code === 'KeyH') onWeather?.()
@@ -69,7 +70,7 @@ export class Controls
             cameraRig.zoom(Math.sign(e.deltaY) * 0.7)
         }, { passive: false })
 
-        this.setupTouch(onInteract, onSleep, onMap, onBag)
+        this.setupTouch(onInteract, onSleep, onMap, onBag, onWhistle)
     }
 
     releasePointer()
@@ -78,7 +79,7 @@ export class Controls
         if(document.pointerLockElement) document.exitPointerLock?.()
     }
 
-    setupTouch(onInteract, onSleep, onMap, onBag)
+    setupTouch(onInteract, onSleep, onMap, onBag, onWhistle)
     {
         const root = document.getElementById('touch-ui')
         if(!root) return
@@ -144,6 +145,7 @@ export class Controls
             e.currentTarget.classList.toggle('on', t.run)
         })
         root.querySelector('[data-action="map"]')?.addEventListener('click', () => onMap?.())
+        root.querySelector('[data-action="silbar"]')?.addEventListener('click', () => onWhistle?.())
         root.querySelector('[data-action="bag"]')?.addEventListener('click', () => onBag?.())
         root.querySelector('[data-action="view"]')?.addEventListener('pointerdown', () => this.cameraRig.toggle())
         root.querySelector('[data-action="interact"]')?.addEventListener('pointerdown', () => onInteract?.())

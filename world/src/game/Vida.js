@@ -86,6 +86,7 @@ export class Vida
         this.dinero = 20; this.salud = 100; this.comida = 80; this.energia = 100; this.frio = 0; this.calor = 0
         this.bolsa = { pan: 2, farol: 1 }; this.peones = []; this.campos = {}; this.aviso = {}; this.minas = {}; this.faroles = {}
         this.tramos = {}; this.acopio = Object.fromEntries(ALMACEN.map(k => [k, 0])); this.caminos = {}; this.obras = []; this.talleres = {}; this.oficiales = {}; this.porte = false; this.huertas = []; this.despensa = {}; this.rancho = false; animo.k = 0; this.envio = false // el Gran Ferrocarril (world/Ferrocarril.js): obra de cada tramo, almacén, y si los peones mandan allí lo que sacan
+        this.caballo = null // el tuyo: { n: nombre, seed, size, fe: confianza, li: limpio, ha: comido, x, z, yaw } (game/Montura.js)
         this.parcelas = {}; this.fincas = {}; this.arcon = {} // { parcela: [modelo (−1, solo tierra), colores, obra 0..1, albañiles, alquilada] }, { campo: cosecha lista }
     }
     data()
@@ -94,7 +95,7 @@ export class Vida
         return { d: r(this.dinero), s: r(this.salud), h: r(this.comida), e: r(this.energia), f: r(this.frio), c: r(this.calor), bolsa: { ...this.bolsa }, peones: [], tajos: this.peones.reduce((o, k) => { o[k] = (o[k] ?? 0) + 1; return o }, {}), campos: Object.fromEntries(Object.entries(this.campos).map(([k, v]) => [k, Math.round(v * 100) / 100])),
             parcelas: Object.fromEntries(Object.entries(this.parcelas).map(([k, p]) => [k, p.map((v, i) => i === 2 ? Math.round(v * 1e4) / 1e4 : v)])), fincas: Object.fromEntries(Object.entries(this.fincas).map(([k, v]) => [k, Math.round(v * 10) / 10])), arcon: { ...this.arcon },
             tramos: Object.fromEntries(Object.entries(this.tramos).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1], p[2], p[3]]])), acopio: Object.fromEntries(Object.entries(this.acopio).map(([k, v]) => [k, Math.round(v * 100) / 100])), envio: this.envio ? 1 : 0, porte: this.porte ? 1 : 0, rancho: this.rancho ? 1 : 0, animo: Math.round(animo.k * 100) / 100, despensa: { ...this.despensa }, huertas: this.huertas.map(h => [h.x, h.z, Math.round(h.r * 1e3) / 1e3, h.w, h.d, Object.keys(CULTIVOS).indexOf(h.c), h.f, Math.round(h.p * 1e4) / 1e4, h.n, h.v, h.e]),
-            caminos: Object.fromEntries(Object.entries(this.caminos).filter(([, l]) => l.some(v => v)).map(([k, l]) => [k, escribe(l)])), obras: this.obras.map(o => [o.k, o.i, Math.round(o.p * 100) / 100, o.to, o.dir > 0 ? 1 : 0, o.n, o.f]), talleres: Object.fromEntries(Object.entries(this.talleres).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1]]])), oficiales: { ...this.oficiales } }
+            caminos: Object.fromEntries(Object.entries(this.caminos).filter(([, l]) => l.some(v => v)).map(([k, l]) => [k, escribe(l)])), obras: this.obras.map(o => [o.k, o.i, Math.round(o.p * 100) / 100, o.to, o.dir > 0 ? 1 : 0, o.n, o.f]), talleres: Object.fromEntries(Object.entries(this.talleres).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1]]])), oficiales: { ...this.oficiales }, ...(this.caballo ? { caballo: ['n', 'seed', 'size', 'fe', 'li', 'ha', 'x', 'z', 'yaw'].map(k => Math.round(this.caballo[k] * 1000) / 1000) } : {}) }
     }
     restore(d)
     {
@@ -117,6 +118,7 @@ export class Vida
         if(Array.isArray(d.obras)) this.obras = d.obras.filter(o => Array.isArray(o) && (o.length === 6 || o.length === 7) && o.every(Number.isFinite) && o[3] > (this.caminos[RUTAS[o[0]]?.id]?.[o[1]] ?? 0) && RUTAS[o[0]] && o[1] >= 0 && o[1] < RUTAS[o[0]].trozos && (this.caminos[RUTAS[o[0]].id]?.[o[1]] ?? 0) < 3).map(([k, i, p, to, dir, n, f = 0]) => ({ f: clamp(f | 0, 0, FAENAS[clamp(to | 0, 1, 3)].length - 1), k, i: i | 0, p: clamp(p, 0, 9), to: clamp(to | 0, 1, 3), dir: dir ? 1 : -1, n: clamp(n | 0, 0, TOPE) }))
         if(d.talleres) { this.talleres = {}; for(const [k, p] of Object.entries(d.talleres)) if(TALLER[k] && Array.isArray(p)) this.talleres[k] = [clamp(+p[0] || 0, 0, 1), clamp(p[1] | 0, 0, TOPE)] }
         if(d.oficiales) { this.oficiales = {}; for(const [k, n] of Object.entries(d.oficiales)) if(RECETA[k] && n > 0) this.oficiales[k] = clamp(n | 0, 0, TOPE) }
+        if(Array.isArray(d.caballo) && d.caballo.length === 9 && d.caballo.every(Number.isFinite)) { const [n, seed, size, fe, li, ha, x, z, yaw] = d.caballo; this.caballo = { n: clamp(n | 0, 0, 19), seed: clamp(seed, 0, 1), size: clamp(size, 0.8, 1.2), fe: clamp(fe), li: clamp(li), ha: clamp(ha), x, z, yaw } } else if(d.d !== undefined) this.caballo = null
         this.changed?.()
     }
     // lo excavado va aparte: ocupa más y cambia menos

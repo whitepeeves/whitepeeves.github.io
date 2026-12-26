@@ -1,6 +1,8 @@
 // Lo que se ve de la vida: barras y dinero arriba a la izquierda, y las ventanas de mochila, tienda y capataz.
 import { COSA, COMIDA, UTIL, APEROS, GENERO, ICONOS, AGUANTE, PRECIO_ROPA, JORNAL, TURNO, COSTE_CAMPO, TOPE, CASAS, ALMACEN, CRUDO, PRECIO, RECETA, rinde, ARCON, CULTIVOS, TAMANOS, FAENA_CAMPO, cosechaDe, precioFinca, granero, lejos, rumbo } from './Vida.js'
 import { MODELOS, TONES } from '../world/gente/obra.js'
+import { NOMBRES, LAZO, lazo, PIENSO } from './Montura.js'
+import { capaDe } from '../world/animales/Rebano.js'
 import { CROP } from '../world/Trabajos.js'
 import { PRENDAS } from './ropero.js'
 import { TRAMOS, ESTACIONES, PERMISO, BILLETES, pedido, DESTAJO } from '../world/gran.js'
@@ -65,11 +67,24 @@ export class Paneles
     }
     tabs(list, now, set) { const n = el('nav', 'pestanas'); for(const [id, label] of list) { const b = el('button', id === now ? 'on' : '', label); b.type = 'button'; b.addEventListener('click', () => { set(id); this.render() }); n.append(b) } this.body.append(n) }
 
+    // ── tu caballo: cómo está y qué hacer con él
+    caballo()
+    {
+        const v = this.vida, c = v.caballo, M = this.montura; if(!c) { this.title.textContent = 'Caballo'; return this.note('No tienes caballo. Acércate despacio a una manada, háblale con E hasta que se fíe y salta a su lomo.') }
+        const a = M.mio, p = M.player.position, near = Math.hypot(a.x - p.x, a.z - p.z) < 3.2 && !M.player.montura, act = (fn) => () => { setTimeout(() => this.close(), 0); return fn() }; this.title.textContent = M.nombre
+        this.row(`${LAZO[lazo(c.fe)][1]}`, `Un ${capaDe(c.seed)} que corre a ${Math.round(M.tope(a) * 3.6)} km/h. ${near ? 'Está a tu lado' : `Está a ${this.way(a.x, a.z)}. Con X lo llamas`}`, ['Otro nombre', () => { c.n = (c.n + 1) % NOMBRES.length }])
+        this.bar('Confianza', c.fe / 100, Math.round(c.fe) + ' %'); this.bar('Limpio', c.li / 100, Math.round(c.li) + ' %'); this.bar('Comido', c.ha / 100, Math.round(c.ha) + ' %')
+        if(near) { this.head('Cuidarlo'); this.row('Cepillarlo', 'Limpio luce más y se fía antes de ti', ['Cepillar', act(() => M.cepilla())]); this.row('Una caricia', 'Lo tranquiliza', ['Acariciar', act(() => M.caricia())]) }
+        const food = Object.keys(PIENSO).filter(id => v.bolsa[id]); if(near) { if(food.length) for(const id of food) this.row(`${COSA[id].nombre} (llevas ${v.bolsa[id]})`, id === 'manzana' ? 'Lo que más le gusta' : 'Se lo come de tu mano', id, ['Darle una', () => M.come(id)]); else this.note('No llevas nada que le guste: manzanas, hortalizas, maíz o trigo.') }
+        if(near) this.row('Dejarlo libre', 'Vuelve al monte y no regresa', [this.suelto ? '¿Seguro? Soltar' : 'Soltar', () => { if(!this.suelto) { this.suelto = true; return } this.suelto = false; setTimeout(() => this.close(), 0); M.libera() }])
+        this.note('Montado: Mayúsculas para galopar y Espacio para saltar. Las vallas las salta solo si va con carrerilla.')
+    }
+
     // ── mochila: el inventario, los aperos y la gente que trabaja para ti
     mochila()
     {
         const v = this.vida; this.title.textContent = 'Mochila'
-        this.tabs([['cosas', 'Inventario'], ['aperos', 'Aperos'], ['gente', 'Tu gente'], ['tierras', 'Propiedades'], ['obras_', 'Obras'], ['minas', 'Minas']], this.page, p => { if(p === 'obras_') this.view = { kind: 'obras' }; else this.page = p }); if(this.page === 'tierras') this.tierras_(v); else this[this.page](v)
+        this.tabs([['cosas', 'Inventario'], ['aperos', 'Aperos'], ['gente', 'Tu gente'], ['tierras', 'Propiedades'], ['obras_', 'Obras'], ['minas', 'Minas'], ['caballo', 'Caballo']], this.page, p => { if(p === 'obras_') this.view = { kind: 'obras' }; else this.page = p }); if(this.page === 'tierras') this.tierras_(v); else this[this.page](v)
     }
     cosas(v)
     {

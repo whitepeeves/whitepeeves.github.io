@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { Fn, attribute, positionGeometry, normalGeometry, normalLocal, vec3, vec4, float, int, ivec2, mix, textureLoad, materialColor, instanceIndex, varying, uniform, smoothstep } from 'three/tsl'
+import { Fn, attribute, positionGeometry, normalGeometry, normalLocal, vec3, vec4, float, int, ivec2, mix, textureLoad, materialColor, instanceIndex, varying, uniform, smoothstep, step } from 'three/tsl'
 import { farGeometry } from '../lod.js'
 import { arreos, cuero } from './arreos.js'
 import { prepare, coat, strands, pelo, LAYERS, FUR_FAR } from './pelaje.js'
@@ -8,9 +8,19 @@ import { prepare, coat, strands, pelo, LAYERS, FUR_FAR } from './pelaje.js'
 // animal) y la tarjeta gráfica deforma la piel. Así un rebaño entero sigue siendo un solo dibujo, y cada vaca va a lo suyo.
 const NEAR = 4
 
+// capas de caballo según el ejemplar: castaño, negro, tordo y palomino. De la textura se guarda el claroscuro
+export const CAPAS = [[0, 'castaño'], [0.4, 'negro'], [0.6, 'tordo'], [0.8, 'palomino']]
+export const capaDe = (seed) => CAPAS.reduce((n, [k, name]) => seed >= k ? name : n, '')
+const capa = (name, seed, base, map) =>
+{
+    if(name !== 'horse') return base
+    const c = base.rgb, l = c.dot(vec3(0.3, 0.59, 0.11)), is = (a, b) => step(a, seed).mul(step(seed, b))
+    return vec4(mix(mix(mix(c, vec3(0.92, 0.95, 1.08).mul(l.mul(0.26)), is(0.4, 0.5999)), vec3(1, 0.99, 0.96).mul(l.mul(1.5).add(0.12)), is(0.6, 0.7999)), vec3(1.55, 1.02, 0.5).mul(l.mul(1.75).add(0.02)), is(0.8, 1)), map ? base.a : 1)
+}
+
 export class Rebano
 {
-    constructor(scene, model, rig, capacity, { shadow = true, tone = [0.86, 1.1], dress = null, tiro = false } = {})
+    constructor(scene, model, rig, capacity, { shadow = true, tone = [0.86, 1.1], dress = null, tiro = false, silla = false } = {})
     {
         this.rig = rig; this.capacity = capacity; this.width = rig.n * 3 + 1; this.data = new Float32Array(this.width * capacity * 4); this.name = rig.name; const fur = prepare(rig.name, model)
         this.texture = new THREE.DataTexture(this.data, this.width, capacity, THREE.RGBAFormat, THREE.FloatType); this.texture.needsUpdate = true
@@ -21,9 +31,9 @@ export class Rebano
             mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false; mesh.userData.noShelter = true; scene.add(mesh)
             return { mesh, high: geometry, low }
         })
-        if(tiro)
+        if(tiro || silla)
         {
-            const g = model.arreos ??= arreos(model), mesh = new THREE.InstancedMesh(g, cuero(this.skin(int(instanceIndex))), capacity), one = new THREE.Matrix4(); for(let i = 0; i < capacity; i++) mesh.setMatrixAt(i, one)
+            const g = silla ? model.silla ??= arreos(model, true) : model.arreos ??= arreos(model), mesh = new THREE.InstancedMesh(g, cuero(this.skin(int(instanceIndex))), capacity), one = new THREE.Matrix4(); for(let i = 0; i < capacity; i++) mesh.setMatrixAt(i, one)
             mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false; mesh.userData.noShelter = true; scene.add(mesh); this.meshes.push({ mesh, high: g, low: g })
         }
         this.shown = 0; this.close = 0
@@ -56,7 +66,7 @@ export class Rebano
         m.userData.live = true; m.map = source.map; m.color.copy(source.color)
         const hv = float(int(instanceIndex).div(int(NEAR))).add(1).div(LAYERS)
         m.positionNode = this.skin(row, hv.mul(len).mul(info.z), vec3(0, -0.45, -0.5).mul(len).mul(hv).mul(hv).mul(info.z))
-        const seed = varying(textureLoad(this.texture, ivec2(last, row), int(0)).x), base = coat(this.name, this.rig, m) ?? materialColor
+        const seed = varying(textureLoad(this.texture, ivec2(last, row), int(0)).x), base = capa(this.name, seed, coat(this.name, this.rig, m) ?? materialColor, source.map)
         m.colorNode = vec4(base.rgb.mul(mix(float(tone[0]), float(tone[1]), seed)).mul(s.shade), s.alpha); m.roughnessNode = float(0.95); m.alphaTest = 0.45; m.userData.snow = geometry.attributes.uv ? 'body' : false
         return m
     }
@@ -69,7 +79,7 @@ export class Rebano
         if(source.alphaTest || source.transparent) { m.alphaTest = 0.4; m.side = THREE.DoubleSide }
         const bones = this.texture, row = int(instanceIndex), at = (x) => textureLoad(bones, ivec2(x, row), int(0)); m.positionNode = this.skin(row)
         const seed = varying(at(int(this.rig.n * 3)).x)
-        m.colorNode = dress ? dress(m, seed) : (coat(this.name, this.rig, m) ?? materialColor).mul(mix(float(tone[0]), float(tone[1]), seed)) // pelaje algo distinto en cada ejemplar
+        m.colorNode = dress ? dress(m, seed) : capa(this.name, seed, coat(this.name, this.rig, m) ?? materialColor, source.map).mul(mix(float(tone[0]), float(tone[1]), seed)) // pelaje algo distinto en cada ejemplar
         return m
     }
 

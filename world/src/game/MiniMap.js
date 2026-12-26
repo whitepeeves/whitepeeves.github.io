@@ -144,13 +144,14 @@ export class MiniMap
     }
 
     // el marcador de cada cosa que se mueve
-    marks(g, scale, turn, { noPlayer, player, train, baules, trabajos, vida, tierras, ferro, caminos, talleres })
+    marks(g, scale, turn, { noPlayer, player, montura, train, baules, trabajos, vida, tierras, ferro, caminos, talleres })
     {
         const dot = (x, z, r, fill, ring = '#2b2118') => { g.beginPath(); g.arc((x - X0) * K * scale, (z - Z0) * K * scale, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = ring; g.stroke() }
         // baúles: los abiertos quedan apuntados; los cerrados solo se adivinan de cerca
         for(const b of baules?.list ?? []) if(b.done) dot(b.x, b.z, 3, '#d9a63c'); else if(Math.hypot(b.x - player.position.x, b.z - player.position.z) < 130) { dot(b.x, b.z, 6.5, '#ffe08a', '#7a4a12'); g.save(); g.translate((b.x - X0) * K * scale, (b.z - Z0) * K * scale); g.rotate(-turn); g.fillStyle = '#7a4a12'; g.font = '800 10px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 0, 0.5); g.restore() }
         for(const s of trabajos?.sites ?? []) { if(s.tipo === 'mina') dot(s.x, s.z, 4.5, '#f0c030', '#5a3d00'); else if(s.tipo === 'tala') dot(s.x, s.z, 3.6, '#8a5a2c', '#f3ead2'); if(vida?.peones.includes(s.id)) dot(s.x, s.z, 3, '#3f8f4a', '#fff8e6') }
         const tag = (x, z, fill) => { const a = (x - X0) * K * scale, b = (z - Z0) * K * scale; g.save(); g.translate(a, b); g.rotate(-turn); g.beginPath(); g.moveTo(-5, 4.5); g.lineTo(-5, -0.5); g.lineTo(0, -5.5); g.lineTo(5, -0.5); g.lineTo(5, 4.5); g.closePath(); g.fillStyle = fill; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#fff8e6'; g.stroke(); g.restore() }
+        const c = montura?.vida.caballo, jaco = montura?.mio; if(c && jaco && !jaco.fuera && !player.montura) dot(jaco.x, jaco.z, 5, '#8a4a22', '#ffe9b0')
         for(const l of tierras?.lots ?? []) tag(l.x, l.z, vida.parcelas[l.id] ? '#3f8f4a' : '#2f78c4')
         for(const h of vida?.huertas ?? []) dot(h.x, h.z, 4, h.f === 4 ? '#e0b040' : '#6aa84a', '#fff8e6')
         for(const s of trabajos?.sites ?? []) if(vida?.fincas[s.id] !== undefined) dot(s.x, s.z, 5, '#3f8f4a', '#fff8e6')

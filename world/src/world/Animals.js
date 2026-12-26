@@ -27,6 +27,8 @@ const KINDS = {
     stag:      { gait: 'walk', arc: 1.15, speed: 0.8, run: 7.5, shy: 13, r: 0.6, turn: 1.8 },
     doe:       { gait: 'walk', arc: 1, speed: 0.8, run: 7.5, shy: 13, r: 0.5, turn: 2 },
     dog:       { gait: 'walk', arc: 0.45, speed: 1.1, run: 5.2, shy: 0, r: 0.35, turn: 3.4 },
+    wolf:      { gait: 'walk', arc: 0.7, speed: 1.2, run: 7.5, shy: 0, r: 0.4, turn: 3 },
+    bear:      { gait: 'walk', arc: 1, speed: 1, run: 7, shy: 0, r: 0.7, turn: 1.6 },
     rabbit:    { gait: 'hop', arc: 0.3, speed: 0.7, run: 4.6, shy: 6, r: 0.2, turn: 5 },
     hen:       { gait: 'bird', arc: 0.16, speed: 0.36, run: 1.9, shy: 1.6, r: 0.18, turn: 4 },
     rooster:   { gait: 'bird', arc: 0.18, speed: 0.36, run: 1.9, shy: 1.4, r: 0.2, turn: 4 },
@@ -50,7 +52,7 @@ const HABITS = {
     duck: [['look', 3, 4, 3, 8], ['walk', 5, 1, 5, 11], ['peck', 3, 1, 2, 6], ['tip', 2.6, 0.5, 2.4, 5], ['preen', 2, 3, 4, 10], ['wiggle', 0.8, 0.4, 0.8, 1.4], ['onefoot', 0.3, 5, 12, 35]],
     cat: [['look', 5, 2, 5, 14], ['wash', 3, 1, 5, 12], ['nap', 2.5, 8, 20, 70]],
 }
-HABITS.cow_black = HABITS.bull = HABITS.cow; HABITS.stag = HABITS.doe = HABITS.deer
+HABITS.cow_black = HABITS.bull = HABITS.cow; HABITS.stag = HABITS.doe = HABITS.deer; HABITS.wolf = [['sniff', 5, 2, 4, 10], ['walk', 5, 2, 6, 12], ['look', 3, 2, 2, 6]]; HABITS.bear = [['graze', 7, 3, 8, 20], ['walk', 4, 2, 6, 12], ['look', 2, 2, 2, 6]]
 // lo que cada actividad le pide al cuerpo
 const DO = {
     graze: { graze: 1 }, sniff: { graze: 1, sniff: 1 }, look: {}, walk: {}, chew: { chew: 1 }, doze: { rest: 1, drowsy: 1, neck: 0.3 }, lie: { lie: 1, chew: 1 }, nap: { lie: 1, flat: 1, sleep: 1 }, bask: { lie: 1, belly: 1, wag: 0.35 }, roll: { lie: 1, belly: 1 }, lick: { groom: 1 }, paw: { paw: 1, neck: 0.35 }, sit: { sit: 1, pant: 0.6 }, scratch: { sit: 1, scratch: 1 },

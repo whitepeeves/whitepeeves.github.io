@@ -12,6 +12,7 @@ const PELO = {
     rabbit: { body: 0.011, neck: 0.013, legs: 0.006, face: 0.005, dens: 420 }, sheep: { body: 0.03, neck: 0.024, legs: 0.003, face: 0.003, dens: 130, rizo: 1 },
     goat: { body: 0.02, neck: 0.024, legs: 0.006, face: 0.005, dens: 230 }, cow: { body: 0.008, neck: 0.012, legs: 0.005, face: 0.006, dens: 260 },
     cow_black: { body: 0.008, neck: 0.012, legs: 0.005, face: 0.006, dens: 260 }, bull: { body: 0.01, neck: 0.024, legs: 0.006, face: 0.014, dens: 240 },
+    wolf: { body: 0.024, neck: 0.036, legs: 0.007, face: 0.007, dens: 250 }, bear: { body: 0.034, neck: 0.038, legs: 0.016, face: 0.008, dens: 190 },
     dog: { body: 0.009, neck: 0.013, legs: 0.006, face: 0.004, dens: 330 }, cat: { body: 0.009, neck: 0.011, legs: 0.005, face: 0.004, dens: 420 },
 }
 export const LAYERS = 11, FUR_FAR = 9.5
@@ -73,7 +74,7 @@ function addEyes(g, rig, y, z, r)
 
 export function prepare(name, model)
 {
-    const fur = PELO[name], rig = model.rig, J = rig.joints; if(!fur) return null; J.size = model.box.max.z - model.box.min.z; J._hoof = name === 'stag' || name === 'doe' ? 0.075 : name === 'rabbit' || name === 'cat' || name === 'dog' ? 0 : 0.05
+    const fur = PELO[name], rig = model.rig, J = rig.joints; if(!fur) return null; J.size = model.box.max.z - model.box.min.z; J._hoof = name === 'stag' || name === 'doe' ? 0.075 : name === 'rabbit' || /^(cat|dog|wolf|bear)$/.test(name) ? 0 : 0.05
     if(name === 'doe') { drop(model.parts[0].geometry, b => b.max.y > 1.8); model.parts[0].geometry = addEyes(model.parts[0].geometry, rig, 1.445, 0.615, 0.019) }
     for(const p of model.parts) if(!p.geometry.attributes.zonas) zones(p.geometry, rig, name, fur)
     return fur

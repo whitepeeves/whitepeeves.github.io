@@ -1,7 +1,7 @@
 // Entrada: teclado (WASD y flechas), ratón (arrastrar o bloqueo de puntero) y táctil (joystick + arrastre).
 export class Controls
 {
-    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap, onWeather, onCloset, onSleep, onBag, onEat, onLantern, onWhistle })
+    constructor({ canvas, cameraRig, onInteract, onMenu, onReset, onEscape, onTime, onSound, onMap, onWeather, onCloset, onSleep, onBag, onEat, onLantern, onWhistle, onAim, onFire })
     {
         this.canvas = canvas
         this.cameraRig = cameraRig
@@ -48,12 +48,14 @@ export class Controls
         canvas.addEventListener('pointerdown', (e) =>
         {
             if(!this.enabled || e.pointerType === 'touch') return
+            if(e.button === 2) { this.dragging = true; onAim?.(true); return } if(e.button === 0 && onFire?.()) return
             this.dragging = true
             canvas.setPointerCapture?.(e.pointerId)
             // sin la aceleración del sistema el giro es más fiel; donde no se puede, como siempre
             if(!this.isTouch && document.pointerLockElement !== canvas) { const plain = () => { try { canvas.requestPointerLock?.()?.catch?.(() => {}) } catch { /* sin bloqueo */ } }; try { const q = canvas.requestPointerLock?.({ unadjustedMovement: true }); q?.catch?.(e => { if(e.name === 'NotSupportedError') plain() }) } catch { plain() } }
         })
-        addEventListener('pointerup', (e) => { if(e.pointerType !== 'touch') this.dragging = false })
+        addEventListener('pointerup', (e) => { if(e.pointerType !== 'touch') { if(e.button === 2) onAim?.(false); this.dragging = false } })
+        addEventListener('contextmenu', (e) => { if(this.enabled) e.preventDefault() })
         addEventListener('pointermove', (e) =>
         {
             if(!this.enabled || e.pointerType === 'touch') return
@@ -70,7 +72,7 @@ export class Controls
             cameraRig.zoom(Math.sign(e.deltaY) * 0.7)
         }, { passive: false })
 
-        this.setupTouch(onInteract, onSleep, onMap, onBag, onWhistle)
+        this.setupTouch(onInteract, onSleep, onMap, onBag, onWhistle); { const b = document.querySelector('#touch-ui [data-action="rifle"]'); let on = false; b?.addEventListener('click', () => { if(!on) { on = onAim?.(true) !== false; b.textContent = on ? 'Disparar' : 'Apuntar'; clearTimeout(b.t); b.t = setTimeout(() => { on = false; onAim?.(false); b.textContent = 'Apuntar' }, 6000) } else onFire?.() }) }
     }
 
     releasePointer()

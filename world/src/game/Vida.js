@@ -9,11 +9,16 @@ export const GENERO = {
     trigo: { nombre: 'Trigo', precio: 2, peso: 0.4, clase: 'campo', texto: 'Una gavilla atada con su propia paja.' }, maiz: { nombre: 'Maíz', precio: 2, peso: 0.3, clase: 'campo', texto: 'Mazorcas recién cortadas.' }, pipas: { nombre: 'Girasol', precio: 2, peso: 0.3, clase: 'campo', texto: 'La cabeza entera, cargada de pipas.' }, lavanda: { nombre: 'Lavanda', precio: 3, peso: 0.1, clase: 'campo', texto: 'Un manojo que perfuma toda la mochila.' },
     pescado: { nombre: 'Pescado', precio: 5, peso: 0.7, come: 22, clase: 'comida', texto: 'Del día. Mejor no guardarlo mucho.' }, hortaliza: { nombre: 'Hortalizas', precio: 2, peso: 0.5, come: 12, clase: 'comida', texto: 'Zanahorias, cebolla y boniato.' }, uvas: { nombre: 'Uvas', precio: 3, peso: 0.3, come: 10, clase: 'comida', texto: 'Un racimo de la viña.' }, manzana: { nombre: 'Manzana', precio: 2, peso: 0.2, come: 12, clase: 'comida', texto: 'Roja y crujiente.' },
 }
+// lo que da el monte: pieles para vender o para que el sastre las cosa, y carne
+Object.assign(GENERO, {
+    carne: { nombre: 'Carne', precio: 4, peso: 0.8, come: 14, clase: 'comida', texto: 'Cruda alimenta poco. En una hoguera es otra cosa.' }, piel: { nombre: 'Piel de ciervo', precio: 14, peso: 2.4, clase: 'caza', texto: 'Suave y fuerte. El sastre hace chaquetas con ella.' }, piel_conejo: { nombre: 'Piel de conejo', precio: 4, peso: 0.3, clase: 'caza', texto: 'Pequeña y muy suave. Para forros y guantes.' },
+    piel_lobo: { nombre: 'Piel de lobo', precio: 20, peso: 2, clase: 'caza', texto: 'Tupida. Los pastores pagan bien por ellas.' }, piel_oso: { nombre: 'Piel de oso', precio: 55, peso: 6, clase: 'caza', texto: 'Pesa como un colchón y abriga como tres.' }, medallon: { nombre: 'Joya antigua', precio: 60, peso: 0.2, clase: 'caza', texto: 'Oro viejo con una piedra roja. Alguien la enterró por algo.' },
+})
 export const COMIDA = {
     pan: { nombre: 'Pan', precio: 4, peso: 0.5, come: 28, clase: 'comida', texto: 'Hogaza de corteza dura.' }, queso: { nombre: 'Queso', precio: 7, peso: 0.8, come: 40, clase: 'comida', texto: 'Curado. Aguanta semanas.' }, estofado: { nombre: 'Estofado caliente', precio: 14, peso: 0.7, come: 75, calienta: 40, clase: 'comida', texto: 'Llena la tripa y quita el frío.' },
     cantimplora: { nombre: 'Cantimplora', precio: 2, peso: 0.6, come: 0, refresca: 50, clase: 'comida', texto: 'Agua fresca para el calor.' },
 }
-export const UTIL = { farol: { nombre: 'Farol', precio: 8, peso: 0.8, clase: 'util', texto: 'Llevándolo encima ves más en la mina. Con G lo dejas puesto en el suelo.' } }
+export const UTIL = { rifle: { nombre: 'Rifle de repetición', precio: 65, peso: 3.6, clase: 'util', texto: 'Palanca, quince tiros y buena madera. Botón derecho para apuntar.' }, balas: { nombre: 'Balas', precio: 1, peso: 0.02, clase: 'util', texto: 'Del 44. Se gastan de una en una.' }, cuerda: { nombre: 'Cuerda', precio: 3, peso: 1, clase: 'util', texto: 'De cáñamo. Para traerse a una vaca, por ejemplo.' }, farol: { nombre: 'Farol', precio: 8, peso: 0.8, clase: 'util', texto: 'Llevándolo encima ves más en la mina. Con G lo dejas puesto en el suelo.' } }
 export const APEROS = { pico: { nombre: 'Pico', texto: 'Acero forjado y mango de fresno. Para las minas.' }, hacha: { nombre: 'Hacha', texto: 'Para tumbar pinos en las talas.' }, azada: { nombre: 'Azada', texto: 'Para el campo.' }, cana: { nombre: 'Caña de pescar', texto: 'De bambú, con carrete de latón.' } }
 // lo que sale de los talleres. No se lleva encima: va del taller al almacén de la obra y de ahí al tajo
 export const REFINADO = {
@@ -21,7 +26,9 @@ export const REFINADO = {
     viga: { nombre: 'Vigas', precio: 3, clase: 'refinado', texto: 'Madera escuadrada: traviesas y armazón de casas.' }, tabla: { nombre: 'Tablas', precio: 1, clase: 'refinado', texto: 'Tablones de sierra para suelos, paredes y tejados.' }, carbon: { nombre: 'Carbón vegetal', precio: 1, clase: 'refinado', texto: 'Madera cocida bajo tierra. Alimenta el horno y la fragua.' },
     cemento: { nombre: 'Cemento', precio: 2, clase: 'refinado', texto: 'Caliza cocida y molida. Con arena y agua se hace el mortero.' }, lingote: { nombre: 'Lingotes', precio: 8, clase: 'refinado', texto: 'Hierro colado en lecho de arena.' }, carril: { nombre: 'Carriles', precio: 10, clase: 'refinado', texto: 'Hierro estirado al rojo, a martillo.' }, clavos: { nombre: 'Clavos y escarpias', precio: 0.5, clase: 'refinado', texto: 'Forjados de uno en uno.' },
 }
-export const COSA = { ...GENERO, ...COMIDA, ...UTIL, ...REFINADO }
+// lo que no se compra ni se vende
+export const RAREZA = { asado: { nombre: 'Carne asada', precio: 8, peso: 0.6, come: 62, calienta: 14, clase: 'comida', texto: 'Hecha a la brasa, con el borde crujiente.' }, mapa: { nombre: 'Mapa del tesoro', precio: 0, peso: 0.05, clase: 'util', texto: 'Una cruz roja y cuatro garabatos. Míralo en Diario.' }, carta: { nombre: 'Carta', precio: 0, peso: 0.05, clase: 'util', texto: 'Lacrada. No es para ti.' } }
+export const COSA = { ...RAREZA, ...GENERO, ...COMIDA, ...UTIL, ...REFINADO }
 // el almacén de la obra, en el orden en que se enseña, y a cuánto sale comprarlo hecho
 export const CRUDO = ['piedra', 'madera', 'hierro', 'arena'], ALMACEN = [...CRUDO, ...Object.keys(REFINADO)], PRECIO = { ...Object.fromEntries(Object.entries(REFINADO).map(([k, c]) => [k, c.precio])), piedra: 1, madera: 1, hierro: 3, arena: 1 }
 // los talleres que levanta el jugador, y lo que se hace en cada uno. golpe: lo que sale de cada golpe a mano · turno: lo que hace un oficial en un turno
@@ -54,7 +61,7 @@ export function gastar(v, need, k = 1, wage = 0)
     v.dinero -= wage; for(const [m, q] of Object.entries(need)) v.acopio[m] = Math.max(0, v.acopio[m] - q * k); return null
 }
 // orden de los dibujos en tex/vida_iconos.webp (blender/iconos_vida.py)
-export const ICONOS = 'piedra cuarzo oro trigo maiz pipas lavanda pescado hortaliza uvas manzana pan queso estofado cantimplora farol pico azada cana madera hierro grava labrada viga tabla carbon lingote carril clavos hacha arena cemento'.split(' ')
+export const ICONOS = 'piedra cuarzo oro trigo maiz pipas lavanda pescado hortaliza uvas manzana pan queso estofado cantimplora farol pico azada cana madera hierro grava labrada viga tabla carbon lingote carril clavos hacha arena cemento rifle balas piel piel_conejo piel_lobo piel_oso carne asado mapa carta cuerda medallon'.split(' ')
 export const AGUANTE = 40 // kilos que caben en la mochila
 export const PRECIO_ROPA = { cabeza: 25, cuello: 10, camisa: 20, chaleco: 30, abrigo: 70, manos: 18, cinto: 25, pantalon: 30, zahones: 45, botas: 40, mochila: 50 }
 // peones: cobran JORNAL por cada turno de trabajo (TURNO horas de juego) y lo que sacan vale siempre algo más
@@ -86,6 +93,7 @@ export class Vida
         this.dinero = 20; this.salud = 100; this.comida = 80; this.energia = 100; this.frio = 0; this.calor = 0
         this.bolsa = { pan: 2, farol: 1 }; this.peones = []; this.campos = {}; this.aviso = {}; this.minas = {}; this.faroles = {}
         this.tramos = {}; this.acopio = Object.fromEntries(ALMACEN.map(k => [k, 0])); this.caminos = {}; this.obras = []; this.talleres = {}; this.oficiales = {}; this.porte = false; this.huertas = []; this.despensa = {}; this.rancho = false; animo.k = 0; this.envio = false // el Gran Ferrocarril (world/Ferrocarril.js): obra de cada tramo, almacén, y si los peones mandan allí lo que sacan
+        this.aventura = { hechos: 0, cadena: 0, fama: 0, tesoros: 0, leyendas: 0, activo: null } // encargos, mapas del tesoro y animales legendarios (game/Encargos.js, world/Secretos.js)
         this.caballo = null // el tuyo: { n: nombre, seed, size, fe: confianza, li: limpio, ha: comido, x, z, yaw } (game/Montura.js)
         this.parcelas = {}; this.fincas = {}; this.arcon = {} // { parcela: [modelo (−1, solo tierra), colores, obra 0..1, albañiles, alquilada] }, { campo: cosecha lista }
     }
@@ -95,7 +103,7 @@ export class Vida
         return { d: r(this.dinero), s: r(this.salud), h: r(this.comida), e: r(this.energia), f: r(this.frio), c: r(this.calor), bolsa: { ...this.bolsa }, peones: [], tajos: this.peones.reduce((o, k) => { o[k] = (o[k] ?? 0) + 1; return o }, {}), campos: Object.fromEntries(Object.entries(this.campos).map(([k, v]) => [k, Math.round(v * 100) / 100])),
             parcelas: Object.fromEntries(Object.entries(this.parcelas).map(([k, p]) => [k, p.map((v, i) => i === 2 ? Math.round(v * 1e4) / 1e4 : v)])), fincas: Object.fromEntries(Object.entries(this.fincas).map(([k, v]) => [k, Math.round(v * 10) / 10])), arcon: { ...this.arcon },
             tramos: Object.fromEntries(Object.entries(this.tramos).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1], p[2], p[3]]])), acopio: Object.fromEntries(Object.entries(this.acopio).map(([k, v]) => [k, Math.round(v * 100) / 100])), envio: this.envio ? 1 : 0, porte: this.porte ? 1 : 0, rancho: this.rancho ? 1 : 0, animo: Math.round(animo.k * 100) / 100, despensa: { ...this.despensa }, huertas: this.huertas.map(h => [h.x, h.z, Math.round(h.r * 1e3) / 1e3, h.w, h.d, Object.keys(CULTIVOS).indexOf(h.c), h.f, Math.round(h.p * 1e4) / 1e4, h.n, h.v, h.e]),
-            caminos: Object.fromEntries(Object.entries(this.caminos).filter(([, l]) => l.some(v => v)).map(([k, l]) => [k, escribe(l)])), obras: this.obras.map(o => [o.k, o.i, Math.round(o.p * 100) / 100, o.to, o.dir > 0 ? 1 : 0, o.n, o.f]), talleres: Object.fromEntries(Object.entries(this.talleres).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1]]])), oficiales: { ...this.oficiales }, ...(this.caballo ? { caballo: ['n', 'seed', 'size', 'fe', 'li', 'ha', 'x', 'z', 'yaw'].map(k => Math.round(this.caballo[k] * 1000) / 1000) } : {}) }
+            caminos: Object.fromEntries(Object.entries(this.caminos).filter(([, l]) => l.some(v => v)).map(([k, l]) => [k, escribe(l)])), obras: this.obras.map(o => [o.k, o.i, Math.round(o.p * 100) / 100, o.to, o.dir > 0 ? 1 : 0, o.n, o.f]), talleres: Object.fromEntries(Object.entries(this.talleres).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1]]])), oficiales: { ...this.oficiales }, aventura: { ...this.aventura, activo: this.aventura.activo ? [...this.aventura.activo] : null }, ...(this.caballo ? { caballo: ['n', 'seed', 'size', 'fe', 'li', 'ha', 'x', 'z', 'yaw'].map(k => Math.round(this.caballo[k] * 1000) / 1000) } : {}) }
     }
     restore(d)
     {
@@ -118,6 +126,7 @@ export class Vida
         if(Array.isArray(d.obras)) this.obras = d.obras.filter(o => Array.isArray(o) && (o.length === 6 || o.length === 7) && o.every(Number.isFinite) && o[3] > (this.caminos[RUTAS[o[0]]?.id]?.[o[1]] ?? 0) && RUTAS[o[0]] && o[1] >= 0 && o[1] < RUTAS[o[0]].trozos && (this.caminos[RUTAS[o[0]].id]?.[o[1]] ?? 0) < 3).map(([k, i, p, to, dir, n, f = 0]) => ({ f: clamp(f | 0, 0, FAENAS[clamp(to | 0, 1, 3)].length - 1), k, i: i | 0, p: clamp(p, 0, 9), to: clamp(to | 0, 1, 3), dir: dir ? 1 : -1, n: clamp(n | 0, 0, TOPE) }))
         if(d.talleres) { this.talleres = {}; for(const [k, p] of Object.entries(d.talleres)) if(TALLER[k] && Array.isArray(p)) this.talleres[k] = [clamp(+p[0] || 0, 0, 1), clamp(p[1] | 0, 0, TOPE)] }
         if(d.oficiales) { this.oficiales = {}; for(const [k, n] of Object.entries(d.oficiales)) if(RECETA[k] && n > 0) this.oficiales[k] = clamp(n | 0, 0, TOPE) }
+        if(d.aventura && typeof d.aventura === 'object') { const a = this.aventura; for(const k of ['hechos', 'cadena', 'fama', 'tesoros', 'leyendas']) a[k] = clamp(d.aventura[k] | 0, 0, 1e6); const q = d.aventura.activo; a.activo = Array.isArray(q) && q.length === 8 && q.slice(0, 3).every(t => typeof t === 'string') && q.slice(3).every(Number.isFinite) ? q : null }
         if(Array.isArray(d.caballo) && d.caballo.length === 9 && d.caballo.every(Number.isFinite)) { const [n, seed, size, fe, li, ha, x, z, yaw] = d.caballo; this.caballo = { n: clamp(n | 0, 0, 19), seed: clamp(seed, 0, 1), size: clamp(size, 0.8, 1.2), fe: clamp(fe), li: clamp(li), ha: clamp(ha), x, z, yaw } } else if(d.d !== undefined) this.caballo = null
         this.changed?.()
     }

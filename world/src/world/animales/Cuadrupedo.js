@@ -17,6 +17,8 @@ const KIND = {
     stag:      { time: 2.2, first: 'front', face: 0.95, lift: 1.25, sway: 0.5, tail: 0.6, spine: 0.9, sink: 0.96 },
     doe:       { time: 2.0, first: 'front', face: 1.0, lift: 1.25, sway: 0.5, tail: 1.2, spine: 1, sink: 0.95 },
     dog:       { time: 1.25, first: 'back', face: 0.75, lift: 1.1, sway: 0.8, tail: 1, spine: 1.2, dog: true },
+    wolf:      { time: 1.3, first: 'back', face: 0.75, lift: 1.05, sway: 0.7, tail: 0.6, spine: 1.15, dog: true },
+    bear:      { time: 1.8, first: 'back', face: 0.5, lift: 0.95, sway: 1.7, tail: 0, spine: 0.9, dog: true },
 }
 
 export const spring = (s, k, target, w, dt) =>     // muelle amortiguado: arranca y frena solo, nunca a golpe
@@ -34,7 +36,7 @@ export class Cuadrupedo
         let s = Cuadrupedo.shared.get(rig.name)
         if(!s)
         {
-            const J = rig.joints, limbs = Object.fromEntries(LEGS.map(l => [l, new Limb(rig, 'abcp'.split('').map(p => `${l}_${p}`), J[`${l}_fin`])])), dog = this.k.dog
+            const J = rig.joints, limbs = Object.fromEntries(LEGS.map(l => [l, new Limb(rig, 'abcp'.split('').map(p => `${l}_${p}`), J[`${l}_fin`])])), dog = rig.name === 'dog'
             // dónde pisa cada pata con el animal cuadrado, y cuánto hay que girar el pie modelado para que asiente plano
             const stand = {}, sole = {}
             for(const l of LEGS) { const o = l[0] + (l[1] === 'i' ? 'd' : 'i'), p = J[`${l}_fin`], q = J[`${o}_fin`], f = l[0] === 'd', side = l[1] === 'i' ? 1 : -1; stand[l] = [side * (Math.abs(p[0]) + Math.abs(q[0])) / 2 * (dog ? 0.85 : 0.92), 0, dog ? (f ? 0.17 : -0.3) : (p[2] + q[2]) / 2]; sole[l] = 0 }

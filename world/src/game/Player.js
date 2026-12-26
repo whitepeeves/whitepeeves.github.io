@@ -557,7 +557,7 @@ export class Player
         // ritmo: el paso se aligera andando recto; con Mayúsculas se corre
         const straight = now > 0.6 && mag > 0.6 ? (v.x * wish.x + v.z * wish.z) / now : 0
         this.steady = straight > 0.9 && this.grounded ? Math.min(3.4, this.steady + dt) : Math.max(0, this.steady - dt * 3)
-        const pace = inside ? (input.run ? 2.9 : INDOORS) : input.run ? RUN : lerp(STROLL, JOG, smooth(1.1, 3.1, this.steady))
+        const pace = this.rifle?.alza ? 1.5 : inside ? (input.run ? 2.9 : INDOORS) : input.run ? RUN : lerp(STROLL, JOG, smooth(1.1, 3.1, this.steady))
         // cuesta arriba cuesta más, cuesta abajo se va más ligero; el matorral y el agua frenan
         let slope = 0
         if(this.grounded && now > 0.3) { const e = 0.45, a = this.groundAt(p.x + v.x / now * e, p.z + v.z / now * e); slope = clamp((a - p.y) / e, -0.7, 0.9) }
@@ -627,7 +627,8 @@ export class Player
         }
 
         // empujar con las dos manos, o llevar algo en ellas
-        if(this.working && this.windup < 0) state.pose = this.working.pose
+        if(this.rifle?.alza) { state.hands = this.rifle.manos(state); v.x *= 0.94; v.z *= 0.94 }
+        else if(this.working && this.windup < 0) state.pose = this.working.pose
         else if(this.holding) state.hands = this.holding
         else if(this.pushing && this.grounded && mag > 0.3 && this.pushing.high > 0.5)
         {

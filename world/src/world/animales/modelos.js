@@ -4,10 +4,10 @@ import { Rig } from './hueso.js'
 
 // Modelos de los animales con su esqueleto, centrados: el origen entre las patas, a ras de suelo, mirando a +z.
 let ready = null
-export const cargar = () => ready ??= loadModel('animals').then(gltf =>
+export const cargar = () => ready ??= Promise.all(['animals', 'fieras'].map(loadModel)).then(all =>
 {
-    gltf.scene.updateMatrixWorld(true); const out = {}
-    for(const child of gltf.scene.children)
+    const out = {}; for(const gltf of all) gltf.scene.updateMatrixWorld(true)
+    for(const child of all.flatMap(g => [...g.scene.children]))
     {
         const parts = []
         child.traverse(o =>

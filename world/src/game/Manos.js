@@ -19,9 +19,17 @@ export class Manos
 
     update(dt)
     {
+        // el rifle: cada muñeca se gira hasta que la palma abraza la madera
+        if(this.how === 'rifle' && this.tool && this.rifle?.palma) for(const i of [0, 1])
+        {
+            const s = this.side[i], g = this.rifle.palma[i], basis = (a, b) => { X.copy(a).normalize(); Y.copy(b).addScaledVector(X, -b.dot(X)).normalize(); Z.crossVectors(X, Y); return new THREE.Quaternion().setFromRotationMatrix(M.makeBasis(X, Y, Z)) }
+            s.hand.getWorldPosition(A); s.knuckle.getWorldPosition(B); K.subVectors(B, A); s.index.getWorldPosition(A); s.little.getWorldPosition(B); F.subVectors(A, B); const now = basis(K, F), goal = basis(g.along, g.across), turn = goal.multiply(now.invert()), w = s.hand.getWorldQuaternion(new THREE.Quaternion()), up = s.hand.parent.getWorldQuaternion(new THREE.Quaternion()).invert()
+            s.hand.quaternion.copy(up.multiply(turn).multiply(w)); s.hand.updateMatrixWorld(true)
+        }
         const want = this.tool ? 1 : 0; this.fist += (want - this.fist) * Math.min(1, dt * 9)
         if(this.fist > 0.02) for(const i of this.how === 'mano' || this.how === 'puño' ? [1] : [0, 1]) this.side[i].fingers.forEach((f, k) => { const u = f.userData; if(u.curl && u.curl.equals(f.quaternion)) f.quaternion.copy(u.flat); (u.flat ??= new THREE.Quaternion()).copy(f.quaternion); f.quaternion.multiply(Q.setFromAxisAngle(K.set(0, 0, 1), -(k % 3 ? 1.15 : 0.95) * this.fist)); (u.curl ??= new THREE.Quaternion()).copy(f.quaternion); f.updateMatrixWorld(true) })
         const t = this.tool; if(!t) return; const L = this.grip(0, new THREE.Vector3()), R = this.grip(1, new THREE.Vector3()), g = this.character.group; F.set(0, 0, 1).applyQuaternion(g.quaternion); t.visible = true
+        if(this.how === 'rifle') return this.rifle.coloca()
         if(this.how === 'mano') { t.position.copy(R); t.quaternion.copy(g.quaternion); return }
         // el pisón, siempre a plomo: sube con las manos y cae hasta el suelo
         if(this.how === 'pisón') { t.position.addVectors(L, R).multiplyScalar(0.5); t.position.y = Math.max(t.position.y + 0.12, g.position.y + 1.13); X.subVectors(L, R).setY(0); if(X.lengthSq() < 0.004) X.set(1, 0, 0).applyQuaternion(g.quaternion); X.normalize(); Y.set(0, 1, 0); Z.crossVectors(X, Y); t.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z)); return }

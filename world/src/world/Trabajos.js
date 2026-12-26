@@ -111,7 +111,7 @@ export class Trabajos
         })
         return c
     }
-    fireAt(p) { for(const s of this.sites) if(s.camp && (this.vida.campos[s.id] ?? 0) >= 0.55 && Math.hypot(s.camp.x - p.x, s.camp.z - p.z) < 3) return s; for(const c of this.campamentos?.list ?? []) if(c.k >= 0.5 && Math.hypot(c.camp.x - p.x, c.camp.z - p.z) < 3) return c; return null }
+    fireAt(p) { for(const s of this.sites) if(s.camp && (this.vida.campos[s.id] ?? 0) >= 0.55 && Math.hypot(s.camp.x - p.x, s.camp.z - p.z) < 3) return s; for(const f of this.fogatas ?? []) if(Math.hypot(f.x - p.x, f.z - p.z) < 2.8) return f; for(const c of this.campamentos?.list ?? []) if(c.k >= 0.5 && Math.hypot(c.camp.x - p.x, c.camp.z - p.z) < 3) return c; return null }
 
     // ── qué hay delante de ti
     siteAt(p)

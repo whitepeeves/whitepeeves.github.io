@@ -12,8 +12,10 @@ const BARS = [['salud', 'Salud', '#c0392b', false], ['comida', 'Comida', '#d68a2
 const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e }
 
 // el dibujo de cada cosa, sacado de su modelo
-export function icono(id, size = '') { const k = ICONOS.indexOf(id), i = el('i', 'cosa ' + size); if(k >= 0) { i.style.backgroundImage = `url(${import.meta.env.BASE_URL}tex/vida_iconos.webp)`; i.style.backgroundPosition = `${(k % 6) / 5 * 100}% ${Math.floor(k / 6) / 5 * 100}%` } return i }
-const CLASES = [['todo', 'Todo'], ['mineral', 'Mineral'], ['campo', 'Cosecha'], ['comida', 'Comida'], ['util', 'Útiles']]
+export function icono(id, size = '') { const k = ICONOS.indexOf(id), i = el('i', 'cosa ' + size); if(k >= 0) { i.style.backgroundImage = `url(${import.meta.env.BASE_URL}tex/vida_iconos.webp)`; i.style.backgroundPosition = `${(k % 6) / 5 * 100}% ${Math.floor(k / 6) / 7 * 100}%` } return i }
+// prendas que salen de las pieles que traigas
+const SASTRE = [{ da: 'zamarra', de: { piel: 2, piel_conejo: 2 } }, { da: 'guantes', de: { piel_conejo: 3 } }, { da: 'zahones', de: { piel: 3 } }, { da: 'chaleco_cuero', de: { piel: 2 } }, { da: 'guardapolvo', de: { piel_lobo: 3 } }, { da: 'poncho', de: { piel_oso: 1 } }]
+const CLASES = [['todo', 'Todo'], ['mineral', 'Mineral'], ['campo', 'Cosecha'], ['comida', 'Comida'], ['caza', 'Caza'], ['util', 'Útiles']]
 
 // lo excavado en una mina: los bocados de los mineros son mayores que los tuyos
 const metros = (t) => { let q = 0; const d = atob(t); for(let i = 1; i < d.length; i += 3) q += d.charCodeAt(i) >> 6 ? 0.3 : 0.12; return Math.round(q).toLocaleString('es') }
@@ -67,6 +69,13 @@ export class Paneles
     }
     tabs(list, now, set) { const n = el('nav', 'pestanas'); for(const [id, label] of list) { const b = el('button', id === now ? 'on' : '', label); b.type = 'button'; b.addEventListener('click', () => { set(id); this.render() }); n.append(b) } this.body.append(n) }
 
+    // ── en la hoguera: carne y pescado a la brasa, o un guiso
+    cocina()
+    {
+        const v = this.vida; this.title.textContent = 'En la hoguera'; const R = [['Asar carne', { carne: 1 }, 'asado', 'Llena mucho y quita el frío'], ['Asar pescado', { pescado: 1 }, 'asado', 'Con la piel tostada'], ['Guisar', { carne: 1, hortaliza: 1 }, 'estofado', 'Un cuenco caliente que levanta a un muerto'], ['Guiso de monte', { carne: 2, trigo: 1 }, 'estofado', 'Con el trigo hecho sopa']]
+        for(const [name, de, da, text] of R) { const ok = Object.entries(de).every(([id, n]) => (v.bolsa[id] ?? 0) >= n); this.row(name, `${Object.entries(de).map(([id, n]) => `${n} de ${COSA[id].nombre.toLowerCase()}`).join(' y ')} · ${text}`, da, ['Cocinar', () => { for(const [id, n] of Object.entries(de)) v.take(id, n); v.add(da); this.gain(da); this.caza?.chisporrotea() }, !ok]) }
+        this.note('Lo que cocines va a la mochila. Pulsa Q para comer.')
+    }
     // ── tu caballo: cómo está y qué hacer con él
     caballo()
     {
@@ -98,7 +107,7 @@ export class Paneles
         this.body.append(grid); if(!this.pick) return this.note(this.tab === 'todo' ? 'No llevas nada. Pica en una mina, cosecha en un campo o compra en una tienda.' : 'Nada de esto por ahora.')
         const id = this.pick, c = COSA[id], card = el('div', 'ficha'), t = el('div'); t.append(el('b', '', `${c.nombre} × ${v.bolsa[id]}`), el('p', '', c.texto)); const facts = el('span', 'datos', [GENERO[id] ? `Vale ${c.precio} $` : null, `${String(c.peso).replace('.', ',')} kg`, c.come ? `Comida +${c.come}` : null, c.refresca ? 'Quita el calor' : null, c.calienta ? 'Quita el frío' : null].filter(Boolean).join(' · ')); t.append(facts); card.append(icono(id, 'grande'), t)
         const act = el('div', 'botones'), add = (label, run) => { const b = el('button', '', label); b.type = 'button'; b.addEventListener('click', () => { const m = run(); if(m) this.ui.toast(m); this.render() }); act.append(b) }
-        if(c.come !== undefined) add(c.refresca ? 'Beber' : 'Comer', () => { this.close(); v.eat(id) }); if(id === 'farol') add('Colocar', () => { this.close(); return this.onPlant?.() }); add('Tirar uno', () => { v.take(id) }); if(v.bolsa[id] > 1) add('Tirar todo', () => { v.take(id, v.bolsa[id]) }); card.append(act); this.body.append(card)
+        if(c.come !== undefined) add(c.refresca ? 'Beber' : 'Comer', () => { this.close(); v.eat(id) }); if(id === 'madera' && v.bolsa.madera >= 2) add('Encender hoguera', () => { this.close(); return this.caza?.hoguera() }); if(id === 'mapa') add('Mirarlo', () => { this.page = 'diario' }); if(id === 'farol') add('Colocar', () => { this.close(); return this.onPlant?.() }); add('Tirar uno', () => { v.take(id) }); if(v.bolsa[id] > 1) add('Tirar todo', () => { v.take(id, v.bolsa[id]) }); card.append(act); this.body.append(card)
     }
     aperos()
     {
@@ -271,7 +280,10 @@ export class Paneles
         for(const [id, n] of sale) { const c = GENERO[id]; this.row(`${c.nombre} × ${n}`, `${c.precio} $ cada uno`, id, ['Vender', () => { v.sell(id) }]) }
         if(sale.some(([id]) => !GENERO[id].come)) this.row('Todo lo que no se come', '', ['Vender todo', () => `Has ganado ${v.sellAll()} $`])
         this.head('Comida y útiles')
-        for(const [id, c] of Object.entries({ ...COMIDA, ...UTIL })) this.row(c.nombre, `${c.precio} $ · llevas ${v.bolsa[id] ?? 0}`, id, ['Comprar', () => v.buy(id) ? null : 'No te cabe en la mochila', v.dinero < c.precio])
+        for(const [id, c] of Object.entries({ ...COMIDA, ...UTIL })) if(id === 'balas') this.row('Balas, media docena', `6 $ · llevas ${v.bolsa.balas ?? 0}`, id, ['Comprar', () => v.dinero >= 6 && v.add('balas', 6) && v.pay(6) ? null : 'No te cabe en la mochila', v.dinero < 6]); else this.row(c.nombre, `${c.precio} $ · llevas ${v.bolsa[id] ?? 0}`, id, ['Comprar', () => v.buy(id) ? null : 'No te cabe en la mochila', v.dinero < c.precio])
+        // con pieles, el sastre cose
+        const cose = SASTRE.filter(q => !this.armario.tengo.has(q.da) && Object.keys(q.de).some(id => v.bolsa[id])); if(cose.length) this.head('El sastre, con tus pieles')
+        for(const q of cose) { const p = PRENDAS.find(o => o.id === q.da), ok = Object.entries(q.de).every(([id, n]) => (v.bolsa[id] ?? 0) >= n); this.row(p.nombre, Object.entries(q.de).map(([id, n]) => `${n} de ${COSA[id].nombre.toLowerCase()} (llevas ${v.bolsa[id] ?? 0})`).join(' y '), Object.keys(q.de)[0], ['Coser', () => { for(const [id, n] of Object.entries(q.de)) v.take(id, n); this.armario.tengo.add(p.id); this.armario.nuevas.add(p.id); this.armario.sitio = p.sitio; this.armario.save(); this.armario.onChange?.(); return `${p.nombre}: pulsa R para ponértela` }, !ok]) }
         this.head('Ropa')
         let left = 0
         for(const p of PRENDAS)

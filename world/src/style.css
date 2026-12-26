@@ -301,8 +301,14 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 #doma .aguja { position: absolute; top: -5px; width: 8px; height: 26px; margin-left: -4px; border-radius: 4px; background: #fff6e0; box-shadow: 0 1px 5px rgba(0, 0, 0, .6); } #doma.mal .aguja { background: #ffb0a0; }
 #doma .avance { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .18); overflow: hidden; } #doma .avance i { display: block; height: 100%; width: 0; background: #ffd978; }
 
+/* apuntar y recibir un golpe */
+#mira { position: fixed; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; z-index: 5; pointer-events: none; } #mira[hidden] { display: none; }
+#mira::before { content: ''; position: absolute; inset: 10px; border-radius: 50%; background: #fff6e0; box-shadow: 0 0 3px #000; } #mira::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(255, 246, 224, .75); box-shadow: 0 0 3px rgba(0, 0, 0, .7), inset 0 0 3px rgba(0, 0, 0, .5); transition: transform .12s; }
+#mira.blanco::before { background: #e0482a; } #mira.blanco::after { border-color: #e0482a; } #mira.carga::after { transform: scale(1.7); opacity: .5; } #mira b { position: absolute; left: 40px; top: 3px; font: 700 .9rem var(--sans); color: #fff6e0; text-shadow: 0 1px 3px #000; }
+#dolor { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120, 10, 0, 0) 45%, rgba(130, 12, 0, .75)); transition: opacity .7s; } #dolor.on { opacity: 1; transition: opacity .05s; }
+
 /* inventario */
-.cosa { display: block; flex: none; width: 44px; height: 44px; background-size: 600% 600%; background-repeat: no-repeat; filter: drop-shadow(0 2px 2px rgba(60, 35, 10, .35)); }
+.cosa { display: block; flex: none; width: 44px; height: 44px; background-size: 600% 800%; background-repeat: no-repeat; filter: drop-shadow(0 2px 2px rgba(60, 35, 10, .35)); }
 .cosa.grande { width: 96px; height: 96px; }
 .pestanas { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
 .pestanas button { border: 0; border-radius: 999px; padding: 6px 12px; background: rgba(90, 60, 30, .12); color: var(--ink); font: 700 .78rem var(--sans); cursor: pointer; }

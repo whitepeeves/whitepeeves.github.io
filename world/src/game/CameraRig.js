@@ -39,7 +39,7 @@ export class CameraRig
     rotate(dx, dy)
     {
         this.yaw -= dx
-        this.pitch = THREE.MathUtils.clamp(this.pitch + dy, this.first ? -1.3 : -0.05, 1.25)
+        this.pitch = THREE.MathUtils.clamp(this.pitch + dy, this.first ? -1.3 : this.apunta ? -0.55 : -0.05, 1.25)
     }
 
     zoom(delta)
@@ -120,7 +120,7 @@ export class CameraRig
     {
         const wantLook = this.head(target, eyes)
         let wantPos
-        let wantFov = 62 + runAmount * 6
+        let wantFov = 62 + runAmount * 6; this.ojo = damp(this.ojo ?? 0, this.apunta ? 1 : 0, 9, dt); if(!this.apunta && this.pitch < -0.05 && !this.first) this.pitch = damp(this.pitch, -0.05, 6, dt); wantFov -= this.ojo * 17 // con el rifle, cámara al hombro
 
         if(this.focus)
         {
@@ -130,7 +130,7 @@ export class CameraRig
         }
         else
         {
-            this.distance = damp(this.distance, this.targetDistance, 8, dt)
+            this.distance = damp(this.distance, this.apunta ? 1.9 : this.targetDistance, 8, dt)
             const cp = Math.cos(this.pitch)
             wantPos = new THREE.Vector3(
                 wantLook.x + Math.sin(this.yaw) * cp * this.distance,
@@ -152,7 +152,7 @@ export class CameraRig
             }
             // en sitios estrechos, cámara al hombro: el cuerpo se queda a un lado y se ve por dónde se va
             const tight = THREE.MathUtils.clamp(1 - (wantPos.distanceTo(wantLook) - 0.5) / 1.9, 0, 1)
-            this.shoulder = this.snap ? tight : damp(this.shoulder ?? 0, tight, 5, dt)
+            this.shoulder = this.snap ? tight : damp(this.shoulder ?? 0, Math.max(tight, this.apunta ? 1 : 0), this.apunta ? 9 : 5, dt)
             if(this.shoulder > 0.01)
             {
                 const side = 0.44 * this.shoulder, rx = Math.cos(this.yaw) * side, rz = -Math.sin(this.yaw) * side
@@ -169,7 +169,7 @@ export class CameraRig
         this.position.x = damp(this.position.x, wantPos.x, k, dt)
         this.position.y = damp(this.position.y, wantPos.y, k, dt)
         this.position.z = damp(this.position.z, wantPos.z, k, dt)
-        this.fov = damp(this.fov, wantFov, 4, dt)
+        this.fov = damp(this.fov, wantFov, 4 + this.ojo * 6, dt)
         const jump = this.snap
         this.snap = false
 

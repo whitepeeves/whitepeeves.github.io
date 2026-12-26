@@ -59,7 +59,7 @@ export class Montura
         }
         else if(salta && !a.alto && !a.vy && a.speed > 1.5 && !a.nada) { a.vy = 4.6; a.alto = 0.001 }
         a.x += s * v; a.z += c * v; const own = a.pisa, was = own?.off; if(own) own.off = true
-        for(const o of [0.85, 0.1, -0.6]) { const p = { x: a.x + s * o, z: a.z + c * o }, q = { ...p }; C.resolve(p, ANCHO, feet, 0.46); a.x += p.x - q.x; a.z += p.z - q.z } if(own) own.off = was
+        const L = a.largo ?? 1; for(const o of [0.85 * L, 0.1, -0.6 * L]) { const p = { x: a.x + s * o, z: a.z + c * o }, q = { ...p }; C.resolve(p, a.ancho ?? ANCHO, feet, 0.46); a.x += p.x - q.x; a.z += p.z - q.z } if(own) own.off = was
         const no = (x, z) =>
         {
             const g = this.piso(x + s * 0.9, z + c * 0.9, a.base), here = this.piso(x, z, a.base); if(g - here > 1.05 || g - a.base > 1.5 || (!a.alto && here - a.base > 0.9) || (!a.alto && a.base - g > 2.4 && this.agua(x + s, z + c) === null)) return true

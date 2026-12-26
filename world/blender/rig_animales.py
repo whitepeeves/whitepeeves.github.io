@@ -5,7 +5,7 @@ import json, sys, os, numpy as np
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
-HERE = os.path.dirname(os.path.abspath(__file__)); M = json.load(open(os.path.join(HERE, 'mallas.json')))
+HERE = os.path.dirname(os.path.abspath(__file__)); M = json.load(open(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'mallas.json')))
 # cuerpo: puntos [y, z] de cadera, lomo, cruz, base del cuello, medio cuello, nuca y hocico; cola: puntos; patas: hombro/cadera y codo/rodilla en [y, z, x], y alturas de carpo o corvejón y de menudillo
 C = {
  'cow':       dict(body=[(.88,-.60),(.86,-.05),(.86,.38),(.88,.58),(.90,.74),(.98,.88),(.76,1.20)], tail=[(1.02,-.84),(.84,-.90),(.62,-1.04),(.46,-1.20)], front=[(.74,.40,.17),(.52,.30,.17),.25,.07], hind=[(.82,-.60,.15),(.58,-.52,.19),.33,.08], r=.28, neckr=.17, leg=.075, ears=(.13,.27,1.07,.86,.10), xt=.05),
@@ -16,6 +16,10 @@ C = {
  'doe':       dict(body=[(.92,-.46),(.86,-.08),(.90,.24),(1.00,.40),(1.20,.50),(1.42,.58),(1.36,.78)], tail=[(1.00,-.68),(.97,-.72),(.95,-.76),(.94,-.80)], front=[(.86,.32,.11),(.66,.20,.13),.36,.07], hind=[(.90,-.46,.11),(.68,-.40,.15),.43,.08], r=.24, neckr=.10, leg=.055, ears=(.08,.2,1.50,.45,.07), xt=.03),
  'sheep':     dict(body=[(.56,-.34),(.54,-.04),(.56,.18),(.60,.30),(.64,.38),(.74,.46),(.63,.65)], tail=[(.68,-.50),(.62,-.56),(.55,-.62),(.51,-.66)], front=[(.48,.24,.10),(.35,.16,.09),.20,.055], hind=[(.53,-.35,.09),(.37,-.32,.10),.23,.06], r=.19, neckr=.12, leg=.05, ears=(.09,.22,.77,.44,.06), xt=.05),
  'goat':      dict(body=[(.50,-.34),(.46,-.04),(.49,.18),(.52,.29),(.58,.38),(.70,.46),(.59,.60)], tail=[(.58,-.44),(.53,-.50),(.50,-.55),(.48,-.61)], front=[(.45,.23,.08),(.33,.15,.075),.185,.055], hind=[(.48,-.34,.075),(.34,-.30,.09),.215,.06], r=.16, neckr=.09, leg=.04, ears=(.07,.16,.72,.47,.05), xt=.04),
+ 'wolf':      dict(body=[(.67,-.32),(.62,-.03),(.62,.20),(.66,.34),(.73,.44),(.83,.53),(.70,.76)], tail=[(.68,-.46),(.58,-.57),(.42,-.66),(.21,-.74)], front=[(.56,.26,.085),(.39,.20,.10),.17,.05], hind=[(.62,-.30,.08),(.43,-.22,.10),.21,.055], r=.17, neckr=.12, leg=.045, ears=(.03,.09,.86,.52,.06), xt=.06, tr=.085),
+ 'bear':      dict(body=[(.72,-.60),(.70,-.06),(.74,.36),(.80,.56),(.86,.70),(.93,.80),(.92,1.0)], tail=[(.70,-.80),(.66,-.84),(.62,-.87),(.58,-.90)], front=[(.62,.36,.16),(.42,.25,.18),.14,.06], hind=[(.66,-.60,.16),(.42,-.50,.18),.2,.07], r=.30, neckr=.19, leg=.09, ears=(.06,.15,.98,.72,.08), xt=.04, tr=.05,
+              patas=dict(di=[(.17,.62,.34),(.18,.42,.21),(.17,.14,.065),(.155,.06,.10),(.15,0,.24)], dd=[(-.17,.62,.40),(-.18,.42,.31),(-.165,.14,.45),(-.16,.06,.52),(-.16,0,.70)],
+                         ti=[(.16,.66,-.62),(.19,.44,-.56),(.175,.21,-.90),(.175,.075,-.92),(.18,0,-.80)], td=[(-.16,.66,-.58),(-.18,.44,-.44),(-.18,.21,-.62),(-.175,.075,-.63),(-.17,0,-.40)])),
  'dog':       dict(body=[(.55,-.30),(.53,-.04),(.52,.16),(.58,.25),(.66,.31),(.76,.36),(.72,.54)], tail=[(.60,-.42),(.52,-.46),(.42,-.49),(.30,-.53)], front=[(.48,.20,.08),(.36,.12,.085),.14,.05], hind=[(.53,-.32,.08),(.37,-.27,.10),.20,.06], r=.15, neckr=.10, leg=.042, ears=(.07,.12,.73,.32,.07), xt=.04,
               # modelado a medio paso: cada pata tiene su sitio
               patas=dict(di=[(.085,.48,.20),(.085,.36,.13),(.08,.14,.243),(.08,.085,.32),(.08,.068,.385)], dd=[(-.08,.48,.20),(-.085,.36,.10),(-.081,.14,-.012),(-.081,.05,-.022),(-.081,0,.046)],
@@ -71,7 +75,7 @@ def cuadrupedo(name):
     pon('cuello1', nb+(nm-nb)*.25, nm, nr*1.15); pon('cuello2', nm, nm+(poll-nm)*.8, nr); pon('cabeza', poll, muz, nr*.95); zh = nm[2]+(poll[2]-nm[2])*.75
     onhead = (Q[:,2] > zh)
     far = np.abs(Q[:,0]) < c['xt']*1.5
-    for i,b in enumerate(('cola1','cola2','cola3')): pon(b, tail[i], tail[i+1], lr*.75, far & (Q[:,2] < tail[0][2]+.02*H) & (Q[:,1] < tail[0][1]+.08*H))
+    for i,b in enumerate(('cola1','cola2','cola3')): pon(b, tail[i], tail[i+1], c.get('tr', lr*.75), far & (Q[:,2] < tail[0][2]+.02*H) & (Q[:,1] < tail[0][1]+.08*H))
     bel = {}
     for l,(a,b,d,f,p) in legs.items():
         s = 1 if l[1]=='i' else -1; fr = l[0]=='d'; side = (np.sign(Q[:,0])==s); z = (Q[:,2]>zmid) if fr else (Q[:,2]<zmid); ok = side & z & (Q[:,1] < a[1]+.05*H)
@@ -85,7 +89,7 @@ def cuadrupedo(name):
     W = alisar(W, Am, 5 if n > 900 else 4); hoofs = np.zeros(n,bool)
     # orejas: giran desde su raíz
     for b,s in (('oreja_i',1),('oreja_d',-1)):
-        w = np.clip((s*Q[:,0]-ex0)/(ex1-ex0)*2.2,0,1)*(np.hypot(Q[:,1]-ey,Q[:,2]-ez) < er*1.35) if ex1-ex0 > .05 and name not in ('horse',) else np.clip((Q[:,1]-ey+.03)/.06,0,1)*(s*Q[:,0]>0)*(np.hypot(Q[:,0]-s*(ex0+ex1)/2,Q[:,2]-ez) < er)
+        w = np.clip((s*Q[:,0]-ex0)/(ex1-ex0)*2.2,0,1)*(np.hypot(Q[:,1]-ey,Q[:,2]-ez) < er*1.35) if ex1-ex0 > .05 and name not in ('horse', 'wolf', 'bear') else np.clip((Q[:,1]-ey+.03)/.06,0,1)*(s*Q[:,0]>0)*(np.hypot(Q[:,0]-s*(ex0+ex1)/2,Q[:,2]-ez) < er)
         if name == 'dog': w = np.clip((s*Q[:,0]-ex0)/.02,0,1)*np.clip((ey+.07-Q[:,1])/.05,0,1)*(np.hypot(Q[:,1]-ey,Q[:,2]-ez) < er*1.4)
         W *= (1-w)[:,None]; W[:,I[b]] += w
     # piezas sueltas (ojos, cuernos, crin, pelo de la cola)
@@ -176,11 +180,11 @@ def suelto(name):       # gato sentado y conejo: articulaciones a medida
         for b,s in (('oreja_i',1),('oreja_d',-1)): w=S((Q[:,1]-.262)/.015)*(np.sign(Q[:,0])==s); W*=(1-w)[:,None]; W[:,I[b]]+=w
     W/=W.sum(1,keepdims=True); return P,k,W,{a:np.array(b,float) for a,b in J.items()},N,Q,G
 
-out, js = {}, {}
+out, js = {}, {}; DEST = sys.argv[2] if len(sys.argv) > 2 else HERE
 for name in M:
     P,k,W,J,N,Q,G = (cuadrupedo if name in C else ave if name in B else volador if name in V else suelto)(name)
     W = W[k]; top = np.argsort(-W,axis=1)[:,:4]; w = np.take_along_axis(W,top,1); w /= w.sum(1,keepdims=True); q = np.round(w*255).astype(int); q[:,0] += 255-q.sum(1)
     out[name] = dict(j=top.ravel().tolist(), w=q.ravel().tolist()); js[name] = dict(bones=N, joints={a:[round(float(x),4) for x in b] for a,b in J.items()})
     use = np.bincount(W.argmax(1),minlength=len(N)); print(name, len(P), ' '.join(f'{b}:{u}' for b,u in zip(N,use)))
-json.dump(out, open(os.path.join(HERE,'pesos.json'),'w'))
-open(os.path.join(HERE,'esqueletos.js'),'w').write('// Generado por blender/rig_animales.py: huesos de cada especie y sus articulaciones en reposo [x, y, z], en metros sobre el modelo centrado (z hacia delante).\nexport const RIGS = {\n' + ',\n'.join(f"    {n}: {json.dumps(v,separators=(',',':'))}" for n,v in js.items()) + '\n}\n')
+json.dump(out, open(os.path.join(DEST,'pesos.json'),'w'))
+open(os.path.join(DEST,'esqueletos.js'),'w').write('// Generado por blender/rig_animales.py: huesos de cada especie y sus articulaciones en reposo [x, y, z], en metros sobre el modelo centrado (z hacia delante).\nexport const RIGS = {\n' + ',\n'.join(f"    {n}: {json.dumps(v,separators=(',',':'))}" for n,v in js.items()) + '\n}\n')

@@ -28,6 +28,7 @@ import { Prairie } from './world/Prairie.js'
 import { Desert } from './world/Desert.js'
 import { aridity, coldness, tunnelOf, TRAILS, PADS, sendasDelValle, loadIsland, clear } from './world/wild.js'
 import { Mountains } from './world/Mountains.js'
+import { prepara } from './engine/Preparar.js'
 import { Bosque, alcance } from './world/Bosque.js'
 import { Puentes } from './world/Puentes.js'
 import { Horizon } from './world/Horizon.js'
@@ -453,7 +454,10 @@ async function main()
         if(sound.on) sound.start()
         const back = rescate.back, place = back?.sitio ?? account.place
         if(place) { ui.setWaiting('Volviendo a tu sitio…'); await world; goTo(place) }
-        state.mode = 'play'
+        // detrás de la bienvenida se monta lo que rodea al jugador: gente, muebles, hierba
+        ui.setWaiting('Entrando…'); state.mode = 'play'; dentro = elapsed; gente.prisa = gente.crowd.prisa = true
+        const since = performance.now(); while(performance.now() - since < 6000) { await new Promise(r => setTimeout(r, 100)); if(performance.now() - since > 1200 && gente.asentada()) break }
+        gente.prisa = gente.crowd.prisa = false; dentro = elapsed
         account.play()
         ui.hideWelcome()
         controls.enabled = true
@@ -477,13 +481,7 @@ async function main()
 
     applyQuality(quality)
 
-    // ── Compilar shaders antes de dejar entrar
-    setProgress(0.9, 'Compilando efectos…')
-    cameraRig.update(1, player.position)
     snow.capture(player.position, 0) // deja compilada la cámara cenital para que la primera nevada no dé un tirón
-    await renderer.compileAsync(scene, camera)
-    setProgress(1, 'Listo')
-    ui.setReady()
     rescate.save = () =>
     {
         if(state.mode !== 'play') return null
@@ -491,10 +489,26 @@ async function main()
         const sitio = placeNow() ?? { x: p.x, y: p.y, z: p.z, giro: player.heading, camara: cameraRig.yaw, ropa: armario.data(), vida: vida.data() }
         return { sitio, hora: daylight.hour, alto: cameraRig.pitch, ojos: cameraRig.first }
     }
-    if(rescate.back) enter()
-    // los muebles llegan después: no retrasan la entrada
-    world = interiors.load().catch(e => { interiors.failed = true; console.warn('interiores', e) }).then(() => train.load()).catch(e => console.warn('tren', e)).then(() => city.load()).catch(e => console.warn('ciudad', e))
-    world.then(() => animals.load()).then(() => toys.load()).then(() => trabajos.build()).then(() => gestos(player.character)).then(() => gente.load()).then(() => { for(const [name, piece] of [['pico', 'pico'], ['azada', 'azada'], ['caña', 'cana']]) gente.tools.adopt(name, trabajos.piece(piece)); tierras.build(); peones.sync(); ferro.load().catch(e => console.warn('ferrocarril', e)); cargaPiedras().catch(() => {}).then(() => talleres.load(trabajos.flame, noises.perlin)); caminos.sync(); charla.resume(); charla.onSave = (d) => account.people(d) }).catch(e => console.warn('carga diferida', e))
+    // ── Se carga el mundo entero antes de dejar entrar, y luego se dibuja una pieza de cada clase para que nada dé tirones al aparecer
+    const etapas = 9; let etapa = 0
+    const step = (label, job) => async () => { setProgress(0.55 + 0.25 * etapa++ / etapas, label); await new Promise(r => setTimeout(r, 0)); try { return await job() } catch(e) { console.warn(label, e); if(job === muebles) interiors.failed = true } }
+    const muebles = () => interiors.load()
+    world = step('Amueblando las casas…', muebles)().then(step('Enganchando los trenes…', () => train.load())).then(step('Levantando la ciudad…', () => city.load()))
+    const resto = world.then(step('Soltando a los animales…', () => animals.load())).then(step('Repartiendo herramientas…', async () => { await toys.load(); await trabajos.build(); await gestos(player.character) }))
+        .then(step('Despertando a los vecinos…', async () =>
+        {
+            gente.prisa = true; await gente.load(); for(const [name, piece] of [['pico', 'pico'], ['azada', 'azada'], ['caña', 'cana']]) gente.tools.adopt(name, trabajos.piece(piece)); tierras.build(); peones.sync()
+            charla.resume(); charla.onSave = (d) => account.people(d)
+        }))
+        .then(step('Vistiendo a los vecinos…', () => gente.prepara())).then(step('Preparando las obras…', async () => { await ferro.load().catch(e => console.warn('ferrocarril', e)); await cargaPiedras().catch(() => {}); await talleres.load(trabajos.flame, noises.perlin); caminos.sync() }))
+    const dibuja = () => { if(quality.effects) revelado.render(renderer.domElement.width, renderer.domElement.height); else renderer.render(scene, camera) }
+    let cargado = false, dentro = -99
+    const preparado = resto.then(async () =>
+    {
+        cameraRig.update(1, player.position); camera.updateMatrixWorld()
+        const r = await prepara({ renderer, scene, cerca: account.place ?? player.position, draw: () => { const list = cascades?.lights?.length ? cascades.lights : [sun]; for(const l of list) if(l.shadow) l.shadow.needsUpdate = true; dibuja() }, paso: v => setProgress(0.8 + v * 0.2, 'Afinando los gráficos…') })
+        refreshAll(); return r
+    }).catch(e => console.warn('preparar', e)).then(r => { cargado = true; last = performance.now(); setProgress(1, 'Listo'); ui.setReady(); if(rescate.back) enter(); return r })
 
     // ── Bucle principal
     let last = performance.now()
@@ -512,8 +526,9 @@ async function main()
 
     const frame = () =>
     {
+        if(!cargado) return // mientras carga no se dibuja: así acaba antes
         const now = performance.now()
-        if(state.mode === 'play' && !document.hidden) adapt(Math.min((now - last) / 1000, 0.25))
+        if(state.mode === 'play' && !document.hidden && elapsed - dentro > 15) adapt(Math.min((now - last) / 1000, 0.25))
         const dt = Math.max(0, Math.min((now - last) / 1000, 0.05))
         last = now
         elapsed += dt
@@ -634,13 +649,12 @@ async function main()
             list.forEach((l, i) => { const s = l.shadow; if(!s) return; s.autoUpdate = false; if((tick + i) % (every << i) === 0 || tick < 8) s.needsUpdate = true })
         }
 
-        if(quality.effects) revelado.render(renderer.domElement.width, renderer.domElement.height)
-        else renderer.render(scene, camera)
+        dibuja()
     }
     const place = placeVisible(scene); keepStill(renderer, scene)
     renderer.setAnimationLoop(frame)
 
-    window.__mundo = { THREE, campamentos, cultivos, ferro, caminos, talleres, clearAt: clear, bosque, puentes, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
+    window.__mundo = { THREE, preparado, campamentos, cultivos, ferro, caminos, talleres, clearAt: clear, bosque, puentes, minas, tierras, manos, vida, trabajos, peones, paneles, city, gente, charla, account, revelado, ropa, armario, baules, lands, pads: PADS, trails: TRAILS, prairie, desert, tunnels, highlands, mountains, snow, snowfield, weather, sky, vegetation, frame, post, toys, tread, lighthouse, railway, map, vapour, river, sound, daylight, train, animals, cloths, village, river, interiors, reach, sun, renderer, scene, camera, player, cameraRig, grass, wind, state, controls, ui, enter, colliders }
 }
 
 main().catch((err) =>

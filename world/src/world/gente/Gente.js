@@ -41,6 +41,15 @@ export class Gente
         }
         this.settle(); this.props(); this.roads = new Rutas({ colliders: this.colliders, ground: (x, z) => this.player.terrain(x, z, 60) }); this.ready = true
     }
+    // en la pantalla de carga: los del pueblo, ya vestidos
+    async prepara()
+    {
+        const want = [...new Set(this.areas[0].people.map(p => p.avatar))].slice(0, 12), C = this.crowd; C.prisa = true
+        for(let i = 0; i < 400; i++) { let left = 0; for(const n of want) if(!C.model(n) && C.sets.get(n).state !== 'failed') left++; if(!left) break; await new Promise(r => setTimeout(r, 25)) }
+        C.prisa = false
+    }
+    // ¿está montado lo que rodea al jugador?
+    asentada() { return !this.ready || !this.crowd.loading && !this.areas.some(a => a.dist < LIVE && !a.nav.ready) }
     born(area, d)
     {
         const rand = mulberry32([...d.id].reduce((s, c) => s * 31 + c.charCodeAt(0) | 0, 7)), seed = rand(), body = new Cuerpo(d.sexo), p = { ...d, area, seed, body, size: 0.965 + rand() * 0.07, pace: 0.9 + rand() * 0.25, yaw: rand() * 6.28, x: 0, y: 0, z: 0, speed: 0, path: null, task: null, wait: 0, until: 0, inside: false, awake: false, greet: 0, glance: 0 }
@@ -95,7 +104,7 @@ export class Gente
         {
             const b = a.box, dx = Math.max(b.x0 - eye.x, 0, eye.x - b.x1), dz = Math.max(b.z0 - eye.z, 0, eye.z - b.z1); a.dist = Math.hypot(dx, dz)
             if(a.dist > LIVE) { if(a.on) { a.on = false; for(const p of a.people) { p.awake = false; this.drop(p) } } continue }
-            if(!a.nav.ready) { if(building) continue; building = true; if(!a.nav.build(a.dist < 5 ? 3 : 1.5)) continue } if(a.built !== this.obra.changed) { if(a.built !== undefined || this.obra.changed) { const n = a.nav; n.row = 0; n.ready = false; a.built = this.obra.changed; continue } a.built = this.obra.changed }
+            if(!a.nav.ready) { if(building) continue; building = true; if(!a.nav.build(this.prisa ? 25 : a.dist < 5 ? 3 : 1.5)) continue } if(a.built !== this.obra.changed) { if(a.built !== undefined || this.obra.changed) { const n = a.nav; n.row = 0; n.ready = false; a.built = this.obra.changed; continue } a.built = this.obra.changed }
             a.on = true; for(const c of a.groups) this.chat(c, dt)
             for(const p of [...a.people])
             {

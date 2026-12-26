@@ -19,6 +19,13 @@ const LLEVA = {
 // falda, delantal (o nada) y sombrero
 const FALDA = { Female_Adult_01: ['#4a3a4c', '#d9cdb4'], Female_Adult_02: ['#3b3a40', '#cfc4ad'], Female_Adult_04: ['#5a4630', '#c9b48c'], Female_Adult_07: ['#2f3d52', null], Female_Adult_08: ['#6a3b34', '#dccfb6'], Female_Adult_09: ['#40392f', null], Female_Adult_11: ['#5b2f35', '#d5c8ae'], Female_Adult_13: ['#37463c', '#cdbf9f', 0], Female_Adult_15: ['#33343f', null], Female_Adult_17: ['#58503a', '#dad0ba', 0], Chef_Female_01: ['#4b4a50', '#e6dfd0'] }
 
+// ropa de abajo teñida de paño liso, para que no se vean vaqueros gastados ni camisetas con dibujos: [pantalón, camisa]
+export const LISO = {
+    Male_Adult_02: ['#40382d', '#a89878'], Male_Adult_04: ['#3c3a38', '#a59c8a'], Male_Adult_12: ['#4a3d2e', '#5a5c60'], Male_Adult_13: ['#37342f', '#8f8a7c'], Male_Adult_16: ['#4d4538', '#a39a84'], Wood_Male_01: ['#4b3f31', '#b8ad98'], Delivery_Male_01: ['#3d3a36', null],
+    Construction_Male_02: ['#46402f', '#6d7278'], Construction_Male_03: ['#3f3a35', '#9a8d74'], Construction_Male_04: ['#54483a', '#7a6a52'], Construction_Male_06: ['#3a3d42', '#8c8676'],
+    Female_Adult_01: [null, '#9c7f80'], Female_Adult_08: [null, '#a79f8f'], Female_Adult_13: [null, '#4c4a4c'], Female_Adult_17: [null, '#8b7f68'],
+}
+
 let taller = null
 // las prendas en reposo, en metros, con los huesos de la gente
 const prendas = () => taller ??= loadModel('ropa').then(({ scene }) =>
@@ -40,27 +47,46 @@ const prendas = () => taller ??= loadModel('ropa').then(({ scene }) =>
 })
 
 const lin = (hex) => new THREE.Color(hex).toArray()
-export async function vestir(model)
+export async function vestir(model, prisa = () => false)
 {
     const name = model.name, list = LLEVA[name], skirt = FALDA[name]; quitar(model); if(!list && !skirt) return null
     const { all, P } = await prendas(), J = model.P, at = (i) => [J[i * 3], J[i * 3 + 1], J[i * 3 + 2]], g = model.geometry, body = g.attributes.position.array, bn = g.attributes.normal.array, count = body.length / 3, H = g.attributes.huesos.array, scale = J[1] / P[0].y
     const pos = [], st = [], col = [], bones = [], weights = [], index = [], push = (x, y, z, u, v, c, k, b, w) => { pos.push(x, y, z); st.push(u, v); col.push(c[0], c[1], c[2], k); bones.push(...b); weights.push(...w) }
+    // El sombrero, a la medida de cada cabeza: la copa ciñe el cráneo, el ala queda a media frente y el pelo se recoge dentro.
+    // La horma del jugador es más ancha que la de los vecinos, y tal cual les bailaba.
+    const encaja = (Q, id) =>
+    {
+        const hx = J[15], hy = J[16], hz = J[17], gorra = id === 'gorra', skull = (y0, y1) => { let w = 0, a = 9, b = -9; for(let i = 0; i < count; i++) { if(H[i * 4] !== 5) continue; const y = body[i * 3 + 1] - hy; if(y < y0 || y > y1) continue; w = Math.max(w, Math.abs(body[i * 3] - hx)); a = Math.min(a, body[i * 3 + 2] - hz); b = Math.max(b, body[i * 3 + 2] - hz) } return [w, a, b] }
+        const [w, back, front] = skull(0.125, 0.175); let top = 0; for(let i = 0; i < count; i++) if(H[i * 4] === 5) top = Math.max(top, body[i * 3 + 1] - hy)
+        // con mucho pelo manda el cráneo: el resto queda bajo la copa
+        const W = Math.min(0.094, Math.max(0.084, w)) + 0.004, F = Math.min(0.12, front) + 0.004, B = Math.max(-0.104, back) - 0.004, crown = Math.min(0.226, top) + (gorra ? 0.012 : 0.02), rim = gorra ? 0.142 : 0.138
+        let high = 0, low = 9; for(let i = 0; i < Q.length; i += 3) { const y = Q[i + 1] - hy; high = Math.max(high, y); if(Math.hypot(Q[i] - hx, Q[i + 2] - hz) < 0.13) low = Math.min(low, y) }
+        const sx = W / 0.114, sz = (F - B) / 0.244, cz = (F + B) / 2, sy = (crown - rim) / (high - low)
+        for(let i = 0; i < Q.length; i += 3) { const z = (Q[i + 2] - hz - 0.002) * sz; Q[i] = hx + (Q[i] - hx) * sx; Q[i + 2] = hz + cz + z; Q[i + 1] = hy + rim + (Q[i + 1] - hy - low) * sy + z * 0.07 } // un poco caído hacia atrás
+        for(let i = 0; i < count; i++)
+        {
+            if(H[i * 4] !== 5) continue; const y = body[i * 3 + 1] - hy, x = body[i * 3] - hx, z = body[i * 3 + 2] - hz - cz, line = rim + z * 0.07 + 0.006; if(y < line) continue
+            const t = Math.min(1, (y - line) / (crown - line)), in_ = 0.93 - 0.3 * t * t * t, r = Math.hypot(x / W, z / ((F - B) / 2)); if(r > in_) { body[i * 3] = hx + x * in_ / r; body[i * 3 + 2] = hz + cz + z * in_ / r } body[i * 3 + 1] = Math.min(body[i * 3 + 1], hy + crown - 0.016 + z * 0.07)
+        }
+    }
     const wear = async (id, tela) =>
     {
         const p = all.get(id), look = prenda(id)?.telas; if(!p || !look) return; const tones = (look[tela] ?? look[0]).tonos.map(([a, kind, b]) => { const c = lin(a), d = lin(b ?? a), k = [T.algodon, T.pano, T.fieltro].includes(kind) ? 0 : 0.28; return c.map((x, i) => x * (1 - k) + d[i] * k) }), first = pos.length / 3, hat = /sombrero|bombin|gorra/.test(id), q = [0, 0, 0]
         const Q = new Float32Array(p.n * 3), N = new Float32Array(p.n * 3), need = new Float32Array(p.n), limb = (b) => b >= 7 && b <= 9 || b >= 15 && b <= 17 || b > 21
-        let since = performance.now()
+        const chaleco = /chaleco/.test(id); let since = performance.now()
         for(let i = 0; i < p.n; i++)
         {
-            if((i & 15) === 0 && performance.now() - since > 3) { await new Promise(r => setTimeout(r, 12)); since = performance.now() } // a ratos, sin parar el juego
+            if((i & 15) === 0 && performance.now() - since > (prisa() ? 14 : 3)) { await new Promise(r => setTimeout(r, prisa() ? 0 : 12)); since = performance.now() } // a ratos, sin parar el juego
             q[0] = q[1] = q[2] = 0; for(let k = 0; k < 4; k++) { const w = p.w[i * 4 + k]; if(!w) continue; const b = p.bone[i * 4 + k], o = P[b], t = at(b); if(!o) continue; q[0] += w * ((p.pos[i * 3] - o.x) * scale * (hat ? 1.03 : 1.02) + t[0]); q[1] += w * ((p.pos[i * 3 + 1] - o.y) * scale + t[1]); q[2] += w * ((p.pos[i * 3 + 2] - o.z) * scale * (hat ? 1.03 : 1.02) + t[2]) }
+            if(chaleco && q[1] > J[4 * 3 + 1] - 0.26 && Math.abs(q[0]) > 0.1) q[0] -= Math.sign(q[0]) * (Math.abs(q[0]) - 0.1) * 0.14 // las sisas, en el hombro y no por fuera
             Q.set(q, i * 3); if(hat) continue
             // que no asome lo de debajo. En el tronco se empuja hacia fuera del eje; en mangas, hombros y cuello, según la piel
             const arm = limb(p.bone[i * 4]); let best = 1e9, k = 0; for(let j = 0; j < count; j++) { if(limb(H[j * 4]) !== arm) continue; const dx = body[j * 3] - q[0], dy = body[j * 3 + 1] - q[1], dz = body[j * 3 + 2] - q[2], d = dx * dx + dy * dy + dz * dz; if(d < best) { best = d; k = j * 3 } }
             const l = Math.hypot(q[0], q[2] * 1.2) || 1, high = arm || Math.abs(q[0]) > 0.15 || q[1] > J[4 * 3 + 1] - 0.13, n = high ? [bn[k], bn[k + 1], bn[k + 2]] : [q[0] / l, 0, q[2] * 1.2 / l]; N.set(n, i * 3); let deep = -(q[0] - body[k]) * n[0] - (q[1] - body[k + 1]) * n[1] - (q[2] - body[k + 2]) * n[2]
             if(!high) for(let j = 0; j < count; j++) { const dx = body[j * 3] - q[0], dy = body[j * 3 + 1] - q[1], dz = body[j * 3 + 2] - q[2]; if(Math.abs(dy) > 0.05 || Math.abs(dx) > 0.08 || Math.abs(dz) > 0.08 || H[j * 4] === 5 || limb(H[j * 4])) continue; const d = dx * n[0] + dy * n[1] + dz * n[2]; if(d < 0.055 && d > deep && dx * dx + dy * dy + dz * dz - d * d < 0.0009) deep = d }
-            need[i] = Math.min(0.06, Math.max(0, deep + 0.012))
+            need[i] = Math.min(0.06, Math.max(0, deep + (chaleco && high ? 0.019 : 0.012)))
         }
+        if(hat) encaja(Q, id)
         // el empuje se reparte por la tela: sin picos
         if(!hat) for(let r = 0; r < 5; r++) { const sum = new Float32Array(p.n), c = new Float32Array(p.n), I = p.index; for(let i = 0; i < I.length; i += 3) for(let k = 0; k < 3; k++) { const a = I[i + k], e = I[i + (k + 1) % 3]; sum[a] += need[e]; sum[e] += need[a]; c[a]++; c[e]++ } for(let i = 0; i < p.n; i++) if(c[i]) need[i] = Math.max(need[i], sum[i] / c[i] * 0.96) }
         for(let i = 0; i < p.n; i++) push(...[0, 1, 2].map(c => Q[i * 3 + c] + N[i * 3 + c] * need[i]), p.uv[i * 2], p.uv[i * 2 + 1], tones[p.tone[i]] ?? tones[0], hat ? 2 : 1, [0, 1, 2, 3].map(k => p.bone[i * 4 + k]), [0, 1, 2, 3].map(k => p.w[i * 4 + k]))

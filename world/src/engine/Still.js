@@ -11,9 +11,11 @@ export const uniform = (...args) => plain(...args).setGroup(renderGroup)
 //    Se excluye lo que sí cambia por su cuenta: material.userData.live (texturas que se alternan) y listas de valores propias.
 let stale = 0
 export const refreshAll = (passes = 12) => { stale = passes } // tras cambiar de textura o de calidad
+let known = new WeakMap()
+export const olvida = () => { known = new WeakMap() } // lo dibujado hasta ahora se vuelve a mirar entero la próxima vez
 export function keepStill(renderer, scene)
 {
-    const nodes = renderer._nodes, known = new WeakMap(); if(!nodes?.needsRefresh) return
+    const nodes = renderer._nodes; if(!nodes?.needsRefresh) return
     const ask = nodes.needsRefresh.bind(nodes)
     const quiet = (ro) =>
     {

@@ -153,3 +153,4 @@ Para rehacer los modelos: `blender/gente_mallas.py` → `tools/gente.mjs` (perso
 - `src/world/gente/Carreta.js` (`avios`): toldo, barrica, cubo, farol y freno de los carromatos.
 - `Character.express`: parpadeo, mirada y mandíbula del jugador.
 - `blender/texturas_ph.py`: baja y prepara las texturas de Poly Haven.
+- `src/engine/Preparar.js`: en la pantalla de carga dibuja una pieza de cada clase por tandas para que la gráfica lo tenga todo listo al entrar, y suelta las texturas de lo que está lejos.

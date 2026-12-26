@@ -124,7 +124,7 @@ export class Bosque
             const { list, solid: hard } = this.cell(i, j)
             for(const it of list)
             {
-                if(this.vetos.length && this.vetos.some(v => Math.hypot(v.x - it.x, v.z - it.z) < v.R)) continue
+                if(this.vetos.length && this.vetos.some(v => Math.hypot(v.x - it.x, v.z - it.z) < v.R) || this.campos?.some(h => { const dx = it.x - h.x, dz = it.z - h.z, c = Math.cos(h.r), s = Math.sin(h.r); return Math.abs(dx * c - dz * s) < h.w && Math.abs(dx * s + dz * c) < h.d })) continue
                 const o = P[it.id]; if(!o) continue; const d = Math.hypot(it.x - eye.x, it.z - eye.z), size = it.s * Math.min(1, (o.reach - d) / (o.reach * 0.22)); if(size < 0.06 * it.s) continue // en el borde nacen pequeños
                 const t = it.tint ?? white, w = 0.86 + it.tone * 0.26; add(it.id === 'mata' && d > 34 ? 'matita' : it.id, it, size, it.tall ?? 1, it.turn, o.sink * size, it.rock !== undefined || it.id.startsWith('roca') ? white : [w * t[0], (0.9 + it.tone * 0.16) * t[1], w * t[2]])
                 if(it.rock && d < 60) block(it.body ??= this.colliders.rockOf(this.assets.rocks[+it.id.slice(4)].geometry, new THREE.Matrix4().compose(new V(it.x, it.y, it.z), new THREE.Quaternion().setFromAxisAngle(UP, it.turn), new V(it.s, it.s * it.tall, it.s))))

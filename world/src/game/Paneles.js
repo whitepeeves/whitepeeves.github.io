@@ -1,5 +1,5 @@
 // Lo que se ve de la vida: barras y dinero arriba a la izquierda, y las ventanas de mochila, tienda y capataz.
-import { COSA, COMIDA, UTIL, APEROS, GENERO, ICONOS, AGUANTE, PRECIO_ROPA, JORNAL, TURNO, COSTE_CAMPO, TOPE, CASAS, ALMACEN, CRUDO, PRECIO, RECETA, rinde, ARCON, precioFinca, granero, lejos, rumbo } from './Vida.js'
+import { COSA, COMIDA, UTIL, APEROS, GENERO, ICONOS, AGUANTE, PRECIO_ROPA, JORNAL, TURNO, COSTE_CAMPO, TOPE, CASAS, ALMACEN, CRUDO, PRECIO, RECETA, rinde, ARCON, CULTIVOS, TAMANOS, FAENA_CAMPO, cosechaDe, precioFinca, granero, lejos, rumbo } from './Vida.js'
 import { MODELOS, TONES } from '../world/gente/obra.js'
 import { CROP } from '../world/Trabajos.js'
 import { PRENDAS } from './ropero.js'
@@ -120,7 +120,17 @@ export class Paneles
     // ── el Gran Ferrocarril: cuánto llevas, el almacén, las obras y los tramos que puedes empezar
     bar(label, k, text) { const w = el('div', 'carga'), s = el('span'), i = el('i'); i.style.width = Math.round(k * 100) + '%'; s.append(i); w.append(el('small', '', label), s, el('small', '', text)); this.body.append(w) }
     // ── Obras: el almacén, los talleres, los caminos y el ferrocarril
-    obras() { this.title.textContent = 'Obras'; const v = this.vida; this.tabs([['almacen', 'Almacén'], ['talleres', 'Talleres'], ['caminos', 'Caminos'], ['ferro', 'Ferrocarril']], this.obra, p => { this.obra = p }); this[this.obra + '_'](v) }
+    obras() { this.title.textContent = 'Obras'; const v = this.vida; this.tabs([['almacen', 'Almacén'], ['talleres', 'Talleres'], ['campos', 'Campos'], ['caminos', 'Caminos'], ['ferro', 'Ferrocarril']], this.obra, p => { this.obra = p }); this[this.obra + '_'](v) }
+    campos_(v)
+    {
+        const C = this.cultivos, w = this.siembra ??= { c: 'trigo', t: 'mediano' }, K = CULTIVOS[w.c], [a, b] = TAMANOS[w.t], n = cosechaDe(w.c, a * b), bocas = C.bocas()
+        this.note('Pon un campo donde quieras: se cerca, se ara, se siembra, crece y se siega. Lo trabajas tú con E o con braceros, y la cosecha se vende o da de comer a tus obreros.')
+        this.head('Campo nuevo'); this.tabs(Object.entries(CULTIVOS).map(([k, q]) => [k, q.nombre]), w.c, k => { w.c = k }); this.tabs([['huerto', 'Huerto'], ['mediano', 'Mediano'], ['grande', 'Grande']], w.t, k => { w.t = k })
+        this.row(`${K.nombre}, de ${a} × ${b} m`, `Tarda unos ${String(K.dias).replace('.', ',')} días y da ${n}: ${Math.round(n * GENERO[w.c].precio * 0.9)} $ en el mercado${K.racion ? ` o ${Math.round(n * K.racion)} comidas` : ''}`, w.c, [`Elegir el sitio · ${C.coste(w.c, a, b)} $`, () => { C.empieza(w.c, w.t); setTimeout(() => this.close(), 0); return 'Mira hacia donde lo quieras y pulsa E. Con F lo dejas' }, v.dinero < C.coste(w.c, a, b)])
+        this.head('Rancho de los obreros'); this.row(`Despensa: ${v.raciones} comidas`, bocas ? `Tienes ${bocas} ${bocas > 1 ? 'obreros' : 'obrero'}: ${v.raciones ? `da para ${Math.floor(v.raciones / bocas)} días` : 'no hay nada que darles'}${v.animo > 0 ? ' · hoy han comido y rinden más' : ''}` : 'Cuando tengas obreros, comerán de aquí', [v.rancho ? 'No darles de comer' : 'Darles de comer', () => { v.rancho = !v.rancho; v.changed?.(); return v.rancho ? 'Comerán a la una. Comidos, rinden una cuarta parte más' : null }])
+        const lleva = ['trigo', 'maiz', 'hortaliza', 'pipas'].filter(k => v.bolsa[k]); if(lleva.length) this.row('Lo que llevas en la mochila', lleva.map(k => `${v.bolsa[k]} de ${GENERO[k].nombre.toLowerCase()}`).join(', '), ['A la despensa', () => { for(const k of lleva) v.guarda(k) }])
+        if(v.huertas.length) this.head('Tus campos'); for(const h of v.huertas) { const F = FAENA_CAMPO[h.f]; this.row(`${CULTIVOS[h.c].nombre} · ${h.w} × ${h.d} m`, `${F.nombre}: ${this.pct(h.p)}${h.short ? ` · parado: falta ${h.short}` : ''} · ${this.way(h.x, h.z)}`, h.c, [h.v ? 'Se vende' : 'A la despensa', () => { h.v = h.v ? 0 : 1; v.changed?.() }, !CULTIVOS[h.c].racion], ['Quitar', () => { if(this.fuera !== h) { this.fuera = h; return 'Vuelve a pulsar «Quitar» para borrar el campo' } this.fuera = null; C.quita(h) }]); this.row(h.n ? `Braceros: ${h.n}` : 'Lo trabajas tú', h.n ? `Cobran ${JORNAL} $ por turno de ${TURNO} h, y solo cuando hay faena` : 'Con E, dentro del campo', ...this.manos(h.n, k => C.braceros(h, k))) }
+    }
     ferro() { this.obra = 'ferro'; this.view = { kind: 'obras' }; this.render() }
     // manos: quitar y poner gente, de uno en uno y de cinco en cinco
     manos(n, set) { return [['−5', () => set(-Math.min(5, n)), !n], ['−', () => set(-1), !n], ['+', () => set(1), n >= TOPE], ['+5', () => set(5), n >= TOPE]] }

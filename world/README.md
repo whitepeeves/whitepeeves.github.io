@@ -45,6 +45,8 @@ El mundo mide unos 4,1 × 3 km: la isla de siempre (1,9 × 1,4 km) y, alrededor,
   - *Talleres* (`Talleres.js`): cantería (grava, arena, piedra labrada), aserradero (vigas, tablas), horno (carbón, lingotes, cemento) y fragua (carriles, clavos). Recetas y precios, en `Vida.js`.
   - *Campamentos de obra* (`Campamentos.js`): donde trabaja una cuadrilla de camino o de vía se plantan tiendas, fragua de campaña y banco de cantero, y van carromatos desde el pueblo más cercano (o desde la mina, si los mineros mandan la piedra). `vida.porte`: el arriero compra lo que vaya a faltar. No se guarda: sale de las obras.
   - *Galerías* (`Galerias.js`): los mineros abren galerías de verdad en la roca (`roca.js`, tallada en `roca.worker.js` para no dar tirones), las entiban y andan por dentro sin atravesar paredes.
+  - *Tender vía* (`Tendido.js`): en el trozo en obras cada traviesa, carril y escarpia es una pieza suelta que pone la cuadrilla. `piezas.js` separa una malla en sus tablas y piedras para levantar estaciones y puentes poco a poco.
+  - *Campos propios* (`Cultivos.js`): se marcan donde uno quiera, se cercan, aran, siembran y siegan, a mano o con braceros; la cosecha se vende o va a la despensa, y los obreros que comen rinden una cuarta parte más.
   - Texturas: `blender/texturas_obra.py`. Adoquines, cantos, ripio y sacos: `blender/piedras_obra.py` → `models/obra.glz`. Iconos: `blender/iconos_obra.py`.
 - **Nieve** (`Snow.js`): huellas y espesor también en las tierras frías a ras de mar. En lo empinado no se sostiene.
 - `Sea.js` cubre cualquier costa con una malla que se afina en la orilla; en los ríos (`river(x, z)`) no hay olas.

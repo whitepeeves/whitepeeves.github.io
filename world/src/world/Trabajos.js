@@ -147,6 +147,7 @@ export class Trabajos
     {
         const p = this.player.position; if(this.player.swimming) return null
         if(this.work) return { label: 'Dejar de trabajar', run: () => this.stop() }
+        const huerta = this.cultivos?.action(); if(huerta) return huerta.run ? huerta : { label: huerta.label, run: () => { const { h, F } = huerta; this.start('obra', { id: 'huerta', clip: F.clip, tool: F.tool, hit: () => this.cultivos.golpe(h), sound: F.sound, dust: F.sound === 'campo' }) } }
         const land = this.tierras?.action(open) ?? this.ferro?.action(open) ?? this.talleres?.action(open); if(land) return land; const job = this.job(p); if(job) return job
         const shop = this.shopAt(p); if(shop) return { label: 'Comprar y vender', run: () => open.shop(shop) }
         const cart = this.cartAt(p), ore = ['piedra', 'cuarzo', 'oro', 'hierro'].some(k => this.vida.bolsa[k]); if(cart && ore) return { label: 'Vaciar el mineral en la vagoneta', run: () => { const v = this.vida, load = v.envio ? (v.bolsa.piedra ?? 0) + (v.bolsa.hierro ?? 0) : 0, got = v.cart(); this.onStrike?.('cart'); this.onFind?.(load ? `La vagoneta deja ${load} de material en el almacén${got ? ` y vende el resto: +${got} $` : ''}` : `La vagoneta se lo lleva al pueblo: +${got} $`) } }
@@ -164,7 +165,7 @@ export class Trabajos
     {
         const pl = this.player; if(pl.busy || pl.seat || !pl.grounded || this.meal) return
         if(this.vida.energia < 3) return this.onFind?.('Estás agotado: siéntate, come o duerme')
-        const o = tipo === 'obra' ? { rate: 1, clip: site.clip, tool: site.tool, how: site.tool === 'pison' ? 'pisón' : ['pico', 'hacha', 'azada', 'pala'].includes(site.tool) ? 'dos' : ['martillo', 'maceta', 'sierra'].includes(site.tool) ? 'puño' : site.tool ? 'dos' : null, beat: /cortar|cavar/.test(site.clip) ? 0 : site.clip === 'apisonar' ? 1.3 : 1.25 } : OFICIO[tipo], clip = pl.character.clips[o.clip]; if(site?.face !== undefined) { pl.heading = site.face } if(!clip) return; if(o.tool) this.manos.hold(this.tool(o.tool), o.how); this.work = { tipo, site, o, clip, t: 0, low: 0, t2: site?.t2, bench: site?.bench }
+        const o = tipo === 'obra' ? { rate: 1, clip: site.clip, tool: site.tool, how: site.tool === 'pison' ? 'pisón' : ['pico', 'hacha', 'azada', 'pala', 'guadana'].includes(site.tool) ? 'dos' : ['martillo', 'maceta', 'sierra'].includes(site.tool) ? 'puño' : site.tool ? 'dos' : null, beat: /cortar|cavar/.test(site.clip) ? 0 : site.clip === 'apisonar' ? 1.3 : 1.25 } : OFICIO[tipo], clip = pl.character.clips[o.clip]; if(site?.face !== undefined) { pl.heading = site.face } if(!clip) return; if(o.tool) this.manos.hold(this.tool(o.tool), o.how); this.work = { tipo, site, o, clip, t: 0, low: 0, t2: site?.t2, bench: site?.bench }
     }
     stop() { if(!this.work) return; this.work = null; this.manos.drop(); this.player.working = null }
     // comer o beber: la mano a la boca con lo que sea
@@ -203,7 +204,7 @@ export class Trabajos
             const s = w.site, no = s.hit(P.position); this.onStrike?.(s.sound ?? 'campo', tip, 0); v.energia = Math.max(0, v.energia - 0.35); v.comida = Math.max(0, v.comida - 0.12); if(s.gain && !no) this.onGain?.(...s.gain)
             if(s.dust) for(let i = 0; i < 4; i++) this.vapour.emit(tip.x, tip.y, tip.z, (Math.random() - 0.5) * 0.8, Math.random() * 0.5, (Math.random() - 0.5) * 0.8, { life: 1.1, size: 0.08, grow: 3, alpha: 0.2, tone: 0.5, drag: 2.4, rise: 0.05, fade: 1.5, soft: true })
             if(no === 'fin' && s.id === 'camino' && v.energia >= 3) { this.stop(); const c = this.caminos.action() && this.job(P.position); return c?.run() } // cambia de capa y de herramienta sin soltar la obra
-            if(no) { if(no !== 'fin') this.onFind?.(`Falta ${no}: cómpralo o hazlo en un taller (Mochila → Obras)`); this.stop() } else if(v.energia < 3) { this.onFind?.('Estás agotado'); this.stop() } return
+            if(no) { if(no !== 'fin') this.onFind?.(s.id === 'huerta' ? `Falta ${no}` : `Falta ${no}: cómpralo o hazlo en un taller (Mochila → Obras)`); this.stop() } else if(v.energia < 3) { this.onFind?.('Estás agotado'); this.stop() } return
         }
         else if(w.tipo === 'tala') got = r < 0.72 ? 'madera' : null
         else if(w.tipo === 'pesca') got = r < 0.3 ? 'pescado' : null

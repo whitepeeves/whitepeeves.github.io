@@ -133,6 +133,11 @@ function living(d)
     if(d.oficiales) out.oficiales = many(d.oficiales, 16, 999)
     if(d.envio !== undefined) out.envio = num(d.envio, 1)
     if(d.porte !== undefined) out.porte = num(d.porte, 1)
+    // campos propios, la despensa y si se da de comer a los obreros
+    if(d.rancho !== undefined) out.rancho = num(d.rancho, 1)
+    if(d.animo !== undefined) out.animo = num(d.animo, 1)
+    if(d.despensa) out.despensa = many(d.despensa, 8, 99999)
+    if(d.huertas) { if(!Array.isArray(d.huertas)) throw bad(); out.huertas = d.huertas.slice(0, 24).map(h => { if(!Array.isArray(h) || h.length !== 11 || !h.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e4)) throw bad(); return h }) }
     return out
 }
 // lo excavado en cada mina (tres bytes por golpe, en base64) y los faroles que ha dejado

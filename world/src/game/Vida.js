@@ -35,7 +35,18 @@ export const RECETA = {
     carbon: { taller: 'horno', de: { madera: 2 }, da: 3, golpe: 3, turno: 27, hacer: 'Hacer carbón' }, lingote: { taller: 'horno', de: { hierro: 2, carbon: 2 }, da: 1, golpe: 1, turno: 5, hacer: 'Fundir lingotes' }, carril: { taller: 'fragua', de: { lingote: 1, carbon: 1 }, da: 1, golpe: 1, turno: 5, hacer: 'Forjar carril' }, clavos: { taller: 'fragua', de: { lingote: 1, carbon: 1 }, da: 24, golpe: 12, turno: 72, hacer: 'Forjar clavos' },
 }
 // una cuadrilla rinde según sus manos hasta ocho; de ahí en adelante se estorban y cada uno rinde menos (pero cobra igual)
-export const rinde = (n) => n <= 8 ? n : 8 + (n - 8) * 0.65
+// (y comidos, una cuarta parte más: `animo` lo pone el rancho del día)
+const animo = { k: 0 }
+export const rinde = (n) => (n <= 8 ? n : 8 + (n - 8) * 0.65) * (1 + animo.k * 0.25)
+// campos propios donde uno quiera (world/Cultivos.js). dias: lo que tarda en crecer · da: por metro cuadrado · semilla: $ el metro · racion: lo que alimenta cada uno
+export const CULTIVOS = {
+    trigo: { nombre: 'Trigo', dias: 2, da: 0.28, semilla: 0.05, racion: 2 }, maiz: { nombre: 'Maíz', dias: 2.5, da: 0.33, semilla: 0.05, racion: 2 }, hortaliza: { nombre: 'Hortalizas', dias: 1.5, da: 0.24, semilla: 0.07, racion: 2.5 },
+    pipas: { nombre: 'Girasol', dias: 2.2, da: 0.32, semilla: 0.05, racion: 0.8 }, lavanda: { nombre: 'Lavanda', dias: 3, da: 0.27, semilla: 0.08, racion: 0 },
+}
+export const TAMANOS = { huerto: [9, 9], mediano: [18, 13], grande: [28, 20] }
+// turnos por metro (de cerca, la primera; cuadrado, las demás). Crecer va solo
+export const FAENA_CAMPO = [{ nombre: 'Cercando', hacer: 'Clavar la cerca', turnos: 0.03, clip: 'clavar', tool: 'martillo', sound: 'martillo' }, { nombre: 'Arando', hacer: 'Cavar la tierra', turnos: 0.008, clip: 'cavar', tool: 'azada', sound: 'campo' }, { nombre: 'Sembrando', hacer: 'Sembrar', turnos: 0.004, clip: 'plantar', tool: null, sound: 'campo' }, { nombre: 'Creciendo', turnos: 0 }, { nombre: 'Segando', hacer: 'Segar', turnos: 0.008, clip: 'rastrillar', tool: 'guadana', sound: 'campo' }]
+export const cosechaDe = (c, m2) => Math.round(m2 * CULTIVOS[c].da), semilla = (c, m2) => m2 * CULTIVOS[c].semilla
 // gasta `need` × k de material y `wage` de dinero, o devuelve el nombre de lo que falta
 export function gastar(v, need, k = 1, wage = 0)
 {
@@ -74,7 +85,7 @@ export class Vida
     {
         this.dinero = 20; this.salud = 100; this.comida = 80; this.energia = 100; this.frio = 0; this.calor = 0
         this.bolsa = { pan: 2, farol: 1 }; this.peones = []; this.campos = {}; this.aviso = {}; this.minas = {}; this.faroles = {}
-        this.tramos = {}; this.acopio = Object.fromEntries(ALMACEN.map(k => [k, 0])); this.caminos = {}; this.obras = []; this.talleres = {}; this.oficiales = {}; this.porte = false; this.envio = false // el Gran Ferrocarril (world/Ferrocarril.js): obra de cada tramo, almacén, y si los peones mandan allí lo que sacan
+        this.tramos = {}; this.acopio = Object.fromEntries(ALMACEN.map(k => [k, 0])); this.caminos = {}; this.obras = []; this.talleres = {}; this.oficiales = {}; this.porte = false; this.huertas = []; this.despensa = {}; this.rancho = false; animo.k = 0; this.envio = false // el Gran Ferrocarril (world/Ferrocarril.js): obra de cada tramo, almacén, y si los peones mandan allí lo que sacan
         this.parcelas = {}; this.fincas = {}; this.arcon = {} // { parcela: [modelo (−1, solo tierra), colores, obra 0..1, albañiles, alquilada] }, { campo: cosecha lista }
     }
     data()
@@ -82,7 +93,7 @@ export class Vida
         const r = (v) => Math.round(v)
         return { d: r(this.dinero), s: r(this.salud), h: r(this.comida), e: r(this.energia), f: r(this.frio), c: r(this.calor), bolsa: { ...this.bolsa }, peones: [], tajos: this.peones.reduce((o, k) => { o[k] = (o[k] ?? 0) + 1; return o }, {}), campos: Object.fromEntries(Object.entries(this.campos).map(([k, v]) => [k, Math.round(v * 100) / 100])),
             parcelas: Object.fromEntries(Object.entries(this.parcelas).map(([k, p]) => [k, p.map((v, i) => i === 2 ? Math.round(v * 1e4) / 1e4 : v)])), fincas: Object.fromEntries(Object.entries(this.fincas).map(([k, v]) => [k, Math.round(v * 10) / 10])), arcon: { ...this.arcon },
-            tramos: Object.fromEntries(Object.entries(this.tramos).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1], p[2], p[3]]])), acopio: Object.fromEntries(Object.entries(this.acopio).map(([k, v]) => [k, Math.round(v * 100) / 100])), envio: this.envio ? 1 : 0, porte: this.porte ? 1 : 0,
+            tramos: Object.fromEntries(Object.entries(this.tramos).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1], p[2], p[3]]])), acopio: Object.fromEntries(Object.entries(this.acopio).map(([k, v]) => [k, Math.round(v * 100) / 100])), envio: this.envio ? 1 : 0, porte: this.porte ? 1 : 0, rancho: this.rancho ? 1 : 0, animo: Math.round(animo.k * 100) / 100, despensa: { ...this.despensa }, huertas: this.huertas.map(h => [h.x, h.z, Math.round(h.r * 1e3) / 1e3, h.w, h.d, Object.keys(CULTIVOS).indexOf(h.c), h.f, Math.round(h.p * 1e4) / 1e4, h.n, h.v, h.e]),
             caminos: Object.fromEntries(Object.entries(this.caminos).filter(([, l]) => l.some(v => v)).map(([k, l]) => [k, escribe(l)])), obras: this.obras.map(o => [o.k, o.i, Math.round(o.p * 100) / 100, o.to, o.dir > 0 ? 1 : 0, o.n, o.f]), talleres: Object.fromEntries(Object.entries(this.talleres).map(([k, p]) => [k, [Math.round(p[0] * 1e4) / 1e4, p[1]]])), oficiales: { ...this.oficiales } }
     }
     restore(d)
@@ -99,7 +110,9 @@ export class Vida
         if(d.arcon) { this.arcon = {}; for(const [k, v] of Object.entries(d.arcon)) if(COSA[k] && v > 0) this.arcon[k] = Math.min(9999, v | 0) }
         if(d.tramos) { this.tramos = {}; for(const [k, p] of Object.entries(d.tramos)) if(/^\d$/.test(k) && Array.isArray(p) && p.length === 4 && p.every(Number.isFinite)) this.tramos[k] = [clamp(p[0], 0, 1), clamp(p[1] | 0, 0, TOPE), clamp(p[2] | 0, 0, 3), p[3] ? 1 : 0] }
         if(d.acopio) for(const k of Object.keys(this.acopio)) this.acopio[k] = clamp(+d.acopio[k] || 0, 0, 999999)
-        if(d.envio !== undefined) this.envio = !!d.envio; if(d.porte !== undefined) this.porte = !!d.porte
+        if(d.envio !== undefined) this.envio = !!d.envio; if(d.porte !== undefined) this.porte = !!d.porte; this.rancho = !!d.rancho; animo.k = clamp(+d.animo || 0, 0, 1)
+        if(d.despensa) { this.despensa = {}; for(const [k, v] of Object.entries(d.despensa)) if(CULTIVOS[k] && v > 0) this.despensa[k] = Math.min(99999, +v) }
+        if(Array.isArray(d.huertas)) this.huertas = d.huertas.filter(h => Array.isArray(h) && h.length === 11 && h.every(Number.isFinite) && h[3] > 3 && h[3] < 40 && h[4] > 3 && h[4] < 40 && Object.keys(CULTIVOS)[h[5]]).slice(0, 24).map(([x, z, r, w, D, c, f, p, n, v, e]) => ({ x, z, r, w, d: D, c: Object.keys(CULTIVOS)[c], f: clamp(f | 0, 0, 4), p: clamp(p, 0, 0.9999), n: clamp(n | 0, 0, TOPE), v: v ? 1 : 0, e: clamp(e | 0, 0, 2) }))
         if(d.caminos) { this.caminos = {}; for(const r of RUTAS) { const l = d.caminos[r.id] && lee(d.caminos[r.id], r.trozos); if(l) this.caminos[r.id] = l } }
         if(Array.isArray(d.obras)) this.obras = d.obras.filter(o => Array.isArray(o) && (o.length === 6 || o.length === 7) && o.every(Number.isFinite) && o[3] > (this.caminos[RUTAS[o[0]]?.id]?.[o[1]] ?? 0) && RUTAS[o[0]] && o[1] >= 0 && o[1] < RUTAS[o[0]].trozos && (this.caminos[RUTAS[o[0]].id]?.[o[1]] ?? 0) < 3).map(([k, i, p, to, dir, n, f = 0]) => ({ f: clamp(f | 0, 0, FAENAS[clamp(to | 0, 1, 3)].length - 1), k, i: i | 0, p: clamp(p, 0, 9), to: clamp(to | 0, 1, 3), dir: dir ? 1 : -1, n: clamp(n | 0, 0, TOPE) }))
         if(d.talleres) { this.talleres = {}; for(const [k, p] of Object.entries(d.talleres)) if(TALLER[k] && Array.isArray(p)) this.talleres[k] = [clamp(+p[0] || 0, 0, 1), clamp(p[1] | 0, 0, TOPE)] }
@@ -110,6 +123,12 @@ export class Vida
     works() { return { minas: { ...this.minas }, faroles: { ...this.faroles } } }
     mine(d) { if(!d || typeof d !== 'object') return; for(const [k, v] of Object.entries(d.minas ?? {})) if(typeof v === 'string' && v.length >= (this.minas[k]?.length ?? 0)) this.minas[k] = v; for(const [k, v] of Object.entries(d.faroles ?? {})) if(Array.isArray(v) && v.length >= (this.faroles[k]?.length ?? 0)) this.faroles[k] = v.filter(q => Array.isArray(q) && q.every(Number.isFinite)).slice(0, 24) }
     save() { try { localStorage.setItem(KEY, JSON.stringify(this.data())); if(this.dug !== false) { localStorage.setItem(KEY + '.minas', JSON.stringify(this.works())); this.unsent ||= this.dug; this.dug = false } } catch { /* sin almacenamiento */ } }
+
+    // ── la despensa de los obreros
+    get raciones() { let r = 0; for(const [k, n] of Object.entries(this.despensa)) r += n * (CULTIVOS[k]?.racion ?? 0); return Math.floor(r) }
+    come(r) { for(const k of ['hortaliza', 'trigo', 'maiz', 'pipas']) { const q = CULTIVOS[k].racion, n = Math.min(this.despensa[k] ?? 0, r / q); if(n > 0) { this.despensa[k] -= n; r -= n * q } if(this.despensa[k] < 0.01) delete this.despensa[k] } this.changed?.() }
+    harto(k) { animo.k = k } get animo() { return animo.k }
+    guarda(id) { const n = this.bolsa[id] ?? 0; if(n && this.take(id, n)) this.despensa[id] = (this.despensa[id] ?? 0) + n; return n }
 
     // ── mochila y dinero
     get peso() { let k = 0; for(const [id, n] of Object.entries(this.bolsa)) k += COSA[id].peso * n; return k }

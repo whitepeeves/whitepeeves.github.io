@@ -152,6 +152,7 @@ export class MiniMap
         for(const s of trabajos?.sites ?? []) { if(s.tipo === 'mina') dot(s.x, s.z, 4.5, '#f0c030', '#5a3d00'); else if(s.tipo === 'tala') dot(s.x, s.z, 3.6, '#8a5a2c', '#f3ead2'); if(vida?.peones.includes(s.id)) dot(s.x, s.z, 3, '#3f8f4a', '#fff8e6') }
         const tag = (x, z, fill) => { const a = (x - X0) * K * scale, b = (z - Z0) * K * scale; g.save(); g.translate(a, b); g.rotate(-turn); g.beginPath(); g.moveTo(-5, 4.5); g.lineTo(-5, -0.5); g.lineTo(0, -5.5); g.lineTo(5, -0.5); g.lineTo(5, 4.5); g.closePath(); g.fillStyle = fill; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#fff8e6'; g.stroke(); g.restore() }
         for(const l of tierras?.lots ?? []) tag(l.x, l.z, vida.parcelas[l.id] ? '#3f8f4a' : '#2f78c4')
+        for(const h of vida?.huertas ?? []) dot(h.x, h.z, 4, h.f === 4 ? '#e0b040' : '#6aa84a', '#fff8e6')
         for(const s of trabajos?.sites ?? []) if(vida?.fincas[s.id] !== undefined) dot(s.x, s.z, 5, '#3f8f4a', '#fff8e6')
         for(const s of trabajos?.shops ?? []) dot(s.x, s.z, 3.5, '#b5402c', '#fff8e6')
         // caminos mejorados: gris la grava, pardo el empedrado, rojizo el adoquín. Solo se rehacen cuando cambian

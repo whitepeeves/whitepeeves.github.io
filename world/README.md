@@ -63,7 +63,7 @@ El mundo mide unos 4,1 × 3 km: la isla de siempre (1,9 × 1,4 km) y, alrededor,
 - **Caza** (`Caza.js`): rifle (clic derecho apunta, izquierdo dispara), huellas que llevan a los ciervos, pieles para vender o para el sastre, hogueras propias (madera en la mochila) y cocina.
 - **Fieras** (`Fieras.js`): lobos de noche lejos de los pueblos; el fuego, los gritos y los tiros los echan. Osos en `OSERAS`: avisan antes de cargar.
 - **Encargos** (`Encargos.js`): cartas, medicinas con prisa, animales perdidos, mineros, carretas y pieles; salen del nombre del vecino y del día. La herencia de Casimiro va por capítulos (`capitulo`). El que está en marcha va en `vida.aventura.activo`.
-- **Sorpresas y bandidos** (`Sucesos.js`): aparecen de uno en uno, por delante y fuera de la vista. La gente de paso son `Figurantes.js`, y hablan con `charla.escena`.
+- **Sorpresas y bandidos** (`Sucesos.js`): aparecen de uno en uno, por delante y fuera de la vista. Uno de ellos es el asalto al tren (`asalta`, `asalto`, `enVia`): corta la vía con troncos (`corte` en `Train.js`), en campo abierto, y los demás trenes de la línea esperan hasta que se despeja. La gente de paso son `Figurantes.js`, y hablan con `charla.escena`.
 - **Secretos** (`Secretos.js`): seis tesoros con su mapa, tres animales de leyenda, un caballo único y la Mina del Diablo de noche.
 - **Pueblos que crecen** (`Crecer.js`): donde llega el Gran Ferrocarril se levantan una taberna y casas, y las tiendas pagan hasta un 40 % más.
 

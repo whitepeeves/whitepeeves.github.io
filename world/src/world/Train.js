@@ -115,12 +115,14 @@ class Linea
 class Marcha
 {
     constructor(line, i) { this.line = line; this.i = i; this.s = 0; this.next = 0; this.speed = 0; this.wait = 0; this.travelled = 0; this.convoy = null }
-    set([s, next, speed, wait]) { this.s = s; this.next = next; this.speed = speed; this.wait = wait }
+    set([s, next, speed, wait]) { if(this.line.corte?.m === this) this.line.corte = null; this.corte = null; this.s = s; this.next = next; this.speed = speed; this.wait = wait }
     get stop() { return this.line.stops[this.next] }
     // conducción: frena para parar justo en la marca, arranca despacio y no se echa encima del tren de delante
     advance(dt)
     {
         const L = this.line, stop = this.stop, left = ((stop.s - this.s) % L.length + L.length) % L.length; this.event = null
+        // vía cortada (Sucesos.asalto): los demás trenes de la línea esperan, y así el horario sigue repartido cuando se reanuda
+        if(L.corte && L.corte.m !== this && L.corte.parado && (!this.convoy || this.wait > 0)) { if(this.wait > 0) this.speed = 0; return 0 }
         if(this.wait > 0)
         {
             this.wait -= dt; this.speed = 0
@@ -130,6 +132,7 @@ class Marcha
         {
             let want = Math.min(L.cruise, Math.sqrt(2 * 0.7 * Math.max(0, left - 0.02)) + 0.05); const ahead = L.trains[(this.i + 1) % L.trains.length]
             if(ahead && ahead !== this) { const gap = ((ahead.s - this.s) % L.length + L.length) % L.length; if(gap > 1) want = Math.min(want, Math.sqrt(2 * 0.6 * Math.max(0, gap - 92))) }
+            if(this.corte) { const gap = ((this.corte.s - this.s) % L.length + L.length) % L.length; if(gap < 0.2 || gap > L.length - 3) { this.speed = 0; this.corte.parado = true; return 0 } want = Math.min(want, Math.sqrt(2 * 1.1 * Math.max(0, gap - 0.05)) + 0.05) }
             this.speed += THREE.MathUtils.clamp(want - this.speed, -1.6 * dt, 0.55 * dt)
             if(left < 0.12 || left > L.length - 1) { if(this.speed < 1.2) { this.s = stop.s; this.speed = 0; this.wait = STOP; this.event = 'arrive' } }
         }
@@ -293,6 +296,8 @@ class Convoy
             const [lx, lz] = this.local(c, x, z), ax = Math.abs(lx), az = Math.abs(lz)
             if(y > 0.74 && ((ax < 8.24 && az < SIDE) || (ax < 8.74 && az < 0.5 && !last(c, Math.sign(lx))))) return FLOOR
             // los tres peldaños del estribo (0,56 · 0,88 · 1,20); entre ellos y el andén queda el hueco, que se salva de una zancada
+            // fuera de los andenes, el revisor pone una banqueta delante del estribo
+            if(this.m.corte && ax > WALL - 0.05 && ax < 8.25 && az >= 1.98 && az < 2.5 && this.way(c, lx, lz)) return y > 0.45 ? 0.56 : 0.29
             if(ax > WALL - 0.02 && ax < 8.22 && az >= SIDE - 0.1 && az < 2.2 && this.way(c, lx, lz)) { if(az > 1.66) return y > 0.7 ? 0.9 : 0.56; return y > 0.8 ? 1.2 : y > 0.5 ? 0.88 : 0.56 }
         }
         return null
@@ -389,15 +394,15 @@ class Convoy
     // a qué lado queda el andén de la parada y qué puertas caen delante de él
     face()
     {
-        const b = this.boxes[3], h = this.m.stop
+        const b = this.boxes[3], h = this.m.corte ?? this.m.stop
         this.side = Math.sign(h.nx * Math.sin(b.rot) + h.nz * Math.cos(b.rot)) || 1
-        for(const c of COACHES) ENDS.forEach((e, i) => { const w = this.world(c, e * DOORWAY, this.side * 2.6); this.landing[c][i] = this.owner.platform(w.x, w.z) != null })
+        for(const c of COACHES) ENDS.forEach((e, i) => { const w = this.world(c, e * DOORWAY, this.side * 2.6); this.landing[c][i] = !!this.m.corte || this.owner.platform(w.x, w.z) != null })
     }
 
     // portillos y puertas: se abren al parar, y las del salón también cuando uno se acerca
     swing(dt, player, c)
     {
-        const ready = this.stopped && this.wait > 2.2, p = player.position
+        const ready = this.stopped && (this.wait > 2.2 || !!this.m.corte?.parado && (this.m.corte.sale ?? 9) > 2.2), p = player.position
         if(ready !== this.ready) { this.ready = ready; if(ready) this.face(); if(this.near) this.owner.onDoor?.() }
         this.near = COACHES.some(k => Math.abs(p.x - this.boxes[k].x) < 26 && Math.abs(p.z - this.boxes[k].z) < 26)
         // no arranca con nadie en el estribo

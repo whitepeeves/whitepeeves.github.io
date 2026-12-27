@@ -17,7 +17,7 @@ const NOTAS = [
 
 export class Sucesos
 {
-    constructor({ scene, colliders, player, gente, viajes, figurantes, charla, caza, montura, vida, ui, sound, trabajos, paneles, animals, port, vapour, fieras, interiors, bosque }) { Object.assign(this, { bosque, scene, colliders, player, gente, viajes, figurantes, charla, caza, montura, vida, ui, sound, trabajos, paneles, animals, port, vapour, fieras, interiors }); this.now = null; this.reloj = 70; this.last = ''; this.hechos = 0; caza.blancos.push((o, f, far) => this.blanco(o, f, far)); const old = caza.onTiro; caza.onTiro = (p) => { old?.(p); this.oyeTiro() } }
+    constructor({ scene, colliders, player, gente, viajes, figurantes, charla, caza, montura, vida, ui, sound, trabajos, paneles, animals, port, vapour, fieras, interiors, bosque }) { Object.assign(this, { bosque, scene, colliders, player, gente, viajes, figurantes, charla, caza, montura, vida, ui, sound, trabajos, paneles, animals, port, vapour, fieras, interiors }); this.now = null; this.reloj = 70; this.relojTren = R(110, 240); this.last = ''; this.hechos = 0; caza.blancos.push((o, f, far) => this.blanco(o, f, far)); const old = caza.onTiro; caza.onTiro = (p) => { old?.(p); this.oyeTiro() } }
 
     // ── dónde: un punto del camino por delante, lejos de los pueblos y sin nadie mirando
     sitio(from = 85, to = 135)
@@ -40,6 +40,7 @@ export class Sucesos
 
     surge(tipo = null)
     {
+        if((tipo === 'asalto' || !tipo && this.last !== 'asalto' && Math.random() < 0.3) && this.asalta()) { this.last = 'asalto'; return 'asalto' } if(tipo === 'asalto') return false
         const s = this.sitio(); if(!s) return false; const list = ['rueda', 'apuros', 'campamento', 'trato', 'bandidos'].filter(t => t !== this.last); tipo ??= pick(list); this.last = tipo; this[tipo](s); return tipo
     }
     // carreta con una rueda en el suelo
@@ -113,7 +114,7 @@ export class Sucesos
         else if(n.fase === 'pelea')
         {
             p.mira = e; if(d > 11) { p.pace = 3.4; p.ve = { x: e.x + Math.cos(p.seed * 9 + n.t * 0.1) * 8, z: e.z + Math.sin(p.seed * 9 + n.t * 0.1) * 8 } } else if(!p.ve && Math.random() < dt * 0.35) { const a = p.seed * 9 + n.t; p.pace = 3; p.ve = { x: e.x + Math.cos(a) * 8.5, z: e.z + Math.sin(a) * 8.5 } }
-            if((p.tiro -= dt) < 0 && d < 34 && !this.ui.isOpen) { p.tiro = R(2, 3.6); this.disparo(p); if(Math.random() < clampf(0.52 - d * 0.012 - P.speed * 0.045, 0.06, 0.5)) this.caza.hiere(7, null) } if(d > 62 && P.speed > 0) n.lejos = (n.lejos ?? 0) + dt
+            if((p.tiro -= dt) < 0 && d < 34 && !this.ui.isOpen) { p.tiro = R(2, 3.6); this.disparo(p); if(Math.random() < clampf(0.52 - d * 0.012 - P.speed * 0.045, 0.06, 0.5) * (P.aboard ? 0.3 : 1)) this.caza.hiere(7, null) } if(d > 62 && P.speed > 0) n.lejos = (n.lejos ?? 0) + dt
             if(this.vida.salud < 14) { n.fase = 'huida'; const k = Math.round(this.vida.dinero * 0.3); this.vida.dinero -= k; this.vida.changed?.(); this.ui.toast(`Te dejan tirado y se llevan ${k} $`) }
         }
         else if(n.fase === 'huida') { p.tool = null; p.pace = 3.2; p.mira = null; if(!p.ve) { const a = Math.atan2(p.x - e.x, p.z - e.z) + (p.seed - 0.5); p.ve = { x: p.x + Math.sin(a) * 40, z: p.z + Math.cos(a) * 40 } } if(d > 60) { p.ido = true; this.figurantes.quita(p) } }
@@ -130,6 +131,82 @@ export class Sucesos
         if(n.victima) this.salvada?.(n)
     }
 
+    // ── Asalto al tren: unos troncos en la vía, el maquinista con las manos en alto y los bandidos a lo suyo. Te puede pillar a bordo o verlo desde fuera
+    // ¿se puede parar aquí? campo abierto, sin puente ni túnel, lejos de andenes y con sitio llano a un lado
+    via(L, s)
+    {
+        const P = this.player, n = L.length, at = (d) => L.at(s + d); if(L.stops.some(q => { const d = Math.abs(((q.s - s) % n + n * 1.5) % n - n / 2); return d < 150 })) return null
+        const c = at(0); if(this.fieras.poblado(c) < 45) return null
+        for(let d = -75; d <= 12; d += 6) { const q = at(d), y = P.terrain(q.x, q.z, 90); if(y > 1.2 || y < -0.8 || P.water(q.x, q.z) !== null || this.train.platform(q.x, q.z) != null) return null }
+        for(const lado of Math.random() < 0.5 ? [1, -1] : [-1, 1])
+        {
+            let ok = true; const side = (d, w) => { const a = at(d - 1), b = at(d + 1), l = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / l, uz = (b.z - a.z) / l; return { x: (a.x + b.x) / 2 - uz * w * lado, z: (a.z + b.z) / 2 + ux * w * lado, nx: -uz * lado, nz: ux * lado, ux, uz } }
+            for(let d = -72; d <= 6 && ok; d += 6) for(const w of [3.2, 5.6]) { const q = side(d, w), y = P.terrain(q.x, q.z, 90); if(Math.abs(y) > 0.75 || P.water(q.x, q.z) !== null || w > 5 && d > -30 && this.arbol(q.x, q.z, 1.2) || this.train.lines.some(l => l !== L && l.track.some(t => Math.abs(t.x - q.x) < 2.6 && Math.abs(t.z - q.z) < 2.6))) { ok = false; break } }
+            if(ok) return { s, side }
+        }
+        return null
+    }
+    asalta()
+    {
+        const T = this.train, P = this.player, p = P.position; if(!T?.ready) return false; const dentro = !!P.aboard, tries = []
+        if(dentro) { const m = T.aboard(p) && T.cur.m; if(!m || !T.lines.includes(m.line) || m.wait > 0 || m.speed < 6) return false; for(let d = 130; d < 230; d += 12) tries.push([m, m.s + d]) }
+        else for(const m of T.trains) { if(m.wait > 0) continue; for(let d = 90; d < 330; d += 24) { const q = m.line.at(m.s + d), k = Math.hypot(q.x - p.x, q.z - p.z); if(k > 80 && k < 150) tries.push([m, m.s + d]) } }
+        for(const [m, s] of tries.sort(() => dentro ? 0 : Math.random() - 0.5).slice(0, 24))
+        {
+            const L = m.line, ahead = ((m.stop.s - m.s) % L.length + L.length) % L.length; if(L.corte || s - m.s > ahead - 60 || L.trains.some(q => q !== m && ((q.s - m.s) % L.length + L.length) % L.length < s - m.s + 110)) continue
+            const v = this.via(L, s % L.length); if(v) { this.asalto(m, v, dentro); return true }
+        }
+        return false
+    }
+    asalto(m, { s, side }, dentro)
+    {
+        const L = m.line, c = L.at(s), f = side(0, 0), yaw = Math.atan2(f.ux, f.uz), y = 0.42, n = this.abre('asalto', { x: c.x, z: c.z, y: 0, rot: yaw }, { tren: m, fijo: true, fase: 'acecho', espera: 0, malos: [] })
+        const bark = stuff('log_side'), cut = stuff('log_end'), trunk = (r, l) => { const g = new THREE.Group(), b = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.88, r, l, 18, 1, true), bark), rot = Math.PI / 2; b.rotation.z = rot; g.add(b); for(const e of [1, -1]) { const t = new THREE.Mesh(new THREE.CircleGeometry(e > 0 ? r : r * 0.88, 18), cut); t.position.x = e * l / 2; t.rotation.y = e * Math.PI / 2; g.add(t) } g.traverse(o => { if(o.isMesh) o.castShadow = o.receiveShadow = true }); return g }
+        n.troncos = [[0.27, 4.3, 0, 0, 0.12], [0.22, 3.6, 0.52, 0, -0.1], [0.2, 3.3, 0.24, 0.4, 0.26]].map(([r, l, d, up, tw]) => { const g = trunk(r, l); g.position.set(c.x + f.ux * d, y + r + up - 0.05, c.z + f.uz * d); g.rotation.y = yaw + tw; this.scene.add(g); n.cosas.push(g); return g })
+        const box = { x: c.x + f.ux * 0.3, z: c.z + f.uz * 0.3, hw: 2, hd: 0.55, rot: yaw, h: 0.95, lid: 1.4 }; this.colliders.boxes.push(box); n.solidos.push(box)
+        const stop = s - 7.1 - 5; m.corte = L.corte = { m, s: (stop + L.length) % L.length, nx: f.nx, nz: f.nz, parado: false, sale: null }
+        const q = side(-12, 3.1), man = this.actor({ nombre: pick(['Baldomero', 'Anselmo', 'Fermín']), avatar: 'Male_Adult_10', rotulo: 'maquinista', x: q.x, z: q.z, yaw: yaw, clip: 'esperar' }); n.victima = man; n.man = man; man.habla = () => this.maquinista(n)
+        for(const [i, [d, w]] of [[-9.5, 4.6], [-4, 5.4], [-20, 5]].slice(0, 2 + (Math.random() < 0.5 ? 1 : 0)).entries()) { const a = side(d, w), p = this.actor({ nombre: ['El Zurdo', 'Mellado', 'Cuervo'][i], avatar: NEGROS[i % NEGROS.length], rotulo: 'bandido', x: a.x, z: a.z, yaw: Math.atan2(-a.nx, -a.nz), clip: 'esperar', malo: true, tool: 'revolver', vida: 1, tiro: R(1.5, 3) }); p.piensa = (o, dt) => this.bandido(n, o, dt); p.habla = () => n.fase === 'acecho' && this.alto(n); n.malos.push(p) }
+        n.fin = () => { if(m.corte) { m.corte = null; L.corte = null } }; n.fuera = (d, w) => side(d, w); n.dentro = dentro; if(dentro) { this.train.whistle(); this.ui.toast('¡El tren frena de golpe! Hay troncos en la vía') } else n.pista = 'Han cortado la vía con troncos. ¡Están asaltando el tren!'
+    }
+    maquinista(n)
+    {
+        if(!n.hecho) return this.escena(n.man, 'Haz como que no me conoces, que esos no se andan con bromas. Si tienes con qué, échame una mano.', [['Déjamelo a mí', null], ['Yo no he visto nada', null]], 'negar')
+        if(n.tren?.corte && n.tren.corte.sale === null) return this.escena(n.man, 'Se acabó el susto. Ahora hay que quitar esos troncos de la vía, que venimos con retraso.', [['Los aparto yo', null], ['Apáñate tú', () => { n.auto = Math.min(n.auto, 3) }]], 'hablar')
+        return this.escena(n.man, n.ayuda ? 'En mi tren ya no pagas billete en la vida. Bueno, nadie lo paga, pero tú menos.' : '¡Al tren, que salimos!', [['Buen viaje', null]], 'saludar')
+    }
+    // aparta los troncos y el tren sigue
+    despeja(n, ayuda)
+    {
+        if(n.quita) return; n.quita = 0.001; this.colliders.remove(n.solidos); n.solidos = []; n.ayuda = ayuda; n.tren.corte.sale = 20; const m = n.man; m.clip = 'saludar'; if(ayuda) { const k = 35 + Math.floor(Math.random() * 35); this.gana(k); this.cuenta(3); this.gente.say(m, `¡Así se hace! Ten, ${k} dólares de parte de la compañía. ¡Al tren!`, 6) } else this.gente.say(m, '¡Vía libre! ¡Al tren, que salimos!', 5)
+        this.ui.toast('El tren sale en unos segundos')
+    }
+    enVia(n, dt)
+    {
+        const c = n.tren.corte, P = this.player, m = n.man; if(!c) { n.tren = null; n.fijo = false; return }
+        if(!c.parado) { if(n.t > 90) this.cierra(); return }
+        // banquetas para bajar de los coches, que aquí no hay andén
+        const v = n.tren.convoy, open = !!v?.cars && v.open && (c.sale ?? 9) > 2.2; if(open !== !!n.bancos) { if(open) { n.bancos = new THREE.Group(); const wood = stuff('barnwood'), put = (g, x, y, z) => { const o = new THREE.Mesh(g, wood); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o }, top = new THREE.BoxGeometry(0.74, 0.045, 0.42), leg = new THREE.BoxGeometry(0.05, 0.42, 0.34), bar = new THREE.BoxGeometry(0.6, 0.06, 0.03); for(const k of [2, 3, 4]) for(const e of [-1, 1]) { const w = v.world(k, e * 7.77, v.side * 2.24), g = new THREE.Group(); g.add(put(top, 0, 0.268, 0), put(leg, -0.3, 0.04, 0), put(leg, 0.3, 0.04, 0), put(bar, 0, 0.16, 0)); g.position.set(w.x, 0, w.z); g.rotation.y = v.boxes[k].rot; n.bancos.add(g) } this.scene.add(n.bancos); n.cosas.push(n.bancos) } else { n.bancos.removeFromParent(); n.bancos = null } }
+        if(!n.visto) { n.visto = true; n.fijo = false; if(n.dentro) this.ui.toast(this.vida.bolsa.rifle ? 'Bandidos junto a la máquina. Puedes bajar del tren' : 'Bandidos junto a la máquina. Vienen a por los viajeros') }
+        if(!n.hecho)
+        {
+            if(m.clip !== 'celebrar' && n.fase === 'acecho') m.clip = 'celebrar'; if(n.fase === 'acecho') n.espera += dt; if(n.fase === 'pelea' && !m.huye) { m.huye = true; const a = n.fuera(-17, 2.7); m.pace = 3; m.ve = { x: a.x, z: a.z }; m.clip = 'esperar' }
+            if(n.fase === 'acecho' && (n.espera > 40 && P.aboard || n.espera > 150)) { n.fase = 'huida'; n.hecho = true; if(P.aboard) { const k = Math.min(150, Math.round(this.vida.dinero * 0.15)); this.vida.dinero -= k; this.vida.changed?.(); this.ui.toast(k ? `Los bandidos recorren los coches y te quitan ${k} $` : 'Los bandidos recorren los coches. No llevas nada que robar') } }
+            return
+        }
+        if(c.sale === null)
+        {
+            if(n.auto === undefined) { n.auto = 45; m.clip = 'saludar'; const a = n.fuera(-6, 2.9); m.pace = 1.5; m.ve = { x: a.x, z: a.z }; this.gente.say(m, '¡Se han ido! ¿Quién me ayuda con los troncos?', 5); const bag = n.accion; n.accion = () => bag?.() ?? (!n.quita && c.sale === null && !this.obra && !P.aboard && Math.hypot(n.x - P.position.x, n.z - P.position.z) < 3.4 ? { label: 'Apartar los troncos', run: () => { P.heading = Math.atan2(n.x - P.position.x, n.z - P.position.z); this.faena(null, 'empujar', null, 4.5, 'Empujas con todas tus fuerzas…', () => { if(n === this.now && n.tren) this.despeja(n, true) }) } } : null) }
+            if(!this.obra && (n.auto -= dt) < 0) this.despeja(n, false)
+        }
+        else
+        {
+            const b = n.fuera(0, -1); n.quita = Math.min(1, n.quita + dt / 1.8); n.troncos.forEach((g, i) => { const k = Math.max(0, Math.min(1, n.quita * 1.6 - i * 0.3)), e = k * k * (3 - 2 * k); g.userData.at ??= g.position.clone(); const w = 3.4 + i * 0.62, x = g.userData.at.x + b.nx * -w * e, z = g.userData.at.z + b.nz * -w * e, low = this.player.terrain(x, z, 0.4) + 0.2; g.position.set(x, g.userData.at.y + (low - g.userData.at.y) * Math.max(0, e * 1.5 - 0.5), z); g.rotation.y = n.rot + e * (Math.PI / 2 + i * 0.08) + (1 - e) * 0.1 })
+            const v = this.train.cur, k = v.m === n.tren && v.aboard(P.position), q = k ? v.local(k, P.position.x, P.position.z) : null; if(q && Math.abs(q[1]) > 1.2 && Math.abs(q[0]) > 7.3) c.sale = Math.max(c.sale, 2.6) // nadie en el estribo
+            c.sale -= dt; if(c.sale < 0) { this.train.whistle(); n.tren.corte = null; n.tren.line.corte = null; n.tren = null; this.figurantes.quita(m); n.gente = n.gente.filter(q => q !== m) }
+        }
+    }
+
     // te pones con algo unos segundos, al lado de alguien
     faena(p, clip, tool, time, text, end) { const P = this.player; this.obra = { clip, time, t: 0, end }; this.ui.toast(text); if(p) P.heading = Math.atan2(p.x - P.position.x, p.z - P.position.z); void tool }
 
@@ -138,10 +215,12 @@ export class Sucesos
         const P = this.player, p = P.position, g = this.obra; if(g) { g.t += dt; const c = P.character.clips[g.clip]; if(g.t >= g.time || P.speed > 0.7 && g.t > 0.5 || P.busy || !c) { this.obra = null; P.working = null; if(g.t >= g.time) g.end() } else P.working = { pose: { name: g.clip, time: g.t % c.duration, fade: 8 } } }
         const n = this.now; if(!n)
         {
+            if(P.aboard && this.train?.cur.rider && this.train.cur.speed > 6 && !this.encargo?.() && (this.relojTren -= dt) < 0) { this.relojTren = this.asalta() ? R(480, 900) : 4; return }
             const quiet = P.aboard || this.interiors.current || P.swimming || this.fieras.on || this.gente.shut || this.fieras.poblado(p) < 40 || this.encargo?.(); if(!quiet) this.reloj -= dt * (P.speed > 0.5 ? 1 : 0.15); if(this.reloj < 0) { this.reloj = this.surge() ? R(110, 210) : 9 } return
         }
         n.t += dt; const d = Math.hypot(n.x - p.x, n.z - p.z), near = n.gente.some(q => !q.fuera && q.d < 26)
         if(n.aviso && d < 22) { this.gente.say(n.aviso[1], n.aviso[0], 3.5); n.aviso = null } if(n.pista && d < 24) { this.ui.toast(n.pista); n.pista = null }
+        if(n.tren) { this.enVia(n, dt); if(this.now !== n) return }
         if(n.malos && !n.hecho && n.fase !== 'habla') { const left = n.malos.filter(q => !q.rendido && !q.ido); if(!left.length) { if(n.malos.some(q => q.rendido)) this.botin(n); else { n.hecho = true } } else if(n.lejos > 6) { n.hecho = true; n.fase = 'huida' } }
         if(!n.fijo && (d > 175 || n.hecho && d > 70 && !near && n.t > 20)) this.cierra()
     }

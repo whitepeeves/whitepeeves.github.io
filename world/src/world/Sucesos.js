@@ -5,6 +5,7 @@ import { Carreta } from './gente/Carreta.js'
 import { Figurantes } from './Figurantes.js'
 import { COSA } from '../game/Vida.js'
 import { stuff } from './mason.js'
+import { ESTACIONES, aparta } from './gran.js'
 
 const R = (a, b) => a + Math.random() * (b - a), pick = (l) => l[Math.floor(Math.random() * l.length)], wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const HOMBRES = ['Male_Adult_05', 'Male_Adult_10', 'Male_Adult_13', 'Male_Adult_14', 'Wood_Male_01', 'Male_Adult_08', 'Gardener_Male_01'], MUJERES = ['Female_Adult_04', 'Female_Adult_07', 'Female_Adult_08', 'Female_Adult_09'], NEGROS = ['Male_Adult_13', 'Male_Adult_05', 'Male_Adult_14', 'Wood_Male_01']
@@ -133,9 +134,9 @@ export class Sucesos
 
     // ── Asalto al tren: unos troncos en la vía, el maquinista con las manos en alto y los bandidos a lo suyo. Te puede pillar a bordo o verlo desde fuera
     // ¿se puede parar aquí? campo abierto, sin puente ni túnel, lejos de andenes y con sitio llano a un lado
-    via(L, s)
+    via(L, s, dir = 1)
     {
-        const P = this.player, n = L.length, at = (d) => L.at(s + d); if(L.stops.some(q => { const d = Math.abs(((q.s - s) % n + n * 1.5) % n - n / 2); return d < 150 })) return null
+        const P = this.player, n = L.length, at = (d) => L.at(s + d * dir); if(L.id === 'gran' ? s < 160 || s > n - 160 || ESTACIONES.some(e => Math.abs(e.s - s) < 240) || aparta(s - 80 * dir) > 0.001 || aparta(s + 14 * dir) > 0.001 : L.stops.some(q => { const d = Math.abs(((q.s - s) % n + n * 1.5) % n - n / 2); return d < 150 })) return null
         const c = at(0); if(this.fieras.poblado(c) < 45) return null
         for(let d = -75; d <= 12; d += 6) { const q = at(d), y = P.terrain(q.x, q.z, 90); if(y > 1.2 || y < -0.8 || P.water(q.x, q.z) !== null || this.train.platform(q.x, q.z) != null) return null }
         for(const lado of Math.random() < 0.5 ? [1, -1] : [-1, 1])
@@ -148,13 +149,13 @@ export class Sucesos
     }
     asalta()
     {
-        const T = this.train, P = this.player, p = P.position; if(!T?.ready) return false; const dentro = !!P.aboard, tries = []
-        if(dentro) { const m = T.aboard(p) && T.cur.m; if(!m || !T.lines.includes(m.line) || m.wait > 0 || m.speed < 6) return false; for(let d = 130; d < 230; d += 12) tries.push([m, m.s + d]) }
-        else for(const m of T.trains) { if(m.wait > 0) continue; for(let d = 90; d < 330; d += 24) { const q = m.line.at(m.s + d), k = Math.hypot(q.x - p.x, q.z - p.z); if(k > 80 && k < 150) tries.push([m, m.s + d]) } }
-        for(const [m, s] of tries.sort(() => dentro ? 0 : Math.random() - 0.5).slice(0, 24))
+        const T = this.train, P = this.player, p = P.position; if(!T?.ready) return false; const dentro = !!P.aboard, tries = [], parte = (m) => m.dir === undefined || m.sentido === m.dir // en el Gran Ferrocarril, solo si la máquina va por delante
+        if(dentro) { const m = T.aboard(p) && T.cur.m; if(!m || !parte(m) || m.wait > 0 || m.speed < 6) return false; for(let d = 130; d < 230; d += 12) tries.push([m, d]) }
+        else for(const m of [...T.trains, ...(T.gran?.trains ?? [])]) { if(m.wait > 0 || !parte(m)) continue; for(let d = 90; d < 330; d += 24) { const q = m.line.at(m.s + d * (m.dir ?? 1)), k = Math.hypot(q.x - p.x, q.z - p.z); if(k > 80 && k < 150) tries.push([m, d]) } }
+        for(const [m, d] of tries.sort(() => dentro ? 0 : Math.random() - 0.5).slice(0, 24))
         {
-            const L = m.line, ahead = ((m.stop.s - m.s) % L.length + L.length) % L.length; if(L.corte || s - m.s > ahead - 60 || L.trains.some(q => q !== m && ((q.s - m.s) % L.length + L.length) % L.length < s - m.s + 110)) continue
-            const v = this.via(L, s % L.length); if(v) { this.asalto(m, v, dentro); return true }
+            const L = m.line, n = L.length, dir = m.dir; if(L.corte || (dir ? d > (m.stop.s - m.c) * dir - 60 : d > ((m.stop.s - m.s) % n + n) % n - 60 || L.trains.some(q => q !== m && ((q.s - m.s) % n + n) % n < d + 110))) continue
+            const v = this.via(L, dir ? m.s + d * dir : (m.s + d) % n, dir); if(v) { this.asalto(m, v, dentro); return true }
         }
         return false
     }
@@ -164,7 +165,7 @@ export class Sucesos
         const bark = stuff('log_side'), cut = stuff('log_end'), trunk = (r, l) => { const g = new THREE.Group(), b = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.88, r, l, 18, 1, true), bark), rot = Math.PI / 2; b.rotation.z = rot; g.add(b); for(const e of [1, -1]) { const t = new THREE.Mesh(new THREE.CircleGeometry(e > 0 ? r : r * 0.88, 18), cut); t.position.x = e * l / 2; t.rotation.y = e * Math.PI / 2; g.add(t) } g.traverse(o => { if(o.isMesh) o.castShadow = o.receiveShadow = true }); return g }
         n.troncos = [[0.27, 4.3, 0, 0, 0.12], [0.22, 3.6, 0.52, 0, -0.1], [0.2, 3.3, 0.24, 0.4, 0.26]].map(([r, l, d, up, tw]) => { const g = trunk(r, l); g.position.set(c.x + f.ux * d, y + r + up - 0.05, c.z + f.uz * d); g.rotation.y = yaw + tw; this.scene.add(g); n.cosas.push(g); return g })
         const box = { x: c.x + f.ux * 0.3, z: c.z + f.uz * 0.3, hw: 2, hd: 0.55, rot: yaw, h: 0.95, lid: 1.4 }; this.colliders.boxes.push(box); n.solidos.push(box)
-        const stop = s - 7.1 - 5; m.corte = L.corte = { m, s: (stop + L.length) % L.length, nx: f.nx, nz: f.nz, parado: false, sale: null }
+        m.corte = L.corte = { m, s: m.dir ? s - 12.1 * m.dir : (s - 12.1 + L.length) % L.length, nx: f.nx, nz: f.nz, parado: false, sale: null }
         const q = side(-12, 3.1), man = this.actor({ nombre: pick(['Baldomero', 'Anselmo', 'Fermín']), avatar: 'Male_Adult_10', rotulo: 'maquinista', x: q.x, z: q.z, yaw: yaw, clip: 'esperar' }); n.victima = man; n.man = man; man.habla = () => this.maquinista(n)
         for(const [i, [d, w]] of [[-9.5, 4.6], [-4, 5.4], [-20, 5]].slice(0, 2 + (Math.random() < 0.5 ? 1 : 0)).entries()) { const a = side(d, w), p = this.actor({ nombre: ['El Zurdo', 'Mellado', 'Cuervo'][i], avatar: NEGROS[i % NEGROS.length], rotulo: 'bandido', x: a.x, z: a.z, yaw: Math.atan2(-a.nx, -a.nz), clip: 'esperar', malo: true, tool: 'revolver', vida: 1, tiro: R(1.5, 3) }); p.piensa = (o, dt) => this.bandido(n, o, dt); p.habla = () => n.fase === 'acecho' && this.alto(n); n.malos.push(p) }
         n.fin = () => { if(m.corte) { m.corte = null; L.corte = null } }; n.fuera = (d, w) => side(d, w); n.dentro = dentro; if(dentro) { this.train.whistle(); this.ui.toast('¡El tren frena de golpe! Hay troncos en la vía') } else n.pista = 'Han cortado la vía con troncos. ¡Están asaltando el tren!'

@@ -26,7 +26,9 @@ class Lanzadera
             return 0
         }
         const goal = ESTACIONES[this.next].s, left = (goal - this.c) * this.dir, gone = (this.c - ESTACIONES[this.from]?.s) * this.dir
-        const want = Math.min(L.cruise, Math.sqrt(1.4 * Math.max(0, left - 0.02)) + 0.05, gone < 110 ? 6.5 : 99); this.speed += THREE.MathUtils.clamp(want - this.speed, -1.6 * dt, 0.55 * dt)
+        // troncos en la vía (Sucesos.asalto)
+        let tope = 99; if(this.corte) { const gap = (this.corte.s - this.s) * this.dir; if(gap < 0.2) { this.speed = 0; this.corte.parado = true; return 0 } tope = Math.sqrt(2.2 * Math.max(0, gap - 0.05)) + 0.05 }
+        const want = Math.min(L.cruise, Math.sqrt(1.4 * Math.max(0, left - 0.02)) + 0.05, gone < 110 ? 6.5 : 99, tope); this.speed += THREE.MathUtils.clamp(want - this.speed, -1.6 * dt, 0.55 * dt)
         if(this.from >= 0 && gone > PLANO + CAMBIO + 40) L.leave(this)
         if(left < 0.12 && this.speed < 1.4) { this.c = goal; this.speed = 0; this.wait = STOP; this.event = 'arrive'; L.arrive(this); return 0 }
         const step = this.speed * dt * this.dir; this.c += step; this.travelled += step * this.sentido; return step

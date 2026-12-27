@@ -520,7 +520,7 @@ async function main()
             gente.prisa = true; await gente.load(); for(const [name, piece] of [['pico', 'pico'], ['azada', 'azada'], ['caña', 'cana']]) gente.tools.adopt(name, trabajos.piece(piece)); tierras.build(); peones.sync()
             charla.resume(); charla.onSave = (d) => account.people(d)
         }))
-        .then(step('Vistiendo a los vecinos…', () => gente.prepara())).then(step('Preparando las obras…', async () => { await ferro.load().catch(e => console.warn('ferrocarril', e)); await cargaPiedras().catch(() => {}); await talleres.load(trabajos.flame, noises.perlin); caminos.sync() }))
+        .then(step('Vistiendo a los vecinos…', () => gente.prepara())).then(step('Preparando las obras…', async () => { await ferro.load().catch(e => console.warn('ferrocarril', e)); await cargaPiedras().catch(() => {}); await talleres.load(trabajos.flame, noises.perlin); caminos.sync(); await viajes.prepara() }))
     const dibuja = () => { if(quality.effects) revelado.render(renderer.domElement.width, renderer.domElement.height); else renderer.render(scene, camera) }
     let cargado = false, dentro = -99
     const preparado = resto.then(async () =>

@@ -11,7 +11,7 @@ import { TRAMOS, ESTACIONES, eje } from '../world/gran.js'
 import { RUTAS, tramo } from '../world/calzada.js'
 
 // Mapa dibujado como un plano antiguo: un recorte redondo que gira con la cámara y, con la tecla M, entero.
-const X0 = -1850, Z0 = -2820, WIDE = 4140, HIGH = 3020, K = 0.95 // píxeles por metro
+const X0 = -3898, Z0 = -2820, WIDE = 6188, HIGH = 3020, K = 0.8 // píxeles por metro
 const CROPS = { wheat: '#d9b75a', corn: '#a9b04a', sunflower: '#e2b32e', garden: '#7f9b4a', lavender: '#9a83c9', vine: '#7d9a4c', orchard: '#a7bf73' }
 const $ = (s) => document.querySelector(s)
 
@@ -66,7 +66,7 @@ export class MiniMap
 
     zoomAt(f, x, y)
     {
-        const z = Math.min(this.fit * 11, Math.max(this.fit, this.z * f)), k = z / this.z
+        const z = Math.min(this.fit * 16, Math.max(this.fit, this.z * f)), k = z / this.z
         this.ox = x - (x - this.ox) * k; this.oy = y - (y - this.oy) * k; this.z = z; this.clamp(); this.redraw()
     }
 
@@ -189,7 +189,7 @@ export class MiniMap
         if(size)
         {
             if(c.width !== size * ratio) c.width = c.height = size * ratio
-            const g = c.getContext('2d'), p = view.player.position, zoom = 1.15 // píxeles de pantalla por píxel del plano
+            const g = c.getContext('2d'), p = view.player.position, zoom = 1.37 // píxeles de pantalla por píxel del plano
             g.setTransform(ratio, 0, 0, ratio, size * ratio / 2, size * ratio / 2)
             g.fillStyle = '#8fa377'; g.fillRect(-size, -size, size * 2, size * 2)
             g.rotate(view.yaw); g.translate(-(p.x - X0) * K * zoom, -(p.z - Z0) * K * zoom)

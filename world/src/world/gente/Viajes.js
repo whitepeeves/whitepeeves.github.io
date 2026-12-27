@@ -21,6 +21,8 @@ export class Viajes
     }
 
     // ── preparación, a trocitos para que no dé tirones
+    // durante la carga, todo seguido: en marcha, sus pasos más largos daban un tirón al poco de entrar
+    async prepara() { if(!this.gente.ready || !this.train.ready || !this.animals.models) return; this.jobs ??= this.setup(); for(let t = performance.now(); !this.ready;) { let end; try { end = this.jobs.next().done } catch(e) { console.warn('viajes', e); this.update = () => {}; return } if(end) return; if(performance.now() - t > 40) { await new Promise(r => setTimeout(r)); t = performance.now() } } }
     *setup()
     {
         const { gente, train } = this; this.trazador = new Trazador({ colliders: this.colliders, player: this.player, lines: train.lines }); yield

@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu'
-import { sample, shore, slope, clear, fresh, aridity, coldness, marsh, redwood, trailGap, PONDS, height, GRID } from './wild.js'
+import { sample, shore, slope, clear, fresh, ambar, aridity, coldness, marsh, redwood, trailGap, PONDS, height, GRID } from './wild.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
 import { shell } from './lod.js'
 import { FLOWERS } from './Flora.js'
-import { billboards } from './Horizon.js'
+import { billboards, leafFall } from './Horizon.js'
+import { MEDIO } from './island.js'
 import { Mason, stuff } from './mason.js'
 import { cull } from './Chunks.js'
 import { uniform } from '../engine/Still.js'
@@ -32,17 +33,18 @@ export class Bosque
     // ── dónde hay árboles: una rejilla de 7 m con su sitio movido, así no se amontonan
     sow()
     {
-        const { x0, z0, cell, w, h } = GRID, sizes = this.vegetation.treeSizes, S = 7, sectors = new Map(), tiles = { oak: 0, birch: 1, cherry: 2, pine: 3 }; let total = 0
-        for(let j = 0; j < h * cell / S; j++) for(let i = 0; i < w * cell / S; i++)
+        // la rejilla se cuenta desde la esquina de antes: así, al crecer el mapa, los árboles de siempre no se mueven
+        const { x0, z0 } = MEDIO, { cell, w, h } = GRID, west = Math.ceil((x0 - GRID.x0) / 7), sizes = this.vegetation.treeSizes, S = 7, sectors = new Map(), tiles = { oak: 0, birch: 1, cherry: 2, pine: 3 }; let total = 0
+        for(let j = 0; j < h * cell / S; j++) for(let i = -west; i < w * cell / S - west; i++)
         {
             const cx = x0 + (i + 0.5) * S, cz = z0 + (j + 0.5) * S; if(!fresh(cx, cz)) continue
             const rand = mulberry32(seed(i, j)), x = cx + (rand() - 0.5) * 5.4, z = cz + (rand() - 0.5) * 5.4, y = sample(x, z); if(y < 0.35 || y > 104 || shore(x, z) < 12 || aridity(x, z) > 0.2) continue
-            const wood = fbm(groves, x * 0.013, z * 0.013, 3), giant = redwood(x, z) > 0.5 && y < 60, wet = marsh(x, z), open = plains(x, z), cold = coldness(x, z), steep = slope(x, z, 3); if(steep > 1.05 || y > 58 + wood * 46) continue
+            const wood = fbm(groves, x * 0.013, z * 0.013, 3), giant = redwood(x, z) > 0.5 && y < 60, wet = marsh(x, z), open = plains(x, z), rust = ambar(x, z) > 0.5, cold = coldness(x, z), steep = slope(x, z, 3); if(steep > 1.05 || y > 58 + wood * 46) continue
             let p = open ? step(0.6, 0.72, wood) * 0.6 + 0.008 : wet > 0.5 ? step(0.4, 0.58, wood) * 0.72 + 0.03 : step(0.45, 0.58, wood) * 0.78 + (y > 14 || steep > 0.3 ? 0.14 : 0.012)
             const big = giant && (i & 1) === 0 && (j & 1) === 0; if(giant) p = big ? 0.25 + step(0.36, 0.52, wood) * 0.65 : 0.05
             if(cold > 0.4 && !big) p *= 0.8; if(rand() > p || !clear(x, z, big ? 5 : 2.4)) continue
-            const roll = rand(), kind = big || (cold > 0.4 && roll < 0.96) ? 'pine' : giant ? (roll < 0.6 ? 'birch' : 'oak') : wet > 0.5 ? (roll < 0.62 ? 'birch' : 'oak') : open ? (roll < 0.85 ? 'oak' : 'birch') : roll < 0.5 + Math.min(0.42, y / 70) ? 'pine' : roll < 0.8 ? 'birch' : 'oak'
-            const scale = big ? 2.1 + rand() * 1.15 : 0.7 + rand() * (wet > 0.5 ? 0.45 : 0.62), it = { x, z, y: y - (big ? 0.7 : 0.25), kind, scale, rand: rand(), big, size: sizes[kind] * scale, tile: tiles[kind], tint: big ? [1.02, 0.98, 0.9] : wet > 0.5 ? [0.86, 0.88, 0.68] : open ? [1.12, 1.04, 0.72] : null }
+            const roll = rand(), kind = big || (cold > 0.4 && roll < 0.96) ? 'pine' : giant ? (roll < 0.6 ? 'birch' : 'oak') : wet > 0.5 ? (roll < 0.62 ? 'birch' : 'oak') : open ? (roll < 0.85 ? 'oak' : 'birch') : rust ? (roll < 0.1 + Math.min(0.42, y / 95) ? 'pine' : roll < 0.62 ? 'birch' : 'oak') : roll < 0.5 + Math.min(0.42, y / 70) ? 'pine' : roll < 0.8 ? 'birch' : 'oak'
+            const scale = big ? 2.1 + rand() * 1.15 : 0.7 + rand() * (wet > 0.5 ? 0.45 : 0.62), it = { x, z, y: y - (big ? 0.7 : 0.25), kind, scale, rand: rand(), big, size: sizes[kind] * scale, tile: tiles[kind], tint: rust && kind !== 'pine' ? leafFall(rand()) : big ? [1.02, 0.98, 0.9] : wet > 0.5 ? [0.86, 0.88, 0.68] : open ? [1.12, 1.04, 0.72] : null }
             const key = Math.floor(x / 32) * 4096 + Math.floor(z / 32); (this.trees.get(key) ?? this.trees.set(key, []).get(key)).push(it); const far = Math.floor(x / 420) + ',' + Math.floor(z / 420); (sectors.get(far) ?? sectors.set(far, []).get(far)).push(it); total++
         }
         for(const items of sectors.values()) this.scene.add(billboards(this.assets.treeline, items, false, 'vivo')); this.total = total
@@ -73,7 +75,7 @@ export class Bosque
         const out = { list: [], solid: [] }, rand = mulberry32(seed(i + 9001, j + 77)), R = (a, b) => a + rand() * (b - a), X = i * CELL, Z = j * CELL; this.cache.set(key, out); if(this.cache.size > 1400) this.cache.delete(this.cache.keys().next().value)
         if(!fresh(X + CELL / 2, Z + CELL / 2)) return out
         const spot = (gap) => { const x = X + rand() * CELL, z = Z + rand() * CELL; return clear(x, z, gap) ? [x, z, sample(x, z)] : null }, put = (id, p, s, more = {}) => { const it = { id, x: p[0], z: p[1], y: p[2], s, turn: rand() * 6.283, tone: rand(), ...more }; out.list.push(it); return it }
-        const mid = [X + CELL / 2, Z + CELL / 2], dry = aridity(...mid), wet = marsh(...mid), giant = redwood(...mid) > 0.5, open = plains(...mid), wood = fbm(groves, mid[0] * 0.013, mid[1] * 0.013, 3), beach = shore(...mid) < 20, s0 = slope(...mid, 4), cold = coldness(...mid)
+        const mid = [X + CELL / 2, Z + CELL / 2], dry = aridity(...mid), wet = marsh(...mid), giant = redwood(...mid) > 0.5, open = plains(...mid), wood = fbm(groves, mid[0] * 0.013, mid[1] * 0.013, 3), beach = shore(...mid) < 20, s0 = slope(...mid, 4), cold = coldness(...mid), fall = ambar(...mid) > 0.5
         // peñas: donde hay cuesta o altura; en el llano, alguna suelta
         for(let k = 0, n = dry > 0.5 ? 3 : 2; k < n; k++) { const p = spot(1.2); if(!p || p[2] < 0.3) continue; const s = slope(p[0], p[1]); if(s > 1.3 || rand() > 0.05 + s * 0.42 + (p[2] > 50 ? 0.3 : 0) + (dry > 0.5 ? 0.12 : 0)) continue; const r = rand() < 0.22 ? R(1, 2.4) : R(0.2, 0.9); if(r > 1 && !clear(p[0], p[1], r + 0.8)) continue; put('roca' + this.stones[Math.floor(rand() * 4)], [p[0], p[1], p[2] - r * 0.34], r / 0.8, { tall: R(0.75, 1.25), rock: r > 0.42 }); if(r > 1.2) for(let q = 0; q < 4; q++) { const a = R(0, 6.28), d = r + R(0.1, 1.4), x = p[0] + Math.cos(a) * d, z = p[1] + Math.sin(a) * d, e = R(0.12, 0.42); put('roca' + this.stones[q], [x, z, sample(x, z) - e * 0.3], e / 0.8) } }
         if(dry > 0.5)
@@ -93,7 +95,7 @@ export class Bosque
         }
         else if(!beach)
         {
-            for(let k = 0; k < 4; k++) if(rand() < (wood > 0.48 ? 0.34 : open ? 0.07 : 0.1) + wet * 0.12) { const p = spot(1.2); if(!p || top(p)) continue; const s = R(0.55, 1.35), it = put('mata', [p[0], p[1], p[2] - 0.05], s, { tint: wet > 0.5 ? [0.8, 0.86, 0.6] : open ? [1.15, 1.02, 0.66] : null }); if(s > 0.9) out.solid.push({ x: it.x, z: it.z, r: 0.55 * s, soft: true }) }
+            for(let k = 0; k < 4; k++) if(rand() < (wood > 0.48 ? 0.34 : open ? 0.07 : 0.1) + wet * 0.12) { const p = spot(1.2); if(!p || top(p)) continue; const s = R(0.55, 1.35), it = put('mata', [p[0], p[1], p[2] - 0.05], s, { tint: fall && rand() < 0.6 ? leafFall(rand()).map(v => 0.5 + v * 0.4) : wet > 0.5 ? [0.8, 0.86, 0.6] : open ? [1.15, 1.02, 0.66] : null }); if(s > 0.9) out.solid.push({ x: it.x, z: it.z, r: 0.55 * s, soft: true }) }
             if(giant || wood > 0.46) for(let k = 0, n = giant ? 11 : 5; k < n; k++) if(rand() < 0.62) { const p = spot(0.4); if(p && !top(p)) put('fern', p, R(0.8, giant ? 2.1 : 1.35)) }
             const f = fbm(patches, mid[0] * 0.018, mid[1] * 0.018, 2), g = fbm(patches, mid[0] * 0.03 + 50, mid[1] * 0.03, 2)
             if(!giant && wet < 0.5 && f > 0.52 && s0 < 0.6) { const kind = open ? (g > 0.5 ? 'poppy' : 'buttercup') : g > 0.58 ? 'lavender' : g > 0.5 ? 'bluebell' : g > 0.42 ? 'daisy' : 'buttercup'; for(let k = 0, n = Math.round((f - 0.5) * 90); k < Math.min(13, n); k++) { const p = spot(0.4); if(p && !top(p)) put(rand() < 0.8 ? kind : 'daisy', p, R(0.75, 1.3)) } }

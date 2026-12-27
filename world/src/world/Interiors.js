@@ -256,7 +256,10 @@ export class Interiors
     // altura del piso de la casa, del porche o de los escalones; null fuera
     floorAt(x, z, level = null)
     {
-        for(const h of this.houses)
+        // por cuadros de 32 m: con doscientas casas, mirarlas todas en cada pisada salía caro
+        if(this.celdas?.n !== this.houses.length) { const C = this.celdas = new Map(); C.n = this.houses.length; for(const h of this.houses) { const r = h.far ??= Math.max(9, Math.max(h.plan.W, h.plan.D) / 2 + 3); for(let i = Math.floor((h.e.x - r) / 32); i <= Math.floor((h.e.x + r) / 32); i++) for(let j = Math.floor((h.e.z - r) / 32); j <= Math.floor((h.e.z + r) / 32); j++) { const k = i * 4096 + j; (C.get(k) ?? C.set(k, []).get(k)).push(h) } } }
+        const cerca = this.celdas.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if(!cerca) return null
+        for(const h of cerca)
         {
             const far = h.far ??= Math.max(9, Math.max(h.plan.W, h.plan.D) / 2 + 3); if(Math.abs(x - h.e.x) > far || Math.abs(z - h.e.z) > far) continue
             if(level !== null && (level - (h.e.y ?? 0) > 8 || level - (h.e.y ?? 0) < -3)) continue

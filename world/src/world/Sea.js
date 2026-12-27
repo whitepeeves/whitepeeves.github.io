@@ -18,7 +18,7 @@ import { batch } from './batch.js'
 // Vale para cualquier costa: islas, canales y ríos. Cada cuadro se abre en abanico para casar con vecinos más finos.
 function seaSheets()
 {
-    const S0 = 8192, X = GRID.x0 - 2048, Z = GRID.z0 - 2048, leaves = new Map(), key = (l, i, j) => l * 2 ** 26 + i * 2 ** 13 + j
+    const S0 = 16384, X = -3908 - 4096, Z = GRID.z0 - 6144, leaves = new Map(), key = (l, i, j) => l * 2 ** 28 + i * 2 ** 14 + j
     const out = (x, z) => { const a = Math.max(0, GRID.x0 - x, x - GRID.x0 - (GRID.w - 1) * GRID.cell), b = Math.max(0, GRID.z0 - z, z - GRID.z0 - (GRID.h - 1) * GRID.cell); return Math.hypot(a, b) }
     // metros tierra adentro (positivo) o mar adentro (negativo)
     const inland = (x, z) => { const far = out(x, z); if(z > 60 && x > -330 && x < 640 && far === 0) { const d = coastZ(x) - z; if(Math.abs(d) < 40) return d } return distance(x, z) - far }

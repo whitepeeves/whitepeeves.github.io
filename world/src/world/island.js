@@ -5,7 +5,8 @@ import { coastZ } from './coast.js'
 
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 export const CORE = { x0: -820, z0: -1310, cell: 2, w: 1041, h: 761 } // la isla de siempre (tools/bake-island.mjs)
-export const GRID = { x0: -1860, z0: -2830, cell: 2, w: 2081, h: 1521 } // con las tierras nuevas alrededor (tools/bake-grande.mjs)
+export const MEDIO = { x0: -1860, z0: -2830, cell: 2, w: 2081, h: 1521 } // con las tierras nuevas alrededor (tools/bake-grande.mjs)
+export const GRID = { x0: -3908, z0: -2830, cell: 2, w: 3105, h: 1521 } // y con el Lejano Oeste (tools/bake-oeste.mjs)
 
 // ── Costa: por el sur, la playa de siempre; el resto da la vuelta a la isla. En sentido antihorario visto en el mapa.
 export const QUAY = { x0: 700, x1: 836, z: 109 }
@@ -31,14 +32,18 @@ export const COAST = (() =>
 // ── Biomas, 0..1 (gemelos en wildnodes.js)
 export const VOLCANO = { x: 838, z: -778, r: 205, h: 158, crater: 31 }
 const badlands = (x, z) => step(1130, 1240, x + 20 * Math.sin(z * 0.021)) * step(-1080, -1190, z + 18 * Math.sin(x * 0.017)) // la tierra del Gran Cañón
-export const aridity = (x, z) => Math.max(badlands(x, z), step(158, 236, x + 20 * Math.sin(z * 0.021)) * step(-300, -372, z) * (1 - step(566, 626, x + 12 * Math.sin(z * 0.03))) * (1 - step(-775, -830, z)))
+// el Lejano Oeste: la Tierra Colorada, al sur, y los Montes de Ámbar, al norte. Nada de esto toca lo que hay al este de x = −1870
+const ocaso = (x) => step(-1870, -1935, x)
+const colorada = (x, z) => step(-1945, -2030, x + 20 * Math.sin(z * 0.021)) * step(-1470, -1390, z + 18 * Math.sin(x * 0.017))
+export const ambar = (x, z) => ocaso(x) * step(-1400, -1490, z + 18 * Math.sin(x * 0.017))
+export const aridity = (x, z) => Math.max(badlands(x, z), colorada(x, z), step(158, 236, x + 20 * Math.sin(z * 0.021)) * step(-300, -372, z) * (1 - step(566, 626, x + 12 * Math.sin(z * 0.03))) * (1 - step(-775, -830, z)))
 // la nieve: el norte de la isla de siempre y, al otro lado de la bahía, lo que rodea la Sierra Blanca
 export const coldness = (x, z) => { const old = step(-800, -884, z + 20 * Math.sin(x * 0.013)) * step(-340, -260, x) * (1 - step(560, 650, x)), t = step(-1230, -1330, z); if(!t) return old
     const d = Math.hypot((x - 150) * 0.86, z + 1960) + 44 * Math.sin(x * 0.011 + z * 0.006) + 26 * Math.sin(z * 0.019 - x * 0.008) + 9 * Math.sin(x * 0.047 + z * 0.039); return old + (1 - step(470, 640, d) - old) * t }
 export const ashes = (x, z) => 1 - step(175, 285, Math.hypot(x - VOLCANO.x, z - VOLCANO.z) + 22 * Math.sin(x * 0.027 + z * 0.019))
-export const autumn = (x, z) => step(-236, -300, x) * step(-860, -780, x) * step(-448, -500, z + 16 * Math.sin(x * 0.03)) * step(-1330, -1230, z) * (1 - coldness(x, z))
+export const autumn = (x, z) => Math.max(ambar(x, z), step(-236, -300, x) * step(-860, -780, x) * step(-448, -500, z + 16 * Math.sin(x * 0.03)) * step(-1330, -1230, z) * (1 - coldness(x, z)))
 export const golden = (x, z) => step(584, 640, x) * step(-540, -470, z)
-export const farmland = (x, z) => step(-236, -300, x) * step(-500, -448, z)
+export const farmland = (x, z) => (1 - ocaso(x)) * step(-236, -300, x) * step(-500, -448, z)
 
 // ── Sierras: líneas de cumbre [x, z, empuje, media anchura]; la erosión hace el resto
 export const RANGES = [
@@ -136,7 +141,18 @@ export const FOUND = [
 
 // ══ Las tierras nuevas ══ Rodean la isla de siempre por el oeste, el norte y el este, con canales de mar en medio y tres
 // istmos. Poca cosa construida a propósito: cuatro pueblos, caminos y mucho campo. Aquí no llega el tren.
-export const LANDS = [
+const suaviza = (L, amps) => L.map((P, q) =>
+{
+    // curva suave con calas y cabos, un punto cada 6 m
+    const m = P.length, out = [], amp = amps[q]; let s = q * 700
+    for(let i = 0; i < m; i++)
+    {
+        const [a, b, c, d] = [P[(i + m - 1) % m], P[i], P[(i + 1) % m], P[(i + 2) % m]], n = Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / 6), at = (t, k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t)
+        for(let k = 0; k < n; k++) { const t = k / n, x = at(t, 0), z = at(t, 1), ux = at(t + 0.01, 0) - x, uz = at(t + 0.01, 1) - z, l = Math.hypot(ux, uz) || 1, o = amp * (Math.sin(x * 0.012 + z * 0.009 + q) * 26 + Math.sin(x * 0.031 - z * 0.027) * 13 + Math.sin(x * 0.083 + z * 0.071) * 5); s += 6; out.push([x - uz / l * o, z + ux / l * o]) }
+    }
+    return out
+})
+export const LANDS = suaviza([
     // Poniente: ciénaga y praderas
     [[-905, 10], [-868, -200], [-905, -400], [-902, -640], [-880, -900], [-930, -1150], [-965, -1400], [-1000, -1700], [-1250, -1850], [-1560, -1780], [-1715, -1600], [-1770, -1300], [-1735, -900], [-1785, -520], [-1700, -140], [-1430, 80], [-1110, 105]],
     // el norte: secuoyas, la Sierra Blanca y el Gran Cañón
@@ -147,17 +163,7 @@ export const LANDS = [
     [[-590, -440], [-760, -462], [-960, -430], [-1000, -530], [-960, -625], [-770, -596], [-590, -640]],
     [[548, -1050], [560, -1200], [530, -1420], [660, -1480], [790, -1420], [752, -1220], [748, -1040]],
     [[1040, -260], [1190, -302], [1340, -250], [1390, -360], [1340, -462], [1200, -428], [1040, -430]],
-].map((P, q) =>
-{
-    // curva suave con calas y cabos, un punto cada 6 m
-    const m = P.length, out = [], amp = q < 3 ? 1 : 0.35; let s = q * 700
-    for(let i = 0; i < m; i++)
-    {
-        const [a, b, c, d] = [P[(i + m - 1) % m], P[i], P[(i + 1) % m], P[(i + 2) % m]], n = Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / 6), at = (t, k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t)
-        for(let k = 0; k < n; k++) { const t = k / n, x = at(t, 0), z = at(t, 1), ux = at(t + 0.01, 0) - x, uz = at(t + 0.01, 1) - z, l = Math.hypot(ux, uz) || 1, o = amp * (Math.sin(x * 0.012 + z * 0.009 + q) * 26 + Math.sin(x * 0.031 - z * 0.027) * 13 + Math.sin(x * 0.083 + z * 0.071) * 5); s += 6; out.push([x - uz / l * o, z + ux / l * o]) }
-    }
-    return out
-})
+], [1, 1, 1, 0.35, 0.35, 0.35])
 // ríos anchos que entran del mar [x, z, semiancho]; el agua es la misma del mar
 export const RIAS = [
     { name: 'Río Colorado', points: [[2230, -1730, 34], [2090, -1770, 22], [1985, -1820, 17], [1880, -1920, 15], [1760, -1880, 14], [1650, -1965, 13], [1530, -1900, 12], [1425, -1990, 10], [1320, -1965, 8], [1245, -2050, 5]] },
@@ -178,8 +184,8 @@ export function river(x, z)
     }
     return best
 }
-export const marsh = (x, z) => step(-860, -930, x + 24 * Math.sin(z * 0.017)) * step(-1010, -870, z + 46 * Math.sin(x * 0.013) + 18 * Math.sin(x * 0.037)) * (1 - step(-360, -290, z + 20 * Math.sin(x * 0.014)))
-export const redwood = (x, z) => step(-420, -520, x) * step(-1420, -1500, z)
+export const marsh = (x, z) => (1 - ocaso(x)) * step(-860, -930, x + 24 * Math.sin(z * 0.017)) * step(-1010, -870, z + 46 * Math.sin(x * 0.013) + 18 * Math.sin(x * 0.037)) * (1 - step(-360, -290, z + 20 * Math.sin(x * 0.014)))
+export const redwood = (x, z) => (1 - ocaso(x)) * step(-420, -520, x) * step(-1420, -1500, z)
 export const NEW_RANGES = [
     [[-420, -1720, 0.7, 95], [-200, -1900, 1.3, 150], [60, -2050, 1.75, 185], [330, -2080, 1.7, 180], [560, -1980, 1.25, 145], [780, -1820, 0.8, 100]],
     [[60, -2050, 1.5, 150], [-40, -2350, 1.2, 130], [-200, -2520, 0.8, 95]],
@@ -225,3 +231,52 @@ export const NEW_TRAILS = [
     ['Senda del Río', 1.2, [[-1132, -1950], [-1000, -2150], [-803, -2375.5], [-796.6, -2371.1]]],
     ['Vereda Alta', 1.1, [[-763.4, -2348.9], [-757, -2344.5], [-640, -2200], [-560, -1900], [-560, -1600]]],
 ]
+
+// ══ El Lejano Oeste ══ Más allá de la ciénaga y de las secuoyas: un desierto de torres de piedra y unos montes en otoño perpetuo. Dos pueblos
+// pequeños, caminos y nada más. Lo hornea tools/bake-oeste.mjs sin tocar lo de antes.
+export const OESTE = suaviza([
+    // la Tierra Colorada
+    [[-2060, -90], [-2010, -330], [-2070, -560], [-2030, -800], [-2060, -1060], [-2230, -1260], [-2560, -1330], [-2900, -1290], [-3240, -1370], [-3560, -1230], [-3730, -950], [-3690, -600], [-3760, -280], [-3560, 0], [-3150, 70], [-2760, 20], [-2380, 80]],
+    // los Montes de Ámbar
+    [[-2090, -1700], [-2040, -2010], [-2100, -2330], [-2330, -2590], [-2720, -2650], [-3100, -2560], [-3440, -2640], [-3690, -2420], [-3740, -2060], [-3600, -1740], [-3260, -1610], [-2900, -1660], [-2540, -1590], [-2280, -1540]],
+    // istmos: a la ciénaga, a las secuoyas y entre los dos
+    [[-1690, -770], [-1860, -800], [-2100, -760], [-2140, -900], [-2080, -1010], [-1860, -960], [-1680, -980]],
+    [[-1560, -2070], [-1760, -2110], [-2000, -2060], [-2160, -2090], [-2150, -2230], [-1990, -2250], [-1760, -2230], [-1560, -2220]],
+    [[-2960, -1200], [-2990, -1450], [-2950, -1760], [-2760, -1770], [-2740, -1460], [-2770, -1200]],
+], [1, 1, 0.3, 0.3, 0.4])
+export const OESTE_RIAS = [
+    { name: 'Río Ámbar', points: [[-3860, -2230, 32], [-3700, -2210, 20], [-3560, -2270, 15], [-3420, -2200, 13], [-3290, -2260, 11], [-3160, -2190, 9], [-3040, -2230, 6], [-2950, -2200, 4]] },
+    { name: 'Rambla Colorada', points: [[-2420, 170, 26], [-2450, 40, 14], [-2400, -90, 10], [-2470, -200, 7], [-2430, -300, 4]] },
+]
+export const OESTE_SIERRAS = [
+    [[-3480, -1900, 0.5, 95], [-3300, -2010, 0.9, 120], [-3080, -1960, 1.05, 125], [-2860, -1900, 0.75, 105]],
+    [[-3560, -2480, 0.5, 90], [-3300, -2440, 0.85, 110], [-3020, -2430, 1.0, 120], [-2740, -2460, 0.8, 110], [-2460, -2430, 0.55, 95]],
+    [[-2360, -1760, 0.45, 85], [-2300, -1920, 0.6, 90], [-2260, -2060, 0.35, 70]],
+    [[-3620, -420, 0.5, 90], [-3520, -700, 0.85, 115], [-3540, -960, 0.6, 95]],
+]
+export const OESTE_PASOS = [[-3200, -1990, 70], [-2580, -2450, 70], [-3530, -820, 60]]
+// las Torres: columnas y mesetas de arenisca sobre su cono de derrubios [centro, radio de arriba, altura, alargada, giro]
+export const TORRES = [
+    { x: -2520, z: -640, r: 44, h: 92, e: 1.5, a: 0.3 }, { x: -2690, z: -760, r: 21, h: 84, e: 1.1, a: 0 }, { x: -2745, z: -745, r: 9, h: 76, e: 1, a: 0 }, { x: -2380, z: -820, r: 30, h: 70, e: 1.3, a: 1.1 },
+    { x: -2620, z: -980, r: 58, h: 96, e: 1.7, a: 0.7 }, { x: -2860, z: -1010, r: 26, h: 88, e: 1.2, a: 2 }, { x: -3060, z: -860, r: 50, h: 102, e: 1.4, a: 1.7 }, { x: -3130, z: -700, r: 13, h: 80, e: 1, a: 0 },
+    { x: -3260, z: -1090, r: 36, h: 74, e: 1.6, a: 0.2 }, { x: -2260, z: -470, r: 24, h: 58, e: 1.2, a: 0.9 }, { x: -3230, z: -420, r: 34, h: 66, e: 1.5, a: 2.4 }, { x: -3330, z: -170, r: 22, h: 52, e: 1.2, a: 0.5 },
+    { x: -2640, z: -300, r: 11, h: 60, e: 1, a: 0 }, { x: -2690, z: -270, r: 17, h: 66, e: 1.3, a: 1 },
+]
+export const OESTE_CHARCAS = [
+    { name: 'Lago Ámbar', x: -2660, z: -2150, r: 64, level: -0.1 }, { name: 'Ibón de los Alerces', x: -3180, z: -2110, r: 18, level: null }, { name: 'Laguna del Ciervo', x: -2420, z: -2280, r: 26, level: -0.1 }, { name: 'La Tinaja', x: -2890, z: -560, r: 15, level: -0.1 },
+]
+export const OESTE_PUEBLOS = [{ x: -2960, z: -330, r: 50 }, { x: -2500, z: -2010, r: 48 }]
+export const OESTE_CUMBRES = [{ name: 'Alto de los Alerces', near: [-3060, -1960], reach: 130 }]
+export const OESTE_SENDAS = [
+    ['Paso del Ocaso', 1.4, [[-1200, -1000], [-1480, -960], [-1720, -880], [-1960, -880], [-2180, -900]]],
+    ['Camino de las Torres', 1.4, [[-2180, -900], [-2460, -880], [-2560, -790], [-2780, -640], [-2940, -470], [-2960, -350]]],
+    ['Camino de la Costa Roja', 1.2, [[-2960, -350], [-2780, -210], [-2560, -190], [-2330, -330], [-2190, -620], [-2180, -900]]],
+    ['Camino del Sol Poniente', 1.2, [[-2980, -340], [-3160, -290], [-3390, -300], [-3420, -560], [-3300, -900], [-3000, -1160], [-2860, -1220]]],
+    ['Paso de los Dos Colores', 1.4, [[-2560, -790], [-2500, -1080], [-2760, -1130], [-2860, -1220], [-2860, -1480], [-2820, -1720]]],
+    ['Camino de Ámbar', 1.4, [[-2820, -1720], [-2620, -1800], [-2510, -1990]]],
+    ['Camino de los Alerces', 1.3, [[-1174, -1945], [-1330, -2080], [-1560, -2150], [-1850, -2160], [-2150, -2150], [-2380, -2120], [-2490, -2020]]],
+    ['Vuelta al Lago Ámbar', 1.0, [[-2520, -2020], [-2660, -2050], [-2770, -2150], [-2660, -2255], [-2550, -2160], [-2520, -2020]]],
+    ['Senda del Río Ámbar', 1.1, [[-2770, -2150], [-2920, -2160], [-3040, -2120], [-3250, -2130], [-3480, -2110]]],
+    ['Subida a los Alerces', 1.0, [[-3040, -2120], '@Alto de los Alerces']],
+]
+export const TODAS = [...LANDS, ...OESTE]

@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "isla": "node --experimental-default-type=module tools/bake-island.mjs && npm run tierras",
-    "tierras": "node --experimental-default-type=module tools/bake-grande.mjs",
+    "tierras": "node --experimental-default-type=module tools/bake-grande.mjs && npm run oeste",
+    "oeste": "node --experimental-default-type=module tools/bake-oeste.mjs",
     "start": "node server.js"
   },
   "dependencies": {

@@ -116,6 +116,9 @@ export class Animals
         // las tierras nuevas: caballos sueltos en los llanos, ciervos entre las secuoyas y al pie de la Sierra Blanca, conejos, y águilas sobre el cañón
         this.herd('horse', [...field(1840, -640, 24, 6), ...field(1560, -90, 20, 4)]); this.herd('stag', [...field(-880, -1740, 22, 3), ...field(-1360, -2060, 20, 2), ...field(-330, -1500, 18, 2), ...field(900, -1720, 20, 3)])
         this.herd('cow', field(1770, -330, 18, 5)); this.herd('rabbit', [...field(1400, -340, 10, 3), ...field(-1130, -470, 10, 3)], { distance: 45 }); this.herd('eagle', [{ sky: { x: 1560, z: -1900, r: 52, h: 96 } }, { sky: { x: 1800, z: -1870, r: 40, h: 84 } }])
+        // el Lejano Oeste: manadas entre las torres, ciervos en los alerces y águilas por encima
+        this.herd('horse', [...field(-2830, -840, 26, 6), ...field(-3330, -640, 24, 5), ...field(-2360, -1010, 18, 3)]); this.herd('stag', [...field(-2360, -2160, 20, 2), ...field(-2900, -2290, 20, 2), ...field(-2470, -1700, 20, 2)]); this.herd('doe', [...field(-2360, -2160, 20, 4), ...field(-2900, -2290, 20, 4), ...field(-2470, -1700, 20, 3)], { scale: [0.82, 1] })
+        this.herd('goat', field(-2900, -400, 14, 6), { scale: [0.8, 1.08] }); this.herd('sheep', field(-2560, -1960, 12, 6), { scale: [0.85, 1.08] }); this.herd('rabbit', [...field(-2700, -560, 12, 3), ...field(-2620, -1880, 12, 3)], { distance: 45 }); this.herd('eagle', [{ sky: { x: -2620, z: -860, r: 60, h: 128 } }, { sky: { x: -3080, z: -800, r: 48, h: 132 } }, { sky: { x: -3050, z: -2380, r: 44, h: 120 } }], { scale: [1.5, 1.8], shadow: false, distance: 260 })
         this.herd('gull_fly', Array.from({ length: 15 }, (_, i) => ({ sky: { x: -90 + (i * 47) % 160, z: 152 + (i * 13) % 34, r: 18 + (i * 5) % 22, h: 6 + (i * 3) % 12 } })), { scale: [1.4, 1.7], shadow: false, distance: 160 })
     }
 

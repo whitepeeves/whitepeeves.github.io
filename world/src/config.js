@@ -1,4 +1,6 @@
 // Disposición del mundo. Todas las distancias están en metros.
+// en la isla enorme (isla.html) solo existe, de partida, lo que hay en el valle
+const enValle = (l) => globalThis.__ISLA ? l.filter(q => q.x > -215 && q.x < 575 && q.z > -215 && q.z < 175) : l
 export const SPAWN = { x: 0, z: 0 }
 export const WORLD_RADIUS = 200
 // El Valle del Lago: se abre al este del valle original (ver world/bounds.js)
@@ -11,7 +13,7 @@ const facing = (h, cx = 0, cz = 0) => ({ ...h, rot: Math.atan2(cx - h.x, cz - h.
 const SMOKE = { house_barn: null, house_timber: [2.5, 9.0, -0.9], house_brick: [-2.6, 6.9, -0.6], house_mill: null, house_stone: [-3.0, 7.0, -0.2] }
 const house = (id, x, z, cx, cz) => facing({ id, x, z, smoke: SMOKE[id] }, cx, cz)
 
-export const HOUSES = [
+export const HOUSES = enValle([
     house('house_timber', 31, -18), house('house_brick', 27, 24), house('house_mill', -39, 15), house('house_stone', -34, -13),
     // granja del oeste
     house('house_stone', -128, 58, -112, 62), house('house_mill', -110, 84, -112, 62), house('house_brick', -96, 56, -112, 62),
@@ -49,9 +51,9 @@ export const HOUSES = [
     // ── El Lejano Oeste ── Dos Torres, en la Tierra Colorada, y Alerce, junto al Lago Ámbar
     house('house_stone', -2984, -352, -2960, -330), house('house_barn', -2932, -350, -2960, -330), house('house_stone', -2936, -308, -2960, -330), house('house_timber', -2986, -308, -2960, -330),
     house('house_timber', -2524, -2032, -2500, -2010), house('house_mill', -2474, -2034, -2500, -2010), house('house_timber', -2476, -1986, -2500, -2010), house('house_barn', -2526, -1988, -2500, -2010),
-]
+])
 
-export const HAMLETS = [
+export const HAMLETS = enValle([
     { name: 'Granja del oeste', x: -112, z: 62 },
     { name: 'Aldea del este', x: 120, z: 66 },
     { name: 'Molino del norte', x: 8, z: -122 },
@@ -69,7 +71,7 @@ export const HAMLETS = [
     { name: 'Viña Vieja', x: 792, z: -334 },
     { name: 'Los Llanos', x: 1700, z: -250 }, { name: 'Secuoya', x: -1150, z: -1960 }, { name: 'La Ciénaga', x: -1340, z: -220 }, { name: 'Nevada Alta', x: 60, z: -1510 },
     { name: 'Dos Torres', x: -2960, z: -330 }, { name: 'Alerce', x: -2500, z: -2010 },
-]
+])
 
 // La estación: eje del edificio. Vía 1 a z + 9,4; andén de 62 m, de x − 31 a x + 31 (medidas en estacion/README.md)
 export const STATION = { x: -15, z: 39.1 }
@@ -101,7 +103,7 @@ const RING_POINTS = [
     [812, -8], [795, -11.2], [782, -12], [746, -12], [712, -12], [697, -8.8], [686.4, -0.6], [680.5, 12], [677.6, 29.5], [674.8, 69.5], [668, 90], [654.3, 107],
 ]
 // Los dos túneles: rectos y paralelos al eje z. z0 es la boca del valle y z1 la del otro lado.
-export const TUNNELS = [
+export const TUNNELS = globalThis.__ISLA ? [] : [
     { name: 'Túnel del Desierto', x: 184, z0: -204, z1: -356, year: 1897 },
     { name: 'Túnel del Prado', x: 92, z0: -206, z1: -354, year: 1899 },
 ]
@@ -145,9 +147,9 @@ export const LINES = [
 export const CITY = { name: 'Iron Bay', x: 746, z: 24 }
 
 // Cercados con ovejas
-export const PENS = [{ x: -84, z: 80, w: 16, d: 13 }, { x: -4, z: 104, w: 18, d: 14 }, { x: -30, z: -138, w: 15, d: 12 }, { x: 472, z: -78, w: 18, d: 14 }, { x: 212, z: -52, w: 18, d: 14 }, { x: 44, z: -502, w: 22, d: 16 }, { x: -360, z: 24, w: 24, d: 18 }, { x: -560, z: -186, w: 24, d: 18 }, { x: -382, z: -250, w: 20, d: 16 }, { x: -452, z: -578, w: 22, d: 16 }, { x: 790, z: -98, w: 24, d: 16 }, { x: 838, z: -330, w: 20, d: 16 }]
+export const PENS = enValle([{ x: -84, z: 80, w: 16, d: 13 }, { x: -4, z: 104, w: 18, d: 14 }, { x: -30, z: -138, w: 15, d: 12 }, { x: 472, z: -78, w: 18, d: 14 }, { x: 212, z: -52, w: 18, d: 14 }, { x: 44, z: -502, w: 22, d: 16 }, { x: -360, z: 24, w: 24, d: 18 }, { x: -560, z: -186, w: 24, d: 18 }, { x: -382, z: -250, w: 20, d: 16 }, { x: -452, z: -578, w: 22, d: 16 }, { x: 790, z: -98, w: 24, d: 16 }, { x: 838, z: -330, w: 20, d: 16 }])
 
-export const FIELDS = [
+export const FIELDS = enValle([
     { x: -77, z: -68, w: 36, d: 26, crop: 'wheat' }, { x: 68, z: -82, w: 40, d: 28, crop: 'corn' }, { x: 100, z: 114, w: 32, d: 22, crop: 'garden' }, { x: 62, z: 112, w: 34, d: 24, crop: 'sunflower' },
     { x: 238, z: 99, w: 46, d: 30, crop: 'lavender' }, { x: 300, z: 101, w: 40, d: 30, crop: 'vine' }, { x: 402, z: 95, w: 52, d: 32, crop: 'lavender' },
     { x: 460, z: 82, w: 42, d: 26, crop: 'wheat' }, { x: 470, z: -34, w: 38, d: 36, crop: 'vine' }, { x: 206, z: 4, w: 30, d: 34, crop: 'orchard' },
@@ -156,16 +158,16 @@ export const FIELDS = [
     { x: -574, z: -132, w: 50, d: 40, crop: 'sunflower' }, { x: -480, z: -124, w: 34, d: 26, crop: 'wheat' }, { x: -470, z: -248, w: 44, d: 46, crop: 'lavender' }, { x: -398, z: -224, w: 56, d: 24, crop: 'lavender' },
     { x: -540, z: -588, w: 40, d: 30, crop: 'garden' }, { x: -470, z: -608, w: 34, d: 24, crop: 'corn' },
     { x: 700, z: -82, w: 40, d: 34, crop: 'vine' }, { x: 776, z: -62, w: 40, d: 28, crop: 'wheat' }, { x: 748, z: -300, w: 46, d: 40, crop: 'vine' }, { x: 806, z: -294, w: 40, d: 36, crop: 'lavender' }, { x: 742, z: -164, w: 40, d: 30, crop: 'orchard' },
-]
+])
 
 // Solares donde el pueblo levanta casas nuevas, en el orden en que se construyen (world/gente/obra.js). rot: hacia dónde mira la puerta
-export const SOLARES = [
+export const SOLARES = enValle([
     { x: 15, z: 78, rot: Math.PI / 2, barrio: 'la entrada de la Calle Mayor' }, { x: -36, z: 1.5, rot: Math.PI / 2, barrio: 'la plaza' }, { x: 120, z: 49, rot: 0, barrio: 'la Aldea del este' },
     { x: 143, z: 80, rot: -2.1, barrio: 'la Aldea del este' }, { x: -78, z: 21, rot: Math.PI, barrio: 'el camino de la granja' }, { x: 28, z: -61, rot: -Math.PI / 2, barrio: 'el camino del molino' }, { x: 98, z: 85, rot: Math.PI, barrio: 'la salida de la Calle Mayor' },
-]
+])
 
 // Parcelas en venta, donde el jugador puede hacerse una casa (world/Tierras.js). ver: hacia dónde mira la puerta
-export const PARCELAS = [
+export const PARCELAS = enValle([
     { id: 'pinar', nombre: 'El Pinar', donde: 'junto al refugio', x: -19, z: -46, ver: [-8, -30], precio: 90 }, { id: 'ribera', nombre: 'La Ribera', donde: 'al lado del río, cerca de la Calle Mayor', x: 60, z: 23, ver: [44, 10], precio: 120 },
     { id: 'eras', nombre: 'Las Eras', donde: 'camino de la Granja del sur', x: -42, z: 70, ver: [-26, 78], precio: 100 }, { id: 'poniente', nombre: 'El Poniente', donde: 'pasada la Granja del oeste', x: -144, z: 66, ver: [-124, 62], precio: 80 },
     { id: 'tahona', nombre: 'La Tahona Vieja', donde: 'camino del Molino del norte', x: 16, z: -89, ver: [10, -110], precio: 100 }, { id: 'espejo', nombre: 'Orilla del Espejo', donde: 'en la Villa del Lago, con vistas al agua', x: 300, z: 31, ver: [320, 0], precio: 220 },
@@ -178,7 +180,7 @@ export const PARCELAS = [
     { id: 'nieve', nombre: 'Casa de la Nieve', donde: 'entre White Peak y la costa helada', x: 41, z: -1424, ver: [58, -1446], precio: 210, tren: 5 }, { id: 'bahia', nombre: 'La Bahía', donde: 'en Timber Bay, frente al mar', x: -498, z: -1425, ver: [-484, -1480], precio: 170, tren: 6 },
     { id: 'gigantes', nombre: 'Los Gigantes', donde: 'entre secuoyas, en Redwood', x: -1141, z: -1895, ver: [-1080, -1902], precio: 180, tren: 7 }, { id: 'claro', nombre: 'El Claro', donde: 'a la entrada de Secuoya', x: -1172, z: -1891, ver: [-1160, -1920], precio: 160, tren: 7 },
     { id: 'viento2', nombre: 'Viento Oeste', donde: 'en las praderas de Westwind', x: -1073, z: -1112, ver: [-1098, -1084], precio: 130, tren: 8 }, { id: 'garza', nombre: 'La Garza', donde: 'en Heron Swamp, junto a La Ciénaga', x: -1243, z: -211, ver: [-1272, -238], precio: 150, tren: 9 },
-].map(p => ({ ...p, rot: Math.atan2(p.ver[0] - p.x, p.ver[1] - p.z) }))
+]).map(p => ({ ...p, rot: Math.atan2(p.ver[0] - p.x, p.ver[1] - p.z) }))
 
 // Los Talleres: los cuatro solares donde el jugador levanta su cantería, aserradero, horno y fragua (world/Talleres.js), alrededor de un patio
 export const PATIO_TALLERES = { x: -96, z: -26 }

@@ -50,7 +50,7 @@ function despliega(head, data, at)
     let prev = new Uint16Array(w), row = new Uint16Array(w)
     for(let j = 0, k = 0; j < h; j++) { for(let i = 0; i < w; i++, k++) { const z = hi[k] << 8 | lo[k], d = z & 1 ? ~(z >> 1) : z >> 1; row[i] = (i ? row[i - 1] - prev[i - 1] : 0) + prev[i] + d; height[k] = row[i] / head.paso - 24 } [prev, row] = [row, prev] }
     for(let k = 0; k < W * H; k++) { const v = s8[k], a = Math.abs(v); coast[k] = Math.sign(v) * (a < 64 ? a / 4 : 16 + (a - 64) / 0.5676); agua[k] = ah[k] << 8 | al[k] }
-    TRAILS.push(...head.caminos.map(points => ({ points, r: 1.5 }))); PADS.push(...head.sitios.map(q => ({ ...q, r: q.r * 0.55 })))
+    TRAILS.push(...head.caminos.map((points, i) => ({ name: 'Camino ' + (i + 1), points, r: 1.5 }))); PADS.push(...head.sitios.map(q => ({ ...q, r: q.r * 0.55 })))
 const M = Math.ceil(112 / C4); gaps.fill(999); for(const t of TRAILS) t.points.forEach((p, n) => { if(n % 2) return; const ci = Math.floor((p[0] - x0) / C4), cj = Math.floor((p[1] - z0) / C4); for(let b = -M; b <= M; b++) for(let a = -M; a <= M; a++) { const i = ci + a, j = cj + b; if(i < 0 || j < 0 || i >= gapW || j >= gapH) continue; const d = Math.hypot(a, b) * C4, k = j * gapW + i; if(d < gaps[k]) gaps[k] = d } })
 }
 
@@ -111,7 +111,7 @@ const onTrestle = (x, z) => { for(const p of TRESTLE.points) if((p.x - x) ** 2 +
 // el llano de los dos valles de siempre, que tiene su propio suelo (Ground.js)
 // los trozos de senda que caen en el valle, para pintarlos en su suelo (shapes.js)
 export const sendasDelValle = () => TRAILS.map(t => ({ r: t.r, points: t.points.slice(0, t.points.findIndex(p => border(p[0], p[1]) > 2) + 1) })).filter(t => t.points.length > 1)
-export const valley = (x, z) => NUEVA ? false : border(x, z) < -12.5 && z < coastZ(x)
+export const valley = (x, z) => border(x, z) < -12.5 && z < coastZ(x)
 // suelo que se pisa fuera de esos valles (y bajo el mar); null dentro de ellos y en el monte nevado
 export function wildGround(x, z, y = 0)
 {
@@ -128,7 +128,7 @@ export const pondGap = (q, x, z) => { const a = Math.atan2(z - q.z, x - q.x); re
 // agua quieta o mar en un punto: a qué altura está la superficie, o null
 export function waterAt(x, z)
 {
-    if(!NUEVA && border(x, z) < -12.5 && z < coastZ(x) - 1) return null
+    if(border(x, z) < -12.5 && z < coastZ(x) - 1) return null
     if(NUEVA) { const l = nivel(x, z); if(l !== null) return l }
     if(shore(x, z) < 1.5) return 0.02
     for(const q of PONDS) if(Math.abs(x - q.x) < q.r * 1.4 && Math.abs(z - q.z) < q.r * 1.4 && pondGap(q, x, z) < 1.1) return q.level
@@ -150,7 +150,7 @@ export const clear = (x, z, r = 2.6) =>
     if(rail[j * w + i] / VIA < r + 3.4 || shore(x, z) < 3 || valley(x, z)) return false
     for(const q of PONDS) if(Math.hypot(x - q.x, z - q.z) < q.r * 1.16 + r * 0.4) return false
     for(const q of PADS) if(Math.hypot(x - q.x, z - q.z) < q.r + r) return false
-    return NUEVA || !flats.some(f => inFlat(f, x, z))
+    return !flats.some(f => inFlat(f, x, z))
 }
 // metros hasta la senda más próxima (rejilla de 8 m, hasta 110)
 const gapW = Math.ceil(w / 4), gapH = Math.ceil(h / 4), gaps = new Float32Array(gapW * gapH)

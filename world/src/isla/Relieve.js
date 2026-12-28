@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu'
 import { GRID, FINO, alto, MAPA, trail, rail, shore, sample, aridity, coldness, marsh, redwood, ashes, golden, autumn, eternal, nivel, PADS } from '../world/wild.js'
 
+import { border } from '../world/bounds.js'
+import { coastZ } from '../world/coast.js'
+
 // El terreno de la isla enorme: un árbol de cuadros de 32 celdas, de 2 m junto a la cámara y el doble en cada nivel. Un cuadro se
 // parte cuando se está cerca, y no desaparece hasta que sus cuatro hijos están hechos: nunca hay huecos ni saltos.
 const { x0, z0 } = GRID, { cell, w, h } = FINO, GW = GRID.w, N = 32, TOP = 7, WAY = 8, tosco = (i, j) => (j >> 1) * GW + (i >> 1) // de punto fino a punto del mapa
@@ -45,10 +48,12 @@ export class Relieve
         const k = 1 << t.l, row = N + 1, count = row * row + row * 4, pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), land = new Float32Array(count * 4), way = new Float32Array(count * 4), scarp = new Float32Array(count), index = [], e = Math.max(1, k >> 1); let v = 0, top = -99
         if(t.i >= w - 1 || t.j >= h - 1) { t.mesh = null; return }
         const ring = (a, b, r) => (at(a - r, b) + at(a + r, b) + at(a, b - r) + at(a, b + r)) / 4
+        // el llano del valle lo pone Ground.js: aquí se hunde un poco y, de cerca, ni se dibuja
+        const cerca = Math.hypot(t.x - 190, t.z + 20) < 620 + t.s, casa = cerca && k <= 2 ? (x, z) => border(x, z) < -14 && z < coastZ(x) - 1 : null
         const put = (i, j, drop) =>
         {
             const a = Math.min(w - 1, i), b = Math.min(h - 1, j), x = x0 + a * cell, z = z0 + b * cell, y = at(a, b), nx = (at(a - e, b) - at(a + e, b)) / (2 * e * cell), nz = (at(a, b - e) - at(a, b + e)) / (2 * e * cell), l = Math.hypot(nx, 1, nz), o = v * 3, q = v * 4; if(y > top) top = y
-            pos[o] = x; pos[o + 1] = y - drop; pos[o + 2] = z; nor[o] = nx / l; nor[o + 1] = 1 / l; nor[o + 2] = nz / l
+            pos[o] = x; pos[o + 1] = (cerca && border(x, z) < 22 && z < coastZ(x) + 1.5 ? y < 0.06 ? -0.5 : y - 0.04 : y) - drop; pos[o + 2] = z; nor[o] = nx / l; nor[o + 1] = 1 / l; nor[o + 2] = nz / l
             if(k < 5) { const s = senda(x, z); way[q] = s[0]; way[q + 1] = s[1]; way[q + 2] = Math.max(0, s[2] - cell * k * 0.72) } else { way[q] = way[q + 2] = WAY; land[q] = trail[tosco(a, b)] / 255 * 0.8 }
             way[q + 3] = 1.6; const cut = Math.hypot(at(a + 1, b) - at(a - 1, b), at(a, b + 1) - at(a, b - 1)) / (4 * cell) * 2; scarp[v] = unit((cut - 0.6) * 1.25)
             land[q + 1] = Math.max(-1, Math.min(1, ((ring(a, b, 2) - y) / 2 * 0.55 + (ring(a, b, 6) - y) / 6 * 0.45) * -0.9)); land[q + 3] = hierba(a, b)
@@ -56,7 +61,7 @@ export class Relieve
         }
         for(let j = 0; j <= N; j++) for(let i = 0; i <= N; i++) put(t.i + i * k, t.j + j * k, 0)
         // la diagonal, por donde menos se dobla el suelo salvo de cerca, que es la que pisa el jugador
-        for(let j = 0; j < N; j++) for(let i = 0; i < N; i++) { const a = j * row + i, b = a + 1, c = a + row, d = c + 1; if(k > 1 && Math.abs(pos[a * 3 + 1] - pos[d * 3 + 1]) < Math.abs(pos[b * 3 + 1] - pos[c * 3 + 1])) index.push(a, c, d, a, d, b); else index.push(a, c, b, b, c, d) }
+        for(let j = 0; j < N; j++) for(let i = 0; i < N; i++) { const a = j * row + i, b = a + 1, c = a + row, d = c + 1; if(casa?.(pos[a * 3] + k, pos[a * 3 + 2] + k)) continue; if(k > 1 && Math.abs(pos[a * 3 + 1] - pos[d * 3 + 1]) < Math.abs(pos[b * 3 + 1] - pos[c * 3 + 1])) index.push(a, c, d, a, d, b); else index.push(a, c, b, b, c, d) }
         for(const [side, flip] of [[q => [q, 0], 1], [q => [q, N], 0], [q => [0, q], 0], [q => [N, q], 1]]) { const base = v; for(let q = 0; q <= N; q++) { const [i, j] = side(q); put(t.i + i * k, t.j + j * k, 1.2 + k * 1.3) } for(let q = 0; q < N; q++) { const [i, j] = side(q), [i2, j2] = side(q + 1), a = j * row + i, b = j2 * row + i2, c = base + q; flip ? index.push(a, b, c, b, c + 1, c) : index.push(a, c, b, b, c, c + 1) } }
         if(top < -14) { t.mesh = null; return } // fondo del mar: no se ve
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('land', new THREE.BufferAttribute(land, 4)); g.setAttribute('way', new THREE.BufferAttribute(way, 4)); g.setAttribute('scarp', new THREE.BufferAttribute(scarp, 1)); g.setIndex(index); g.computeBoundingSphere()

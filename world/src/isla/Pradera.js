@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu'
-import { float, int, ivec2, select, smoothstep, texture, textureLoad, vec2, max, min, length, fract, floor, clamp } from 'three/tsl'
+import { int, ivec2, select, smoothstep, texture, textureLoad, vec2, max, min, length, fract, floor, clamp } from 'three/tsl'
 import { uniform, refreshAll } from '../engine/Still.js'
 import { GRID, FINO, alto } from '../world/wild.js'
+import { borderNode } from '../world/meadow.js'
 import { hierba, seco, senda } from './Relieve.js'
 
 // Lo que la hierba necesita saber del suelo, en una ventana de 768 m que sigue al jugador. Se rellena por filas, sin tirones, y se
@@ -40,7 +41,7 @@ export class Pradera
             const q = load(0, 0).toVar(), r = load(1, 0).toVar(), s = load(0, 1).toVar(), t = load(1, 1).toVar()
             const y = select(f.x.add(f.y).lessThan(1), q.x.add(r.x.sub(q.x).mul(f.x)).add(s.x.sub(q.x).mul(f.y)), t.x.add(s.x.sub(t.x).mul(f.x.oneMinus())).add(r.x.sub(t.x).mul(f.y.oneMinus())))
             const at = u.add(0.5).div(M), soft = texture(this.side, at).level(0).toVar(), o = texture(this.way, at).level(0).toVar(), gap = max(length(o.xy), o.z.sub(cell * 0.72)).sub(o.w).toVar()
-            return { y, cover: soft.x.mul(smoothstep(0, 1, gap)), wear: min(soft.y.mul(REACH), max(gap.sub(0.55), 0)), dry: soft.z, wild: float(1) }
+            return { y, cover: soft.x.mul(smoothstep(0, 1, gap)), wear: min(soft.y.mul(REACH), max(gap.sub(0.55), 0)), dry: soft.z, wild: smoothstep(-13.5, -12, borderNode(p)) }
         }
     }
 }

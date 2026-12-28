@@ -1,4 +1,3 @@
-import { NUEVA } from './island.js'
 import { traza, vecinos } from './calzada.js'
 import * as THREE from 'three/webgpu'
 import { tread } from '../engine/Tread.js'
@@ -68,7 +67,6 @@ export class Vegetation
     // Colocación por muestreo con rechazo: fuera de claros y senderos, sin amontonarse
     scatter(count, { seed, minDistance, minRadius = 7, maxRadius = WORLD_RADIUS - 4, clearance = 1.5, keepOut = [], accept = null, east = false })
     {
-        if(NUEVA) return [] // en la isla enorme siembra Bosque.js
         const rand = mulberry32(seed)
         const out = []
         let guard = 0

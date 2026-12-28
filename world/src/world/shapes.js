@@ -123,8 +123,8 @@ export function buildShapes(sendas = [])
         shapes.push({ type: 'circle', x, z, r: 7.4, soft: 1.4, strength: 0.9 })
     }
     // la estación: plaza, edificio, los dos andenes y las vías
-    for(const [x0, x1, z, r] of [[-23, 23, -10.5, 3.2], [-15, 15, -4, 6.5], [-29, 31, 4, 4.5], [-31, 33, 11.7, 5], [-29, 31, 18.4, 3.8]]) shapes.push({ type: 'path', ax: STATION.x + x0, az: STATION.z + z, bx: STATION.x + x1, bz: STATION.z + z, r, soft: 0.8 })
-    shapes.push({ type: 'circle', x: STATION.x + 25, z: STATION.z - 6.2, r: 3.4, soft: 0.8 }) // depósito de agua
+    if(!globalThis.__ISLA) for(const [x0, x1, z, r] of [[-23, 23, -10.5, 3.2], [-15, 15, -4, 6.5], [-29, 31, 4, 4.5], [-31, 33, 11.7, 5], [-29, 31, 18.4, 3.8]]) shapes.push({ type: 'path', ax: STATION.x + x0, az: STATION.z + z, bx: STATION.x + x1, bz: STATION.z + z, r, soft: 0.8 })
+    if(!globalThis.__ISLA) shapes.push({ type: 'circle', x: STATION.x + 25, z: STATION.z - 6.2, r: 3.4, soft: 0.8 }) // depósito de agua
 
     shapes.push({ type: 'path', ax: AVENUE.x - 27, az: AVENUE.z, bx: AVENUE.x + 27, bz: AVENUE.z, r: 5.7, soft: 0.6 })
     for(const [x, z] of AVENUE_HOUSES) shapes.push({ type: 'circle', ...avenueWorld(x, z), r: 4.6, soft: 0.8, strength: 0.95 })
@@ -141,7 +141,7 @@ export function buildShapes(sendas = [])
     // cauce del río y sus orillas, y el lago
     for(const RIVER of RIVERS) for(let i = 0; i < RIVER.length - 2; i += 2)
         shapes.push({ type: 'path', ax: RIVER[i].x, az: RIVER[i].z, bx: RIVER[i + 2].x, bz: RIVER[i + 2].z, r: RIVER[i].w + 0.75, soft: 0.9, river: true })
-    for(let k = 0; k < LINES.length; k++) { const track = lineSamples(k, 4); for(let i = 0; i < track.length - 1; i++) shapes.push({ type: 'path', ax: track[i].x, az: track[i].z, bx: track[i + 1].x, bz: track[i + 1].z, r: 2.3, soft: 0.6 }) }
+    if(!globalThis.__ISLA) for(let k = 0; k < LINES.length; k++) { const track = lineSamples(k, 4); for(let i = 0; i < track.length - 1; i++) shapes.push({ type: 'path', ax: track[i].x, az: track[i].z, bx: track[i + 1].x, bz: track[i + 1].z, r: 2.3, soft: 0.6 }) }
     // sembrados (sin césped)
     for(const f of FIELDS) if(f.crop !== 'orchard')
         shapes.push({ type: 'path', ax: f.x - f.w / 2 + f.d / 2, az: f.z, bx: f.x + f.w / 2 - f.d / 2, bz: f.z, r: f.d / 2, soft: 1.2 })

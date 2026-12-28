@@ -45,7 +45,7 @@ export function meadowData()
 }
 
 // gemela de bounds.border
-function borderNode(p)
+export function borderNode(p)
 {
     const a = length(p).sub(WORLD_RADIUS), t = clamp(p.x.sub(EAST.x0).div(EAST.x1 - EAST.x0), 0, 1)
     const b = length(vec2(p.x.sub(EAST.x0).sub(t.mul(EAST.x1 - EAST.x0)), p.y.sub(EAST.z))).sub(EAST.r)

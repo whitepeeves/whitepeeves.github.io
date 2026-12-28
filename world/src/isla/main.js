@@ -10,7 +10,6 @@ import { keepStill, placeVisible, refreshAll } from '../engine/Still.js'
 import { tread } from '../engine/Tread.js'
 import { Sky } from '../world/Sky.js'
 import { loadAssets } from '../world/Assets.js'
-import { Vegetation } from '../world/Vegetation.js'
 import { updateChunks, reach } from '../world/Chunks.js'
 import { lodReady } from '../world/lod.js'
 import { installSnowCover } from '../world/snowcover.js'
@@ -26,8 +25,9 @@ import { installAir, updateAir } from '../world/Aire.js'
 import { mirror } from '../world/reflejos.js'
 import { Revelado } from '../world/Revelado.js'
 import { buildShapes } from '../world/shapes.js'
+import { Valle } from './Valle.js'
 import { BIO } from '../world/island.js'
-import { loadIsland, sample, waterAt, MAPA } from '../world/wild.js'
+import { loadIsland, sendasDelValle, sample, waterAt, MAPA } from '../world/wild.js'
 import { Colliders } from '../game/Colliders.js'
 import { Player } from '../game/Player.js'
 import { CameraRig } from '../game/CameraRig.js'
@@ -58,17 +58,17 @@ async function main()
     await paso(0.25, 'Cargando modelos…'); await lodReady; const assets = await loadAssets(v => paso(0.25 + v * 0.25, 'Cargando modelos…')); scene.environment = assets.environment; scene.environmentIntensity = 0.55; marca('modelos')
 
     await paso(0.55, 'Levantando montañas…')
-    const mask = createGrassMask([]), pradera = new Pradera(), grass = new Grass({ scene, noises, wind, mask, land: pradera.node(), subdivisions: quality.grass })
+    const shapes = buildShapes(sendasDelValle()), mask = createGrassMask(shapes), pradera = new Pradera(), grass = new Grass({ scene, noises, wind, mask, land: pradera.node(), subdivisions: quality.grass })
     const sky = new Sky({ scene, noises, sunDirection }); sun.colorNode = day.shine.mul(3.6).mul(sky.shade())
-    const colliders = new Colliders(), nada = new THREE.Group(), relieve = new Relieve({ scene, material: mountainMaterial(noises), detalle: { low: 1.1, medium: 1.5, high: 2, ultra: 2.5 }[quality.id] }); marca('terreno')
+    const colliders = new Colliders(), valle = new Valle({ scene, noises, mask, shapes, wind, colliders, assets, quality, sun, sunDirection }), nada = new THREE.Group(), relieve = new Relieve({ scene, material: mountainMaterial(noises), detalle: { low: 1.1, medium: 1.5, high: 2, ultra: 2.5 }[quality.id] }); marca('terreno')
     await paso(0.65, 'Llenando los ríos…'); const sea = new Sea({ scene, noises, colliders, sunDirection, assets }); marca('mar')
     await paso(0.75, 'Plantando bosques…')
-    const vegetation = new Vegetation({ scene: nada, wind, shapes: buildShapes([]), colliders: new Colliders(), quality, assets }), highlands = new Highlands({ scene: nada, colliders: new Colliders(), assets, vegetation, solo: true })
+    const vegetation = valle.vegetation, highlands = new Highlands({ scene: nada, colliders: new Colliders(), assets, vegetation, solo: true })
     const prairie = new Prairie({ scene: nada, wind, sunDirection, environment: assets.environment, solo: true }), desert = new Desert({ scene: nada, colliders: new Colliders(), assets, wind, solo: true })
     const aguas = new Aguas({ scene, material: prairie.aguaSkin }), bosque = new Bosque({ scene, colliders, assets, vegetation, highlands, prairie, desert }); bosque.lejos = { low: 1500, medium: 2100, high: 2700, ultra: 3300 }[quality.id]; alcance({ ...quality, trees: { low: 46, medium: 56, high: 84, ultra: 120 }[quality.id] }); marca('bosque')
 
-    const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: [], count: 0 }); daylight.hour = +(params.get('h') ?? 10); daylight.apply()
-    const player = new Player({ scene, colliders, model: assets.hero }), rig = new CameraRig(camera); rig.obstacles = colliders.boxes; player.camera = camera
+    const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: valle.lamps, count: quality.lamps }); daylight.hour = +(params.get('h') ?? 10); daylight.apply()
+    const player = new Player({ scene, colliders, model: assets.hero }), rig = new CameraRig(camera); rig.obstacles = colliders.boxes; player.camera = camera; valle.vive(player, daylight)
     const no = () => {}, controls = new Controls({ canvas, cameraRig: rig, onInteract: no, onMenu: no, onReset: no, onEscape: no, onTime: () => daylight.skip(3), onSound: no, onMap: no, onWeather: no, onCloset: no, onSleep: no, onBag: no, onEat: no, onLantern: no, onWhistle: no, onAim: () => false, onFire: no })
     reach.near = quality.near; reach.lod = quality.lod; reach.rooms = quality.rooms; reach.shadow = quality.reach; reach.shadows = quality.shadows
     const revelado = quality.effects ? new Revelado({ renderer, scene, camera, quality }) : null; if(revelado) revelado.crisp.value = quality.crisp ?? 0.4
@@ -86,12 +86,12 @@ async function main()
     const frame = () =>
     {
         const now = performance.now(), dt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now; elapsed += dt; tick++
-        if(!foto) { player.update(dt, controls.read(), rig.yaw, rig.pitch); rig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1), player.grounded ? player.speed : 0, player.character.eye)
+        if(!foto) { player.update(dt, controls.read(), rig.yaw, rig.pitch); rig.room = valle.room; rig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1), player.grounded ? player.speed : 0, player.character.eye)
             // en primera persona, o con la cámara pegada, el cuerpo no se dibuja: se vería la cara por dentro
             player.character.ghost(rig.blend > 0.02 || rig.first || rig.close < 0.52); if(rig.first) player.face(rig.yaw + Math.PI) }
         else { camera.position.copy(foto.de); camera.fov = foto.fov; camera.updateProjectionMatrix(); camera.lookAt(foto.a) }
         const eye = foto ? foto.de : player.position; tread.update(dt, player.position, sample(player.position.x, player.position.z), player.speed)
-        pradera.update(eye); grass.update(eye, camera); wind.update(dt, 0.25); sea.update(elapsed)
+        pradera.update(eye); grass.update(eye, camera); wind.update(dt, 0.25); sea.update(elapsed); valle.update(dt, elapsed, wind, camera)
         daylight.update(foto ? 0 : dt, player.position); scene.fog.color.copy(daylight.fogClear); updateAir(scene, daylight.hour, 0); offset.copy(day.sun.value).multiplyScalar(100); look.set(eye.x, sample(eye.x, eye.z), eye.z); if(foto) { const d = foto.a.clone().sub(foto.de).setY(0).normalize().multiplyScalar(22); look.add(d); look.y = sample(look.x, look.z) } sun.position.copy(look).add(offset); sun.target.position.copy(look)
         camera.updateMatrixWorld(); sky.update(camera.position); updateChunks(camera.position); relieve.update(camera.position); bosque.update(camera.position); lugar()
         // las sombras, un fotograma sí y otro no; la cascada lejana, uno de cada cuatro
@@ -100,11 +100,11 @@ async function main()
         cuenta++; if(now - desde > 1000) { fps = Math.round(cuenta * 1000 / (now - desde)); adapta(); cuenta = 0; desde = now }
         if(tick % 30 === 0) hud.textContent = `${fps} fps · ${Math.round(player.position.x)}, ${Math.round(player.position.z)} · altura ${Math.round(player.position.y)} m · ${daylight.label}`
     }
-    const lugar = placeVisible(scene); keepStill(renderer, scene); await paso(0.9, 'Afinando los gráficos…'); ir(+(params.get('x') ?? 0), +(params.get('z') ?? 30)); marca('listo')
+    const lugar = placeVisible(scene); keepStill(renderer, scene); await paso(0.85, 'Amueblando las casas…'); await valle.load(); await paso(0.9, 'Afinando los gráficos…'); ir(+(params.get('x') ?? 0), +(params.get('z') ?? 30)); marca('listo')
     addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if(cascades?.mainFrustum) cascades.updateFrustums() })
     // cámara de fotos: desde (x, z) a `alto` metros del suelo, mirando a (ax, az)
     const retrata = (x, z, alto, ax, az, aalto = 0, fov = 55) => { const y = Math.max(sample(x, z), waterAt(x, z) ?? -99) + alto; foto = { de: new THREE.Vector3(x, y, z), a: new THREE.Vector3(ax, Math.max(0, sample(ax, az)) + aalto, az), fov }; relieve.last = null; pradera.centro = null; pradera.obra = null; bosque.siembra(foto.de, true); bosque.at = null; refreshAll() }
-    window.__isla = { THREE, renderer, scene, camera, player, rig, relieve, bosque, pradera, aguas, daylight, sample, waterAt, ir, retrata, suelta: () => { foto = null }, frame, MAPA, reloj, quality }
+    window.__isla = { THREE, renderer, scene, camera, player, rig, relieve, bosque, pradera, aguas, valle, colliders, daylight, sample, waterAt, ir, retrata, suelta: () => { foto = null }, frame, MAPA, reloj, quality }
     document.getElementById('carga').remove(); nav.hidden = false; controls.enabled = true
     if(!params.has('quieto')) renderer.setAnimationLoop(frame)
     window.__mundo = window.__isla

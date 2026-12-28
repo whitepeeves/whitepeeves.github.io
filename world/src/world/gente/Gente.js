@@ -68,9 +68,9 @@ export class Gente
     helper(p)
     {
         const g = this.view ??= {}, a = p.area; g.box = a.box; g.hour = this.hour; g.storm = this.shut; g.sights = a.sights; g.lamps = a.lamps.length ? a.lamps : a.sights; g.obra = this.obraDe?.(a) ?? this.obra; g.music = this.people.find(q => q.music && q.area === a && !q.path) ?? null
-        g.door = (k) => this.doorOf(k)
+        g.door = (k) => this.doorOf(k); g.rincones = a.rincones ??= this.interiors.houses.filter(h => h.door.x > a.box.x0 && h.door.x < a.box.x1 && h.door.z > a.box.z0 && h.door.z < a.box.z1).flatMap(h => [[4.5, -5], [5, 5]].map(([d, s]) => ({ x: h.door.x + Math.sin(h.e.rot) * d + Math.cos(h.e.rot) * s, z: h.door.z + Math.cos(h.e.rot) * d - Math.sin(h.e.rot) * s }))).filter(q => a.nav.reach(q.x, q.z))
         g.seat = (q) => { const l = this.colliders.seats.filter(s => s.y < 1.6 && !s.taken && Math.hypot(s.x - q.x, s.z - q.z) < 60 && a.nav.reach(s.x + Math.sin(s.rot) * (s.ahead ?? 0.5), s.z + Math.cos(s.rot) * (s.ahead ?? 0.5)) && !this.interiors.houses.some(h => Math.hypot(h.e.x - s.x, h.e.z - s.z) < 3.6)), s = l.length ? pick(l) : null; if(!s) return null; const d = s.ahead ?? 0.5; return Object.assign(s, { stand: { x: s.x + Math.sin(s.rot) * d, z: s.z + Math.cos(s.rot) * d } }) }
-        g.circle = (q) => { const l = a.groups.filter(c => c.who.length < 3 && !c.who.includes(q)); if(!l.length) return null; const busy = l.filter(c => c.who.length), c = busy.length && Math.random() < 0.75 ? pick(busy) : pick(l), t = [0, 1, 2].find(i => !c.who.some(w => w.slot === i)), ang = t * 2.1 + c.x, r = 0.78; q.slot = t; c.who.push(q); return { group: c, at: { x: c.x + Math.sin(ang) * r, z: c.z + Math.cos(ang) * r }, rot: ang + Math.PI } }
+        g.circle = (q) => { const hablan = a.groups.reduce((n, c) => n + c.who.length, 0); if(hablan > 3 + a.people.length * 0.14) return null; const l = a.groups.filter(c => c.who.length < 3 && !c.who.includes(q)); if(!l.length) return null; const busy = l.filter(c => c.who.length), c = busy.length && Math.random() < 0.6 ? pick(busy) : pick(l), t = [0, 1, 2].find(i => !c.who.some(w => w.slot === i)), ang = t * 2.1 + c.x, r = 0.78; q.slot = t; c.who.push(q); return { group: c, at: { x: c.x + Math.sin(ang) * r, z: c.z + Math.cos(ang) * r }, rot: ang + Math.PI } }
         g.shores = () => this.shores(a)
         return g
     }
@@ -135,7 +135,7 @@ export class Gente
     wake(p)
     {
         p.awake = true; p.inside = false; this.think(p); const t = p.task, far = Math.hypot(t.x - this.player.position.x, t.z - this.player.position.z) > 16 || !p.shown
-        if(t.in) { p.inside = true; p.x = p.door.x; p.z = p.door.z; p.phase = 'do'; p.until = 20; return }
+        if(t.in) { p.inside = true; p.x = p.door.x; p.z = p.door.z; p.phase = 'do'; p.until = t.dentro ? t.dentro * Math.random() : 20; return }
         if(far) { const n = p.area.nav, k = n.snap(t.x, t.z), q = t.seat || t.direct || k < 0 ? t : n.free(t.x, t.z) ? t : n.at(k); p.x = q.x; p.z = q.z; p.y = this.floor(p); if(t.rot !== undefined) p.yaw = t.rot; this.arrive(p); p.until *= Math.random() }
     }
     floor(p) { const n = p.area.nav, h = n.height(p.x, p.z) ?? 0; return Math.max(h, this.colliders.support(p.x, p.z, Math.max(h, p.y) + 0.42, 0)) }
@@ -178,7 +178,7 @@ export class Gente
 
         // ── en su tarea
         p.speed += (0 - p.speed) * ease(dt, 9); p.until -= dt; const face = t.face ? Math.atan2(t.face.x - p.x, t.face.z - p.z) : t.rot; if(p.sit) { const s = p.sit, k = ease(dt, 5); p.x += (s.x - p.x) * k; p.z += (s.z - p.z) * k; p.yaw += wrap(s.rot - p.yaw) * k } else if(face !== undefined) { const w = wrap(face - p.yaw); p.yaw += Math.sign(w) * Math.min(Math.abs(w), dt * 2.8) }
-        if(t.in && p.until <= 0) { p.inside = true; p.until = 8; this.drop(p); p.task = t; return }
+        if(t.in && p.until <= 0) { p.inside = true; p.until = t.dentro ?? 8; this.drop(p); p.task = t; return }
         if(!t.talk)
         {
             p.clipAt -= dt; const list = t.clips

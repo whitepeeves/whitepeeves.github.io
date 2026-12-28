@@ -54,10 +54,11 @@ function tertulia(p, g)
 {
     const t = g.circle(p); return t ? { ...t.at, rot: t.rot, talk: t.group, time: R(20, 45) } : paseo(p, g)
 }
-function paseo(p, g) { const h = pick(g.sights); return { x: h.x + R(-2.5, 2.5), z: h.z + R(-2.5, 2.5), clips: ['mirar', 'quieto', 'pensar', 'esperar'], time: R(4, 11), slow: true } }
+// se pasea por todas partes: por las calles y las casas, no solo por la plaza
+function paseo(p, g) { const h = g.rincones?.length && Math.random() < 0.8 ? pick(g.rincones) : pick(g.sights); return { x: h.x + R(-2.5, 2.5), z: h.z + R(-2.5, 2.5), clips: ['mirar', 'quieto', 'pensar', 'esperar'], time: R(4, 11), slow: true } }
 function obras(p, g)
 {
-    const o = g.obra, lot = o.active; if(!lot) return Math.random() < 0.6 ? tertulia(p, g) : banco(p, g)
+    const o = g.obra, lot = o.active; if(!lot) { const k = Math.random(); return k < 0.15 ? tertulia(p, g) : k < 0.35 ? banco(p, g) : k < 0.7 ? casera(p, g) : paseo(p, g) }
     const s = o.site(o.index), at = (x, z, rot) => ({ ...s.world(x, z), rot: rot + lot.rot }), k = Math.random(), f = o.phase
     if(p.oficio === 'capataz') return k < 0.55 ? { ...at(R(-1.5, 2.5), 6.2, Math.PI), clip: 'anotar', tool: 'libreta', time: R(9, 18) } : k < 0.8 ? { ...at(3.4, 5.4, Math.PI + 0.5), clips: ['pensar', 'mirar', 'hablar'], time: R(6, 10) } : { ...at(-4, 5.6, Math.PI - 0.5), clip: 'saludar2', time: 4 }
     if(k < 0.2) return { ...at(4.9, 3.35, Math.PI), clip: 'serrar', tool: 'sierra', time: R(9, 16) }
@@ -68,7 +69,7 @@ function obras(p, g)
 const D2 = 3.75
 
 const TRABAJO = {
-    granjera: campo, granjero: campo, vinatera: campo, vinatero: campo, pastor: ganado, pastora: ganado, casera, lenador: lena, pescador: pesca, pescadora: pesca, paseante: (p, g) => pick([paseo, banco, tertulia, paseo])(p, g), obrero: obras, obrera: obras, capataz: obras,
+    granjera: campo, granjero: campo, vinatera: campo, vinatero: campo, pastor: ganado, pastora: ganado, casera, lenador: lena, pescador: pesca, pescadora: pesca, paseante: (p, g) => pick([paseo, banco, casera, casera, paseo])(p, g), obrero: obras, obrera: obras, capataz: obras,
     molinera: (p, g) => Math.random() < 0.5 ? { ...ahead(p.door, pick([2.4, 7]), R(-2.5, 2.5)), clip: 'coger', time: 2.1, walk: { carry: Math.random() < 0.5 ? 'cesta' : 'paja' } } : casera(p, g), molinero: (p, g) => TRABAJO.molinera(p, g),
     panadera: (p, g) => { const h = p.door, k = Math.random(); return k < 0.55 ? { ...ahead(h, 1.5, 3.1), rot: h.rot, clip: pick(['amasar', 'amasar', 'picar']), tool: 'auto', time: R(10, 20), table: true } : k < 0.72 ? { ...ahead(h, 2, 0.4), rot: h.rot, clip: 'barrer2', tool: 'escoba', time: R(8, 14) } : k < 0.86 ? { ...ahead(g.door(2), 1.8, 0.8), clip: 'coger', time: 2.1, walk: { carry: 'cesta' } } : { ...ahead(h, 1.6, 1), rot: h.rot, clips: ['quieto', 'saludar', 'mirar'], time: 6 } },
     posadero: (p, g) => { const h = p.door, k = Math.random(); return k < 0.35 ? { ...ahead(h, 1.9, R(-1.5, 1.5)), rot: h.rot, clip: 'barrer', tool: 'escoba', time: R(8, 15) } : k < 0.7 ? { ...ahead(h, 1.6, -1.4), rot: h.rot, clip: 'cafe', tool: 'taza', time: R(10, 20) } : k < 0.85 ? { ...ahead(h, 1.05, 2.3), rot: h.rot + Math.PI, clip: 'limpiar', tool: 'trapo', time: R(8, 14) } : tertulia(p, g) },
@@ -91,7 +92,8 @@ export function siguiente(p, g)
     const meal = h > 13.2 + p.seed * 0.5 && h < 14.6 + p.seed * 0.5, rest = h > 18.4 + p.seed * 0.8
     if((meal || rest) && !/musico|farolero|posadero/.test(p.oficio))
     {
-        const k = Math.random(); if(k < 0.42) return tertulia(p, g); if(k < 0.66) return banco(p, g)
+        const k = Math.random(); if(k < 0.4) return { ...ahead(p.door, 0.75), rot: p.door.rot + Math.PI, clip: 'quieto', time: 1.2, in: true, dentro: R(60, 150) } // a comer a casa
+        if(k < 0.52) return tertulia(p, g); if(k < 0.68) return banco(p, g)
         if(k < 0.8 && rest && g.music) { const a = R(-1.2, 1.2), m = g.music; return { x: m.x + Math.sin(m.yaw + a) * R(2.6, 4.2), z: m.z + Math.cos(m.yaw + a) * R(2.6, 4.2), face: m, clips: ['bailar', 'aplaudir', 'bailar'], time: R(12, 24) } }
         return k < 0.9 ? { ...ahead(p.door, 2, R(-1.5, 1.5)), rot: p.door.rot, clip: 'cafe', tool: 'taza', time: R(12, 24) } : paseo(p, g)
     }

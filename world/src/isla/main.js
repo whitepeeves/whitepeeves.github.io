@@ -77,9 +77,10 @@ async function main()
     const ir = (x, z, giro = Math.PI) => { player.teleport(x, z, giro, sample(x, z)); rig.yaw = giro + Math.PI; rig.snap = true; relieve.last = null; pradera.centro = null; pradera.obra = null; pradera.update(player.position); bosque.siembra(player.position, true); bosque.at = null }
     const nav = document.getElementById('sitios'), sitios = [['Refugio', 0, 30], ...MAPA.sitios.filter(q => q.k < 3 || q.k === 5).map(q => [q.name, q.x, q.z]), ['Sierra Blanca', 420, -5700], ['El Volcán', 2790, -6120]]
     for(const [n, x, z] of sitios) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { ir(x, z); b.blur(); canvas.focus?.() }; nav.append(b) }
+    const lista = document.createElement('select'); for(const q of Object.values(PRESETS)) lista.add(new Option('Calidad: ' + q.label, q.id, false, q.id === quality.id)); lista.onchange = () => { const u = new URL(location.href), p = player.position; u.searchParams.set('q', lista.value); u.searchParams.set('x', Math.round(p.x)); u.searchParams.set('z', Math.round(p.z)); u.searchParams.set('h', daylight.hour.toFixed(1)); location.href = u }; nav.prepend(lista)
     const hud = document.getElementById('hud')
 
-    let last = performance.now(), elapsed = 0, foto = null, tick = 0; const offset = new THREE.Vector3(), look = new THREE.Vector3()
+    let desde = performance.now(), cuenta = 0, fps = 0, last = desde, elapsed = 0, foto = null, tick = 0; const offset = new THREE.Vector3(), look = new THREE.Vector3()
     const frame = () =>
     {
         const now = performance.now(), dt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now; elapsed += dt; tick++
@@ -90,7 +91,8 @@ async function main()
         daylight.update(foto ? 0 : dt, player.position); scene.fog.color.copy(daylight.fogClear); updateAir(scene, daylight.hour, 0); offset.copy(day.sun.value).multiplyScalar(100); look.set(eye.x, sample(eye.x, eye.z), eye.z); if(foto) { const d = foto.a.clone().sub(foto.de).setY(0).normalize().multiplyScalar(22); look.add(d); look.y = sample(look.x, look.z) } sun.position.copy(look).add(offset); sun.target.position.copy(look)
         camera.updateMatrixWorld(); sky.update(camera.position); updateChunks(camera.position); relieve.update(camera.position); bosque.update(camera.position); lugar()
         if(revelado) revelado.render(renderer.domElement.width, renderer.domElement.height); else renderer.render(scene, camera)
-        if(tick % 30 === 0) hud.textContent = `${Math.round(player.position.x)}, ${Math.round(player.position.z)} · altura ${Math.round(player.position.y)} m · ${daylight.label}`
+        cuenta++; if(now - desde > 1000) { fps = Math.round(cuenta * 1000 / (now - desde)); cuenta = 0; desde = now }
+        if(tick % 30 === 0) hud.textContent = `${fps} fps · ${Math.round(player.position.x)}, ${Math.round(player.position.z)} · altura ${Math.round(player.position.y)} m · ${daylight.label}`
     }
     const lugar = placeVisible(scene); keepStill(renderer, scene); await paso(0.9, 'Afinando los gráficos…'); ir(+(params.get('x') ?? 0), +(params.get('z') ?? 30)); marca('listo')
     addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if(cascades?.mainFrustum) cascades.updateFrustums() })

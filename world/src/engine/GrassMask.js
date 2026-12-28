@@ -103,5 +103,7 @@ export function createGrassMask(shapes)
     map.needsUpdate = true
 
     const at = Fn(([p]) => texture(map, vec2(p.x.sub(X0).div(EXTENT_X), p.y.div(EXTENT).add(0.5))).level(0).rg)
-    return Object.assign(p => at(p).x, { wear: p => at(p).y.mul(REACH) })
+    // un corro de tierra pelada, ya en marcha la partida
+    const pela = (x, z, r) => { const m = r + 1.4; for(let j = Math.max(0, Math.floor(toPixel(z - m))); j < Math.min(SIZE, toPixel(z + m)); j++) for(let i = Math.max(0, Math.floor(toPixelX(x - m))); i < Math.min(WIDE, toPixelX(x + m)); i++) { const a = toWorldX(i), b = toWorld(j), d = Math.hypot(a - x, b - z) - r + (wobble(a, b) - 0.5) * 1.1, k = (j * WIDE + i) * 2, v = Math.round(Math.min(1, Math.max(0.05, d / 1.3)) * 255); if(v < data[k]) data[k] = v; data[k + 1] = Math.min(data[k + 1], Math.max(0, d + 0.9) / REACH * 255) } map.needsUpdate = true }
+    return Object.assign(p => at(p).x, { wear: p => at(p).y.mul(REACH), pela })
 }

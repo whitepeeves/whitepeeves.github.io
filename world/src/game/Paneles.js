@@ -105,7 +105,7 @@ export class Paneles
     mochila()
     {
         const v = this.vida; this.title.textContent = 'Mochila'
-        this.tabs([['cosas', 'Inventario'], ['aperos', 'Aperos'], ['gente', 'Tu gente'], ['tierras', 'Propiedades'], ['obras_', 'Obras'], ['minas', 'Minas'], ['caballo', 'Caballo'], ['diario', 'Diario']], this.page, p => { if(p === 'obras_') this.view = { kind: 'obras' }; else this.page = p }); if(this.page === 'tierras') this.tierras_(v); else this[this.page](v)
+        this.tabs([['cosas', 'Inventario'], ['aperos', 'Aperos'], ['gente', 'Tu gente'], ['tierras', 'Propiedades'], ...(this.pueblos_ ? [['pueblos_', 'Pueblos']] : []), ['obras_', 'Obras'], ['minas', 'Minas'], ['caballo', 'Caballo'], ['diario', 'Diario']], this.page, p => { if(p === 'obras_') this.view = { kind: 'obras' }; else if(p === 'pueblos_') this.view = { kind: 'pueblos' }; else this.page = p }); if(this.page === 'tierras') this.tierras_(v); else this[this.page](v)
     }
     cosas(v)
     {
@@ -175,7 +175,7 @@ export class Paneles
     // lo que piden todas las obras en marcha y aún no está en el almacén
     lacks()
     {
-        const v = this.vida, need = {}, add = (o, k = 1) => { for(const [m, n] of Object.entries(o)) need[m] = (need[m] ?? 0) + n * k }; for(const t of this.ferroc?.works ?? []) add(pedido(t), 1 - this.ferroc.state(t.i)[0]); for(const l of this.tierras.busy) add(CASAS[v.parcelas[l.id][0]].material, 1 - v.parcelas[l.id][2]); for(const t of this.talleres.list) { const p = v.talleres[t.id]; if(p && p[0] < 1) add(t.material, 1 - p[0]) } for(const o of v.obras) add(this.caminos.total(RUTAS[o.k], o.to).material)
+        const v = this.vida, need = {}, add = (o, k = 1) => { for(const [m, n] of Object.entries(o)) need[m] = (need[m] ?? 0) + n * k }; for(const t of this.ferroc?.works ?? []) add(pedido(t), 1 - this.ferroc.state(t.i)[0]); for(const l of this.tierras.busy) add(CASAS[v.parcelas[l.id][0]].material, 1 - v.parcelas[l.id][2]); for(const t of this.talleres.list) { const p = v.talleres[t.id]; if(p && p[0] < 1) add(t.material, 1 - p[0]) } const Q = this.pueblos_; if(Q) for(const s of Q.mios) for(const c of Q.de(s.id).casas) if(c.p < 1) add(Q.material(c.t), 1 - c.p); for(const o of v.obras) add(this.caminos.total(RUTAS[o.k], o.to).material)
         return Object.fromEntries(ALMACEN.map(m => [m, Math.max(0, Math.ceil((need[m] ?? 0) - v.acopio[m]))]))
     }
     almacen_(v)

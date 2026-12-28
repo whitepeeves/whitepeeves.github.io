@@ -13,6 +13,10 @@ const at = alto, unit = (v) => Math.min(1, Math.max(0, v))
 // ── sendas: los tramos que pasan por cada cuadro de 64 m
 const tramos = new Map()
 export function prepara() { for(const P of MAPA.caminos) for(let s = 0; s < P.length - 1; s++) { const [ax, az] = P[s], [bx, bz] = P[s + 1]; for(let i = Math.floor((Math.min(ax, bx) - WAY - x0) / 64); i <= Math.floor((Math.max(ax, bx) + WAY - x0) / 64); i++) for(let j = Math.floor((Math.min(az, bz) - WAY - z0) / 64); j <= Math.floor((Math.max(az, bz) + WAY - z0) / 64); j++) { const k = i * 4096 + j; (tramos.get(k) ?? tramos.set(k, []).get(k)).push([ax, az, bx, bz]) } } }
+// una calle nueva, y un corro sin hierba
+const pelados = []
+export const pela = (x, z, r) => { pelados.push([x, z, r]) }
+export function calle(P) { for(let s = 0; s < P.length - 1; s++) { const [ax, az] = P[s], [bx, bz] = P[s + 1]; for(let i = Math.floor((Math.min(ax, bx) - WAY - x0) / 64); i <= Math.floor((Math.max(ax, bx) + WAY - x0) / 64); i++) for(let j = Math.floor((Math.min(az, bz) - WAY - z0) / 64); j <= Math.floor((Math.max(az, bz) + WAY - z0) / 64); j++) { const k = i * 4096 + j; (tramos.get(k) ?? tramos.set(k, []).get(k)).push([ax, az, bx, bz]) } } }
 // vector hasta el centro de la senda más próxima y su distancia (WAY si no hay)
 const lane = [WAY, 0, WAY]
 export function senda(x, z)
@@ -30,6 +34,7 @@ export function hierba(i, j)
     let g = unit((rail[k] / 8 - 2.2) / 1.2) * unit((0.95 - s) / 0.3) * unit((250 - y) / 50) * unit((shore(x, z) - 14) / 8); if(!g) return 0
     g *= (1 - ashes(x, z) * 0.93) * (1 - coldness(x, z) * 0.82) * (1 - aridity(x, z) * 0.97) * (1 - eternal(x, z, y + 4) * 0.95) * (1 - redwood(x, z) * 0.5 - marsh(x, z) * 0.12)
     const l = nivel(x, z); if(l !== null && y < l + 0.12) return 0
+    for(const [a, b, r] of pelados) if(Math.abs(a - x) < r + 2 && Math.abs(b - z) < r + 2) g *= unit((Math.hypot(a - x, b - z) - r + 1) / 2)
     for(const m of MINAS) { const d = Math.hypot(x - m.x - m.s * 6, z - m.z - m.c * 6); if(d < 16) g *= unit((d - 9.5) / 5) }
     for(const q of PADS) if(q.k < 3 && Math.abs(x - q.x) < q.r && Math.abs(z - q.z) < q.r) g *= unit((Math.hypot(x - q.x, z - q.z) - q.r * 0.3) / (q.r * 0.6))
     return g
@@ -70,6 +75,9 @@ export class Relieve
         const m = new THREE.Mesh(g, this.material); m.receiveShadow = true; m.userData.managed = true; m.matrixAutoUpdate = false; m.visible = false; m.userData.top = top; m.userData.cuadro = t; this.scene.add(m); t.mesh = m; this.hechos++
     }
     tira(t) { if(t.hijos) { t.hijos.forEach(q => this.tira(q)); t.hijos = null } if(t.mesh) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); this.hechos-- } t.mesh = undefined }
+
+    // se rehace lo de cerca de un punto (calles y solares nuevos)
+    rehaz(x, z, r) { const v = (t) => { if(Math.abs(t.x - x) > r + t.s / 2 || Math.abs(t.z - z) > r + t.s / 2) return; if(t.hijos) t.hijos.forEach(v); if(t.l < 4 && t.mesh) { this.vistos.delete(t.mesh); this.scene.remove(t.mesh); t.mesh.geometry.dispose(); this.hechos--; t.mesh = undefined } }; this.roots.forEach(v); this.last = null }
 
     update(eye, todo = false)
     {

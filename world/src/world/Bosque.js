@@ -58,6 +58,8 @@ export class Bosque
         want.sort((a, b) => a[0] - b[0]); for(const [, i, j] of todo ? want : want.slice(0, 1)) this.sector(i, j, L)
         for(const [key, s] of this.sectores) if(Math.hypot(s.x - eye.x, s.z - eye.z) > far * 1.25) { if(s.mesh) { this.scene.remove(s.mesh); s.mesh.geometry.dispose(); s.mesh.dispose() } for(const k of s.celdas) { const l = this.trees.get(k)?.filter(t => Math.floor(t.x / L) !== Math.floor(s.x / L) || Math.floor(t.z / L) !== Math.floor(s.z / L)); if(l?.length) this.trees.set(k, l); else this.trees.delete(k) } this.sectores.delete(key) }
     }
+    // se vuelven a sembrar los sectores de alrededor de un punto
+    rehaz(x, z, r) { const L = 256; for(const [key, s] of [...this.sectores]) if(Math.abs(s.x - x) < r + L / 2 && Math.abs(s.z - z) < r + L / 2) { if(s.mesh) { this.scene.remove(s.mesh); s.mesh.geometry.dispose(); s.mesh.dispose() } for(const k of s.celdas) { const l = this.trees.get(k)?.filter(t => Math.floor(t.x / L) !== Math.floor(s.x / L) || Math.floor(t.z / L) !== Math.floor(s.z / L)); if(l?.length) this.trees.set(k, l); else this.trees.delete(k) } this.sectores.delete(key) } this.cache.clear(); this.at = null; const [I, J] = [Math.floor(x / L), Math.floor(z / L)]; for(let a = -1; a < 2; a++) for(let b = -1; b < 2; b++) if(!this.sectores.has(`${I + a},${J + b}`)) this.sector(I + a, J + b, L) }
     sector(I, J, L)
     {
         const S = 7.1111111, n = 36, items = [], celdas = new Set(), sizes = this.vegetation.treeSizes, tiles = { oak: 0, birch: 1, cherry: 2, pine: 3 }

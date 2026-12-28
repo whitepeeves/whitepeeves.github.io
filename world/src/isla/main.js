@@ -73,7 +73,7 @@ async function main()
 
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: valle.lamps, count: quality.lamps }); daylight.hour = +(params.get('h') ?? 10); daylight.apply()
     const player = new Player({ scene, colliders, model: assets.hero }), rig = new CameraRig(camera); rig.obstacles = colliders.boxes; player.camera = camera; valle.vive(player, daylight)
-    const juego = new Juego({ scene, camera, rig, player, daylight, colliders, valle, assets, noises, bosque, quality, canvas, shapes }), controls = new Controls({ canvas, cameraRig: rig, ...juego.teclas() }); marca('juego')
+    const juego = new Juego({ scene, camera, rig, player, daylight, colliders, valle, assets, noises, bosque, quality, canvas, shapes, relieve, pradera, mask }), controls = new Controls({ canvas, cameraRig: rig, ...juego.teclas() }); marca('juego')
     reach.near = quality.near; reach.lod = quality.lod; reach.rooms = quality.rooms; reach.shadow = quality.reach; reach.shadows = quality.shadows
     const revelado = quality.effects ? new Revelado({ renderer, scene, camera, quality }) : null; if(revelado) revelado.crisp.value = quality.crisp ?? 0.4
 

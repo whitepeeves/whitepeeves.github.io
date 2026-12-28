@@ -99,8 +99,8 @@ export class Obra
         s.group.updateMatrixWorld(true); this.interiors.enter(s.group, this.interiors.settle(s.group, plan, s.P.m.vida ?? [['lenador'], ['refugio'], ['monte']][(s.lot.seed ?? i) % 3]))
     }
 
-    get index() { return Math.min(SOLARES.length, Math.floor(this.total)) }
-    get done() { return this.index >= SOLARES.length }
+    get index() { return this.libre ? 0 : Math.min(SOLARES.length, Math.floor(this.total)) }
+    get done() { return this.libre || this.index >= SOLARES.length }
     get phase() { const p = this.total - this.index; return PHASES.findIndex(f => p < f[1]) }
     phaseOf(p) { const k = PHASES.findIndex(f => p < f[1]); return k < 0 ? 5 : k }
     get active() { return this.done ? null : SOLARES[this.index] }
@@ -151,8 +151,10 @@ export class Obra
     // work: cuánto se trabaja (0..1)
     update(dt, work)
     {
+        if(!this.libre) {
         if(!this.done) this.total = Math.min(SOLARES.length, this.total + dt * work / SECONDS)
         const i = this.index, p = this.total - i; if(this.shownIndex !== i) { for(let k = 0; k < i; k++) this.show(k, 1); if(this.shownIndex !== undefined && i > this.shownIndex) this.onDone?.(i - 1); this.shownIndex = i } if(!this.done) this.show(i, p)
+        } // en la isla enorme no se construye solo: lo manda quien lleva el pueblo
         const glow = 0.1 + day.night.value * 1.3; for(const s of [...this.sites, ...this.own.values()]) if(s?.solid === 3) (s.glass ?? s.meshes[2].material).emissiveIntensity = glow
     }
 }

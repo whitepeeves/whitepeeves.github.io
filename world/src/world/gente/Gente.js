@@ -57,6 +57,7 @@ export class Gente
     }
     doorOf(k)
     {
+        const propia = this.obra.own.get(k); if(propia) { const w = propia.world(propia.P.door.x, propia.P.m.D / 2 + 0.05); return { ...w, rot: propia.lot.rot } }
         if(typeof k === 'string') { const i = +k.slice(5), l = SOLARES[i], s = this.obra.site(i), w = s.world(s.P.door.x, 2.75); return { ...w, rot: l.rot } }
         const h = this.interiors.houses[k]; return h ? { x: h.door.x, z: h.door.z, rot: h.e.rot } : { x: 0, z: 0, rot: 0 }
     }
@@ -66,7 +67,7 @@ export class Gente
     // lo que un vecino puede preguntar sobre su comarca
     helper(p)
     {
-        const g = this.view ??= {}, a = p.area; g.box = a.box; g.hour = this.hour; g.storm = this.shut; g.sights = a.sights; g.lamps = a.lamps.length ? a.lamps : a.sights; g.obra = this.obra; g.music = this.people.find(q => q.music && q.area === a && !q.path) ?? null
+        const g = this.view ??= {}, a = p.area; g.box = a.box; g.hour = this.hour; g.storm = this.shut; g.sights = a.sights; g.lamps = a.lamps.length ? a.lamps : a.sights; g.obra = this.obraDe?.(a) ?? this.obra; g.music = this.people.find(q => q.music && q.area === a && !q.path) ?? null
         g.door = (k) => this.doorOf(k)
         g.seat = (q) => { const l = this.colliders.seats.filter(s => s.y < 1.6 && !s.taken && Math.hypot(s.x - q.x, s.z - q.z) < 60 && a.nav.reach(s.x + Math.sin(s.rot) * (s.ahead ?? 0.5), s.z + Math.cos(s.rot) * (s.ahead ?? 0.5)) && !this.interiors.houses.some(h => Math.hypot(h.e.x - s.x, h.e.z - s.z) < 3.6)), s = l.length ? pick(l) : null; if(!s) return null; const d = s.ahead ?? 0.5; return Object.assign(s, { stand: { x: s.x + Math.sin(s.rot) * d, z: s.z + Math.cos(s.rot) * d } }) }
         g.circle = (q) => { const l = a.groups.filter(c => c.who.length < 3 && !c.who.includes(q)); if(!l.length) return null; const busy = l.filter(c => c.who.length), c = busy.length && Math.random() < 0.75 ? pick(busy) : pick(l), t = [0, 1, 2].find(i => !c.who.some(w => w.slot === i)), ang = t * 2.1 + c.x, r = 0.78; q.slot = t; c.who.push(q); return { group: c, at: { x: c.x + Math.sin(ang) * r, z: c.z + Math.cos(ang) * r }, rot: ang + Math.PI } }
@@ -86,7 +87,7 @@ export class Gente
     think(p)
     {
         this.drop(p); const t = p.task = this.viajes?.leaving(p) ?? siguiente(p, this.helper(p)); if(t.tool === 'auto') t.tool = TOOL[t.clip]; if(t.seat) t.seat.taken = true
-        if(t.fix) t.rot = Math.atan2(this.obra.active.x - t.x, this.obra.active.z - t.z)
+        if(t.fix) { const o = (this.obraDe?.(p.area) ?? this.obra).active; if(o) t.rot = Math.atan2(o.x - t.x, o.z - t.z) }
         const w = t.walk ?? {}; if(w.carry) { p.body.carry('coger', 22); p.tool = w.carry } else if(w.hang) p.tool = w.hang; else if(w.tool) p.tool = w.tool; else if(t.tool && /azada|pala|rastrillo|horca|escoba|caña|hacha/.test(t.tool)) p.tool = t.tool
         p.path = null; p.asked = true; p.phase = 'walk'; p.stuck = 0; p.late = 0
     }

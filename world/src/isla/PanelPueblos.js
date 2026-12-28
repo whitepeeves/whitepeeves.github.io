@@ -1,0 +1,57 @@
+import { COSA, PRECIO } from '../game/Vida.js'
+import { TAREAS, EDIFICIOS, NIVELES, IMPUESTOS, FUNDAR, virtudes } from './Pueblos.js'
+
+// Las ventanas para llevar los pueblos: la lista, cada pueblo por dentro y el papeleo de fundar uno.
+const n1 = (v) => (Math.abs(v) < 10 ? Math.round(v * 10) / 10 : Math.round(v)).toLocaleString('es'), signo = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + n1(Math.abs(v))
+const lista = (m, k = 1) => Object.entries(m).map(([id, n]) => `${Math.ceil(n * k)} de ${COSA[id].nombre.toLowerCase()}`).join(', ')
+const vale = (m) => Math.round(Object.entries(m).reduce((s, [id, n]) => s + n * (PRECIO[id] ?? 1), 0))
+const animo = (a) => a > 80 ? 'De fiesta' : a > 62 ? 'Contentos' : a > 45 ? 'Tirando' : a > 26 ? 'De morros' : 'Haciendo la maleta'
+
+export function montaPaneles(P, pueblos)
+{
+    P.pueblos_ = pueblos; const ir = (id) => () => { P.view = { kind: 'pueblo', id }; P.parte ??= 'resumen' }
+    P.pueblos = function()
+    {
+        const D = pueblos.d; this.title.textContent = 'Tus pueblos'; this.tabs([['m', '‹ Mochila']], '', () => { this.view = { kind: 'mochila' } }); this.note(`Día ${D.dia}. Si hay casa, comida y se vive bien, llega gente. Tú decides en qué trabaja cada uno y qué se construye.`)
+        for(const s of pueblos.mios) { const p = pueblos.de(s.id), o = pueblos.dia(s, p); this.row(`${s.nombre} · ${NIVELES[pueblos.nivel(p)][1]}`, p.gente ? `${p.gente} vecinos · ${animo(p.animo)} · ${signo(o.dinero)} $ y ${signo(o.comida)} raciones al día${s.hogar ? '' : ` · ${this.way(s.x, s.z)}`}` : 'Abandonado', ['Llevar', ir(s.id)]) }
+        const libres = pueblos.sitios.filter(s => !s.hogar && !pueblos.de(s.id) && pueblos.visto(s.id)); this.head('Sitios descubiertos'); if(!libres.length) this.note('Ninguno todavía. Coge comida y un caballo y sal del valle: por la playa, hacia el este, se llega al resto de la isla. Donde se pueda vivir verás un cartel.')
+        for(const s of libres.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))) this.row(s.nombre, `${virtudes(s.tierra).join(', ') || 'poca cosa'} · ${this.way(s.x, s.z)}`, ['Ver', () => { this.view = { kind: 'fundar', id: s.id } }]); const f = pueblos.sitios.length - 1 - libres.length - (pueblos.mios.length - 1); if(f) this.note(`Quedan ${f} sitios por descubrir.`)
+        if(D.viajes.length) { this.head('Carros en camino'); for(const q of D.viajes) this.row(q.de ? `De ${q.de}` : `A ${pueblos.sitio(q.a).nombre}`, `${Object.entries(q.c).map(([m, n]) => `${Math.round(n)} de ${m === 'comida' ? 'comida' : COSA[m].nombre.toLowerCase()}`).join(', ')} · llega en ${Math.max(1, Math.ceil(q.h))} h`) }
+    }
+    P.pueblo = function({ id })
+    {
+        const s = pueblos.sitio(id), p = pueblos.de(id), o = pueblos.dia(s, p), caben = pueblos.caben(s, p), libres = p.gente - pueblos.ocupados(p); pueblos.traza(s); this.title.textContent = s.nombre; this.sub.textContent = `${NIVELES[pueblos.nivel(p)][1]} · tienes ${Math.floor(this.vida.dinero)} $`
+        this.parte ??= 'resumen'; this.tabs([['volver', '‹'], ['resumen', 'Cómo va'], ['trabajo', 'Trabajo'], ['construir', 'Construir'], ['diario', 'Qué ha pasado']], this.parte, k => { if(k === 'volver') this.view = { kind: 'pueblos' }; else this.parte = k })
+        if(!p.gente) { this.note('No vive nadie. Las casas se van cayendo.'); return this.row('Volver a empezar', 'Cuatro vecinos, 60 $ y algo de comida', ['Repoblar', () => pueblos.vuelve(id), this.vida.dinero < 60]) }
+        if(this.parte === 'resumen')
+        {
+            this.bar('Vecinos', Math.min(1, p.gente / Math.max(1, caben)), `${p.gente} de ${caben}`); this.bar('Ánimo', p.animo / 100, animo(p.animo)); const D = pueblos.despensa(s, p); this.bar('Despensa', Math.min(1, p.comida / D), `${Math.floor(p.comida)} de ${D}`)
+            this.note(p.comida > 0 && o.comida < 0 ? `Con lo que hay, queda comida para ${n1(p.comida / -o.comida)} días.` : o.comida >= 0 ? 'Sacan más comida de la que gastan.' : 'No hay comida: así se irán.'); if(caben <= p.gente) this.note('No cabe nadie más: hacen falta casas.')
+            this.head('Cada día'); this.row('Dinero', `Impuestos y ventas ${n1(o.dinero + o.sueldos)} $ · sueldos ${n1(o.sueldos)} $`, [signo(o.dinero) + ' $', () => {}, true]); this.row('Comida', `Producen ${n1(o.comida + p.gente)} raciones y comen ${p.gente}`, [signo(o.comida), () => {}, true]); for(const m of ['madera', 'piedra', 'hierro', 'carbon']) if(o[m]) this.row(COSA[m].nombre, s.hogar ? 'Va al almacén' : p.manda ? 'Sale en el carro de la mañana' : `Guardado: ${Math.floor(p.cuenta[m] ?? 0)}`, m, [signo(o[m]), () => {}, true])
+            this.head('Impuestos'); this.tabs(IMPUESTOS.map(([t, c], i) => [i, `${t} · ${c} $`]), p.imp, i => { p.imp = i; pueblos.guarda() }); this.head('Por qué están así'); this.note(pueblos.porque(s, p).map(([t, v]) => `${t} ${signo(v)}`).join(' · '))
+            this.head('Echar una mano'); this.row('Dar una fiesta', 'Sube el ánimo de golpe, y se nota tres días', [`${20 + p.gente * 2} $`, () => pueblos.fiesta(id), this.vida.dinero < 20 + p.gente * 2])
+            if(s.hogar) { this.row('La comida que llevas encima', 'Lo que coseches, pesques o caces también vale', ['A la despensa', () => pueblos.trae()]); this.row('Comprar comida', '2 $ la ración', ['+20', () => pueblos.compra(20), this.vida.dinero < 40], ['+100', () => pueblos.compra(100), this.vida.dinero < 200]) }
+            else { this.row('Mandar comida desde el valle', `Tarda unas ${Math.ceil(pueblos.camino(s))} h · el arriero cobra 8 $`, ['20', () => pueblos.manda(id, 20)], ['60', () => pueblos.manda(id, 60)]); this.row('Lo que saquen aquí', p.manda ? 'Sale cada mañana hacia tu almacén: 40 bultos, y 60 más por arriero' : 'Se queda guardado en el pueblo', [p.manda ? 'Que lo guarden' : 'Que lo manden', () => { p.manda = p.manda ? 0 : 1 }]) }
+        }
+        else if(this.parte === 'trabajo')
+        {
+            this.note(`${libres} vecinos sin tarea fija. Cada uno come una ración al día. Los que trabajan para ti cobran ${TAREAS.lena.sueldo} $ al día; los demás viven de lo suyo.`)
+            for(const [k, T] of Object.entries(TAREAS)) { if(!s.tierra[k] || k === 'arriero' && s.hogar) continue; const n = p.tareas[k] ?? 0, q = pueblos.rinde(s, p, k), t = s.tierra[k]; this.row(`${T.nombre}: ${n}`, `Cada uno: ${T.da === 'orden' ? 'menos bandidos' : `${n1(q)} ${T.texto} al día`}${T.sueldo ? ` · cobra ${T.sueldo} $` : ''}${T.da !== 'obra' && T.da !== 'orden' && T.da !== 'porte' && t >= 1.3 ? ' · aquí se da de maravilla' : t < 0.7 ? ' · aquí se da mal' : ''}`, ['−5', () => pueblos.pon(id, k, -5), !n], ['−', () => pueblos.pon(id, k, -1), !n], ['+', () => pueblos.pon(id, k, 1), !libres], ['+5', () => pueblos.pon(id, k, 5), !libres]) }
+        }
+        else if(this.parte === 'construir')
+        {
+            const alb = p.tareas.obra ?? 0, obras = p.casas.filter(c => c.p < 1), T = o.obra; this.note(`${p.casas.length} de ${pueblos.solares(s, p)} solares ocupados. ${alb ? `Tus ${alb} albañiles hacen ${n1(T)} turnos al día.` : 'No tienes albañiles: pon alguno en Trabajo, o construye tú con E junto al solar.'} El material sale de tu almacén (Mochila → Obras).`)
+            if(obras.length) this.head('En marcha'); for(const c of obras) { const E = EDIFICIOS[c.t], l = s.lotes[c.l]; this.bar(E.nombre, c.p, `${Math.floor(c.p * 100)} %`); this.note(c.falta ? `Parada: falta ${c.falta}.` : `Falta por gastar: ${lista(E.material, 1 - c.p)}. ${T ? `Unos ${n1(Math.max(0.1, (1 - c.p) * E.turnos / T))} días.` : ''} Está a ${this.way(l.x, l.z)}.`) }
+            this.head('Empezar'); for(const [t, E] of Object.entries(EDIFICIOS)) { const no = pueblos.puede(s, p, t); if(no === 'Ya hay uno') continue; const falta = Object.entries(E.material).filter(([m, n]) => (this.vida.acopio[m] ?? 0) < n); this.row(E.nombre, `${E.texto} Cuesta ${lista(E.material)} (unos ${vale(E.material)} $) y ${E.turnos} turnos.${no ? ` ${no}.` : falta.length ? ` Te falta ${falta.map(([m]) => COSA[m].nombre.toLowerCase()).join(' y ')}.` : ''}`, ['Construir', () => pueblos.construye(id, t), !!no]) }
+            const ya = pueblos.hechas(p); if(ya.length) { this.head('Ya en pie'); this.note(Object.entries(ya.reduce((a, c) => (a[c.t] = (a[c.t] ?? 0) + 1, a), {})).map(([t, n]) => `${EDIFICIOS[t].nombre}${n > 1 ? ` × ${n}` : ''}`).join(' · ')) }
+        }
+        else { if(!p.diario.length) this.note('Nada que contar, de momento.'); for(const [d, t] of p.diario) this.row(`Día ${d}`, t) }
+    }
+    P.fundar = function({ id })
+    {
+        const s = pueblos.sitio(id), v = this.vida, cerca = Math.hypot(s.x - pueblos.player.position.x, s.z - pueblos.player.position.z) < 60; this.title.textContent = s.nombre; this.tabs([['v', '‹ Tus pueblos']], '', () => { this.view = { kind: 'pueblos' } }); if(pueblos.de(id)) { this.view = { kind: 'pueblo', id }; return this.render() }
+        this.note(`Tierra sin dueño${cerca ? '' : `, a ${this.way(s.x, s.z)}`}. ${virtudes(s.tierra).length ? `Aquí hay ${virtudes(s.tierra).join(', ')}.` : 'No hay gran cosa, pero el sitio es bueno.'} Caben unas ${({ 1: 26, 2: 16, 3: 9, 4: 6, 6: 7 })[s.k] ?? 8} casas.`)
+        this.head('Lo que da la tierra'); for(const k of ['campo', 'pesca', 'ganado', 'lena', 'cantera', 'hierro', 'carbon', 'oro', 'cobre', 'azufre']) if(s.tierra[k]) this.bar(TAREAS[k].nombre, Math.min(1, s.tierra[k] / 2), s.tierra[k] >= 1.3 ? 'De maravilla' : s.tierra[k] >= 0.8 ? 'Bien' : 'Poco')
+        this.head('Acampar aquí'); this.row(`${FUNDAR.gente} vecinos, ${FUNDAR.comida} raciones y ${FUNDAR.dinero} $`, `Y del almacén: ${lista(FUNDAR.material)}. Plantan cuatro tiendas y empiezan. Las casas ya son cosa tuya.`, [cerca ? 'Fundar' : 'Ve hasta allí', () => { const m = pueblos.funda(id); if(pueblos.de(id)) this.view = { kind: 'pueblo', id }; return m }, !cerca || v.dinero < FUNDAR.dinero])
+    }
+}

@@ -476,10 +476,12 @@ export class Train
     constructor({ scene, colliders, vapour, railway })
     {
         this.scene = scene; this.colliders = colliders; this.vapour = vapour; this.railway = railway
-        this.station = new Estacion({ scene, colliders, x: STATION.x, z: STATION.z, loadModel, loadTexture: railway.loadTexture, luz: railway.luz, simplify: farGeometry, detail: reach.near,
+        // en la isla enorme no hay estación del pueblo ni líneas de serie: todo es del Ferrocarril que tiende el jugador (gran)
+        if(globalThis.__ISLA) this.station = { ready: true, room: null, roomId: '', group: new THREE.Group(), data: { smoke: [] }, floorAt: () => null, load: async () => {}, yard: async () => {}, update() {} }
+        else this.station = new Estacion({ scene, colliders, x: STATION.x, z: STATION.z, loadModel, loadTexture: railway.loadTexture, luz: railway.luz, simplify: farGeometry, detail: reach.near,
             loadJson: name => fetch(`${import.meta.env.BASE_URL}models/${name}.json`).then(r => r.json()) })
         this.lines = LINES.map((l, k) => new Linea(l, k)); this.trains = this.lines.flatMap(l => l.trains); this.gran = null // el Gran Ferrocarril (Ferrocarril.js), con sus trenes aparte
-        this.convoys = Array.from({ length: POOL }, () => new Convoy({ scene, colliders, vapour, owner: this })); this.cur = this.convoys[0]; this.cur.bind(this.trains[0]); this.clock = 9
+        this.convoys = Array.from({ length: POOL }, () => new Convoy({ scene, colliders, vapour, owner: this })); this.cur = this.convoys[0]; this.cur.bind(this.trains[0] ?? null); this.clock = 9
     }
 
     async load()
@@ -595,9 +597,9 @@ export class Train
     }
 
     // vuelve al punto `s` del recorrido (partida guardada)
-    resume(s, id = LINES[0].id)
+    resume(s, id = LINES[0]?.id)
     {
-        const L = id === 'gran' && this.gran?.trains.length ? this.gran : this.lines.find(l => l.id === id) ?? this.lines[0], m = L.resume(s)
+        const L = id === 'gran' && this.gran?.trains.length ? this.gran : this.lines.find(l => l.id === id) ?? this.lines[0]; if(!L) return false; const m = L.resume(s)
         for(const v of this.convoys) if(v.m?.line === m.line) { v.place(); v.face() }
         this.cur = m.convoy ?? this.cur; if(!m.convoy) this.cur.bind(m)
     }
@@ -610,7 +612,7 @@ export class Train
         for(const m of want) if(!m.convoy) free.pop()?.bind(m)
         for(const v of free) if(v.m) v.bind(null)
         // el de ahora: en el que se va, o el más próximo
-        if(!this.cur.rider || !this.cur.m) this.cur = list[0].m.convoy
+        if(!this.cur.rider || !this.cur.m) this.cur = list[0]?.m.convoy ?? this.cur
     }
 
     update(dt, elapsed, player, wind, rig)

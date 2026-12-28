@@ -157,6 +157,6 @@ export class Via
             if(c.mid !== mid) { c.mid = mid; for(const o of c.close) o.visible = mid }
             const ties = d < 90 + 80 * this.detail; if(c.ties !== ties) { c.ties = ties; for(const o of c.far) o.visible = ties }
         }
-        for(const l of this.lanes) { let d = 1e9; for(const q of l.list) d = Math.min(d, Math.hypot(p.x - q.x, p.z - q.z)); const seen = d < 330, cast = d < 45 + 25 * this.detail; if(l.group.visible !== seen) l.group.visible = seen; if(l.rails && l.rails.castShadow !== cast) l.rails.castShadow = cast }
+        for(const l of this.lanes ?? []) { let d = 1e9; for(const q of l.list) d = Math.min(d, Math.hypot(p.x - q.x, p.z - q.z)); const seen = d < 330, cast = d < 45 + 25 * this.detail; if(l.group.visible !== seen) l.group.visible = seen; if(l.rails && l.rails.castShadow !== cast) l.rails.castShadow = cast }
     }
 }

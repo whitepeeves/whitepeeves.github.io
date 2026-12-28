@@ -139,7 +139,7 @@ const RING_HALTS = [
     { name: 'Blue Cove', x: 983, z: -108, path: false },
 ]
 // Las dos líneas se cruzan en la estación de la ciudad. trains: los que hacen falta para no esperar más de dos minutos en ningún andén
-export const LINES = [
+export const LINES = globalThis.__ISLA ? [] : [
     { id: 'valle', name: 'Línea del Valle', points: TRACK_POINTS, halts: HALTS, trains: 8, cruise: 10.5 },
     { id: 'isla', name: 'Línea de la Isla', points: RING_POINTS, halts: RING_HALTS, trains: 8, cruise: 13 },
 ]

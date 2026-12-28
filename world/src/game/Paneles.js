@@ -12,7 +12,7 @@ const BARS = [['salud', 'Salud', '#c0392b', false], ['comida', 'Comida', '#d68a2
 const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e }
 
 // el dibujo de cada cosa, sacado de su modelo
-export function icono(id, size = '') { const k = ICONOS.indexOf(id), i = el('i', 'cosa ' + size); if(k >= 0) { i.style.backgroundImage = `url(${import.meta.env.BASE_URL}tex/vida_iconos.webp)`; i.style.backgroundPosition = `${(k % 6) / 5 * 100}% ${Math.floor(k / 6) / 7 * 100}%` } return i }
+export function icono(id, size = '') { const k = ICONOS.indexOf({ escombro: 'grava', dinamita: 'balas' }[id] ?? id), i = el('i', 'cosa ' + size); if(k >= 0) { i.style.backgroundImage = `url(${import.meta.env.BASE_URL}tex/vida_iconos.webp)`; i.style.backgroundPosition = `${(k % 6) / 5 * 100}% ${Math.floor(k / 6) / 7 * 100}%` } return i }
 // prendas que salen de las pieles que traigas
 const SASTRE = [{ da: 'zamarra', de: { piel: 2, piel_conejo: 2 } }, { da: 'guantes', de: { piel_conejo: 3 } }, { da: 'zahones', de: { piel: 3 } }, { da: 'chaleco_cuero', de: { piel: 2 } }, { da: 'guardapolvo', de: { piel_lobo: 3 } }, { da: 'poncho', de: { piel_oso: 1 } }]
 const CLASES = [['todo', 'Todo'], ['mineral', 'Mineral'], ['campo', 'Cosecha'], ['comida', 'Comida'], ['caza', 'Caza'], ['util', 'Útiles']]
@@ -111,7 +111,7 @@ export class Paneles
     {
         const kilos = v.peso, w = el('div', 'carga'), bar = el('span'), fill = el('i'); fill.style.width = Math.min(100, kilos / AGUANTE * 100) + '%'; w.classList.toggle('llena', kilos > AGUANTE * 0.85); bar.append(fill); w.append(el('small', '', 'Peso'), bar, el('small', '', `${kilos.toFixed(1).replace('.', ',')} / ${AGUANTE} kg`)); this.body.append(w)
         this.tabs(CLASES, this.tab, t => { this.tab = t })
-        const items = ICONOS.filter(id => v.bolsa[id] && (this.tab === 'todo' || COSA[id].clase === this.tab)), grid = el('div', 'rejilla'); if(!items.includes(this.pick)) this.pick = items[0] ?? null
+        const items = [...ICONOS, 'dinamita'].filter(id => v.bolsa[id] && (this.tab === 'todo' || COSA[id].clase === this.tab)), grid = el('div', 'rejilla'); if(!items.includes(this.pick)) this.pick = items[0] ?? null
         for(let k = 0; k < Math.max(10, Math.ceil(items.length / 5) * 5); k++)
         {
             const id = items[k], b = el('button', 'hueco' + (id ? '' : ' vacio') + (id && id === this.pick ? ' on' : '')); b.type = 'button'; if(!id) b.disabled = true; else { b.title = COSA[id].nombre; b.append(icono(id), el('b', '', String(v.bolsa[id]))); b.addEventListener('click', () => { this.pick = id; this.render() }) } grid.append(b)
@@ -156,7 +156,7 @@ export class Paneles
     // ── el Gran Ferrocarril: cuánto llevas, el almacén, las obras y los tramos que puedes empezar
     bar(label, k, text) { const w = el('div', 'carga'), s = el('span'), i = el('i'); i.style.width = Math.round(k * 100) + '%'; s.append(i); w.append(el('small', '', label), s, el('small', '', text)); this.body.append(w) }
     // ── Obras: el almacén, los talleres, los caminos y el ferrocarril
-    obras() { this.title.textContent = 'Obras'; const v = this.vida; this.tabs([['almacen', 'Almacén'], ['talleres', 'Talleres'], ...(this.cultivos ? [['campos', 'Campos']] : []), ...(this.caminos ? [['caminos', 'Caminos']] : []), ...(this.ferroc ? [['ferro', 'Ferrocarril']] : [])], this.obra, p => { this.obra = p }); this[this.obra + '_'](v) }
+    obras() { this.title.textContent = 'Obras'; const v = this.vida; this.tabs([['almacen', 'Almacén'], ['talleres', 'Talleres'], ...(this.cultivos ? [['campos', 'Campos']] : []), ...(this.caminos ? [['caminos', 'Caminos']] : []), ...(this.ferroc ? [['ferro', 'Ferrocarril']] : []), ...(this.tunel ? [['tunel', 'Túnel']] : [])], this.obra, p => { this.obra = p }); this[this.obra + '_'](v) }
     campos_(v)
     {
         const C = this.cultivos, w = this.siembra ??= { c: 'trigo', t: 'mediano' }, K = CULTIVOS[w.c], [a, b] = TAMANOS[w.t], n = cosechaDe(w.c, a * b), bocas = C.bocas()
@@ -216,8 +216,8 @@ export class Paneles
     {
         const F = this.ferroc; if(!F.ready) return this.note('Los planos aún vienen de camino…')
         const own = F.owned(), total = TRAMOS.reduce((s, t) => s + t.largo, 0), laid = TRAMOS.reduce((s, t) => s + t.largo * (F.state(t.i)?.[0] ?? 0), 0), km = (n) => (n / 1000).toFixed(1).replace('.', ','), pct = (n) => Math.floor(n * 100) + ' %'
-        this.note(own.via >= 1 ? 'La vía da la vuelta entera al mapa. Es todo tuyo: ahora, a levantar casas y comprar tierras.' : 'Tiende la vía por todo el mapa, tramo a tramo. Pones el material y los jornales, y la cuadrilla hace el resto. Cada estación nueva trae trenes, billetes y parcelas donde construir.')
-        this.bar('El mapa es tuyo', own.todo, pct(own.todo)); this.bar('Vía', laid / total, `${km(laid)} de ${km(total)} km`); this.bar('Casas', own.casas, pct(own.casas)); this.bar('Tierras y minas', own.fincas, pct(own.fincas)); if(F.done.length) this.note(`Los billetes dejan ${F.done.length * BILLETES} $ cada mañana.`)
+        this.note(own.via >= 1 && globalThis.__ISLA ? 'El Ramal del Valle está abierto: ya hay tren del Refugio a Iron Bay.' : globalThis.__ISLA ? 'Tu primer ferrocarril: del pueblo a la bahía de Iron Bay. Pones el material y los jornales, y la cuadrilla hace el resto; o la tiendes tú a pico. Antes de llegar a la bahía hay que atravesar el monte con un túnel.' : own.via >= 1 ? 'La vía da la vuelta entera al mapa. Es todo tuyo: ahora, a levantar casas y comprar tierras.' : 'Tiende la vía por todo el mapa, tramo a tramo. Pones el material y los jornales, y la cuadrilla hace el resto. Cada estación nueva trae trenes, billetes y parcelas donde construir.')
+        if(!globalThis.__ISLA) this.bar('El mapa es tuyo', own.todo, pct(own.todo)); this.bar('Vía', laid / total, `${km(laid)} de ${km(total)} km`); if(!globalThis.__ISLA) { this.bar('Casas', own.casas, pct(own.casas)); this.bar('Tierras y minas', own.fincas, pct(own.fincas)) } if(F.done.length) this.note(`Los billetes dejan ${F.done.length * BILLETES} $ cada mañana.`)
 
         const works = F.works
         if(works.length) this.head('En obras')
@@ -228,7 +228,7 @@ export class Paneles
         }
         const next = TRAMOS.filter(t => F.can(t.i)); if(next.length) this.head('Puedes empezar')
         for(const t of next) { const need = pedido(t); this.row(`${t.a.name} – ${t.b.name}`, `${km(t.largo)} km hasta ${t.b.donde} · ${this.lista(need)} y ${Math.round(t.largo * DESTAJO)} $ a la cuadrilla`, [`Empezar: ${PERMISO} $`, () => F.order(t.i, 6), v.dinero < PERMISO || works.length >= 2]) }
-        const far = TRAMOS.filter(t => !F.state(t.i) && !F.can(t.i)).length; if(far) this.note(`Después quedan ${far} tramos más: la obra avanza desde Eastgate, al este, y desde Westgate, al oeste.`)
+        const far = TRAMOS.filter(t => !F.state(t.i) && !F.can(t.i)).length; if(far && !globalThis.__ISLA) this.note(`Después quedan ${far} tramos más: la obra avanza desde Eastgate, al este, y desde Westgate, al oeste.`)
     }
 
     // ── parcela: comprarla, elegir la casa y llevar la obra

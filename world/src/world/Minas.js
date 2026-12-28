@@ -149,17 +149,20 @@ export class Minas
     }
     plant()
     {
-        const m = this.active, p = this.player.position; if(!this.within(p)) return 'Los faroles se ponen dentro de una mina'; const list = this.vida.faroles[m.id] ??= []; if(list.length >= 24) return 'Ya hay faroles de sobra aquí'
+        const m = this.active, p = this.player.position; if(!this.enMina(p)) return 'Los faroles se ponen dentro de una mina'; const list = this.vida.faroles[m.id] ??= []; if(list.length >= 24) return 'Ya hay faroles de sobra aquí'
         const h = this.player.heading, [x, z] = aLaMina(m, p.x + Math.sin(h) * 0.6, p.z + Math.cos(h) * 0.6); if(m.at(x, 0.4, z) > -0.12) return 'Ahí no cabe'; if(!this.vida.take('farol')) return 'No te quedan faroles: se compran en las tiendas'
         list.push([Math.round(x * 100) / 100, Math.round(z * 100) / 100]); this.vida.dug = true; this.stand(); return null
     }
 
     // ── suelo, paredes y cámara
-    floorAt(x, z, y) { return sueloMina(x, z, y) }
+    // (el túnel del ferrocarril de la isla, si lo hay, pregunta por aquí: isla/Tunel.js)
+    floorAt(x, z, y) { return sueloMina(x, z, y) ?? this.tunel?.floorAt(x, z, y) ?? null }
     // dentro de la galería (de la activa)
-    within(p) { const m = this.active; if(!m || p.y > m.y + 4.2 || p.y < m.y - 1) return false; const [x, z] = aLaMina(m, p.x, p.z); return z < -0.1 && m.at(x, p.y - m.y + 1, z) < 0.05 }
+    within(p) { if(this.tunel?.within(p)) return true; return this.enMina(p) }
+    enMina(p) { const m = this.active; if(!m || p.y > m.y + 4.2 || p.y < m.y - 1) return false; const [x, z] = aLaMina(m, p.x, p.z); return z < -0.1 && m.at(x, p.y - m.y + 1, z) < 0.05 }
     confine(p, from, radius)
     {
+        if(this.tunel?.confine(p, from, radius)) return
         const m = this.active; if(!m || p.y > m.y + 4 || p.y < m.y - 1) return; let [x, z] = aLaMina(m, p.x, p.z); if(z > 0 || z < -36) return; const [fx, fz] = aLaMina(m, from.x, from.z), y = p.y - m.y; if(fz < 0 && m.at(fx, y + 0.95, fz) > 0.1) return // viene por fuera
         // se tantea alrededor del cuerpo: lo que toca roca empuja hacia el lado contrario (la distancia guardada no vale en lo excavado: se queda corta)
         const rub = (a, b) => { let px = 0, pz = 0, n = 0; for(let k = 0; k < 12; k++) { const c = RING[k][0], d = RING[k][1]; for(const h of BODY) if(m.at(a + c * radius, y + h, b + d * radius) > 0) { px -= c; pz -= d; n++; break } } return n ? [px, pz, n] : null }
@@ -167,12 +170,12 @@ export class Minas
         for(let k = 0; k < 7 && hit; k++) { const l = Math.hypot(hit[0], hit[1]); if(l < 1e-3 || hit[2] > 9) break; x += hit[0] / l * 0.045; z += hit[1] / l * 0.045; hit = rub(x, z) }
         if(hit && !(rub(fx, fz)?.[2] > hit[2])) { p.x = from.x; p.z = from.z; return } const q = alMundo(m, x, z); p.x = q.x; p.z = q.z
     }
-    blocks(p, at) { const m = this.active; if(!m || !this.within(at)) return false; const [x, z] = aLaMina(m, p.x, p.z); const y = p.y - m.y, timber = z > -13.9 && Math.abs(x) < 2.3 && m.at(x, 0.9, z) > -1.7; return z < 0.4 && (y < 0.12 || m.at(x, y, z) > -0.17 || timber && (y > 2.12 || Math.abs(x) > 1.16)) }
+    blocks(p, at) { if(this.tunel?.blocks(p, at)) return true; const m = this.active; if(!m || !this.enMina(at)) return false; const [x, z] = aLaMina(m, p.x, p.z); const y = p.y - m.y, timber = z > -13.9 && Math.abs(x) < 2.3 && m.at(x, 0.9, z) > -1.7; return z < 0.4 && (y < 0.12 || m.at(x, y, z) > -0.17 || timber && (y > 2.12 || Math.abs(x) > 1.16)) }
 
     // ── picar: el golpe va a la roca que más sobresale delante de uno
     aim(p, heading, reach = 1.5)
     {
-        const m = this.active; if(!m || !this.within(p)) return null; const dx = Math.sin(heading - m.rot), dz = Math.cos(heading - m.rot), [x, z] = aLaMina(m, p.x, p.z), y = p.y - m.y; let best = null
+        const m = this.active; if(!m || !this.enMina(p)) return null; const dx = Math.sin(heading - m.rot), dz = Math.cos(heading - m.rot), [x, z] = aLaMina(m, p.x, p.z), y = p.y - m.y; let best = null
         for(const h of [0.3, 0.55, 0.8, 1.05, 1.3, 1.55, 1.8, 2.05]) for(const s of [-0.42, -0.21, 0, 0.21, 0.42]) { const t = m.at(x, y + 1, z) > 0 ? null : m.dig.ray(x + dz * s, y + h, z - dx * s, dx, dz, reach); if(t === null) continue; const cost = t + Math.abs(h - 1.2) * 0.12 + Math.random() * 0.12; if(!best || cost < best.cost) best = { cost, t, h, x: x + dz * s + dx * t, y: y + h, z: z - dx * s + dz * t } }
         return best
     }
@@ -206,8 +209,8 @@ export class Minas
     {
         if(!this.ready) return; const p = this.player.position; if((this.clock -= dt) < 0) { this.clock = 0.4; this.choose(p) } const m = this.active
         m?.dig.work(this.within(p) || Math.hypot(m.x - p.x, m.z - p.z) < 25 ? 24 : 5); if(this.bits.length || this.flying.some(f => f.visible)) this.fly(dt)
-        const inside = this.within(p), z = m ? aLaMina(m, p.x, p.z)[1] : 0, want = inside ? THREE.MathUtils.smoothstep(-z, 1.5, 9) : 0; this.deep += (want - this.deep) * Math.min(1, dt * 3); if(this.deep < 0.004) this.deep = 0; this.daylight.cave = this.deep; this.daylight.caveSpots = m ? [...m.lamps, ...(m.own ?? []), ...(m.crew ?? [])] : []
-        if(!m) return
+        const inside = this.within(p), mina = this.enMina(p), z = m ? aLaMina(m, p.x, p.z)[1] : 0, want = mina ? THREE.MathUtils.smoothstep(-z, 1.5, 9) : this.tunel?.hondo(p) ?? 0, T = this.tunel?.lamps; this.deep += (want - this.deep) * Math.min(1, dt * 3); if(this.deep < 0.004) this.deep = 0; this.daylight.cave = this.deep; this.daylight.caveSpots = T ?? (m ? [...m.lamps, ...(m.own ?? []), ...(m.crew ?? [])] : [])
+        if(!m && !T) return
         // las seis luces van a los faroles más cercanos, sin saltos: se apagan antes de mudarse
         const near = this.daylight.caveSpots.map(q => ({ q, d: (q.x - p.x) ** 2 + (q.z - p.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 6).map(o => o.q), taken = new Set(); for(const l of this.lamps) if(near.includes(l.spot)) taken.add(l.spot)
         this.lamps.forEach((l, i) => { if(!near.includes(l.spot)) { l.fade = Math.max(0, (l.fade ?? 0) - dt * 4); if(l.fade === 0) { const q = near.find(s => !taken.has(s)); l.spot = q; if(q) { taken.add(q); l.position.set(q.x, q.y, q.z) } } } else l.fade = Math.min(1, (l.fade ?? 0) + dt * 3); l.intensity = l.spot ? l.fade * 7.5 * (1 + Math.sin(elapsed * 9 + i * 2.1) * 0.035 + Math.sin(elapsed * 23 + i) * 0.03) : 0; l.updateMatrixWorld() })

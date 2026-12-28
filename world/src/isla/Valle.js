@@ -16,6 +16,10 @@ import { buildLamps, buildSignpost } from '../world/Props.js'
 import { lampMaterials } from '../world/Farolas.js'
 import { fromLibrary } from '../world/materials.js'
 import { CABIN } from '../config.js'
+import { TRAZA, ESTACIONES } from '../world/gran.js'
+
+// por donde irá el ferrocarril no se planta nada: es el pasillo que marcaron los topógrafos
+const pasillo = () => { const l = []; for(let i = 0; i + 8 < TRAZA.length; i += 8) if(TRAZA[i].x < 680) l.push({ type: 'path', ax: TRAZA[i].x, az: TRAZA[i].z, bx: TRAZA[i + 8].x, bz: TRAZA[i + 8].z, r: ESTACIONES.some(e => Math.abs(e.s - i) < 52) ? 6 : 3 }); return l }
 
 // El valle de siempre dentro de la isla enorme: el único pueblo que existe al empezar. Todo sale de los mismos ficheros que en el
 // juego de antes; config.js deja fuera lo que quedaba al otro lado de los montes.
@@ -23,10 +27,10 @@ export class Valle
 {
     constructor({ scene, noises, mask, shapes, wind, colliders, assets, quality, sun, sunDirection })
     {
-        Object.assign(this, { colliders }); new Ground({ scene, noises, mask })
+        Object.assign(this, { colliders }); const libres = [...shapes, ...pasillo()]; new Ground({ scene, noises, mask })
         const interiors = this.interiors = new Interiors({ scene, colliders, assets, sun, noises }), vapour = this.vapour = new Vapour({ scene, noises, count: quality.vapour })
         this.street = new Street({ scene, colliders, assets, interiors, vapour })
-        this.vegetation = new Vegetation({ scene, wind, shapes, colliders, quality, assets, planted: [...this.street.trees, ...orchard()] }); this.flora = new Flora({ scene, wind, shapes, quality, colliders, bark: fromLibrary('bark_oak') })
+        this.vegetation = new Vegetation({ scene, wind, shapes: libres, colliders, quality, assets, planted: [...this.street.trees, ...orchard()] }); this.flora = new Flora({ scene, wind, shapes: libres, quality, colliders, bark: fromLibrary('bark_oak') })
         this.cabin = new Cabin({ scene, x: CABIN.x, z: CABIN.z, colliders, assets, interiors, vapour }); this.river = new River({ scene, colliders, assets, noises, sunDirection, wind, mask, detail: quality.vapour })
         new Farm({ scene, colliders, assets }); new Fields({ scene, colliders, wind, assets }); this.village = new Village({ scene, colliders, assets, interiors, vapour }); this.castle = new Castle({ scene, colliders, assets, noises, interiors }); this.lighthouse = new Lighthouse({ scene, colliders, assets })
         const posts = buildLamps({ scene, colliders }); buildSignpost({ scene, colliders }); this.cloths = new Cloths({ scene, colliders }); this.lamps = [...posts, ...this.castle.lamps]
@@ -40,7 +44,7 @@ export class Valle
     }
     load() { return this.interiors.load() }
     // la habitación en la que está el jugador, para la cámara
-    get room() { return this.lighthouse.room(this.player.position) ?? this.interiors.current?.room ?? null }
+    get room() { return this.player.train?.room(this.player.position) ?? this.lighthouse.room(this.player.position) ?? this.interiors.current?.room ?? null }
     update(dt, elapsed, wind, camera)
     {
         this.wind = wind;         const p = this.player.position; if(Math.hypot(p.x - 190, p.z + 20) > 1600 && Math.hypot(camera.position.x - 190, camera.position.z + 20) > 1600) return

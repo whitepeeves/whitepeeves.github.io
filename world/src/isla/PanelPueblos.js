@@ -1,4 +1,6 @@
 import { COSA, PRECIO } from '../game/Vida.js'
+import { METRO, TRINCHERA, VIGAS, TABLAS, PORTADA } from './Tunel.js'
+import { COSTE_CARRO } from './Carros.js'
 import { TAREAS, EDIFICIOS, NIVELES, IMPUESTOS, FUNDAR, virtudes } from './Pueblos.js'
 
 // Las ventanas para llevar los pueblos: la lista, cada pueblo por dentro y el papeleo de fundar uno.
@@ -46,6 +48,23 @@ export function montaPaneles(P, pueblos)
             const ya = pueblos.hechas(p); if(ya.length) { this.head('Ya en pie'); this.note(Object.entries(ya.reduce((a, c) => (a[c.t] = (a[c.t] ?? 0) + 1, a), {})).map(([t, n]) => `${EDIFICIOS[t].nombre}${n > 1 ? ` × ${n}` : ''}`).join(' · ')) }
         }
         else { if(!p.diario.length) this.note('Nada que contar, de momento.'); for(const [d, t] of p.diario) this.row(`Día ${d}`, t) }
+    }
+    // el túnel: los dos frentes, sus cuadrillas y los carros
+    P.tunel_ = function(v)
+    {
+        const T = this.tunel, D = T.d, K = this.carros, m = (n) => n.toFixed(1).replace('.', ','), a = v.acopio; if(!T.ready) return this.note('El capataz aún está mirando el monte…')
+        this.note(T.abierto ? 'El túnel está calado de parte a parte. Ya puede pasar la vía.' : 'Se pica por los dos lados a la vez hasta que se encuentran. Hazlo tú (E, delante de la roca) o contrata cuadrillas, que siguen aunque no estés. Cada pocos metros hay que apuntalar, o se viene abajo.')
+        this.bar(T.nombre, T.avance, `${m(Math.min(T.L, D.fin[0] + D.fin[1]))} de ${m(T.L)} m`)
+        if(!T.abierto) for(const e of [0, 1])
+        {
+            const n = D.n[e], c = T.mundo(0, e ? T.L + 4 : -4), f = T.falta?.[e], resto = (T.L - D.fin[0] - D.fin[1]) / Math.max(0.01, T.ritmo(D.n[0]) + T.ritmo(D.n[1]))
+            this.head(`Boca del ${e ? 'este, la de la bahía' : 'oeste, la del valle'}`); if(D.boca[e] < 1) this.bar('Trinchera', D.boca[e], this.pct(D.boca[e])); else this.note(`Lleva ${m(D.fin[e])} m picados y ${D.v[e]} ${D.v[e] === 1 ? 'cuadro' : 'cuadros'} de madera. ${T.suelto(e) > 4 ? '¡Hay techo sin sujetar! ' : ''}${f ? `Parado: falta ${f}.` : n ? `Al ritmo de ahora, los dos frentes se encuentran en ${Math.max(1, Math.ceil(resto))} horas de trabajo.` : ''}`)
+            this.row(n ? `Obreros: ${n}` : 'Sin obreros', n ? `Avanzan ${m(T.ritmo(n))} m por hora, de 7 a 19:30 · ${METRO} $ el metro · a ${this.way(c.x, c.z)}` : `${D.boca[e] ? '' : `Abrir la trinchera cuesta ${TRINCHERA} $ · `}Lo puedes hacer tú: está a ${this.way(c.x, c.z)}`, ...this.manos(n, k => T.manda(e, k)))
+        }
+        if(!T.abierto) { this.head('Madera para apuntalar'); this.row(`${Math.floor(a.viga)} vigas y ${Math.floor(a.tabla)} tablas en el almacén`, `Cada cuadro pide ${VIGAS} vigas y ${TABLAS} tablas, y sujeta 2,4 m. Faltan unos ${Math.max(0, Math.ceil(T.L / 2.4) - D.v[0] - D.v[1])}. Se hacen en el aserradero o se compran en Almacén.`); this.row('Dinamita', `Se compra en las tiendas. Delante de la roca, con la segunda tecla, pones un cartucho: tres metros de golpe, pero corre. Llevas ${v.bolsa.dinamita ?? 0}.`) }
+        this.head('Lo que sale'); const M = D.monte, enBoca = M[0][0] + M[0][1] + M[1][0] + M[1][1]; this.row(`En las bocas: ${Math.round(enBoca)} bultos`, `${Math.round(M[0][0] + M[1][0])} de piedra y ${Math.round(M[0][1] + M[1][1])} de escombro, esperando carro`); this.row(`Carromatos: ${K.d.n}`, K.sinVia ? 'No hay camino por el que pase un carro' : `Cada uno carga 24 bultos y los lleva al depósito, en la Villa del Lago. Contratar uno: ${COSTE_CARRO} $. Ya han traído ${Math.round(K.d.trae)}.`, ['−', () => K.despide(), !K.d.n], ['+', () => K.contrata(), K.d.n >= 4 || v.dinero < COSTE_CARRO])
+        this.head('En el depósito'); const e = Math.floor(a.escombro ?? 0), criba = (n) => { a.escombro -= n; a.grava += n * 0.8; K.crece?.(); v.changed?.(); return `Cribado: ${Math.round(n * 0.8)} de grava para la vía` }; this.row(`Escombro: ${e}`, 'Cribado sirve de balasto para la vía: de cada 10, salen 8 de grava. También se guarda para lo que venga.', ['Cribar 10', () => criba(10), e < 10], ['Cribar todo', () => criba(e), e < 1]); this.row(`Piedra: ${Math.floor(a.piedra)}`, 'Vale para casas y talleres, y para hacer grava o sillares en la cantería.')
+        if(T.abierto && !D.portada) { this.head('Para acabarlo bien'); this.row('Portadas de piedra', `Sillares en las dos bocas, con su clave y su fecha. Piden ${PORTADA} de piedra labrada: tienes ${Math.floor(a.labrada)}.`, ['Levantarlas', () => { if(a.labrada < PORTADA) return 'Falta piedra labrada'; a.labrada -= PORTADA; D.portada = 1; for(const q of [0, 1]) T.bocaVista(q); T.guarda(); v.changed?.(); return '¡Así sí parece un túnel de verdad!' }, a.labrada < PORTADA]) }
     }
     P.fundar = function({ id })
     {

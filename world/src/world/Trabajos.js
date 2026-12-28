@@ -116,7 +116,7 @@ export class Trabajos
     // ── qué hay delante de ti
     siteAt(p)
     {
-        const m = this.minas.active; if(m && (this.minas.within(p) || (Math.hypot(m.x - p.x, m.z - p.z) < 13 && Math.abs(p.y - m.y) < 2.5))) return this.sites.find(s => s.id === m.id)
+        const m = this.minas.active; if(m && (this.minas.enMina(p) || (Math.hypot(m.x - p.x, m.z - p.z) < 13 && Math.abs(p.y - m.y) < 2.5))) return this.sites.find(s => s.id === m.id)
         for(const s of this.sites) if(s.tipo === 'tala' && Math.hypot(p.x - s.x, p.z - s.z) < 5.8 && Math.abs(p.y - s.y) < 2) return s
         for(const s of this.sites) if(s.tipo === 'campo' && Math.abs(p.x - s.x) < s.w / 2 + 0.6 && Math.abs(p.z - s.z) < s.d / 2 + 0.6) return s
         return null
@@ -138,6 +138,7 @@ export class Trabajos
         const b = this.talleres?.benchAt(p); if(b) { const r = RECETA[b.que], clip = this.player.character.clips[b.clip] ? b.clip : 'cavar'; return go(r.hacer, { id: 'taller', clip, tool: b.tool === 'tablon' ? null : b.tool, bench: b, t2: b.t, face: b.rot, hit: () => this.talleres.make(b.que, r.golpe / r.da), gain: [b.que, r.golpe], sound: { martillo: 'yunque', pico: 'mina', sierra: 'campo' }[b.tool] ?? 'campo', dust: b.que === 'grava' }) }
         const t = this.talleres?.workAt(p); if(t) return go(`Construir: ${t.nombre.toLowerCase()}`, { id: 'taller', clip: 'clavar', tool: 'martillo', hit: () => this.talleres.hit(t), sound: 'martillo' })
         const l = this.tierras?.workAt(p); if(l) return go('Construir la casa', { id: 'casa', clip: 'clavar', tool: 'martillo', hit: () => this.tierras.hit(l), sound: 'martillo' })
+        const cava = this.tunel?.trabajo(p, go); if(cava) return cava
         const v = this.ferro?.workAt(p); if(v) return go('Tender vía', { id: 'via', clip: 'cortar', tool: 'pico', hit: (q) => this.ferro.hit(v) ?? (this.ferro.workAt(q) ? null : 'fin'), sound: 'mina', dust: true })
         const c = this.caminos?.action(); if(c) return { label: c.label, run: () => { const o = c.start(); if(!o) return; const q = this.caminos.faena(o); this.start('obra', { id: 'camino', clip: q.clip, tool: q.tool, face: this.caminos.cara(o), hit: (p) => this.caminos.hit(o, p), sound: q.sound, dust: !/mortero|lechada/.test(q.id) }) } }
         return null

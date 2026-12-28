@@ -78,7 +78,7 @@ export class Peones
     {
         // un salto largo (dormir) se reparte en cuartos de hora: el material que llega se va refinando y gastando sobre la marcha
         if(this.hour !== null && !this.leap) { const jump = (hour - this.hour + 24) % 24; if(jump > 0.3 && jump <= 13) { this.leap = true; for(let h = this.hour, left = jump; left > 0.25; left -= 0.25) { h = (h + 0.25) % 24; this.clockTo(h) } this.leap = false } }
-        this.campamentos?.clockTo(hour); this.cultivos?.clockTo(hour); this.tierras?.clockTo(hour); this.ferro?.clockTo(hour); this.caminos?.clockTo(hour); this.talleres?.clockTo(hour); const was = this.hour; this.hour = hour; if(was === null || !this.trabajos.ready) return
+        this.campamentos?.clockTo(hour); this.cultivos?.clockTo(hour); this.tierras?.clockTo(hour); this.ferro?.clockTo(hour); this.tunel?.clockTo(hour); this.carros?.clockTo(hour); this.caminos?.clockTo(hour); this.talleres?.clockTo(hour); const was = this.hour; this.hour = hour; if(was === null || !this.trabajos.ready) return
         const passed = (hour - was + 24) % 24; if(passed <= 0 || passed > 13) return
         let sold = 0, paid = 0; const sent = {}
         for(let left = passed, h = was; left > 1e-6; )
@@ -123,7 +123,7 @@ export class Peones
 
     update(dt, eye, seen, hour)
     {
-        this.tierras?.update(dt, eye, seen, hour); this.ferro?.update(dt, eye, seen, hour); this.caminos?.update(dt, eye, seen, hour); this.talleres?.update(dt, eye, seen, hour); this.campamentos?.update(dt, eye, seen, hour); this.cultivos?.update(dt, eye, seen, hour)
+        this.tierras?.update(dt, eye, seen, hour); this.ferro?.update(dt, eye, seen, hour); this.tunel?.update(dt, eye, seen, hour); this.carros?.update(dt, eye); this.caminos?.update(dt, eye, seen, hour); this.talleres?.update(dt, eye, seen, hour); this.campamentos?.update(dt, eye, seen, hour); this.cultivos?.update(dt, eye, seen, hour)
         for(const p of this.list)
         {
             const site = this.site(p.sitio); if(site.tipo === 'mina') { this.minero(p, site, dt, eye, seen, hour); continue } p.d = Math.hypot(site.x - eye.x, site.z - eye.z)

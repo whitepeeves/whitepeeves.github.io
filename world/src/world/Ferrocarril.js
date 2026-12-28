@@ -73,12 +73,14 @@ export class Ferrocarril
     push(t, dp, wage)
     {
         const v = this.vida, p = this.state(t.i), need = pedido(t); dp = Math.min(dp, 1 - p[0])
+        // delante de un túnel sin abrir, la vía espera
+        const T = this.tunel; if(T && !T.abierto) { const [a, b] = this.range(t.i), tope = p[3] ? T.s0 - 7 - a : b - T.s1 - 7; if(tope > 0 && tope < b - a) { const k = tope / (b - a + COLA.rail) - p[0]; if(k <= 1e-6) return 'abrir el túnel'; dp = Math.min(dp, k) } }
         const short = gastar(v, need, dp, wage); if(short) return short; p[0] = Math.min(1, p[0] + dp); if(1 - p[0] < 1e-6) p[0] = 1; return null
     }
     clockTo(hour)
     {
         const was = this.hour; this.hour = hour; if(was === null || !this.ready) return; const passed = (hour - was + 24) % 24; if(passed <= 0 || passed > 13) return; const v = this.vida
-        if(was < 8 && was + passed >= 8 || was + passed >= 32) { const n = this.done.length, got = n * BILLETES; if(got) { v.dinero += got; v.changed?.(); this.onPay?.(`El Gran Ferrocarril deja ${got} $ en billetes`) } }
+        if(was < 8 && was + passed >= 8 || was + passed >= 32) { const n = this.done.length, got = n * BILLETES; if(got) { v.dinero += got; v.changed?.(); this.onPay?.(`${globalThis.__ISLA ? 'El Ramal del Valle' : 'El Gran Ferrocarril'} deja ${got} $ en billetes`) } }
         for(const t of this.works)
         {
             const p = this.state(t.i), before = p[0], hours = turnosDe(t) * TURNO; let stop = null
@@ -90,7 +92,7 @@ export class Ferrocarril
     finish(t)
     {
         this.sync(); this.vida.save(); this.onNews?.('tramo', t); const all = this.done.length === TRAMOS.length
-        this.onPay?.(all ? '¡Última escarpia! El tren da la vuelta entera al mapa' : `¡Tramo abierto! Ya hay tren de ${t.a.name} a ${t.b.name}`); if(all) { this.vida.dinero += 2500; this.vida.changed?.(); this.onEnd?.() }
+        this.onPay?.(all ? globalThis.__ISLA ? '¡Última escarpia! Ya hay tren del valle a la bahía' : '¡Última escarpia! El tren da la vuelta entera al mapa' : `¡Tramo abierto! Ya hay tren de ${t.a.name} a ${t.b.name}`); if(all) { this.vida.dinero += globalThis.__ISLA ? 400 : 2500; this.vida.changed?.(); this.onEnd?.() }
     }
     // el jugador, a pico, bateando el balasto
     hit(t) { const short = this.push(t, 0.3 / t.largo, 0); if(short) return short; this.vida.changed?.(); if(this.state(t.i)[0] >= 1) { this.finish(t); return 'fin' } return null }
@@ -119,7 +121,7 @@ export class Ferrocarril
     {
         const T = this.tierras; this.boards = ESTACIONES.map((e, i) =>
         {
-            const p = eje(e.s + (i === 0 ? 24 : i === FIN + 1 ? -24 : 26)), l = LADO + 4.6, x = p.x - p.tz * l, z = p.z + p.tx * l, y = sample(x, z), rot = Math.atan2(p.tz, -p.tx), face = new THREE.MeshStandardNodeMaterial({ map: signTexture(e.name.toUpperCase(), { width: 512, height: 232, bg: '#2f3f55', fg: '#f6e7c4', font: '54px Rye, Georgia, serif', sub: 'GRAN FERROCARRIL' }), roughness: 0.8 })
+            const p = eje(e.s + (i === 0 ? 24 : i === FIN + 1 ? -24 : 26)), l = LADO + 4.6, x = p.x - p.tz * l, z = p.z + p.tx * l, y = sample(x, z), rot = Math.atan2(p.tz, -p.tx), face = new THREE.MeshStandardNodeMaterial({ map: signTexture(e.name.toUpperCase(), { width: 512, height: 232, bg: '#2f3f55', fg: '#f6e7c4', font: '54px Rye, Georgia, serif', sub: globalThis.__ISLA ? 'RAMAL DEL VALLE' : 'GRAN FERROCARRIL' }), roughness: 0.8 })
             const g = new THREE.Group(), a = new THREE.Mesh(T.frame, T.wood), b = new THREE.Mesh(T.board, face), c = new THREE.Mesh(T.board, face); c.rotation.y = Math.PI; a.castShadow = a.receiveShadow = b.receiveShadow = true; g.add(a, b, c); g.position.set(x, y, z); g.rotation.y = rot; this.group.add(g)
             this.colliders.boxes.push({ x, z, hw: 0.7, hd: 0.09, rot, h: y + 1.75 }); return { i, x, y, z, g }
         })
@@ -241,7 +243,7 @@ export class Ferrocarril
     // altura del balasto, o null
     heightAt(x, z, y = 0)
     {
-        if(!this.units.length) return null; const i = Math.round(x / 4), j = Math.round(z / 4); let best = null, m = 60; for(let a = -1; a < 2; a++) for(let b = -1; b < 2; b++) for(const s of this.grid.get((i + a) * 8192 + j + b) ?? []) { const p = TRAZA[s], d = (p.x - x) ** 2 + (p.z - z) ** 2; if(d < m) { m = d; best = s } }
+        if(!this.units.length || globalThis.__ISLA && y > 4) return null; const i = Math.round(x / 4), j = Math.round(z / 4); let best = null, m = 60; for(let a = -1; a < 2; a++) for(let b = -1; b < 2; b++) for(const s of this.grid.get((i + a) * 8192 + j + b) ?? []) { const p = TRAZA[s], d = (p.x - x) ** 2 + (p.z - z) ** 2; if(d < m) { m = d; best = s } }
         if(best === null || !this.built(best)) return null; const p = eje(best), lat = -(x - p.x) * p.tz + (z - p.z) * p.tx, o = aparta(best), d = Math.min(Math.abs(lat - o), Math.abs(lat + o)); if(d >= 2.35 && !(this.rivers.some(([a, b]) => best > a && best < b) && d < 2.6)) return null
         if(y < -0.75 && this.rivers.some(([a, b]) => best > a && best < b)) return null; return 0.12 * Math.min(1, Math.max(0, 2.35 - d) / 0.8)
     }
@@ -269,6 +271,6 @@ export class Ferrocarril
     action(open)
     {
         const p = this.player.position; if(!this.ready || this.player.aboard) return null; const b = this.boards.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 1.8 && Math.abs(q.y - p.y) < 1.6)
-        return b ? { label: 'Ver el Gran Ferrocarril', run: () => open.view({ kind: 'ferro' }) } : null
+        return b ? { label: globalThis.__ISLA ? 'Ver el ferrocarril' : 'Ver el Gran Ferrocarril', run: () => open.view({ kind: 'ferro' }) } : null
     }
 }

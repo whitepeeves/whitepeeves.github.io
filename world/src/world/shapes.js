@@ -1,3 +1,4 @@
+import { TRAZA } from './gran.js'
 import * as THREE from 'three/webgpu'
 import { SPAWN, CABIN, HOUSES, HAMLETS, FIELDS, STATION, LINES, PENS, CASTLE, LAKE_JETTY, SOLARES, PATIO_TALLERES } from '../config.js'
 import { spline } from './path.js'
@@ -28,7 +29,7 @@ export function lineSamples(k, step = 1)
     return sampled.get(key)
 }
 // todas las líneas seguidas, para quien solo necesita saber por dónde hay vía
-export const trackSamples = (step = 1) => LINES.flatMap((_, k) => lineSamples(k, step))
+export const trackSamples = (step = 1) => globalThis.__ISLA ? TRAZA.filter((_, i) => i % Math.max(1, Math.round(step)) === 0) : LINES.flatMap((_, k) => lineSamples(k, step))
 
 // Sitio de cada parada: el punto de su línea más cercano, mirando hacia su aldea
 let stopping = null

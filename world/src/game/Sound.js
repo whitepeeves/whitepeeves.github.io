@@ -99,6 +99,12 @@ export class Sound
     tram(d) { if(!this.ready) return; const g = 0.1 * Math.max(0, 1 - d / 110) ** 2; if(g < 0.002) return; for(const t of [0, 0.17]) for(const [k, v] of [[1, 1], [2.76, 0.5], [5.4, 0.22]]) this.tone({ f: 1180 * k, gain: g * v, attack: 0.002, decay: 0.7 / k ** 0.4, delay: t }) }
 
     // golpe de un objeto: madera, metal, balón o paja
+    // un barreno o un derrumbe: golpe sordo, retumbo y piedras que caen
+    boom(k = 1)
+    {
+        if(!this.ready) return; const out = this.master; this.puff({ f: 90, q: 0.6, gain: 1.4 * k, attack: 0.004, decay: 1.5, out }); this.puff({ f: 340, q: 0.5, gain: 0.8 * k, attack: 0.002, decay: 0.5, out }); this.tone({ f: 62, to: 28, gain: 0.5 * k, attack: 0.004, decay: 1.3, out })
+        for(let i = 0; i < 26; i++) this.puff({ f: 300 + Math.random() * 1400, q: 1.4, gain: 0.22 * k * Math.random(), attack: 0.002, decay: 0.08, delay: 0.3 + Math.random() * 2.4, out })
+    }
     knock(kind, force = 0.5)
     {
         if(!this.ready || !(force >= 0.03)) return

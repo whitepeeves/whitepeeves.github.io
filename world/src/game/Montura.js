@@ -63,7 +63,7 @@ export class Montura
         const no = (x, z) =>
         {
             const g = this.piso(x + s * 0.9, z + c * 0.9, a.base), here = this.piso(x, z, a.base); if(g - here > 1.05 || g - a.base > 1.5 || (!a.alto && here - a.base > 0.9) || (!a.alto && a.base - g > 2.4 && this.agua(x + s, z + c) === null)) return true
-            if(this.player.interiors?.floorAt(x + s * 0.7, z + c * 0.7, a.base) != null || this.player.minas?.floorAt(x, z, a.base) != null) return true
+            if(this.player.interiors?.floorAt(x + s * 0.7, z + c * 0.7, a.base) != null || this.player.minas?.floorAt(x, z, a.base) != null && this.player.minas.tunel?.floorAt(x, z, a.base) == null) return true
             return !valley(x, z) && shore(x, z) < -45 && shore(x, z) < shore(from.x, from.z)
         }
         if(no(a.x, a.z)) { if(!no(a.x, from.z)) a.z = from.z; else if(!no(from.x, a.z)) a.x = from.x; else { a.x = from.x; a.z = from.z } }

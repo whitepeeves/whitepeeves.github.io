@@ -158,7 +158,7 @@ export class Railway
         }
         // una línea nunca mide menos de un píxel: de lejos se aclara, o el tendido parecería una maroma
         const wires = this.wires = new THREE.LineBasicNodeMaterial({ color: '#2a2825', transparent: true, depthWrite: false }); wires.opacityNode = smoothstep(120, 6, positionView.length()).mul(0.72).add(0.1)
-        group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), wires))
+        if(wire.length) group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), wires))
         batch(group, { cell: 60, distance: 130 })
     }
 

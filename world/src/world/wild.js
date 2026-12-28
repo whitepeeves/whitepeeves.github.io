@@ -52,6 +52,9 @@ function despliega(head, data, at)
     for(let k = 0; k < W * H; k++) { const v = s8[k], a = Math.abs(v); coast[k] = Math.sign(v) * (a < 64 ? a / 4 : 16 + (a - 64) / 0.5676); agua[k] = ah[k] << 8 | al[k] }
     TRAILS.push(...head.caminos.map((points, i) => ({ name: 'Camino ' + (i + 1), points, r: 1.5 }))); PADS.push(...head.sitios.map(q => ({ ...q, r: q.r * 0.55 })))
 { const senda = []; const P = [[8, -122], [7, -146], [20, -168], [35, -183], [40, -194], [40, -200]]; for(let i = 0; i < P.length - 1; i++) for(let k = 0; k < 6; k++) senda.push([P[i][0] + (P[i + 1][0] - P[i][0]) * k / 6, P[i][1] + (P[i + 1][1] - P[i][1]) * k / 6]); senda.push(P[P.length - 1]); TRAILS.push({ name: 'Camino de la mina', points: senda, r: 1.3 }); MAPA.caminos.push(senda) }
+    // el carril de los carromatos: de los caminos del valle (se empieza a contar dentro, como los demás) a la boca del túnel, siempre al norte de la vía
+    { const senda = []; const P = [[442, -81], [470, -83], [500, -84], [540, -82], [568, -79], [579, -74]]; for(let i = 0; i < P.length - 1; i++) { const n = Math.ceil(Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) / 2); for(let k = 0; k < n; k++) senda.push([P[i][0] + (P[i + 1][0] - P[i][0]) * k / n, P[i][1] + (P[i + 1][1] - P[i][1]) * k / n]) } senda.push(P[P.length - 1]); TRAILS.push({ name: 'Carril del túnel', points: senda, r: 1.5 }); MAPA.caminos.push(senda) }
+    for(const t of TRAILS.slice(-2)) for(const [x, z] of t.points) for(let b = -1; b <= 1; b++) for(let a = -1; a <= 1; a++) { const i = Math.round((x - x0) / cell) + a, j = Math.round((z - z0) / cell) + b, d = Math.hypot(x0 + i * cell - x, z0 + j * cell - z); if(d < 2.9) { const k = j * w + i; trail[k] = Math.max(trail[k], 200) } } // que no crezcan árboles en los caminos añadidos a mano
     bocas(); const M = Math.ceil(112 / C4); gaps.fill(999); for(const t of TRAILS) t.points.forEach((p, n) => { if(n % 2) return; const ci = Math.floor((p[0] - x0) / C4), cj = Math.floor((p[1] - z0) / C4); for(let b = -M; b <= M; b++) for(let a = -M; a <= M; a++) { const i = ci + a, j = cj + b; if(i < 0 || j < 0 || i >= gapW || j >= gapH) continue; const d = Math.hypot(a, b) * C4, k = j * gapW + i; if(d < gaps[k]) gaps[k] = d } })
 }
 
@@ -67,11 +70,13 @@ if(grano) { let q = 9; const rnd = () => (q = (q * 16807) % 2147483647) / 214748
 const G = (i, j) => height[(j < 0 ? 0 : j >= h ? h - 1 : j) * w + (i < 0 ? 0 : i >= w ? w - 1 : i)]
 // alrededor de cada mina, el monte se esculpe punto a punto
 const parches = []
+// un trozo de monte que alguien va a cavar: copia de lo que hay, para retocar p.y a placer (Tunel.js)
+export function parche(x, z, nx, nz) { const i0 = Math.round((x - x0) / 2) - (nx >> 1), j0 = Math.round((z - z0) / 2) - (nz >> 1), y = new Float32Array(nx * nz); for(let j = 0; j < nz; j++) for(let i = 0; i < nx; i++) y[j * nx + i] = alto(i0 + i, j0 + j); const p = { i0, j0, n: nx, m: nz, y, x0: x0 + i0 * 2, z0: z0 + j0 * 2 }; parches.push(p); return p }
 function bocas() { for(const m of MINAS) { const n = 57, i0 = Math.round((m.x - x0) / 2) - 28, j0 = Math.round((m.z - z0) / 2) - 28, y = new Float32Array(n * n); for(let j = 0; j < n; j++) for(let i = 0; i < n; i++) y[j * n + i] = alto(i0 + i, j0 + j); esculpir(y, { x0: x0 + i0 * 2, z0: z0 + j0 * 2, cell: 2, w: n, h: n }, valley, [m]); parches.push({ i0, j0, n, y }) } flats.push(...explanadas()) }
 export function alto(i, j)
 {
     if(i < 0) i = 0; if(j < 0) j = 0; if(i >= FINO.w) i = FINO.w - 1; if(j >= FINO.h) j = FINO.h - 1
-    for(const p of parches) { const u = i - p.i0, v = j - p.j0; if(u >= 0 && v >= 0 && u < p.n && v < p.n) return p.y[v * p.n + u] }
+    for(const p of parches) { const u = i - p.i0, v = j - p.j0; if(u >= 0 && v >= 0 && u < p.n && v < (p.m ?? p.n)) return p.y[v * p.n + u] }
     const a = i >> 1, b = j >> 1, u = i & 1, v = j & 1, k = b * w + a; let y
     if(!u && !v) y = height[k]
     else if(!v) y = (9 * (G(a, b) + G(a + 1, b)) - G(a - 1, b) - G(a + 2, b)) / 16

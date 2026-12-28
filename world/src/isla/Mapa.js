@@ -4,6 +4,7 @@ import { coastZ } from '../world/coast.js'
 import { buildPaths } from '../world/shapes.js'
 import { HOUSES, FIELDS, HAMLETS } from '../config.js'
 import { RIVERS } from '../world/river.js'
+import { TRAMOS, ESTACIONES, eje } from '../world/gran.js'
 
 // El mapa de la isla: empieza en blanco y se va dibujando por donde uno pasa. Desde lo alto de un monte se ve, y se apunta, más lejos.
 const PASO = 3, M = GRID.cell * PASO, W = Math.floor(GRID.w / PASO), H = Math.floor(GRID.h / PASO), CASILLA = 4, NW = Math.ceil(W / CASILLA), NH = Math.ceil(H / CASILLA), KEY = 'mundo3d.isla.mapa'
@@ -64,6 +65,14 @@ export class Mapa
             g.fillStyle = '#d3b45e'; for(const f of FIELDS) g.fillRect(f.x - f.w / 2, f.z - f.d / 2, f.w, f.d); g.fillStyle = '#7c4a30'; for(const q of HOUSES) g.fillRect(q.x - 4.5, q.z - 4.5, 9, 9)
         }
         g.imageSmoothingEnabled = true; g.drawImage(this.niebla, x0, z0, NW * CASILLA * M, NH * CASILLA * M)
+        // el ferrocarril: a trazos lo que falta, en rojo la obra y con traviesas lo abierto
+        const F = this.ferro; if(F && z > 0.6)
+        {
+            const L = this.lineas ??= TRAMOS.map(t => { const l = []; for(let s = t.a.s; s < t.b.s; s += 9) { const p = eje(s); l.push([p.x, p.z]) } l.push([t.b.x, t.b.z]); return l }), w = Math.max(3, 3 * px), traza = (l, a, c, d = []) => { g.beginPath(); l.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.lineCap = 'butt'; g.lineWidth = a; g.strokeStyle = c; g.setLineDash(d); g.stroke(); g.setLineDash([]) }
+            TRAMOS.forEach((t, i) => { const p = F.state(i), l = L[i]; if(p?.[0] >= 1) { traza(l, w, '#2f3f55'); traza(l, w * 0.55, '#f3ead2', [w * 2, w * 2]); return } if(chico && !p) return; traza(l, w * 0.5, 'rgba(47,63,85,.7)', [w * 1.6, w * 1.8]); if(p) { const n = Math.max(2, Math.round(l.length * p[0])); traza(p[3] ? l.slice(0, n) : l.slice(-n), w, '#b32018') } })
+            if(!chico || F.works.length || F.done.length) for(const [i, e] of ESTACIONES.entries()) { const on = F.isOpen(i) || F.isOpen(i - 1); g.beginPath(); g.arc(e.x, e.z, (on ? 4.5 : 3) * px, 0, 7); g.fillStyle = on ? '#f3ead2' : '#c9bfa8'; g.fill(); g.lineWidth = 1.5 * px; g.strokeStyle = '#2f3f55'; g.stroke() }
+            for(const m of F.trains) for(let i = 4; i >= 0; i--) { const q = m.on(-i * 15); g.beginPath(); g.arc(q.x, q.z, (i ? 2.2 : 4) * px, 0, 7); g.fillStyle = i ? '#7a1f1a' : '#1d1b1a'; g.fill() }
+        }
         const punto = (x, z2, c, r = 4.5) => { g.beginPath(); g.arc(x, z2, r * px, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 1.4 * px; g.strokeStyle = '#2b2118'; g.stroke() }; if(D) for(const q of D.puntos) if(!chico || Math.hypot(q.x - cx, q.z - cz) < w * px) { punto(q.x, q.z, q.c, chico ? 3.6 : 5); if(q.n && !chico) { g.font = `700 ${13 * px}px Georgia,serif`; g.textAlign = 'center'; g.lineWidth = 3.5 * px; g.strokeStyle = '#f3e8cd'; g.strokeText(q.n, q.x, q.z - 9 * px); g.fillStyle = '#3a2414'; g.fillText(q.n, q.x, q.z - 9 * px) } }
         if(!chico && z > 2.2 && cerca) { g.font = `700 ${13 * px}px Georgia,serif`; g.textAlign = 'center'; g.lineWidth = 3.5 * px; for(const [n, x, y] of [['Refugio', 0, -30], ...HAMLETS.map(q => [q.name, q.x, q.z - 20])]) { g.strokeStyle = '#f3e8cd'; g.strokeText(n, x, y); g.fillStyle = '#3a2414'; g.fillText(n, x, y) } }
         if(D?.meta) punto(D.meta.x, D.meta.z, '#e0482e', chico ? 5 : 7)
@@ -75,7 +84,7 @@ export class Mapa
     {
         if((this.clock += dt) < 0.1) return; this.clock = 0; const p = J.player.position, valle = border(p.x, p.z) < 0 && p.z < coastZ(p.x); this.yo = { x: p.x, z: p.z, r: J.player.heading }
         if(!this.last || Math.hypot(p.x - this.last.x, p.z - this.last.z) > 14) { this.last = { x: p.x, z: p.z }; const alto = valle ? 0 : Math.max(0, p.y - Math.min(sample(p.x + 300, p.z), sample(p.x - 300, p.z), sample(p.x, p.z + 300), sample(p.x, p.z - 300))); this.descubre(p.x, p.z, 190 + Math.min(700, alto * 4)) }
-        if((this.lento = (this.lento ?? 0) - 1) < 0) { this.lento = 10; const v = J.vida; this.datos = { rios: RIVERS, meta: J.encargos.meta, puntos: [...J.trabajos.shops.map(s => ({ x: s.x, z: s.z, c: '#b5402c' })), ...J.trabajos.sites.filter(s => s.tipo === 'mina').map(s => ({ x: s.x, z: s.z, c: '#f0c030' })), ...J.tierras.lots.map(l => ({ x: l.x, z: l.z, c: v.parcelas[l.id] ? '#3f8f4a' : '#2f78c4' })), ...J.talleres.list.filter(t => v.talleres[t.id]).map(t => ({ x: t.x, z: t.z, c: '#3f8f4a' })), ...J.pueblos.sitios.filter(s => !s.hogar && J.pueblos.visto(s.id)).map(s => ({ x: s.x, z: s.z, c: J.pueblos.de(s.id) ? '#3f8f4a' : '#e9dcbc', n: s.nombre })), ...(v.caballo ? [{ x: v.caballo.x, z: v.caballo.z, c: '#7a4a24' }] : [])].filter(q => Number.isFinite(q.x)) } }
+        if((this.lento = (this.lento ?? 0) - 1) < 0) { this.lento = 10; this.ferro = J.ferro.ready ? J.ferro : null; const v = J.vida; this.datos = { rios: RIVERS, meta: J.encargos.meta, puntos: [...J.trabajos.shops.map(s => ({ x: s.x, z: s.z, c: '#b5402c' })), ...J.trabajos.sites.filter(s => s.tipo === 'mina').map(s => ({ x: s.x, z: s.z, c: '#f0c030' })), ...J.tierras.lots.map(l => ({ x: l.x, z: l.z, c: v.parcelas[l.id] ? '#3f8f4a' : '#2f78c4' })), ...J.talleres.list.filter(t => v.talleres[t.id]).map(t => ({ x: t.x, z: t.z, c: '#3f8f4a' })), ...J.pueblos.sitios.filter(s => !s.hogar && J.pueblos.visto(s.id)).map(s => ({ x: s.x, z: s.z, c: J.pueblos.de(s.id) ? '#3f8f4a' : '#e9dcbc', n: s.nombre })), ...(v.caballo ? [{ x: v.caballo.x, z: v.caballo.z, c: '#7a4a24' }] : [])].filter(q => Number.isFinite(q.x)) } }
         if(!this.ui.isOpen) { const c = this.chico, k = this.ajusta(c); if(c.width) this.vista(c.getContext('2d'), c.width, c.height, p.x, p.z, 7.5 * k, 0, true) }
     }
 }

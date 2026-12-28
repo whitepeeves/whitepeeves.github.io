@@ -15,6 +15,7 @@ const tramos = new Map()
 export function prepara() { for(const P of MAPA.caminos) for(let s = 0; s < P.length - 1; s++) { const [ax, az] = P[s], [bx, bz] = P[s + 1]; for(let i = Math.floor((Math.min(ax, bx) - WAY - x0) / 64); i <= Math.floor((Math.max(ax, bx) + WAY - x0) / 64); i++) for(let j = Math.floor((Math.min(az, bz) - WAY - z0) / 64); j <= Math.floor((Math.max(az, bz) + WAY - z0) / 64); j++) { const k = i * 4096 + j; (tramos.get(k) ?? tramos.set(k, []).get(k)).push([ax, az, bx, bz]) } } }
 // una calle nueva, y un corro sin hierba
 const pelados = []
+export const agujeros = [] // bocas de túnel: funciones (x, z) que dicen qué celdas se quitan
 export const pela = (x, z, r) => { pelados.push([x, z, r]) }
 export function calle(P) { for(let s = 0; s < P.length - 1; s++) { const [ax, az] = P[s], [bx, bz] = P[s + 1]; for(let i = Math.floor((Math.min(ax, bx) - WAY - x0) / 64); i <= Math.floor((Math.max(ax, bx) + WAY - x0) / 64); i++) for(let j = Math.floor((Math.min(az, bz) - WAY - z0) / 64); j <= Math.floor((Math.max(az, bz) + WAY - z0) / 64); j++) { const k = i * 4096 + j; (tramos.get(k) ?? tramos.set(k, []).get(k)).push([ax, az, bx, bz]) } } }
 // vector hasta el centro de la senda más próxima y su distancia (WAY si no hay)
@@ -68,7 +69,7 @@ export class Relieve
         }
         for(let j = 0; j <= N; j++) for(let i = 0; i <= N; i++) put(t.i + i * k, t.j + j * k, 0)
         // la diagonal, por donde menos se dobla el suelo salvo de cerca, que es la que pisa el jugador
-        for(let j = 0; j < N; j++) for(let i = 0; i < N; i++) { const a = j * row + i, b = a + 1, c = a + row, d = c + 1; if(casa?.(pos[a * 3] + k, pos[a * 3 + 2] + k) || k === 1 && cerca && hueco(pos[a * 3] + 1, pos[a * 3 + 2] + 1)) continue; if(k > 1 && Math.abs(pos[a * 3 + 1] - pos[d * 3 + 1]) < Math.abs(pos[b * 3 + 1] - pos[c * 3 + 1])) index.push(a, c, d, a, d, b); else index.push(a, c, b, b, c, d) }
+        for(let j = 0; j < N; j++) for(let i = 0; i < N; i++) { const a = j * row + i, b = a + 1, c = a + row, d = c + 1; if(casa?.(pos[a * 3] + k, pos[a * 3 + 2] + k) || k === 1 && cerca && (hueco(pos[a * 3] + 1, pos[a * 3 + 2] + 1) || agujeros.some(f => f(pos[a * 3] + 1, pos[a * 3 + 2] + 1)))) continue; if(k > 1 && Math.abs(pos[a * 3 + 1] - pos[d * 3 + 1]) < Math.abs(pos[b * 3 + 1] - pos[c * 3 + 1])) index.push(a, c, d, a, d, b); else index.push(a, c, b, b, c, d) }
         for(const [side, flip] of [[q => [q, 0], 1], [q => [q, N], 0], [q => [0, q], 0], [q => [N, q], 1]]) { const base = v; for(let q = 0; q <= N; q++) { const [i, j] = side(q); put(t.i + i * k, t.j + j * k, 1.2 + k * 1.3) } for(let q = 0; q < N; q++) { const [i, j] = side(q), [i2, j2] = side(q + 1), a = j * row + i, b = j2 * row + i2, c = base + q; flip ? index.push(a, b, c, b, c + 1, c) : index.push(a, c, b, b, c, c + 1) } }
         if(top < -14) { t.mesh = null; return } // fondo del mar: no se ve
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('land', new THREE.BufferAttribute(land, 4)); g.setAttribute('way', new THREE.BufferAttribute(way, 4)); g.setAttribute('scarp', new THREE.BufferAttribute(scarp, 1)); g.setIndex(index); g.computeBoundingSphere()

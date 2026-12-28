@@ -39,7 +39,7 @@ export class Lanzaderas
 {
     constructor()
     {
-        Object.assign(this, { id: 'gran', index: 2, name: 'Gran Ferrocarril', cruise: 13, length: LARGO, track: TRAZA, trains: [], open: Array(N - 1).fill(false) }); this.clear(); this.eye = { x: 0, z: 0 }
+        Object.assign(this, { id: 'gran', index: 2, name: globalThis.__ISLA ? 'Ramal del Valle' : 'Gran Ferrocarril', cruise: 13, length: LARGO, track: TRAZA, trains: [], open: Array(N - 1).fill(false) }); this.clear(); this.eye = { x: 0, z: 0 }
         this.normal = ESTACIONES.map(e => { const p = eje(e.s); return { x: -p.tz, z: p.tx } })
     }
     clear() { this.slots = Array.from({ length: N }, () => ({ 1: null, '-1': null })); this.busy = Array(N - 1).fill(null) }

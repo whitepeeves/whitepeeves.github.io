@@ -3,7 +3,12 @@
 import * as THREE from 'three'
 
 // trazado buscado con A* por donde menos hay que cavar, siempre a nivel. Abierto por las dos puntas, que dan a la Línea de la Isla
-const POINTS = [
+// en la isla enorme se empieza por el Ramal del Valle: del Refugio a la bahía de Iron Bay, a ras de suelo, con un túnel por excavar (TUNEL)
+const ISLA = !!globalThis.__ISLA
+const POINTS = ISLA ? [
+    [-46, 48.5], [-28, 48.5], [-6, 48.5], [18, 48.5], [38, 47.6], [62, 45], [96, 36.5], [130, 36], [170, 41], [212, 47.6], [256, 50], [302, 47], [350, 44], [400, 45], [446, 40], [478, 25], [502, 2], [520, -22], [537, -42.5], [556, -55.5], [580, -62.5],
+    [600, -67.1], [620, -71.7], [640, -76.3], [660, -80.9], [680, -85.5], [698, -89], [716, -90.6], [740, -91], [770, -91], [801, -91],
+] : [
     [1084, -178], [1084, -207.3], [1084, -236.7], [1084, -266], [1095.4, -290.7], [1120.1, -307.7], [1143.6, -315.1], [1169.3, -318.2], [1195.8, -317.4], [1222.4, -313.1], [1248.6, -305.8], [1274.2, -296.1], [1299.4, -284.6], [1324.2, -271.8], [1348.7, -258.2], [1373.3, -244],
     [1397.9, -229.7], [1422.6, -215.6], [1447.3, -202.3], [1472, -190.8], [1496.3, -182.4], [1519.6, -178.7], [1548, -184.2], [1571.7, -203.7], [1588.7, -220.7], [1605.7, -237.7], [1622.6, -254.6], [1639.6, -271.6], [1651.5, -298.4], [1651.5, -321.6], [1646.1, -346.3], [1636.8, -371.6],
     [1625.3, -396.7], [1613.2, -421.2], [1602.2, -444.4], [1593.1, -466.6], [1583.9, -488.8], [1573.9, -510.6], [1558.3, -529.5], [1537.4, -545.5], [1512.8, -559.4], [1485.9, -571.9], [1458.5, -584], [1432.6, -596.9], [1410.9, -611.7], [1396.2, -629.7], [1392, -660], [1392, -684],
@@ -24,7 +29,11 @@ const POINTS = [
     [-1210.3, -152.2], [-1184.1, -155.3], [-1158.6, -164.1], [-1135.1, -178.1], [-1114.1, -196.3], [-1095.9, -217.5], [-1080.1, -240.8], [-1066.2, -265.2], [-1053.6, -290.3], [-1041.9, -315.6], [-1030.6, -340.9], [-1019.5, -366.2], [-1008.5, -391.4], [-997.2, -416.5], [-985.6, -441.4], [-973.4, -465.8],
     [-960.1, -489.4], [-945.5, -511.7], [-929.1, -531.9], [-910.7, -549.2], [-890.3, -563], [-868.2, -573], [-844.9, -579.4], [-820.7, -583.1], [-796, -584.7], [-771, -585.2], [-746.3, -585.1], [-722, -585], [-698, -585], [-674, -585], [-650, -585],
 ]
-export const ESTACIONES = [
+export const ESTACIONES = ISLA ? [
+    { name: 'El Refugio', donde: 'tu pueblo', x: 2, z: 48.5 },
+    { name: 'Villa del Lago', donde: 'la orilla del lago', x: 256, z: 50 },
+    { name: 'Iron Bay', donde: 'la bahía, al otro lado del monte', x: 751, z: -91 },
+] : [
     { name: 'Eastgate', donde: 'la Línea de la Isla, al este', x: 1084, z: -222 },
     { name: 'Open Plains', donde: 'Los Llanos', x: 1600, z: -232 },
     { name: 'Copper Bend', donde: 'la Sierra Rubia', x: 1392, z: -700 },
@@ -65,7 +74,7 @@ export function via(s, lado, out = {}) { eje(s, out); const o = aparta(s) * lado
 export const PISTAS = [1, -1].map(lado => { const l = TRAZA.map((_, i) => { const p = via(i, lado); return new THREE.Vector3(p.x, 0, p.z) }); l.open = true; return l })
 
 // ── lo que pide cada metro de vía y lo que cuesta
-export const MATERIAL = { grava: 0.4, viga: 0.22, carril: 0.08, clavos: 0.5 }, PERMISO = 80, BILLETES = 30 // balasto, traviesas, carril y escarpias
+export const MATERIAL = { grava: 0.4, viga: 0.22, carril: 0.08, clavos: 0.5 }, PERMISO = ISLA ? 40 : 80, BILLETES = 30 // balasto, traviesas, carril y escarpias
 export const pedido = (t) => Object.fromEntries(Object.entries(MATERIAL).map(([k, v]) => [k, Math.round(t.largo * v)]))
 // tender un metro lleva lo suyo: la cuadrilla cobra a destajo (DESTAJO $ el metro), tarde lo que tarde
-export const DESTAJO = 0.9, turnosDe = (t) => Math.round(t.largo * 0.45)
+export const DESTAJO = ISLA ? 0.5 : 0.9, turnosDe = (t) => Math.round(t.largo * 0.45)

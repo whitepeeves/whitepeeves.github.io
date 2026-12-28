@@ -165,7 +165,7 @@ export class Bosque
                 const t = it.tint ?? white, w = 0.86 + it.tone * 0.26; add(it.id === 'mata' && d > 34 * K ? 'matita' : it.id, it, size, it.tall ?? 1, it.turn, o.sink * size, it.rock !== undefined || it.id.startsWith('roca') ? white : [w * t[0], (0.9 + it.tone * 0.16) * t[1], w * t[2]])
                 if(it.rock && d < 60) block(it.body ??= this.colliders.rockOf(this.assets.rocks[+it.id.slice(4)].geometry, new THREE.Matrix4().compose(new V(it.x, it.y, it.z), new THREE.Quaternion().setFromAxisAngle(UP, it.turn), new V(it.s, it.s * it.tall, it.s))))
             }
-            if(far < 70) hard.forEach(block)
+            if(far < 70) for(const o of hard) if(!this.vetos.some(v => Math.hypot(v.x - o.x, v.z - o.z) < v.R)) block(o)
         }
         for(const k in P) { const o = P[k]; o.mesh.count = o.n; o.mesh.visible = o.n > 0; if(o.n) { o.mesh.instanceMatrix.needsUpdate = o.mesh.instanceColor.needsUpdate = o.off.needsUpdate = true } }
         this.colliders.living = solid

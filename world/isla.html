@@ -6,6 +6,16 @@
     <link rel="stylesheet" href="/src/style.css">
     <style>#carga{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;background:#24331f;color:#f4ecd8;font:16px/1.4 Georgia,serif;z-index:40}#carga h1{margin:0;font-size:34px}#carga i{display:block;width:320px;height:6px;border-radius:3px;background:#fff2;overflow:hidden}#carga b{display:block;height:100%;width:0;background:#e8b450}#datos{position:fixed;left:190px;bottom:14px;color:#f4ecd8;text-shadow:0 1px 3px #000;font:13px Georgia,serif;pointer-events:none;z-index:4}#sitios{display:flex;flex-wrap:wrap;gap:6px}</style>
     <script>globalThis.__ISLA = true</script>
+    <link rel="manifest" href="/isla.webmanifest"><link rel="icon" href="/icono-192.png">
+    <script>
+        performance.setResourceTimingBufferSize(3000)
+        if('serviceWorker' in navigator) addEventListener('load', () =>
+        {
+            navigator.serviceWorker.register('./sw.js').catch(() => {})
+            const guarda = () => navigator.serviceWorker.ready.then((s) => s.active.postMessage([location.href, ...performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.startsWith(location.origin))]))
+            for(const t of [5000, 60000, 180000]) setTimeout(guarda, t)
+        })
+    </script>
 </head>
 <body>
     <canvas id="scene" aria-label="Mundo 3D interactivo"></canvas>

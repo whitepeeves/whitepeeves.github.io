@@ -112,6 +112,12 @@ export class Obra
     }
     // la casa del jugador en su parcela: modelo y colores a su gusto. id: el de la parcela
     plan(id, lot, tipo, tono) { if(!this.own.has(id)) this.own.set(id, this.lay({ ...lot, seed: tipo }, pieces(20 + tipo * 7 + tono, MODELOS[tipo], TONES[tono]))); return this.own.get(id) }
+    // la casa ya acabada, solo para verla: ni estorba el paso ni se guarda
+    maqueta({ x, y, z }, rot, tipo, tono)
+    {
+        const P = pieces(20 + tipo * 7 + tono, MODELOS[tipo], TONES[tono]), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot
+        this.materials.forEach((m, k) => { const l = P.all.filter(p => p.kind === k), o = new THREE.InstancedMesh(this.box, m, l.length); l.forEach((p, n) => { o.setMatrixAt(n, p.m); if(k < 2) o.setColorAt(n, p.c) }); o.castShadow = k < 2; o.receiveShadow = true; o.frustumCulled = false; o.userData.live = true; g.add(o) }); return g
+    }
     lay(lot, P)
     {
         const group = new THREE.Group(), base = lot.y ?? 0; group.position.set(lot.x, base, lot.z); group.rotation.y = lot.rot; this.scene.add(group)

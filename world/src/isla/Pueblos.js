@@ -100,10 +100,15 @@ export class Pueblos
     {
         const e = EDIFICIOS[t]; if(e.desde && p.gente < e.desde) return `Hacen falta ${e.desde} vecinos`; if(e.uno && p.casas.some(c => c.t === t)) return 'Ya hay uno'; if(p.casas.length >= this.solares(s, p)) return p.casas.length >= (s.lotes?.length ?? 99) ? 'No queda sitio' : 'No hay más solares hasta que crezca'; return null
     }
-    construye(id, t)
+    // los solares sin ocupar, con su número: primero los que pillan más cerca
+    huecos(id) { const s = this.sitio(id), P = this.player.position, lejos = (l) => Math.hypot(l.x - P.x, l.z - P.z), u = new Set(this.de(id).casas.map(c => c.l)); return this.traza(s).map((l, i) => ({ ...l, y: l.y ?? 0, i })).filter(l => !u.has(l.i)).sort((a, b) => lejos(a) - lejos(b)) }
+    tono(id, t) { return { granero: 5, tienda: 1, taberna: 5, escuela: 4, medico: 2, cuartel: 0 }[t] ?? Math.floor(azar(id) * 5) }
+    // cómo quedaría: el mismo modelo y los mismos colores que tendrá
+    maqueta(id, t, l, rot) { if(t === 'pozo') { const g = this.brocal(); g.position.set(l.x, l.y, l.z); g.rotation.y = rot; return g } return this.obra.maqueta(l, rot, EDIFICIOS[t].modelo, this.tono(`${id}:${l.i}`, t)) }
+    construye(id, t, donde = null, giro = 0)
     {
-        const s = this.sitio(id), p = this.de(id); this.traza(s); const no = this.puede(s, p, t); if(no) return no; const usados = new Set(p.casas.map(c => c.l)), l = s.lotes.findIndex((_, i) => !usados.has(i)); if(l < 0) return 'No queda sitio'
-        p.casas.push({ t, l, p: 0.004 }); this.monta(s); this.apunta(s, `Empieza la obra: ${EDIFICIOS[t].nombre.toLowerCase()}`); this.guarda(); return p.tareas.obra ? `${EDIFICIOS[t].nombre}: los albañiles ya lo saben` : 'Solar preparado. Pon albañiles, o acércate y clava tú'
+        const s = this.sitio(id), p = this.de(id); this.traza(s); const no = this.puede(s, p, t); if(no) return no; const usados = new Set(p.casas.map(c => c.l)), l = donde !== null && s.lotes[donde] && !usados.has(donde) ? donde : s.lotes.findIndex((_, i) => !usados.has(i)); if(l < 0) return 'No queda sitio'
+        p.casas.push({ t, l, p: 0.004, ...(giro ? { g: giro } : {}) }); this.monta(s); this.apunta(s, `Empieza la obra: ${EDIFICIOS[t].nombre.toLowerCase()}`); this.guarda(); return p.tareas.obra ? `${EDIFICIOS[t].nombre}: los albañiles ya lo saben` : 'Solar preparado. Pon albañiles, o acércate y clava tú'
     }
     funda(id)
     {
@@ -211,13 +216,17 @@ export class Pueblos
     {
         const E = EDIFICIOS[c.t], l = s.lotes[c.l]; if(!l) return; const id = `${s.id}:${c.l}`; if(!l.pelado) { l.pelado = true; if(s.hogar) { this.mask?.pela?.(l.x, l.z, 6); this.tala(l) } }
         if(c.t === 'pozo') return this.pozo(s, l, c); const O = this.obra; let q = O.own.get(id); if(q && (rota || q.tipo !== c.t)) { q.group.removeFromParent(); for(const b of q.solids) b.off = true; O.own.delete(id); q = null; this.obra.changed = (this.obra.changed ?? 0) + 1 }
-        if(!q) { q = O.plan(id, l, E.modelo, { granero: 5, tienda: 1, taberna: 5, escuela: 4, medico: 2, cuartel: 0 }[c.t] ?? Math.floor(azar(id) * 5)); q.tipo = c.t; if(LETRA[c.t]) this.rotulo(q, E, LETRA[c.t]) } O.show(id, c.p)
+        if(!q) { q = O.plan(id, c.g ? { ...l, rot: l.rot + c.g * Math.PI / 2 } : l, E.modelo, this.tono(id, c.t)); q.tipo = c.t; if(LETRA[c.t]) this.rotulo(q, E, LETRA[c.t]) } O.show(id, c.p)
     }
     rotulo(q, E, bg) { const m = MODELOS[E.modelo], b = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.46, 0.05), new THREE.MeshStandardNodeMaterial({ map: signTexture(E.nombre.toUpperCase(), { width: 1024, height: 204, bg, fg: '#f0dcae', font: `${E.nombre.length > 11 ? 84 : 108}px Rye, Georgia, serif` }), roughness: 0.75 })); b.position.set(q.P.door.x, 3.28, m.D / 2 + 1.33); b.castShadow = true; b.userData.propio = true; q.group.add(b); q.letrero = b }
+    brocal(distance = 0)
+    {
+        const g = new THREE.Group(); const k = new Mason(77), st = stuff('stone'), w = stuff('drift'); for(let r = 0; r < 4; r++) for(let i = 0; i < 13; i++) { const a = (i + r * 0.5) / 13 * 6.283; k.stone(st, 0.5, 0.24, 0.27, Math.sin(a) * 0.98, 0.12 + r * 0.23, Math.cos(a) * 0.98, { ry: a }) } for(const e of [-1, 1]) { k.log(w, [e * 1.12, 0, 0], [e * 1.12, 2.35, 0], 0.075, { sides: 9 }); k.log(w, [e * 1.12, 2.25, -0.62], [e * 1.12, 2.25, 0.62], 0.05, { sides: 8 }) } k.log(w, [-1.2, 1.72, 0], [1.2, 1.72, 0], 0.075, { sides: 10 }); k.log(w, [-1.35, 2.72, 0], [1.35, 2.72, 0], 0.05, { sides: 8 }); for(const e of [-1, 1]) for(let i = 0; i < 9; i++) k.box(w, 0.3, 0.028, 1.02, -1.28 + i * 0.32, 2.47, e * 0.42, { rx: e * 0.62 }); k.log(stuff('rope'), [0, 1.66, 0], [0, 0.98, 0], 0.014, { sides: 6 }); k.log(w, [0, 0.98, 0], [0, 0.72, 0], 0.13, { sides: 12, taper: 0.86 })
+            const agua = new THREE.Mesh(new THREE.CircleGeometry(0.86, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#0c1a1c', roughness: 0.12 })); agua.position.y = 0.3; g.add(agua); k.build(g, { distance }); return g
+    }
     pozo(s, l, c)
     {
-        if(!l.pozo) { const g = new THREE.Group(); g.position.set(l.x, l.y, l.z); g.rotation.y = l.rot; this.scene.add(g); const k = new Mason(77), st = stuff('stone'), w = stuff('drift'); for(let r = 0; r < 4; r++) for(let i = 0; i < 13; i++) { const a = (i + r * 0.5) / 13 * 6.283; k.stone(st, 0.5, 0.24, 0.27, Math.sin(a) * 0.98, 0.12 + r * 0.23, Math.cos(a) * 0.98, { ry: a }) } for(const e of [-1, 1]) { k.log(w, [e * 1.12, 0, 0], [e * 1.12, 2.35, 0], 0.075, { sides: 9 }); k.log(w, [e * 1.12, 2.25, -0.62], [e * 1.12, 2.25, 0.62], 0.05, { sides: 8 }) } k.log(w, [-1.2, 1.72, 0], [1.2, 1.72, 0], 0.075, { sides: 10 }); k.log(w, [-1.35, 2.72, 0], [1.35, 2.72, 0], 0.05, { sides: 8 }); for(const e of [-1, 1]) for(let i = 0; i < 9; i++) k.box(w, 0.3, 0.028, 1.02, -1.28 + i * 0.32, 2.47, e * 0.42, { rx: e * 0.62 }); k.log(stuff('rope'), [0, 1.66, 0], [0, 0.98, 0], 0.014, { sides: 6 }); k.log(w, [0, 0.98, 0], [0, 0.72, 0], 0.13, { sides: 12, taper: 0.86 })
-            const agua = new THREE.Mesh(new THREE.CircleGeometry(0.86, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#0c1a1c', roughness: 0.12 })); agua.position.y = 0.3; g.add(agua); k.build(g, { distance: 150 }); l.pozo = g; const b = { x: l.x, z: l.z, r: 1.18, top: l.y + 1 }; this.colliders.circles.push(b); this.obra.changed = (this.obra.changed ?? 0) + 1 }
+        if(!l.pozo) { const g = this.brocal(150); g.position.set(l.x, l.y, l.z); g.rotation.y = l.rot; this.scene.add(g); l.pozo = g; const b = { x: l.x, z: l.z, r: 1.18, top: l.y + 1 }; this.colliders.circles.push(b); this.obra.changed = (this.obra.changed ?? 0) + 1 }
         l.pozo.scale.setScalar(c.p >= 1 ? 1 : 0.35 + c.p * 0.6)
     }
     // en el valle, el árbol que estorbe
@@ -227,7 +236,7 @@ export class Pueblos
     comarca(s) { const G = this.gente, r = Math.min(74, Math.max(...s.lotes.map(l => Math.hypot(l.x - s.x, l.z - s.z)), 14) + 12), box = { x0: s.x - r, x1: s.x + r, z0: s.z - r, z1: s.z + r }, shapes = s.calles.map(([a, b]) => ({ type: 'path', ax: a.x, az: a.z, bx: b.x, bz: b.z, r: 1.6 })), plaza = [{ x: s.x + 5, z: s.z + 4 }, { x: s.x - 5, z: s.z + 5 }, { x: s.x + 1, z: s.z - 7 }]
         const a = { id: s.id, nombre: s.nombre, box, plaza, gente: [], people: [], groups: plaza.map(q => ({ ...q, who: [], next: 0, speaker: null })), dist: 1e9, sights: plaza, lamps: [], nuestra: true }; a.nav = new Camino({ ...box, hub: plaza[0] }, { colliders: this.colliders, shapes, rails: [], ground: (x, z) => this.player.terrain(x, z, 400) }); G.areas.push(a); s.area = a }
     // el tajo en el que están los albañiles de una comarca, para que se les vea
-    tajo(a) { for(const s of this.mios) { const p = this.de(s.id); for(const c of p.casas) if(c.p < 1 && c.t !== 'pozo') { const l = s.lotes?.[c.l], q = l && this.obra.own.get(`${s.id}:${c.l}`); if(q && l.x > a.box.x0 && l.x < a.box.x1 && l.z > a.box.z0 && l.z < a.box.z1) return { active: l, index: 0, site: () => q, phase: this.obra.phaseOf(c.p) } } } return { active: null } }
+    tajo(a) { for(const s of this.mios) { const p = this.de(s.id); for(const c of p.casas) if(c.p < 1 && c.t !== 'pozo') { const l = s.lotes?.[c.l], q = l && this.obra.own.get(`${s.id}:${c.l}`); if(q && l.x > a.box.x0 && l.x < a.box.x1 && l.z > a.box.z0 && l.z < a.box.z1) return { active: q.lot, index: 0, site: () => q, phase: this.obra.phaseOf(c.p) } } } return { active: null } }
     // pone en la calle a los vecinos nuevos: cada uno con su casa, su nombre y su oficio, siempre los mismos
     viste(s)
     {

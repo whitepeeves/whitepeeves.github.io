@@ -375,3 +375,17 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 /* Pantalla completa (solo móvil) */
 #completa { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 100; padding: 8px 14px; border-radius: 999px; border: 2px solid rgba(255, 255, 255, .7); background: rgba(40, 30, 20, .75); color: #fff6e0; font: 700 .82rem var(--sans); white-space: nowrap; }
 #completa[hidden] { display: none; }
+
+/* vista de pájaro antes de construir */
+#plano { position: fixed; inset: 0; z-index: 13; pointer-events: none; overflow: hidden; }
+#plano .hoja { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(640px, calc(100% - 24px)); box-sizing: border-box; padding: 14px 18px 12px; border-radius: 18px; text-align: center; color: var(--ink); background: linear-gradient(160deg, rgba(247, 238, 217, .97), rgba(235, 223, 194, .97)); box-shadow: var(--shadow); pointer-events: auto; }
+#plano .hoja b { font: 700 1.25rem var(--serif); }
+#plano .hoja p { margin: 4px 0 10px; font-size: .92rem; line-height: 1.4; }
+#plano nav { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+#plano nav button { border: 0; padding: 10px 15px; border-radius: 999px; background: rgba(60, 40, 20, .13); color: var(--ink); font: 700 .88rem var(--sans); cursor: pointer; }
+#plano nav button:hover { background: rgba(60, 40, 20, .24); }
+#plano nav button.si { background: var(--forest); color: #fff8e6; }
+#plano small { display: block; margin-top: 9px; opacity: .72; font-size: .76rem; }
+#plano > i { position: absolute; left: 0; top: 0; font: 800 .8rem var(--sans); font-style: normal; }
+#plano .tu { padding: 3px 9px; border-radius: 999px; background: #3a2414; color: #fff3d6; }
+#plano .aqui { color: #ffc84a; font-size: 1.9rem; line-height: 1; text-shadow: 0 2px 5px #0009; }

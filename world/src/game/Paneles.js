@@ -195,7 +195,7 @@ export class Paneles
     taller({ taller: t })
     {
         const v = this.vida, T = this.talleres, p = v.talleres[t.id]; this.title.textContent = t.nombre; this.tabs([['v', '‹ Obras']], '', () => { this.view = { kind: 'obras' }; this.obra = 'talleres' })
-        if(!p) { this.note(t.texto); const w = this.squad ??= { n: 0 }; this.row(w.n ? `Obreros: ${w.n}` : 'Lo levantas tú', w.n ? `Cobran ${JORNAL} $ cada uno por turno de ${TURNO} h` : 'Con el martillo, pulsando E en el solar. Si quieres, contrata ayuda', ...this.manos(w.n, k => { w.n = Math.max(0, w.n + k) })); return this.row('Empezar la obra', `Irá gastando ${this.lista(t.material)}${t.dinero ? ` · ${t.dinero} $ ahora` : ''}`, ['Empezar', () => T.order(t.id, w.n), v.dinero < t.dinero]) }
+        if(!p) { this.note(t.texto); const w = this.squad ??= { n: 0 }; this.row(w.n ? `Obreros: ${w.n}` : 'Lo levantas tú', w.n ? `Cobran ${JORNAL} $ cada uno por turno de ${TURNO} h` : 'Con el martillo, pulsando E en el solar. Si quieres, contrata ayuda', ...this.manos(w.n, k => { w.n = Math.max(0, w.n + k) })); return this.row('Empezar la obra', `Irá gastando ${this.lista(t.material)}${t.dinero ? ` · ${t.dinero} $ ahora` : ''}`, [this.plano3 ? 'Ver y empezar' : 'Empezar', () => { const hacer = () => T.order(t.id, w.n); if(!this.plano3) return hacer(); this.plano3.abre({ titulo: t.nombre, texto: `Gastará ${this.lista(t.material)}.`, sitios: [{ x: t.x, z: t.z, rot: t.rot, mide: [6, 5.4] }], gira: false, maqueta: () => T.previa(t), si: 'Levantarlo aquí', hacer }) }, v.dinero < t.dinero]) }
         if(p[0] < 1) { this.bar('Obra', p[0], this.pct(p[0])); this.note(t.short ? `Parada: falta ${t.short}.` : `Falta por gastar: ${this.lista(t.material, 1 - p[0]) || 'nada'}.`); return this.row(p[1] ? `Obreros: ${p[1]}` : 'Nadie contratado', p[1] ? 'Trabajan de 7 a 19:30' : 'La levantas tú con E, junto al solar', ...this.manos(p[1], k => T.crewOf(t.id, p[1] + k))) }
         this.note(`Trabaja tú en cualquiera de los bancos con E, o pon oficiales: ${JORNAL} $ por turno de ${TURNO} h cada uno. Todo sale del almacén y vuelve a él.`)
         for(const [q, r] of Object.entries(RECETA)) if(r.taller === t.id) { const n = v.oficiales[q] ?? 0; this.head(r.hacer); this.row(`${COSA[q].nombre}: ${Math.floor(v.acopio[q])}`, `Con ${this.lista(r.de)} salen ${r.da}${t.lack?.[q] && n ? ` · parado: falta ${t.lack[q]}` : ''}`, q); this.row(`Oficiales: ${n}`, n ? `Hacen ${Math.round(r.turno * rinde(n))} por turno` : 'Nadie', ...this.manos(n, k => T.hire(q, k))) }
@@ -212,6 +212,8 @@ export class Paneles
         }
         if(v.obras.length) this.head('En marcha'); for(const o of v.obras) { const r = RUTAS[o.k], all = C.total(r, o.to), at = C.spot(o, 0, 0); this.row(r.name, `${FIRMES[o.to]} · quedan ${all.metros} m · ${this.way(at.x, at.z)}${o.short ? ` · parada: falta ${o.short}` : ''}`, ['Dejarlo', () => C.drop(o)]); this.row(o.n ? `Obreros: ${o.n}` : 'Lo haces tú', '', ...this.manos(o.n, k => { o.n = Math.max(0, o.n + k); v.changed?.() })) }
     }
+    // por dónde irá la vía, desde muy arriba
+    verVia(t) { const F = this.ferroc, a = t.a.s, b = t.b.s, P = Array.from({ length: 90 }, (_, i) => { const q = F.line.at(a + (b - a) * i / 89); return [q.x, q.z] }), m = P[45]; this.plano3.abre({ titulo: `${t.a.name} – ${t.b.name}`, texto: 'La raya marca por dónde irá la vía.', sitios: [{ x: m[0], z: m[1] }], ruta: P, anchura: 4, lejos: Math.min(420, Math.max(120, (b - a) * 0.8)) }) }
     ferro_(v)
     {
         const F = this.ferroc; if(!F.ready) return this.note('Los planos aún vienen de camino…')
@@ -227,7 +229,7 @@ export class Paneles
             const at = F.spot(t, F.front(t.i).bed, 0); this.row(`Obreros: ${p[1]}`, `La obra va a ${this.way(at.x, at.z)}`, ...this.manos(p[1], k => F.crewOf(t.i, p[1] + k)))
         }
         const next = TRAMOS.filter(t => F.can(t.i)); if(next.length) this.head('Puedes empezar')
-        for(const t of next) { const need = pedido(t); this.row(`${t.a.name} – ${t.b.name}`, `${km(t.largo)} km hasta ${t.b.donde} · ${this.lista(need)} y ${Math.round(t.largo * DESTAJO)} $ a la cuadrilla`, [`Empezar: ${PERMISO} $`, () => F.order(t.i, 6), v.dinero < PERMISO || works.length >= 2]) }
+        for(const t of next) { const need = pedido(t); this.row(`${t.a.name} – ${t.b.name}`, `${km(t.largo)} km hasta ${t.b.donde} · ${this.lista(need)} y ${Math.round(t.largo * DESTAJO)} $ a la cuadrilla`, ...(this.plano3 ? [['Ver', () => this.verVia(t)]] : []), [`Empezar: ${PERMISO} $`, () => F.order(t.i, 6), v.dinero < PERMISO || works.length >= 2]) }
         const far = TRAMOS.filter(t => !F.state(t.i) && !F.can(t.i)).length; if(far && !globalThis.__ISLA) this.note(`Después quedan ${far} tramos más: la obra avanza desde Eastgate, al este, y desde Westgate, al oeste.`)
     }
 
@@ -252,7 +254,7 @@ export class Paneles
             this.head('Qué casa quieres'); this.tabs(CASAS.map((q, i) => [i, q.nombre]), w.tipo, i => { w.tipo = i }); this.dibujo(w.tipo, w.tono)
             const box = el('div', 'tonos'); TONES.forEach((t, i) => { const b = el('button', i === w.tono ? 'on' : ''); b.type = 'button'; b.setAttribute('aria-label', `Colores ${i + 1}`); b.style.background = `linear-gradient(135deg, ${t.roof} 0 33%, ${t.wall} 33% 66%, ${t.door} 66%)`; b.addEventListener('click', () => { w.tono = i; this.render() }); box.append(b) }); this.body.append(box); this.note(c.texto + (w.tipo === 2 ? ' Los colores son del tejado, las puertas y los hastiales.' : ''))
             this.head('La cuadrilla'); this.row(w.n ? `Albañiles: ${w.n}` : 'La levantas tú', w.n ? `Cada uno cobra ${JORNAL} $ por turno de ${TURNO} h. Con ${w.n}, unas ${Math.round(hours)} horas de trabajo, de 7 a 19:30` : 'A martillazos, con E junto a la obra. O contrata a quien quieras', ...this.manos(w.n, k => { w.n = Math.max(0, w.n + k) }))
-            this.row('Empezar la casa', `Irá gastando del almacén ${this.lista(c.material)}${w.n ? `, y ${wages} $ en jornales` : ''}`, ['Empezar', () => T.order(lot.id, w.tipo, w.tono, w.n)]); return
+            this.row('Empezar la casa', `Irá gastando del almacén ${this.lista(c.material)}${w.n ? `, y ${wages} $ en jornales` : ''}`, [this.plano3 ? 'Ver y empezar' : 'Empezar', () => { const hacer = () => T.order(lot.id, w.tipo, w.tono, w.n); if(!this.plano3) return hacer(); this.plano3.abre({ titulo: `${c.nombre} en ${lot.nombre}`, texto: `Gastará ${this.lista(c.material)}.`, sitios: [lot], gira: false, maqueta: (l, rot) => T.gente.obra.maqueta({ x: l.x, y: l.y ?? 0, z: l.z }, rot, w.tipo, w.tono), hacer }) }]); return
         }
         const c = CASAS[p[0]]; if(p[2] >= 1) return this.casa({ lot })
         const k = Math.round(p[2] * 100), left = T.left(lot.id), bar = el('div', 'carga'), s = el('span'), i = el('i'); i.style.width = k + '%'; s.append(i); bar.append(el('small', '', ['Cimientos', 'Suelo', 'Armazón', 'Paredes', 'Tejado', 'Remates'][T.gente.obra.phaseOf(p[2])]), s, el('small', '', k + ' %')); this.dibujo(p[0], p[1]); this.body.append(bar)

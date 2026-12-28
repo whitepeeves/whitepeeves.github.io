@@ -188,6 +188,8 @@ export class Talleres
     show(t, k) { const n = k >= 1 ? t.marks.length - 1 : k > 0 ? Math.floor(k * (t.marks.length - 1)) : -1; if(n === t.shown) return; t.shown = n; t.meshes.forEach((m, i) => { const c = n < 0 ? 0 : t.marks[n][i]; m.geometry.setDrawRange(0, c); m.visible = c > 0 }); for(const m of t.extra) m.visible = k >= m.userData.at && k > 0 }
 
     // ── levantarlos
+    // acabado, solo para verlo; lo que devuelve lo deja como estaba
+    previa(t) { t.previa = true; t.group.visible = true; this.show(t, 1); return () => { t.previa = false; t.shown = -2; this.show(t, this.state(t.id)?.[0] ?? 0) } }
     order(id, n) { const t = this.get(id); if(this.state(id)) return null; if(!this.vida.pay(t.dinero)) return `Hacen falta ${t.dinero} $`; this.vida.talleres[id] = [0.005, n]; this.vida.changed?.(); this.sync(); return n ? `La cuadrilla empieza ${t.nombre.toLowerCase()}` : 'Replanteado: acércate al solar y ponte a construir' }
     crewOf(id, n) { const p = this.state(id); if(p) { p[1] = clamp(n, 0, TOPE); this.vida.changed?.() } }
     push(t, dp, wage) { const p = this.state(t.id); dp = Math.min(dp, 1 - p[0]); const no = gastar(this.vida, t.material, dp, wage); if(no) return no; p[0] = Math.min(1, p[0] + dp); if(1 - p[0] < 1e-6) p[0] = 1; return null }
@@ -224,7 +226,7 @@ export class Talleres
         if(!this.ready) return; this.clock += dt
         for(const t of this.list)
         {
-            const d = Math.hypot(t.x - eye.x, t.z - eye.z), p = this.state(t.id); t.group.visible = d < 260 && !!p; t.signGroup.visible = d < 140; const mine = this.trabajos.work?.t2 === t, shift = hour >= HORAS[0] && hour <= HORAS[1], run = p?.[0] >= 1 && (mine || shift && Object.entries(this.vida.oficiales).some(([q, n]) => n && RECETA[q].taller === t.id && !t.lack?.[q]))
+            const d = Math.hypot(t.x - eye.x, t.z - eye.z), p = this.state(t.id); t.group.visible = t.previa || d < 260 && !!p; t.signGroup.visible = d < 140; const mine = this.trabajos.work?.t2 === t, shift = hour >= HORAS[0] && hour <= HORAS[1], run = p?.[0] >= 1 && (mine || shift && Object.entries(this.vida.oficiales).some(([q, n]) => n && RECETA[q].taller === t.id && !t.lack?.[q]))
             t.on += ((run ? 1 : 0) - t.on) * Math.min(1, dt * 0.8); if(d > 130) { for(const c of this.crews.get(t.id) ?? []) c.placed = false; continue }
             for(const m of [...t.meshes, ...t.extra]) if(m.isMesh) m.castShadow = d < 60 && !m.userData.lumbre; for(const m of t.extra) if(m.userData.lumbre) m.visible = p?.[0] >= 1 && t.on > 0.1
             if(p?.[0] >= 1) { for(const fn of t.anims) fn(this.clock, t.on, dt); if(t.on > 0.2 && this.vapour) for(const h of t.humos) if((h.clock -= dt) < 0) { h.clock = 0.13 / t.on; this.vapour.emit(h.x + R(-0.1, 0.1), h.y, h.z + R(-0.1, 0.1), R(-0.15, 0.15), 0.9 + h.s * 0.5, R(-0.15, 0.15), { life: 5, size: 0.35 * h.s + 0.15, grow: 3.4, alpha: 0.42, tone: 0.34, drag: 0.7, rise: 0.7, fade: 1.2 }) } }

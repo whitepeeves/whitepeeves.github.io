@@ -94,9 +94,9 @@ async function main()
         const now = performance.now(), dt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now; elapsed += dt; tick++
         const mando = controls.read(); if(!foto) { player.update(dt, juego.antes(dt, mando), rig.yaw, rig.pitch); rig.room = valle.room; rig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1), player.grounded ? player.speed : 0, player.character.eye)
             // en primera persona, o con la cámara pegada, el cuerpo no se dibuja: se vería la cara por dentro
-            player.character.ghost(rig.blend > 0.02 || rig.first || rig.close < 0.52); if(rig.first) player.face(rig.yaw + Math.PI) }
+            player.character.ghost(rig.blend > 0.02 || rig.first && !juego.plano.on || rig.close < 0.52); if(rig.first) player.face(rig.yaw + Math.PI) }
         else { camera.position.copy(foto.de); camera.fov = foto.fov; camera.updateProjectionMatrix(); camera.lookAt(foto.a) }
-        const eye = foto ? foto.de : player.position; tread.update(dt, player.position, sample(player.position.x, player.position.z), player.speed)
+        const plano = juego.plano.on ? juego.plano : null, eye = foto ? foto.de : plano ? plano.eye : player.position; tread.update(dt, player.position, sample(player.position.x, player.position.z), player.speed)
         pradera.update(eye); grass.update(eye, camera); wind.update(dt, 0.25); sea.update(elapsed); valle.update(dt, elapsed, wind, camera)
         juego.update(foto ? 0 : dt, elapsed, mando); daylight.update(foto ? 0 : dt, player.position); scene.fog.color.copy(daylight.fogClear); updateAir(scene, daylight.hour, 0); offset.copy(day.sun.value).multiplyScalar(100); look.set(eye.x, sample(eye.x, eye.z), eye.z); if(foto) { const d = foto.a.clone().sub(foto.de).setY(0).normalize().multiplyScalar(22); look.add(d); look.y = sample(look.x, look.z) } sun.position.copy(look).add(offset); sun.target.position.copy(look)
         camera.updateMatrixWorld(); sky.update(camera.position); updateChunks(camera.position); { const nuevo = horizonte.update(camera.position); relieve.update(camera.position); bosque.update(camera.position); if(nuevo || bosque.sectores.size !== contados) { contados = bosque.sectores.size; for(const s of bosque.sectores.values()) if(s.mesh) s.mesh.visible = horizonte.ve(s.x, s.z, 190, s.techo) } } lugar()

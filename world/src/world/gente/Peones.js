@@ -111,7 +111,8 @@ export class Peones
         const [x, z] = aLaMina(m, p.x, p.z), lejos = Math.abs(x) > 12.5 || z > 12.8; let way = goal
         if(goal.campo) { if(!lejos && Math.hypot(p.x - fuera.x, p.z - fuera.z) > 1 && z < 9) way = G.hacia(p, fuera) ?? fuera } // primero, salir por la boca
         else if(lejos) way = fuera; else way = G.hacia(p, goal)
-        if(!way) { const q = alMundo(m, ...FUERA); p.x = q.x; p.z = q.z; way = q } // se ha quedado sin paso: vuelve a la explanada
+        // sin paso hasta su sitio: espera en la explanada, cada uno en su hueco
+        if(!way) { const q = alMundo(m, (p.n % 4 - 1.5) * 1.35, 8.6 + Math.floor(p.n / 4) * 1.5); if(z < 0.5) { p.x = q.x; p.z = q.z } way = goal = { ...q, rot: m.rot + p.n * 2.1, clip: 'esperar', tool: null } }
         const ahi = way === goal; if(caminar(p, way, ahi ? goal.clip : null, dt, goal.lleva ? 'espuerta' : goal.tool) && ahi)
         {
             if(goal.adios) { p.placed = false; return }

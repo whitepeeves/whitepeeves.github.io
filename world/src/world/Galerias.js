@@ -55,10 +55,10 @@ export class Galerias
             }
         }
     }
-    // un golpe de los que abren hueco: a lo que más sobresale del frente
+    // un golpe de los que abren hueco: a lo que más sobresale, mirando desde el arranque de la galería, para que quede ancha por entero y se pueda andar
     golpe(m, dig, f, later)
     {
-        if(dig.digs.length >= TOPE || f.seco) return null; let best = null; const from = Math.max(0, f.L - 0.9)
+        if(dig.digs.length >= TOPE || f.seco) return null; let best = null; const from = 0
         for(const h of ALTO) for(const s of ANCHO) { const x = f.x + f.dz * s, z = f.z - f.dx * s; let t = from; while(t < f.L + 1.6 && dig.at(x + f.dx * t, h, z + f.dz * t) < 0) t += 0.08; const c = t + Math.random() * 0.06; if(!best || c < best.c) best = { c, x: x + f.dx * (t + 0.12), y: h, z: z + f.dz * (t + 0.12) } }
         dig.bite(best.x, best.y, best.z, 1, later); f.L = this.anda(dig, f.x, f.z, f.dx, f.dz); return best
     }
@@ -85,10 +85,22 @@ export class Galerias
     // ── la mina que se tiene cerca
     mira(m)
     {
-        if(!m?.dig?.lista) { this.dig = null; this.fronts = []; return } const nueva = this.dig !== m.dig; this.dig = m.dig; this.mina = m; const { frentes, galerias } = this.traza(m, m.dig); this.fronts = frentes; if(nueva) { this.malla(m); this.campos = new Map(); this.sello = '' } this.version = (this.version ?? 0) + 1
+        if(!m?.dig?.lista) { this.dig = null; this.fronts = []; return } const nueva = this.dig !== m.dig; this.dig = m.dig; this.mina = m; const { frentes, galerias } = this.traza(m, m.dig); this.fronts = frentes; if(nueva) this.mirado = null; if(nueva) { this.malla(m); this.campos = new Map(); this.sello = '' } this.version = (this.version ?? 0) + 1
+        this.alcanza(m)
         const sello = galerias.map(g => `${g.x.toFixed(1)},${g.z.toFixed(1)}:${Math.floor((g.L - 1.4) / 2.6)}`).join('|'); if(sello !== this.sello) { this.sello = sello; this.entiba(m, galerias) }
     }
     // cuadros de madera y faroles por las galerías nuevas
+    // de los frentes, solo valen los que tienen paso desde la calle; si faltan, se pica en las paredes a las que sí se llega
+    alcanza(m)
+    {
+        const D = this.campo(...FUERA), dig = this.dig; if(!D) return; const llega = (f) => { const t = Math.max(0, f.L - ATRAS); return [-0.42, 0, 0.42].every(e => { const c = this.celda(f.x + f.dx * t + f.dz * e, f.z + f.dz * t - f.dx * e); return c && D[c[0] * NZ + c[1]] !== 65535 }) }, F = this.fronts.filter(llega); if(F.length < 4)
+        {
+            const sirve = (f) => Math.abs(this.anda(dig, f.x, f.z, f.dx, f.dz) - f.L) < 1.5 && llega(f); let l = (this.paredes ??= []).filter(f => this.mirado === dig && sirve(f)); if(l.length + F.length < 4)
+            {
+                l = []; for(let k = 6; k < -4 / PASO - Z0 / PASO; k += 3) for(let i = 3; i < NX - 3; i += 3) { if(l.length + F.length >= 4) break; if(D[i * NZ + k] === 65535) continue; const x = X0 + i * PASO, z = Z0 + k * PASO; for(let v = 0; v < 4; v++) { const [dx, dz] = VEC[v], L = this.anda(dig, x, z, dx, dz); if(L < 0.7 || L > 1.7 || Math.abs(x + dx * L) < 2.6 && z > -15) continue; if(!llega({ x, z, dx, dz, L }) || [...F, ...l].some(f => Math.hypot(f.x + f.dx * f.L - x - dx * L, f.z + f.dz * f.L - z - dz * L) < 3.4)) continue; l.push({ x, z, dx, dz, nivel: 9, L, ex: 0, ez: 0, seco: true }); break } }
+            } this.paredes = l; this.mirado = dig; F.push(...l.slice(0, 4 - F.length))
+        } if(F.length) this.fronts = F
+    }
     entiba(m, galerias)
     {
         const cuadros = [], luces = [], dig = m.dig, roca = (x, z, y = 1.05) => dig.at(x, y, z) > -0.12
@@ -121,7 +133,7 @@ export class Galerias
     cabe(i, k)
     {
         if(i < 0 || k < 0 || i >= NX || k >= NZ || this.solido[i * NZ + k]) return false; const x = X0 + i * PASO, z = Z0 + k * PASO; if(z > -0.3) return true; if(z > -2.2) return Math.abs(x) < 0.95
-        return this.dig.at(x, 0.5, z) < -0.24 && this.dig.at(x, 1.1, z) < -0.24 && this.dig.at(x, 1.6, z) < -0.1
+        return this.dig.at(x, 0.5, z) < -0.12 && this.dig.at(x, 1.1, z) < -0.16 && this.dig.at(x, 1.6, z) < -0.04
     }
     celda(x, z)
     {
@@ -149,8 +161,8 @@ export class Galerias
     tarea(p, i, total)
     {
         const m = this.mina, F = this.fronts; if(!F.length) return null; const acarrea = total > 2 && i % 4 === 3, w = i - Math.floor(i / 4) * (total > 2 ? 1 : 0), f = F[Math.floor((acarrea ? i / 4 : w / 2)) % F.length], en = (t, s) => alMundo(m, f.x + f.dx * t + f.dz * s, f.z + f.dz * t - f.dx * s), rot = Math.atan2(f.dx, f.dz) + m.rot
-        if(acarrea) { if(p.cargado) { const q = alMundo(m, 1.15, 6.2); return { ...q, rot: m.rot - Math.PI / 2, clip: 'coger', tool: null, lleva: true } } return { ...en(Math.max(0, f.L - 2.3), 0), rot, clip: 'coger', tool: null } }
-        const pareja = total > 1 && F.length * 2 > 0 ? (w % 2 ? 0.42 : -0.42) : 0; return { ...en(Math.max(0, f.L - ATRAS), pareja), rot, clip: 'cortar', tool: 'pico', f, lado: pareja }
+        if(acarrea) { if(p.cargado) { const q = alMundo(m, 1.15, 6.2 + Math.floor(i / 4) * 0.95); return { ...q, rot: m.rot - Math.PI / 2, clip: 'coger', tool: null, lleva: true } } return { ...en(Math.max(0, f.L - 2.3), 0), rot, clip: 'coger', tool: null } }
+        const fila = Math.floor(w / 2 / F.length); const pareja = total > 1 && F.length * 2 > 0 ? (w % 2 ? 0.42 : -0.42) : 0; return { ...en(Math.max(0, f.L - ATRAS - fila * 1.1), pareja), rot, clip: 'cortar', tool: 'pico', f, lado: pareja }
     }
     // golpe de uno que se ve: saltan lascas, y cuando toca, cede la roca
     pica(goal)

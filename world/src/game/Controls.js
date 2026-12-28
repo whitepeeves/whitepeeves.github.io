@@ -50,7 +50,7 @@ export class Controls
             if(!this.enabled || e.pointerType === 'touch') return
             if(e.button === 2) { this.dragging = true; onAim?.(true); return } if(e.button === 0 && onFire?.()) return
             this.dragging = true
-            canvas.setPointerCapture?.(e.pointerId)
+            try { canvas.setPointerCapture?.(e.pointerId) } catch { /* el puntero ya se soltó */ }
             // sin la aceleración del sistema el giro es más fiel; donde no se puede, como siempre
             if(!this.isTouch && document.pointerLockElement !== canvas) { const plain = () => { try { canvas.requestPointerLock?.()?.catch?.(() => {}) } catch { /* sin bloqueo */ } }; try { const q = canvas.requestPointerLock?.({ unadjustedMovement: true }); q?.catch?.(e => { if(e.name === 'NotSupportedError') plain() }) } catch { plain() } }
         })

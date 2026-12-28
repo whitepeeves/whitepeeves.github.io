@@ -3,6 +3,7 @@ import { If, uv, texture, vec2, vec3, float, mix, smoothstep, positionWorld, mod
 import { uniform } from '../engine/Still.js'
 import { SAND } from './coast.js'
 import { pelado } from './pelado.js'
+import { NUEVA } from './island.js'
 import { aridNode, ashNode, snowlineNode, eternalNode, tunnelShade } from './wildnodes.js'
 
 // Lo que comparten el manto de nieve, los copos y todos los materiales del mundo:
@@ -79,7 +80,9 @@ const rides = (mode) => mode === 'rides' || mode === 'coach'
 const carried = () => { const o = modelWorldMatrix, d = positionWorld.sub(o.element(3).xyz), axis = (i) => o.element(i).xyz.normalize(); return vec3(d.dot(axis(0)), d.dot(axis(1)), d.dot(axis(2))) }
 // el suelo lejano blanquea a la vez que el manto de cerca, que con tres centímetros ya lo tapa todo
 export const groundDust = () => snow.dust.max(snow.depth.div(0.028).clamp(0, 1).mul(0.92))
-const lies = (mode) => mode === 'body' ? snow.body : mode === 'relief' ? groundDust() : (mode === 'ground' ? groundDust() : snow.dust).max(eternalNode(positionWorld.xz, positionWorld.y).mul(0.78)) // el monte pinta la suya
+// en la isla enorme los biomas son una textura más, y el suelo del valle ya va justo de las 16 de WebGPU: allí ni hay desierto ni nieves perpetuas, así que no pregunta
+const llano = (mode) => NUEVA && mode === 'ground'
+const lies = (mode) => llano(mode) ? groundDust() : mode === 'body' ? snow.body : mode === 'relief' ? groundDust() : (mode === 'ground' ? groundDust() : snow.dust).max(eternalNode(positionWorld.xz, positionWorld.y).mul(0.78)) // el monte pinta la suya
 function cover(mode, double)
 {
     const p = positionWorld, flat = p.xz, own = rides(mode) ? carried().toVar() : p, print = own.xz
@@ -97,7 +100,7 @@ function cover(mode, double)
         c = c.max(smoothstep(0.35, 0.95, normalWorldGeometry.xz.dot(snow.wind).negate()).mul(snow.plaster).mul(smoothstep(0.42, 0.62, blot)).mul(mode === 'body' ? 0.55 : 0.75))
     }
     // en el desierto no cuaja
-    if(mode !== 'body') c = c.mul(aridNode(flat).oneMinus()).mul(ashNode(flat).oneMinus())
+    if(mode !== 'body' && !llano(mode)) c = c.mul(aridNode(flat).oneMinus()).mul(ashNode(flat).oneMinus())
     // el suelo ya usa las 16 texturas que admite WebGPU, así que no consulta el mapa: de cerca lo tapa el manto, que sí lo hace
     if(mode === 'ground') return c.mul(smoothstep(17, 21, flat.sub(snow.eye.xz).length())).clamp(0, 1)
     // los coches se mueven y no salen en el mapa cenital: su techo se tiene en cuenta aquí

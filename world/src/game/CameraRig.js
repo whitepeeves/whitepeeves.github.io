@@ -47,7 +47,7 @@ export class CameraRig
         // acercar del todo pasa a primera persona; alejar, vuelve a tercera
         if(this.first) { if(delta > 0) { this.targetDistance = 2.6; this.first = false; this.pitch = Math.max(this.pitch, -0.05); this.onMode?.(false) } return }
         if(delta < 0 && this.targetDistance <= 2.61) { this.toggle(true); return }
-        this.targetDistance = THREE.MathUtils.clamp(this.targetDistance + delta, 2.6, 11)
+        this.targetDistance = THREE.MathUtils.clamp(this.targetDistance + delta * (this.lejos ? 2 : 1), 2.6, this.lejos ?? 11)
     }
 
     // en un vagón en marcha, la cámara va con él

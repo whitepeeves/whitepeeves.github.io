@@ -69,7 +69,7 @@ export class Plano
         const p = this.act; if(!p || !this.raton) return; const g = this.enSuelo(...this.raton); if(!g) return
         if(this.gesto === 'asa') p.rot = Math.round(Math.atan2(g.x - p.x, g.z - p.z) / PASO) * PASO; else if(this.desde) { p.x = g.x + this.desde[0]; p.z = g.z + this.desde[1] } this.sucio = false; this.revisa(); this.dibuja()
     }
-    revisa() { const p = this.act, r = p.valida(p.x, p.z, p.rot); p.y = r.y; const cambia = p.no !== r.no; p.no = r.no; this.despeja(p.x, p.z, p.rot, p.hw, p.hd); if(this.obj) { this.obj.position.set(p.x, p.y, p.z); this.obj.rotation.y = p.rot } if(cambia) this.escribe() }
+    revisa() { const p = this.act, r = p.valida(p.x, p.z, p.rot); p.y = r.y; const cambia = p.no !== r.no; p.no = r.no; this.despeja(p.x, p.z, p.rot, p.hw, p.hd); if(this.obj) { this.obj.position.set(p.x, p.y, p.z); this.obj.rotation.y = p.rot } if(cambia || typeof this.q.texto === 'function') this.escribe() }
     suelta()
     {
         const p = this.act; if(!p) return; if(!p.suelta) return this.escribe(); const o = this.antesDe
@@ -122,7 +122,7 @@ export class Plano
     }
     escribe()
     {
-        const { q, act } = this, s = act ?? q.sitios?.[this.cual], P = this.player.position; this.titulo.textContent = q.titulo; let t = q.texto ?? ''
+        const { q, act } = this, s = act ?? q.sitios?.[this.cual], P = this.player.position; this.titulo.textContent = q.titulo; let t = typeof q.texto === 'function' ? act ? q.texto(act) : '' : q.texto ?? ''
         if(act?.no) t = `Ahí no: ${act.no[0].toLowerCase()}${act.no.slice(1)}.`; else if(q.sitios && s) { const d = Math.hypot(s.x - P.x, s.z - P.z); t += d < 12 ? ' Está donde tú.' : ` Queda a ${this.paneles.way(s.x, s.z)} de ti.` } this.texto.textContent = t.trim(); this.texto.classList.toggle('mal', !!act?.no)
         const B = [['‹ Volver', () => this.vuelve(), 'no']]; if(q.hacer) B.push([q.si ?? 'Construir aquí', () => this.confirma(), 'si', !!act?.no]); this.botones.replaceChildren(...B.map(([t, f, c, off]) => { const b = el('button', c, t); b.type = 'button'; b.disabled = !!off; b.addEventListener('click', () => { b.blur(); f() }); return b }))
         if(q.elige) { this.ayuda.textContent = 'Pulsa un recuadro para elegir el solar · arrastra para moverte · botón derecho: mirar alrededor · rueda: acercar'; return }

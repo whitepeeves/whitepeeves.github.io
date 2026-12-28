@@ -53,7 +53,7 @@ export class Paneles
     {
         const id = typeof buttons[0] === 'string' ? buttons.shift() : null, r = el('div', 'linea'), t = el('div'); if(id) r.append(icono(id)); t.append(el('b', '', name), el('span', '', info)); r.append(t)
         for(const [label, act, off] of buttons) { const b = el('button', '', label); b.type = 'button'; b.disabled = !!off; b.addEventListener('click', () => { const msg = act(); if(msg) this.ui.toast(msg); this.render() }); r.append(b) }
-        this.body.append(r)
+        this.body.append(r); return r
     }
     render()
     {

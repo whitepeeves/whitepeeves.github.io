@@ -9,7 +9,7 @@ const M = new THREE.Matrix4(), N = new THREE.Matrix3(), Q = new THREE.Quaternion
 const shared = new Map()
 export function stuff(name)
 {
-    if(!shared.has(name)) shared.set(name, fromLibrary(name, { vertexColors: true }))
+    if(!shared.has(name)) shared.set(name, name === 'rope' ? fromLibrary('tela', { vertexColors: true, color: '#b3935f' }) : fromLibrary(name, { vertexColors: true }))
     return shared.get(name)
 }
 

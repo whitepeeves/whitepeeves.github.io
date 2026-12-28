@@ -45,6 +45,8 @@ import { Train } from '../world/Train.js'
 import { Ferrocarril } from '../world/Ferrocarril.js'
 import { Tunel } from './Tunel.js'
 import { Carros } from './Carros.js'
+import { Globos } from './Globos.js'
+import { Caravanas } from './Caravanas.js'
 
 // La partida en la isla enorme: los vecinos del valle, los animales, la mochila, los oficios y los talleres. Usa las mismas piezas que
 // el juego de antes; lo que aquí todavía no existe (trenes, ciudad, obras lejanas) no se monta, y nadie habla de ello.
@@ -81,7 +83,7 @@ export class Juego
         const encargos = this.encargos = new Encargos({ gente, player, vida, charla, sucesos, figurantes, montura, animals, trabajos, viajes, ui, paneles, sound, caza, fieras, secretos: null }); this.fauna = new Fauna({ animals, player, bosque })
         const mapa = this.mapa = new Mapa({ ui }); ui.onMap = () => mapa.toggle()
         const desbroce = new Desbroce({ valle, assets, colliders }), pueblos = this.pueblos = trabajos.pueblos = new Pueblos({ scene, colliders, player, vida, gente, trabajos, tierras, talleres, bosque, relieve, pradera, mask, ui, sound, paneles, desbroce }); const ciudad = this.ciudad = pueblos.ciudad = new Ciudad({ scene, colliders, assets, interiors, vapour, railway, daylight, train, player, animals, ui, sound, rig }); Object.assign(ciudad, { ferro, bosque, relieve, pradera }); pueblos.ferro = ferro; ciudad.onHecho = () => { gente.obra.changed = (gente.obra.changed ?? 0) + 1 }; montaPaneles(paneles, pueblos); this.plano = paneles.plano3 = new Plano({ scene, camera, rig, canvas, ui, player, paneles, bosque, desbroce })
-        const tunel = this.tunel = trabajos.tunel = peones.tunel = ferro.tunel = new Tunel({ scene, colliders, player, vida, minas, gente, relieve, bosque, pradera, mask, ui, sound, vapour, daylight, trabajos }), carros = this.carros = peones.carros = new Carros({ scene, colliders, vida, tunel, gente, viajes, animals, trabajos, player, port: () => port, mask, ui }); Object.assign(paneles, { tunel, carros }); tunel.onPico = (d) => sound.knock('metal', 0.4 / (1 + d * 0.2)); tunel.onPay = aviso
+        const tunel = this.tunel = trabajos.tunel = peones.tunel = ferro.tunel = new Tunel({ scene, colliders, player, vida, minas, gente, relieve, bosque, pradera, mask, ui, sound, vapour, daylight, trabajos }), carros = this.carros = peones.carros = new Carros({ scene, colliders, vida, tunel, gente, viajes, animals, trabajos, player, port: () => port, mask, ui }); Object.assign(paneles, { tunel, carros }); this.globos = paneles.globos_ = pueblos.globos = new Globos({ scene, colliders, player, rig, vida, pueblos, bosque, relieve, pradera, desbroce, mask, mapa, ui, sound, vapour, trabajos, gente, viajes, paneles }); this.globos.aviso = aviso; this.caravanas = pueblos.caravanas = new Caravanas({ scene, colliders, player, gente, viajes, animals, port: () => port, pueblos }); tunel.onPico = (d) => sound.knock('metal', 0.4 / (1 + d * 0.2)); tunel.onPay = aviso
         ferro.onBeat = (d) => sound.knock('metal', 0.55 / (1 + d * 0.12)); ferro.onNews = (k) => { if(k === 'tramo') sound.whistle(); this.guarda() }; train.onDoor = () => { if(sound.ready) sound.door() }
         train.onArrive = (n) => { if(train.rider) ui.toast(`Parada: ${n}`); sound.whistle(); train.whistle() }; train.onDepart = (n) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${n}`) }
         for(const o of [peones, tierras, talleres, pueblos, ferro]) o.onPay = aviso; trabajos.onFind = (t) => ui.toast(t); trabajos.onGain = (id, n) => { paneles.gain(id, n); if(id === 'oro') sound.gleam() }; trabajos.onStrike = (kind, at, vein) => sound.strike(kind, vein); paneles.onPlant = () => minas.plant()
@@ -108,6 +110,7 @@ export class Juego
         await etapa('Vistiendo a los vecinos…', () => gente.prepara()); await etapa('Preparando los talleres…', async () => { await this.talleres.load(trabajos.flame, this.minas.noise); await this.viajes.prepara() }); await etapa('Poniendo en pie tus pueblos…', () => this.pueblos.prepara())
         await etapa('Estudiando los planos de la vía…', () => this.ferro.load())
         await etapa('Mirando por dónde va el túnel…', async () => { await this.tunel.load(); this.carros.load() })
+        await etapa('Hinchando los globos…', async () => { this.caravanas.load(); await this.globos.load() })
         if(this.ciudad.quedan) await etapa('Levantando Iron Bay…', () => this.ciudad.cola)
         gente.crowd.fino = 11 + this.quality.lod * 0.16; gente.crowd.detail = this.quality.textures && this.quality.lod > 50 ? 2048 : 1024; gente.most = { low: 16, medium: 24, high: 40, ultra: 52 }[this.quality.id] ?? 24; gente.prisa = gente.crowd.prisa = false
     }
@@ -123,7 +126,7 @@ export class Juego
     entra(controls) { this.controls = controls; this.dentro = true; this.montura.trae(); document.getElementById('hud').hidden = false; if(matchMedia('(pointer: coarse)').matches) document.getElementById('touch-ui').hidden = false }
 
     // ── teclas
-    hacer() { return this.fieras.action() ?? this.sucesos.action() ?? this.encargos.action() ?? this.caza.action() ?? this.montura.action() }
+    hacer() { return this.globos.action() ?? this.fieras.action() ?? this.sucesos.action() ?? this.encargos.action() ?? this.caza.action() ?? this.montura.action() }
     teclas()
     {
         const { ui, player, trabajos, gente, charla, paneles, vida, montura, daylight } = this, libre = () => !ui.isOpen
@@ -131,7 +134,7 @@ export class Juego
             onInteract: () =>
             {
                 if(!libre()) return; if(trabajos.work) return trabajos.stop(); const cuadro = !player.seat && !player.busy ? cuadroDelante(player) : null; if(cuadro) return this.portfolio.open(cuadro.id)
-                if(!player.seat && gente.near && !player.busy) { if(gente.near.figurante) { gente.near.habla?.(); return } if(ui.openTalk()) charla.open(gente.near); return }
+                { const g = this.globos.action(); if(g) return g.run() } if(!player.seat && gente.near && !player.busy) { if(gente.near.figurante) { gente.near.habla?.(); return } if(ui.openTalk()) charla.open(gente.near); return }
                 if(this.baules.interact()) return; const algo = this.hacer(); if(algo) return algo.run(); const act = !player.seat && !player.busy ? trabajos.action(this.abre) : null; if(act) return act.run(); player.interact()
             },
             onMenu: () => ui.toggleMenu(), onTime: () => { daylight.skip(3); ui.toast('Pasan las horas…') }, onSound: () => ui.onSound(), onMap: () => this.mapa.toggle(), onBag: () => paneles.toggle({ kind: 'mochila' }),
@@ -181,7 +184,7 @@ export class Juego
             vida.tick(dt, trabajos.climate({ weather, hour: daylight.hour, indoors: !!rig.room, puesto: armario.puesto }), { rest: trabajos.fireAt(p) ? 'fuego' : player.seat ? 'sentado' : null, running: input.run && player.speed > 4 && !player.montura }); this.peones.clockTo(daylight.hour); this.pueblos.clockTo(daylight.hour); player.weary = vida.floja
             const w = vida.warning(elapsed); if(w) ui.toast(w); if(vida.salud <= 0) this.desmayo()
         }
-        this.plano.update(dt); this.ciudad.update(dt, elapsed); this.paneles.draw(); charla.update(dt); viajes.roll(dt, p); montura.update(dt); this.fieras.update(quieto, daylight.hour); this.caza.update(dt); this.sucesos.update(quieto); this.encargos.update(quieto); gente.hour = animals.hour = daylight.hour; this.fauna.update(dt); this.pueblos.update(dt); animals.update(dt, elapsed, player); gente.update(dt, player); this.minas.update(dt, elapsed)
+        this.plano.update(dt); this.ciudad.update(dt, elapsed); this.globos.update(dt); this.caravanas.update(dt); this.paneles.draw(); charla.update(dt); viajes.roll(dt, p); montura.update(dt); this.fieras.update(quieto, daylight.hour); this.caza.update(dt); this.sucesos.update(quieto); this.encargos.update(quieto); gente.hour = animals.hour = daylight.hour; this.fauna.update(dt); this.pueblos.update(dt); animals.update(dt, elapsed, player); gente.update(dt, player); this.minas.update(dt, elapsed)
         this.mapa.update(dt, this)
         // en el andén, lo que falta para el próximo tren
         if((r.anden = (r.anden ?? 0) + dt) > 0.5) { r.anden = 0; const T = this.train, l = !ui.isOpen && !T.aboard(p) && T.ready && T.platform(p.x, p.z) != null ? T.arrivals(p) : []; ui.board(l.length ? l : null) }
@@ -189,7 +192,7 @@ export class Juego
         if((r.pista += dt) > 0.12)
         {
             r.pista = 0; const suelto = !player.seat && !player.busy, algo = trabajos.work ? null : this.hacer(), job = suelto ? trabajos.action(this.abre) : null, cuadro = suelto ? cuadroDelante(player) : null
-            const uno = cuadro ? 'Ver ' + cuadro.titulo : player.seat ? 'Levantarse' : trabajos.work ? 'Dejar de trabajar' : gente.near && !player.busy ? 'Hablar' : this.baules.near() ? 'Abrir el baúl' : algo ? algo.label : job ? job.label : player.seatNear() ? 'Sentarse' : null
+            const uno = cuadro ? 'Ver ' + cuadro.titulo : player.seat ? 'Levantarse' : trabajos.work ? 'Dejar de trabajar' : this.globos.vuelo || this.globos.aqui() ? this.globos.action()?.label ?? null : gente.near && !player.busy ? 'Hablar' : this.baules.near() ? 'Abrir el baúl' : algo ? algo.label : job ? job.label : player.seatNear() ? 'Sentarse' : null
             const dos = player.seat?.bed && !player.lying && !player.action ? this.noche() ? 'Dormir hasta mañana' : 'Echar la siesta' : (algo?.otro?.label ?? (trabajos.work ? null : this.tunel.otro(p)?.label)) ?? (trabajos.fireAt(p) ? 'Descansar junto al fuego' : this.talleres.here(p) ? 'Poner oficiales' : trabajos.siteAt(p) ? 'Contratar peones' : null); ui.showPrompt(ui.isOpen ? null : uno, ui.isOpen ? null : dos)
             if(!ui.isOpen && this.t > 6) { if(this.t < 60) this.dudas('teclas', 'I mochila · P tu pueblo · M mapa · E hacer · Esc ajustes'); if(this.baules.list.some(b => !b.done && Math.hypot(b.x - p.x, b.z - p.z) < 26)) this.dudas('baul', 'Donde hay luciérnagas dando vueltas hay un baúl con ropa'); if(player.swimming) this.dudas('nadar', 'Mayúsculas: nadar más deprisa') }
         }

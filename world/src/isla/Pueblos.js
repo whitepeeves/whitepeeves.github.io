@@ -9,6 +9,7 @@ import { signTexture } from '../world/textures.js'
 import { Mason, stuff } from '../world/mason.js'
 import { calle, pela } from './Relieve.js'
 import { TRAZA } from '../world/gran.js'
+import { Comercio, nombreDe } from './Comercio.js'
 import { GRANDES, SITIOS, TODOS, IRON } from './Ciudad.js'
 
 // Los pueblos los llevas tú. El valle es el primero; los demás son sitios de la isla que se descubren andando y en los que se puede
@@ -18,16 +19,17 @@ const KEY = 'mundo3d.isla.pueblos', clamp = (v, a, b) => Math.max(a, Math.min(b,
 
 // ── en qué puede trabajar la gente. da: qué sale · n: cuánto hace cada uno al día · sueldo: lo que le pagas tú (quien vive de lo que vende no cobra)
 export const TAREAS = {
-    campo: { nombre: 'El campo', texto: 'raciones', da: 'comida', n: 5, sueldo: 0 }, pesca: { nombre: 'La pesca', texto: 'raciones', da: 'comida', n: 4.5, sueldo: 0 }, ganado: { nombre: 'El ganado', texto: 'raciones, y algo de lana y cuero', da: 'comida', n: 3, extra: 6, sueldo: 0 },
+    campo: { nombre: 'El campo', texto: 'raciones', da: 'comida', n: 5, sueldo: 0 }, pesca: { nombre: 'La pesca', texto: 'raciones', da: 'comida', n: 4.5, sueldo: 0 }, ganado: { nombre: 'El ganado', texto: 'raciones', da: 'comida', n: 3, extra: 4, lana: 8, sueldo: 0 },
     lena: { nombre: 'La tala', texto: 'de madera', da: 'madera', n: 36, sueldo: 10 }, cantera: { nombre: 'La cantera', texto: 'de piedra', da: 'piedra', n: 30, sueldo: 10 }, hierro: { nombre: 'La mina de hierro', texto: 'de mineral', da: 'hierro', n: 16, sueldo: 10 }, carbon: { nombre: 'La mina de carbón', texto: 'de carbón', da: 'carbon', n: 30, sueldo: 10 },
     oro: { nombre: 'La mina de oro', texto: '$', da: 'dinero', n: 30, sueldo: 10 }, cobre: { nombre: 'La mina de cobre', texto: '$', da: 'dinero', n: 26, sueldo: 10 }, azufre: { nombre: 'El azufre', texto: '$', da: 'dinero', n: 24, sueldo: 10 },
-    comercio: { nombre: 'Tiendas y oficios', texto: '$', da: 'dinero', n: 14, sueldo: 0 }, obra: { nombre: 'Albañiles', texto: 'turnos de obra', da: 'obra', n: 4, sueldo: 10 }, guardia: { nombre: 'Guardia', texto: 'menos sustos', da: 'orden', n: 1, sueldo: 10 }, arriero: { nombre: 'Arrieros', texto: 'fardos llevados', da: 'porte', n: 60, sueldo: 10 },
+    telar: { nombre: 'El telar', texto: 'de tela, si hay lana', da: 'tela', n: 6, sueldo: 10 },
+    comercio: { nombre: 'Tiendas y oficios', texto: '$', da: 'dinero', n: 14, sueldo: 0 }, obra: { nombre: 'Albañiles', texto: 'turnos de obra', da: 'obra', n: 4, sueldo: 10 }, guardia: { nombre: 'Guardia', texto: 'menos sustos', da: 'orden', n: 1, sueldo: 10 }, arriero: { nombre: 'Arrieros', texto: 'fardos llevados', da: 'porte', n: 80, sueldo: 10 },
 }
 // ── lo que se levanta. casas: caben tantos · servicios: desde cuánta gente, y qué hacen
 export const EDIFICIOS = {
     cabana: { nombre: 'Cabaña', modelo: 0, caben: 3, ...mat(0), texto: 'Para tres. De tablas, con lumbre y cama.' }, casa: { nombre: 'Casa', modelo: 1, caben: 5, ...mat(1), texto: 'Para cinco, con ventanas a los cuatro lados.' }, casona: { nombre: 'Casona', modelo: 2, caben: 9, ...mat(2), desde: 25, texto: 'Para nueve. De piedra, con piso arriba.' },
     pozo: { nombre: 'Pozo', uno: true, material: { piedra: 40, madera: 14 }, turnos: 6, animo: 8, texto: 'Agua limpia al lado de casa. Y sirve para apagar fuegos.' }, granero: { nombre: 'Granero', modelo: 1, uno: true, material: { piedra: 25, viga: 40, tabla: 120, clavos: 80 }, turnos: 18, desde: 8, texto: 'Guarda el triple de comida, y se estropea menos.' },
-    tienda: { nombre: 'Colmado', modelo: 1, uno: true, material: { piedra: 30, viga: 36, tabla: 130, clavos: 120 }, turnos: 20, desde: 10, animo: 6, texto: 'Los tenderos venden más: +40 % en tiendas y oficios.' }, taberna: { nombre: 'Taberna', modelo: 1, uno: true, material: { piedra: 35, viga: 45, tabla: 140, clavos: 140 }, turnos: 24, desde: 18, animo: 12, texto: 'Música, cartas y un sitio donde quejarse a gusto.' },
+    tienda: { nombre: 'Colmado', modelo: 1, uno: true, material: { piedra: 30, viga: 36, tabla: 130, clavos: 120 }, turnos: 20, desde: 10, animo: 6, texto: 'Los tenderos venden más: +40 % en tiendas y oficios.' }, telar: { nombre: 'Telar', m: true, modelo: 1, uno: true, material: { piedra: 25, viga: 40, tabla: 120, clavos: 110, hierro: 12 }, turnos: 20, desde: 10, texto: 'Hila la lana de las ovejas y teje tela: de cada dos de lana, una de tela.' }, taberna: { nombre: 'Taberna', modelo: 1, uno: true, material: { piedra: 35, viga: 45, tabla: 140, clavos: 140 }, turnos: 24, desde: 18, animo: 12, texto: 'Música, cartas y un sitio donde quejarse a gusto.' },
     escuela: { nombre: 'Escuela', modelo: 1, uno: true, material: { piedra: 45, viga: 48, tabla: 150, clavos: 150 }, turnos: 26, desde: 25, animo: 8, texto: 'Quien aprende, rinde: +12 % en todo.' }, medico: { nombre: 'Casa del médico', modelo: 2, uno: true, material: { labrada: 140, viga: 55, tabla: 110, clavos: 140 }, turnos: 40, desde: 30, animo: 9, texto: 'Las fiebres dejan de llevarse a la gente.' },
     cuartel: { nombre: 'Cuartelillo', modelo: 2, uno: true, material: { labrada: 160, viga: 50, tabla: 90, clavos: 140 }, turnos: 42, desde: 40, animo: 5, texto: 'Cada guardia vale por dos, y los bandidos se lo piensan.' },
 }
@@ -37,7 +39,7 @@ export const NIVELES = [[1, 'Campamento'], [8, 'Caserío'], [20, 'Aldea'], [45, 
 export const IMPUESTOS = [['Nada', 0, 8], ['Bajos', 2, 3], ['Normales', 4, 0], ['Altos', 7, -14]]
 const chica = (c) => !EDIFICIOS[c.t].ciudad
 export const FUNDAR = { dinero: 160, gente: 4, material: { madera: 60, tabla: 40, clavos: 30 }, comida: 24 }
-const LETRA = { granero: '#7a3a24', tienda: '#3f2c1e', taberna: '#5a1f22', escuela: '#2f4a5c', medico: '#3c5a34', cuartel: '#33343c' }
+const LETRA = { telar: '#3d3a5c', granero: '#7a3a24', tienda: '#3f2c1e', taberna: '#5a1f22', escuela: '#2f4a5c', medico: '#3c5a34', cuartel: '#33343c' }
 
 // ── quién llega
 const NOMBRES = { m: 'Adrián Basilio Cayetano Damián Ernesto Fermín Gonzalo Honorio Isidro Julián Leandro Marcial Nicanor Olegario Primitivo Quintín Rogelio Saturnino Telmo Valeriano Wenceslao Zacarías Amadeo Benito Cipriano Dionisio Emeterio Florián Gaspar Hermenegildo'.split(' '), f: 'Amparo Belén Cándida Delfina Encarna Fuensanta Genoveva Herminia Isabel Josefa Leonor Mercedes Natividad Obdulia Petra Remedios Sabina Teodora Úrsula Virtudes Amalia Blanca Catalina Dolores Eulalia Felisa Gregoria Hortensia Inmaculada Jacoba'.split(' ') }
@@ -52,7 +54,7 @@ export function tierra(x, z, y = sample(x, z))
     const seco = aridity(x, z), frio = coldness(x, z), oro = golden(x, z), agua = marsh(x, z), rojo = redwood(x, z), monte = clamp((y - 45) / 70, 0, 1), fuego = Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 4200 ? 1 : 0, mar = CERCA(x, z, 520, (a, b) => shore(a, b) < 0 || waterAt(a, b) !== null)
     const dos = (v) => v < 0.25 ? 0 : Math.round(v * 10) / 10
     return { campo: dos((1 + oro * 0.7) * (1 - seco * 0.65) * (1 - frio * 0.6) * (1 - monte * 0.4)), pesca: mar ? dos(1 + agua * 0.3) : 0, ganado: dos((0.7 + oro * 0.9 + agua * 0.2) * (1 - seco * 0.6) * (1 - frio * 0.4)), lena: dos((1 + rojo * 1.1) * (1 - seco * 0.85) * (1 - oro * 0.55)), cantera: dos(0.8 + monte * 0.5 + seco * 0.5),
-        hierro: dos(seco * 1.7 + monte * 0.5 * (1 - frio)), carbon: dos(frio * 1.2 * (0.4 + monte * 0.8) + (frio > 0.4 ? 0.3 : 0)), oro: dos(seco * monte * 1.6), cobre: dos(seco > 0.5 ? 0.9 : 0), azufre: fuego ? 1.2 : 0, comercio: 1, obra: 1, guardia: 1, arriero: 1 }
+        hierro: dos(seco * 1.7 + monte * 0.5 * (1 - frio)), carbon: dos(frio * 1.2 * (0.4 + monte * 0.8) + (frio > 0.4 ? 0.3 : 0)), oro: dos(seco * monte * 1.6), cobre: dos(seco > 0.5 ? 0.9 : 0), azufre: fuego ? 1.2 : 0, telar: 1, comercio: 1, obra: 1, guardia: 1, arriero: 1 }
 }
 const FUERTE = { campo: 'buena tierra de labor', pesca: 'pesca', ganado: 'pastos', lena: 'madera', cantera: 'piedra', hierro: 'hierro', carbon: 'carbón', oro: 'oro', cobre: 'cobre', azufre: 'azufre' }
 export const virtudes = (t) => Object.entries(FUERTE).filter(([k]) => t[k] >= (k === 'pesca' ? 1 : /hierro|carbon|oro|cobre|azufre/.test(k) ? 0.5 : 1.25)).map(([, v]) => v)
@@ -60,14 +62,15 @@ export const virtudes = (t) => Object.entries(FUERTE).filter(([k]) => t[k] >= (k
 // dos rectángulos girados, ¿se tocan? [x, z, medio ancho, medio fondo, giro]
 const choca = (a, b) => { for(const [p, q] of [[a, b], [b, a]]) { const c = Math.cos(p[4]), s = Math.sin(p[4]), d = q[4] - p[4], C = Math.abs(Math.cos(d)), S = Math.abs(Math.sin(d)), x = q[0] - p[0], z = q[1] - p[1]; if(Math.abs(x * c - z * s) > p[2] + q[2] * C + q[3] * S || Math.abs(x * s + z * c) > p[3] + q[2] * S + q[3] * C) return false } return true }
 
+// la estación de globos se pone con las mismas reglas que una casa, pero pide un claro
 export class Pueblos
 {
     constructor({ scene, colliders, player, vida, gente, trabajos, tierras, talleres, bosque, relieve, pradera, mask, ui, sound, paneles, desbroce })
     {
         Object.assign(this, { desbroce, scene, colliders, player, vida, gente, trabajos, tierras, talleres, bosque, relieve, pradera, mask, ui, sound, paneles }); this.hour = null; this.reloj = 0; this.vistas = new Map(); this.obra = gente.obra; this.obra.libre = true
         this.sitios = [{ id: 'valle', nombre: 'El Refugio', x: 0, z: 8, y: 0, r: 110, k: 1, hogar: true }, { ...IRON }, ...MAPA.sitios.filter(q => q.k !== 5).map(q => ({ id: q.name, nombre: q.name, x: q.x, z: q.z, y: q.y, r: q.r, k: q.k }))]
-        for(const s of this.sitios) s.tierra = s.hogar ? { campo: 1, pesca: 1, ganado: 1, lena: 1, cantera: 1, hierro: 0.6, carbon: 0, oro: 0, cobre: 0, azufre: 0, comercio: 1, obra: 1, guardia: 1, arriero: 1 } : tierra(s.x, s.z, s.y)
-        gente.obraDe = (a) => this.tajo(a); this.d = this.lee() ?? { v: 1, dia: 1, h: 8, vistos: [], p: {}, viajes: [] }; this.d.p.valle ??= this.nuevo(36, 90, { campo: 9, comercio: 5, lena: 2, cantera: 1, obra: 4 })
+        for(const s of this.sitios) s.tierra = s.hogar ? { campo: 1, pesca: 1, ganado: 1, lena: 1, cantera: 1, hierro: 0.6, carbon: 0, oro: 0, cobre: 0, azufre: 0, comercio: 1, telar: 1, obra: 1, guardia: 1, arriero: 1 } : tierra(s.x, s.z, s.y)
+        gente.obraDe = (a) => this.tajo(a); this.d = this.lee() ?? { v: 1, dia: 1, h: 8, vistos: [], p: {}, viajes: [] }; this.d.p.valle ??= this.nuevo(36, 90, { campo: 9, comercio: 5, lena: 2, cantera: 1, obra: 4 }); this.com = new Comercio(this)
     }
     nuevo(gente, comida, tareas) { return { gente, base: gente, comida, animo: 62, imp: 2, tareas: { ...tareas }, casas: [], manda: 1, diario: [], hambre: 0, cuenta: {} } }
 
@@ -86,23 +89,24 @@ export class Pueblos
     // cuántos solares admite el sitio: crece con el pueblo
     solares(s, p) { return Math.min(s.ciudad ? 40 : s.lotes?.length ?? 99, ({ 0: 40, 1: 26, 2: 16, 3: 9, 4: 6, 6: 7 }[s.k] ?? 8), 4 + this.nivel(p) * 5) }
     // lo que rinde cada uno en una tarea, hoy
-    rinde(s, p, k) { return TAREAS[k].n * (s.tierra[k] ?? 0) * (this.tiene(p, 'escuela') ? 1.12 : 1) * (k === 'comercio' && this.tiene(p, 'tienda') ? 1.4 : 1) * (0.7 + p.animo / 200) }
+    teje(p) { return this.tiene(p, 'fabrica') ? 3 : this.tiene(p, 'telar') ? 1 : 0 }
+    rinde(s, p, k) { return TAREAS[k].n * (s.tierra[k] ?? 0) * (k === 'telar' ? this.teje(p) : 1) * (this.tiene(p, 'escuela') ? 1.12 : 1) * (k === 'comercio' && this.tiene(p, 'tienda') ? 1.4 : 1) * (0.7 + p.animo / 200) }
     // las cuentas de un día: lo que entra y lo que sale
     dia(s, p)
     {
-        const o = { comida: -p.gente, dinero: Math.round(p.gente * IMPUESTOS[p.imp][1]), madera: 0, piedra: 0, hierro: 0, carbon: 0, obra: 0, orden: 0, porte: 0, sueldos: 0 }
-        for(const [k, n] of Object.entries(p.tareas)) if(n) { const T = TAREAS[k], q = this.rinde(s, p, k) * n; o[T.da] += q; if(T.extra) o.dinero += T.extra * n; o.sueldos += T.sueldo * n } for(const c of p.casas) if(c.p >= 1) o.dinero += EDIFICIOS[c.t].renta ?? 0; o.dinero -= o.sueldos; return o
+        const o = { comida: -p.gente, dinero: Math.round(p.gente * IMPUESTOS[p.imp][1]), madera: 0, piedra: 0, hierro: 0, carbon: 0, lana: 0, tela: 0, obra: 0, orden: 0, porte: 0, sueldos: 0 }
+        for(const [k, n] of Object.entries(p.tareas)) if(n) { const T = TAREAS[k], q = this.rinde(s, p, k) * n; o[T.da] += q; if(T.extra) o.dinero += T.extra * n; if(T.lana) o.lana += T.lana * (0.4 + s.tierra.ganado * 0.6) * n; o.sueldos += T.sueldo * n } for(const c of p.casas) if(c.p >= 1) o.dinero += EDIFICIOS[c.t].renta ?? 0; o.dinero -= o.sueldos; if(o.tela) { o.tela = Math.min(o.tela, (o.lana + (s.hogar ? this.vida.acopio.lana ?? 0 : p.cuenta.lana ?? 0)) / 2); o.lana -= o.tela * 2 } return o
     }
     // hacia dónde va el ánimo, y por qué
     porque(s, p)
     {
         const l = [['Vivir aquí', 45]], libre = this.caben(s, p) - p.gente, paro = 1 - this.ocupados(p) / Math.max(1, p.gente); if(IMPUESTOS[p.imp][2]) l.push(['Impuestos ' + IMPUESTOS[p.imp][0].toLowerCase(), IMPUESTOS[p.imp][2]])
         for(const [k, e] of Object.entries(EDIFICIOS)) if(e.animo && this.tiene(p, k)) l.push([e.nombre, e.animo]); if(p.comida <= 0) l.push(['Pasan hambre', -40]); else if(p.comida < p.gente) l.push(['Queda poca comida', -10]); else l.push(['Hay qué comer', 10])
-        if(libre < 0) l.push(['Viven apretados', Math.max(-30, libre * 4)]); if(paro > 0.55) l.push(['Mucha gente sin nada que hacer', -8]); else if(paro < 0.12) l.push(['Trabajan todos, sin descanso', -6]); if(p.susto > 0) l.push(['El último susto', -Math.round(p.susto)]); if(this.d.fiesta > this.d.dia) l.push(['Aún se habla de la fiesta', 8]); return l
+        if(libre < 0) l.push(['Viven apretados', Math.max(-30, libre * 4)]); if(paro > 0.55) l.push(['Mucha gente sin nada que hacer', -8]); else if(paro < 0.12) l.push(['Trabajan todos, sin descanso', -6]); if(p.susto > 0) l.push(['El último susto', -Math.round(p.susto)]); if(this.d.fiesta > this.d.dia) l.push(['Aún se habla de la fiesta', 8]); l.push(...this.com.animo(p)); return l
     }
 
     // ── órdenes
-    pon(id, k, n) { const s = this.sitio(id), p = this.de(id), v = clamp((p.tareas[k] ?? 0) + n, 0, 999), libre = p.gente - this.ocupados(p); if(!s.tierra[k]) return; p.tareas[k] = n > 0 ? Math.min(v, (p.tareas[k] ?? 0) + Math.max(0, libre)) : v; if(!p.tareas[k]) delete p.tareas[k]; this.viste(s) }
+    pon(id, k, n) { const s = this.sitio(id), p = this.de(id), v = clamp((p.tareas[k] ?? 0) + n, 0, 999), libre = p.gente - this.ocupados(p); if(!s.tierra[k] || k === 'telar' && n > 0 && !this.teje(p)) return; p.tareas[k] = n > 0 ? Math.min(v, (p.tareas[k] ?? 0) + Math.max(0, libre)) : v; if(!p.tareas[k]) delete p.tareas[k]; this.viste(s) }
     puede(s, p, t)
     {
         const e = EDIFICIOS[t]; if(e.desde && p.gente < e.desde) return `Hacen falta ${e.desde} vecinos`; if(e.uno && p.casas.some(c => c.t === t)) return 'Ya hay uno'; if(e.ciudad) { if(e.tren && !this.ferro?.isOpen(1)) return 'Primero tiene que llegar el tren'; const falta = e.pide?.find(k => !this.tiene(p, k)); if(falta) return `Antes: ${EDIFICIOS[falta].nombre.toLowerCase()}`; return this.huecos(p, t).length ? null : 'Ya no queda sitio' } const mias = p.casas.filter(chica).length; if(mias >= this.solares(s, p)) return mias >= (s.ciudad ? 40 : s.lotes?.length ?? 99) ? 'No queda sitio' : 'No hay más solares hasta que crezca'; return null
@@ -113,17 +117,18 @@ export class Pueblos
     // el solar de una casa: uno de los del sitio, o el trozo de suelo que se eligió con el ratón
     lote(s, c) { if(EDIFICIOS[c.t].ciudad) return this.ciudad.fijo(c.l); if(typeof c.l === 'number') return s.lotes[c.l]; const M = s.propios ??= new Map(); if(!M.has(c.l)) M.set(c.l, { x: c.x, z: c.z, y: c.y, rot: c.r, barrio: s.nombre, propio: true }); return M.get(c.l) }
     giro(s, c) { return this.lote(s, c).rot + (c.g ?? 0) * Math.PI / 2 }
-    mide(t) { if(t === 'pozo') return { hw: 1.5, hd: 1.5, alto: 2.8 }; const m = MODELOS[EDIFICIOS[t].modelo]; return { hw: m.W / 2 + 0.6, hd: m.D / 2 + 1.1, alto: 3.2 + m.RISE } }
-    tono(id, t) { return { granero: 5, tienda: 1, taberna: 5, escuela: 4, medico: 2, cuartel: 0 }[t] ?? Math.floor(azar(id) * 5) }
+    mide(t) { if(t === 'globo') return { hw: 7.5, hd: 7.5, alto: 19 }; if(t === 'pozo') return { hw: 1.5, hd: 1.5, alto: 2.8 }; const m = MODELOS[EDIFICIOS[t].modelo]; return { hw: m.W / 2 + 0.6, hd: m.D / 2 + 1.1, alto: 3.2 + m.RISE } }
+    tono(id, t) { return { granero: 5, telar: 3, tienda: 1, taberna: 5, escuela: 4, medico: 2, cuartel: 0 }[t] ?? Math.floor(azar(id) * 5) }
     // ¿cabe aquí? menos: la casa que se está moviendo
     cabe(s, t, x, z, rot, menos = null)
     {
         const { hw, hd } = this.mide(t), yo = [x, z, hw, hd, rot], c = Math.cos(rot), n = Math.sin(rot), T = (a, b) => this.player.terrain(a, b, 400), en = (o, m) => { const a = o.x - x, b = o.z - z; return Math.hypot(Math.max(0, Math.abs(a * c - b * n) - hw), Math.max(0, Math.abs(a * n + b * c) - hd)) < m }; let lo = 1e9, hi = -1e9, agua = false
         for(const u of [-1, 0, 1]) for(const v of [-1, 0, 1]) { const X = x + u * hw * c + v * hd * n, Z = z - u * hw * n + v * hd * c, h = T(X, Z), w = waterAt(X, Z); lo = Math.min(lo, h); hi = Math.max(hi, h); if(w !== null && w > h - 0.2 || h < -0.12 || shore(X, Z) < 8) agua = true }
-        const y = s.hogar && Math.abs(lo) < 0.1 && Math.abs(hi) < 0.1 ? 0 : lo + (hi - lo) * 0.35 + 0.02, no = (m) => ({ y, no: m }); if(s.hogar ? !valley(x, z) : Math.hypot(x - s.x, z - s.z) > 95) return no('Eso ya queda fuera del pueblo'); if(agua) return no('Hay agua'); if(hi - lo > 1.5) return no('El suelo está muy inclinado')
+        const y = s.hogar && Math.abs(lo) < 0.1 && Math.abs(hi) < 0.1 ? 0 : lo + (hi - lo) * 0.35 + 0.02, no = (m) => ({ y, no: m }); if(s.hogar ? !valley(x, z) : Math.hypot(x - s.x, z - s.z) > 95) return no('Eso ya queda fuera del pueblo'); if(agua) return no('Hay agua'); if(hi - lo > (t === 'globo' ? 1.9 : 1.5)) return no('El suelo está muy inclinado')
         const suya = menos ? this.obra.own.get(`${s.id}:${menos.l}`) : null, sitio = menos ? this.lote(s, menos) : null, vieja = menos ? this.mide(t) : null, caja = menos ? [sitio.x, sitio.z, vieja.hw, vieja.hd, this.giro(s, menos)] : null
         for(const q of this.mios) if(q.lotes) for(const o of this.de(q.id).casas) if(o !== menos) { if(!chica(o)) continue; const l = this.lote(q, o); if(!l || Math.hypot(l.x - x, l.z - z) > 16) continue; const m = this.mide(o.t); if(choca(yo, [l.x, l.z, m.hw, m.hd, this.giro(q, o)])) return no('Hay otra casa') }
         if(s.ciudad) for(const q of TODOS) if(choca(yo, [q.x, q.z, q.hw + 0.5, q.hd + 0.5, q.rot])) return no(/parada|gran/.test(q.l) ? 'Es el sitio de la estación' : 'Eso se guarda para el centro de la ciudad')
+        if(t !== 'globo') for(const g of this.d.globos ?? []) if(choca(yo, [g.x, g.z, 7.5, 7.5, g.r])) return no('Es la estación de globos')
         for(const l of this.tierras.lots) if(choca(yo, [l.x, l.z, 5.6, 5.2, l.rot])) return no('Ahí hay una parcela'); for(const t of this.talleres.list) if(choca(yo, [t.x, t.z, 6.2, 5.6, t.rot])) return no('Es el solar de un taller'); for(const f of this.trabajos.sites) if(f.w && choca(yo, [f.x, f.z, f.w / 2 + 0.4, f.d / 2 + 0.4, f.rot ?? 0])) return no(f.crop ? 'Es un campo de labor' : 'Es la zona de la tala')
         if(TRAZA.some(p => Math.abs(p.x - x) < 14 && Math.abs(p.z - z) < 14 && en(p, 4.4))) return no('Por ahí pasa la vía')
         const G = this.gente.roads; if(G?.grid) for(let i = Math.floor((x - 9) / 4); i <= Math.floor((x + 9) / 4); i++) for(let j = Math.floor((z - 9) / 4); j <= Math.floor((z + 9) / 4); j++) for(const k of G.grid.get(i * 4096 + j) ?? []) if(en({ x: G.x[k], z: G.z[k] }, 0.7)) return no('Cortaría el camino')
@@ -172,13 +177,11 @@ export class Pueblos
     // a un pueblo abandonado se puede volver
     vuelve(id) { const s = this.sitio(id), p = this.de(id), de = this.mios.map(q => [q, this.de(q.id)]).filter(([q, o]) => q !== s && o.gente > 10).sort((a, b) => b[1].gente - a[1].gente)[0]; if(!de) return 'No hay vecinos que quieran ir'; if(!this.vida.pay(60)) return 'Hacen falta 60 $'; const c = Math.min(20, de[1].comida * 0.4); de[1].gente -= 4; de[1].comida -= c; this.recorta(...de); Object.assign(p, { gente: 4, comida: p.comida + c, animo: 55, hambre: 0, solo: 0, susto: 0, tareas: { ...(s.tierra.campo ? { campo: 1 } : s.tierra.pesca ? { pesca: 1 } : { ganado: 1 }), obra: 2 } }); this.apunta(s, 'Vuelve a haber humo en las chimeneas', true); this.viste(s); this.viste(de[0]); return `Cuatro vecinos salen hacia ${s.nombre}` }
     // comida y material entre pueblos: el valle guarda el almacén
-    manda(id, n) { const s = this.sitio(id), p = this.de(id), c = this.de('valle'); n = Math.min(n, Math.floor(c.comida)); if(s.hogar || n <= 0) return 'No hay comida que mandar'; if(!this.vida.pay(8)) return 'El arriero cobra 8 $'; c.comida -= n; this.d.viajes.push({ a: id, c: { comida: n }, h: this.camino(s) }); return `Salen ${n} raciones hacia ${s.nombre}: llegan en ${Math.ceil(this.camino(s))} h` }
-    camino(s) { return 1 + Math.hypot(s.x, s.z) / 3200 }
     trae() { const v = this.vida, p = this.de('valle'), s = this.sitio('valle'); let n = 0; for(const id of Object.keys(v.bolsa)) { const c = COSA[id]; if(!(c.come > 0) && !/trigo|maiz|pipas/.test(id)) continue; const q = v.bolsa[id], r = (c.come > 0 ? c.come / 18 : 1.5) * q; if(v.take(id, q)) n += r } p.comida = Math.min(this.despensa(s, p), p.comida + n); return n ? `${Math.round(n)} raciones a la despensa` : 'No llevas comida encima' }
     compra(n) { const p = this.de('valle'), s = this.sitio('valle'); if(p.comida >= this.despensa(s, p)) return 'La despensa está llena'; if(!this.vida.pay(n * 2)) return 'No te llega'; p.comida += n; return `${n} raciones compradas` }
     fiesta(id) { const p = this.de(id), c = 20 + p.gente * 2; if(this.d.fiesta > this.d.dia) return 'Aún están recogiendo la última'; if(p.comida < p.gente) return 'Sin comida no hay fiesta'; if(!this.vida.pay(c)) return `Cuesta ${c} $`; p.comida -= p.gente * 0.5; p.animo = Math.min(100, p.animo + 15); this.d.fiesta = this.d.dia + 3; this.apunta(this.sitio(id), 'Fiesta hasta las tantas'); return '¡Fiesta! Mañana nadie madruga' }
     apunta(s, t, avisa = false) { const p = this.de(s.id); if(p) { p.diario.unshift([this.d.dia, t]); p.diario.length = Math.min(p.diario.length, 14) } if(avisa) this.onPay?.(`${s.nombre}: ${t}`) }
-    recorta(s, p) { let sobra = this.ocupados(p) - p.gente; for(const k of ['guardia', 'arriero', 'comercio', 'obra', 'cantera', 'lena', 'hierro', 'carbon', 'oro', 'cobre', 'azufre', 'ganado', 'pesca', 'campo']) while(sobra > 0 && p.tareas[k]) { p.tareas[k]--; sobra--; if(!p.tareas[k]) delete p.tareas[k] } }
+    recorta(s, p) { let sobra = this.ocupados(p) - p.gente; for(const k of ['guardia', 'arriero', 'comercio', 'obra', 'telar', 'cantera', 'lena', 'hierro', 'carbon', 'oro', 'cobre', 'azufre', 'ganado', 'pesca', 'campo']) while(sobra > 0 && p.tareas[k]) { p.tareas[k]--; sobra--; if(!p.tareas[k]) delete p.tareas[k] } }
 
     // ── pasa el tiempo
     clockTo(hour)
@@ -193,12 +196,13 @@ export class Pueblos
             const p = this.de(s.id), o = this.dia(s, p), k = h / 24, C = p.cuenta; if(!p.gente) continue
             // si no hay para los sueldos, quien cobra no trabaja
             let sin = false; if(o.dinero < 0 && v.dinero < -o.dinero * k + 1) { sin = true; if(!p.sinpaga) { p.sinpaga = true; this.apunta(s, 'No hay dinero para los sueldos: se paran los trabajos', true) } } else p.sinpaga = false
-            const da = (m, n) => { C[m] = (C[m] ?? 0) + n }
-            if(sin) { v.dinero += Math.max(0, (o.dinero + o.sueldos)) * k } else { v.dinero = Math.max(0, v.dinero + o.dinero * k); for(const m of ['madera', 'piedra', 'hierro', 'carbon']) if(o[m]) da(m, o[m] * k); if(o.obra) this.trabaja(s, p, o.obra * k) }
+            const da = (m, n) => { C[m] = s.hogar ? (C[m] ?? 0) + n : Math.max(0, (C[m] ?? 0) + n) }
+            if(sin) { v.dinero += Math.max(0, (o.dinero + o.sueldos)) * k } else { v.dinero = Math.max(0, v.dinero + o.dinero * k); for(const m of ['madera', 'piedra', 'hierro', 'carbon', 'lana', 'tela']) if(o[m]) da(m, o[m] * k); if(o.obra) this.trabaja(s, p, o.obra * k) }
             p.comida = Math.min(this.despensa(s, p), p.comida + o.comida * k); if(p.comida < 0) { p.comida = 0; p.hambre += h } else p.hambre = Math.max(0, p.hambre - h * 2)
+            this.com.pasa(s, p, h)
             const quiere = clamp(this.porque(s, p).reduce((a, [, n]) => a + n, 0), 0, 100); p.animo += (quiere - p.animo) * Math.min(1, h / 20); p.susto = Math.max(0, (p.susto ?? 0) - h * 0.6)
             // lo que se saca va al almacén: en el valle, directo; de fuera, en carro
-            if(s.hogar) { for(const m of Object.keys(C)) { v.acopio[m] = (v.acopio[m] ?? 0) + C[m]; delete C[m] } }
+            if(s.hogar) { for(const m of Object.keys(C)) { v.acopio[m] = Math.max(0, (v.acopio[m] ?? 0) + C[m]); delete C[m] } }
         }
         for(const q of [...D.viajes]) if((q.h -= h) <= 0) { D.viajes.splice(D.viajes.indexOf(q), 1); this.llega(q) }
         D.h += h; while(D.h >= 24) { D.h -= 24; D.dia++; this.amanece() } this.vida.changed?.()
@@ -207,18 +211,22 @@ export class Pueblos
     trabaja(s, p, turnos)
     {
         for(const c of p.casas) { if(c.p >= 1) continue; const E = EDIFICIOS[c.t], q = Math.min(turnos / E.turnos, 1 - c.p), no = gastar(this.vida, E.material, q); if(no) { if(c.falta !== no) { c.falta = no; this.apunta(s, `La obra (${E.nombre.toLowerCase()}) se para: falta ${no}`, true) } return } c.falta = null; c.p = Math.min(1, c.p + q); this.ensena(s, c); if(c.p >= 1) this.acaba(s, p, c); return }
+        this.globos?.trabaja(s, turnos)
     }
     acaba(s, p, c) { c.p = 1; const E = EDIFICIOS[c.t]; this.apunta(s, `${E.nombre} ${E.plural ? 'terminadas' : E.m || /^(Pozo|Granero|Colmado|Cuartelillo)$/.test(E.nombre) ? 'terminado' : 'terminada'}`, true); this.ensena(s, c); this.obra.changed = (this.obra.changed ?? 0) + 1; this.guarda() }
-    llega(q) { const s = this.sitio(q.a), p = this.de(q.a), v = this.vida; for(const [m, n] of Object.entries(q.c)) if(m === 'comida') { if(p) p.comida = Math.min(this.despensa(s, p), p.comida + n) } else v.acopio[m] = (v.acopio[m] ?? 0) + n; const l = Object.entries(q.c).map(([m, n]) => `${Math.round(n)} de ${m === 'comida' ? 'comida' : COSA[m].nombre.toLowerCase()}`).join(', '); this.onPay?.(q.de ? `Llega el carro de ${q.de}: ${l}` : `Llega el carro a ${s.nombre}: ${l}`) }
+    llega(q)
+    {
+        const s = this.sitio(q.a), p = this.de(q.a), h = p ? s : this.sitio('valle'), o = p ?? this.de('valle'); let sobra = 0; if(q.riesgo && !this.sinSustos && Math.random() < q.riesgo) { for(const m in q.c) q.c[m] = Math.ceil(q.c[m] / 2); this.onPay?.(`Asaltan el carro${q.de ? ` de ${q.de}` : ''} por el camino: se llevan la mitad`) } for(const [m, n] of Object.entries(q.c)) { const r = this.com.suma(h, o, m, n); if(r > 0.5) sobra += this.com.vende(m, r) }
+        const l = Object.entries(q.c).map(([m, n]) => `${Math.round(n)} de ${nombreDe(m).toLowerCase()}`).join(', '); this.onPay?.(`Llega ${q.tren ? 'el tren' : 'el carro'}${q.de ? ` de ${q.de}` : ''} a ${h.nombre}: ${l}${sobra ? `. Lo que no cabía se ha vendido por ${Math.round(sobra)} $` : ''}`)
+    }
     amanece()
     {
+        this.com.amanece(); this.globos?.amanece()
         for(const s of this.mios)
         {
             const p = this.de(s.id); if(!p.gente) { p.solo = (p.solo ?? 0) + 1; for(const c of p.casas) if(c.p > 0.36 && chica(c)) { c.p = Math.max(0.35, c.p - 0.16); this.ensena(s, c, true) } continue } const sitio = this.caben(s, p) - p.gente
-            // el carro de la mañana: hasta 40 bultos, y 60 más por arriero
-            if(!s.hogar && p.manda) { let cabe = 40 + (p.tareas.arriero ?? 0) * TAREAS.arriero.n; const c = {}; for(const [m, n] of Object.entries(p.cuenta)) { const q = Math.min(Math.floor(n), cabe); if(q > 0) { c[m] = q; p.cuenta[m] -= q; cabe -= q } } if(Object.keys(c).length) this.d.viajes.push({ a: 'valle', de: s.nombre, c, h: this.camino(s) }) }
             // llega y se va gente
-            if(sitio > 0 && p.animo > 45 && p.comida > p.gente * 0.8) { const n = Math.min(sitio, 1 + Math.floor((p.animo - 45) / 14) + (Math.random() < 0.4 ? 1 : 0)); p.gente += n; this.apana(s, p); this.apunta(s, n === 1 ? 'Llega un vecino nuevo' : `Llegan ${n} vecinos nuevos`, true); this.viste(s) }
+            if(sitio > 0 && p.animo > 45 && p.comida > p.gente * 0.8) { const n = Math.min(sitio, 1 + Math.floor((p.animo - 45) / 14) + (Math.random() < 0.4 ? 1 : 0) + this.com.tira(p)); p.gente += n; this.apana(s, p); this.apunta(s, n === 1 ? 'Llega un vecino nuevo' : `Llegan ${n} vecinos nuevos`, true); this.viste(s) }
             else if(p.animo < 26 || p.hambre > 30) { const n = Math.min(p.gente, 1 + Math.floor(p.gente * 0.08)); p.gente -= n; this.recorta(s, p); this.apunta(s, n === 1 ? 'Un vecino hace las maletas' : `${n} vecinos se marchan: ${p.hambre > 30 ? 'no hay qué comer' : 'aquí no se vive bien'}`, true); this.viste(s); if(!p.gente) this.apunta(s, 'Se va el último. No queda nadie', true) }
             const n = this.nivel(p); if(n > (p.nivel ?? this.nivel({ gente: p.base }))) { this.apunta(s, `Ya es ${n === 3 || n === 0 || n === 1 ? 'un' : 'una'} ${NIVELES[n][1].toLowerCase()}`, true); this.sound?.gleam?.() } p.nivel = n
             if(!this.sinSustos && this.d.dia > (p.nace ?? 0) + 2) this.sucede(s, p)

@@ -212,7 +212,7 @@ export class Montura
     }
     pinta()
     {
-        const on = !!this.player.montura && this.modo !== 'doma' && !this.salvaje; if(this.hud.hidden === on) this.hud.hidden = !on; if(!on) return
+        const on = !!this.player.montura && !this.player.montura.globo && this.modo !== 'doma' && !this.salvaje; if(this.hud.hidden === on) this.hud.hidden = !on; if(!on) return
         const c = this.vida.caballo, key = this.nombre + lazo(c?.fe ?? 0); if(this.key !== key) { this.key = key; this.nombreHud.textContent = this.nombre; this.hud.querySelector('small').textContent = LAZO[lazo(c?.fe ?? 0)][1] } const v = Math.round(this.aire * 100); if(v !== this.last) { this.last = v; this.barra.style.width = v + '%'; this.hud.classList.toggle('mal', v < 20) }
     }
 

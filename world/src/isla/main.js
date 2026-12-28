@@ -47,7 +47,7 @@ async function main()
     await paso(0.03, 'Iniciando gráficos…')
     const renderer = new THREE.WebGPURenderer({ canvas, antialias: quality.id !== 'low', forceWebGL: params.has('webgl') }); await renderer.init(); fitTextures(renderer, quality.textures)
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatio)); renderer.setSize(innerWidth, innerHeight)
-    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.15, 12000); mirror.on = quality.effects; scene.fog = new THREE.Fog('#e8c9a6', 1500, 9000); installAir(scene)
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.15, 24000); mirror.on = quality.effects; scene.fog = new THREE.Fog('#e8c9a6', 2500, 16000); installAir(scene)
     const noises = new Noises(renderer), wind = new Wind(noises); installSnowCover(noises)
     const sunDirection = new THREE.Vector3(-0.72, 0.46, 0.38).normalize(), hemi = new THREE.HemisphereLight('#a9bff0', '#6a6438', 0.45), sun = new THREE.DirectionalLight('#ffc789', 3.6), fill = new THREE.DirectionalLight('#b9c9ff', 0.8), front = new THREE.DirectionalLight('#ffe3c2', 0.55)
     sun.castShadow = quality.shadows; sun.shadow.mapSize.set(quality.shadowMap, quality.shadowMap); sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.045; const sc = sun.shadow.camera; sc.near = 1; sc.far = 260; sc.left = sc.bottom = -34; sc.right = sc.top = 34
@@ -75,7 +75,7 @@ async function main()
 
     // ir a un sitio: monta de una vez lo que hay alrededor
     const ir = (x, z, giro = Math.PI) => { player.teleport(x, z, giro, sample(x, z)); rig.yaw = giro + Math.PI; rig.snap = true; relieve.last = null; pradera.centro = null; pradera.obra = null; pradera.update(player.position); bosque.siembra(player.position, true); bosque.at = null }
-    const nav = document.getElementById('sitios'), sitios = [['Refugio', 0, 30], ...MAPA.sitios.filter(q => q.k < 3 || q.k === 5).map(q => [q.name, q.x, q.z]), ['Sierra Blanca', 420, -5700], ['El Volcán', 2790, -6120]]
+    const nav = document.getElementById('sitios'), sitios = [['Refugio', 0, 30], ...MAPA.sitios.filter(q => q.k < 3 || q.k === 5).map(q => [q.name, q.x, q.z]), ['Sierra Blanca', 620, -11300], ['El Volcán', 5300, -12500]]
     for(const [n, x, z] of sitios) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { ir(x, z); b.blur(); canvas.focus?.() }; nav.append(b) }
     const lista = document.createElement('select'); for(const q of Object.values(PRESETS)) lista.add(new Option('Calidad: ' + q.label, q.id, false, q.id === quality.id)); lista.onchange = () => { const u = new URL(location.href), p = player.position; u.searchParams.set('q', lista.value); u.searchParams.set('x', Math.round(p.x)); u.searchParams.set('z', Math.round(p.z)); u.searchParams.set('h', daylight.hour.toFixed(1)); location.href = u }; nav.prepend(lista)
     const hud = document.getElementById('hud')

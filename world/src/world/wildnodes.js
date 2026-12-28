@@ -9,7 +9,7 @@ import { day } from './daylight.js'
 // en la isla enorme, los biomas se leen de su mapa
 export const mapaBiomas = NUEVA ? new THREE.DataTexture(new Uint8Array(BIO.w * BIO.h * 4), BIO.w, BIO.h, THREE.RGBAFormat) : null
 if(mapaBiomas) { mapaBiomas.minFilter = mapaBiomas.magFilter = THREE.LinearFilter; mapaBiomas.needsUpdate = true }
-const pinta = (p) => texture(mapaBiomas, p.sub(vec2(GRID.x0, GRID.z0)).div(8).add(0.5).div(vec2(BIO.w, BIO.h))).level(0), alza = (v) => v.mul(2).sub(1).max(0), baja = (v) => v.mul(-2).add(1).max(0)
+const pinta = (p) => texture(mapaBiomas, p.sub(vec2(GRID.x0, GRID.z0)).div(BIO.cell).add(0.5).div(vec2(BIO.w, BIO.h))).level(0), alza = (v) => v.mul(2).sub(1).max(0), baja = (v) => v.mul(-2).add(1).max(0)
 const wave = (x, k, o = 0) => sin(x.mul(k).add(o))
 const ocasoNode = (p) => smoothstep(-1870, -1935, p.x)
 const coloradaNode = (p) => smoothstep(-1945, -2030, p.x.add(wave(p.y, 0.021).mul(20))).mul(smoothstep(-1470, -1390, p.y.add(wave(p.x, 0.017).mul(18))))
@@ -22,12 +22,12 @@ export const coldNode = (p) =>
     const d = vec2(p.x.sub(150).mul(0.86), p.y.add(1960)).length().add(sin(p.x.mul(0.011).add(p.y.mul(0.006))).mul(44)).add(sin(p.y.mul(0.019).sub(p.x.mul(0.008))).mul(26)).add(sin(p.x.mul(0.047).add(p.y.mul(0.039))).mul(9))
     return mix(old, smoothstep(640, 470, d), smoothstep(-1230, -1330, p.y))
 }
-export const ashNode = (p) => smoothstep(285, 175, p.sub(vec2(VOLCANO.x, VOLCANO.z)).length().add(sin(p.x.mul(0.027).add(p.y.mul(0.019))).mul(22)))
+export const ashNode = (p) => smoothstep(285, 175, p.sub(vec2(VOLCANO.x, VOLCANO.z)).length().mul(NUEVA ? 0.5 : 1).add(sin(p.x.mul(0.027).add(p.y.mul(0.019))).mul(22)))
 export const autumnNode = (p) => NUEVA ? alza(pinta(p).b) : max(ambarNode(p), smoothstep(-236, -300, p.x).mul(smoothstep(-860, -780, p.x)).mul(smoothstep(-448, -500, p.y.add(wave(p.x, 0.03).mul(16)))).mul(smoothstep(-1330, -1230, p.y)).mul(coldNode(p).oneMinus()))
 export const marshNode = (p) => NUEVA ? baja(pinta(p).b) : ocasoNode(p).oneMinus().mul(smoothstep(-860, -930, p.x.add(wave(p.y, 0.017).mul(24))).mul(smoothstep(-1010, -870, p.y.add(wave(p.x, 0.013).mul(46)).add(wave(p.x, 0.037).mul(18)))).mul(smoothstep(-290, -360, p.y.add(wave(p.x, 0.014).mul(20)))))
 export const redwoodNode = (p) => NUEVA ? alza(pinta(p).a) : ocasoNode(p).oneMinus().mul(smoothstep(-420, -520, p.x)).mul(smoothstep(-1420, -1500, p.y))
 export const goldenNode = (p) => NUEVA ? baja(pinta(p).a) : smoothstep(584, 640, p.x).mul(smoothstep(-540, -470, p.y))
-export const snowlineNode = (p) => NUEVA ? float(235).sub(coldNode(p).mul(265)) : float(96).sub(coldNode(p).mul(128))
+export const snowlineNode = (p) => NUEVA ? float(345).sub(coldNode(p).mul(375)) : float(96).sub(coldNode(p).mul(128))
 // nieves perpetuas a una altura: 0 por debajo de la línea, 1 siete metros más arriba
 export const eternalNode = (p, y) => { const line = snowlineNode(p); return smoothstep(line, line.add(7), y) }
 

@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu'
 import { float, int, ivec2, select, smoothstep, texture, textureLoad, vec2, max, min, length, fract, floor, clamp } from 'three/tsl'
 import { uniform, refreshAll } from '../engine/Still.js'
-import { GRID, height } from '../world/wild.js'
+import { GRID, FINO, alto } from '../world/wild.js'
 import { hierba, seco, senda } from './Relieve.js'
 
 // Lo que la hierba necesita saber del suelo, en una ventana de 768 m que sigue al jugador. Se rellena por filas, sin tirones, y se
 // cambia de golpe cuando está entera.
-const M = 384, { x0, z0, cell, w, h } = GRID, REACH = 8
+const M = 384, { x0, z0 } = GRID, { cell, w, h } = FINO, REACH = 8
 export class Pradera
 {
     constructor()
@@ -21,7 +21,7 @@ export class Pradera
         const { i0, j0 } = this.obra, [A, L, C] = this.nuevo, half = THREE.DataUtils.toHalfFloat
         for(let i = 0; i < M; i++)
         {
-            const a = Math.min(w - 1, Math.max(0, i0 + i)), b = Math.min(h - 1, Math.max(0, j0 + j)), x = x0 + a * cell, z = z0 + b * cell, k = j * M + i, s = senda(x, z); A[k] = height[b * w + a]
+            const a = Math.min(w - 1, Math.max(0, i0 + i)), b = Math.min(h - 1, Math.max(0, j0 + j)), x = x0 + a * cell, z = z0 + b * cell, k = j * M + i, s = senda(x, z); A[k] = alto(a, b)
             L[k * 4] = hierba(a, b) * 255; L[k * 4 + 1] = Math.min(1, Math.max(0, (s[2] - 2) / REACH)) * 255; L[k * 4 + 2] = seco(x, z) * 255; C[k * 4] = half(s[0]); C[k * 4 + 1] = half(s[1]); C[k * 4 + 2] = half(s[2]); C[k * 4 + 3] = half(1.5)
         }
     }

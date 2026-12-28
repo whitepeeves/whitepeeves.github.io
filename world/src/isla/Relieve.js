@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu'
-import { GRID, MAPA, height, trail, rail, shore, sample, aridity, coldness, marsh, redwood, ashes, golden, autumn, eternal, nivel, PADS } from '../world/wild.js'
+import { GRID, FINO, alto, MAPA, trail, rail, shore, sample, aridity, coldness, marsh, redwood, ashes, golden, autumn, eternal, nivel, PADS } from '../world/wild.js'
 
 // El terreno de la isla enorme: un árbol de cuadros de 32 celdas, de 2 m junto a la cámara y el doble en cada nivel. Un cuadro se
 // parte cuando se está cerca, y no desaparece hasta que sus cuatro hijos están hechos: nunca hay huecos ni saltos.
-const { x0, z0, cell, w, h } = GRID, N = 32, TOP = 6, WAY = 8
-const at = (i, j) => height[Math.min(h - 1, Math.max(0, j)) * w + Math.min(w - 1, Math.max(0, i))], unit = (v) => Math.min(1, Math.max(0, v))
+const { x0, z0 } = GRID, { cell, w, h } = FINO, GW = GRID.w, N = 32, TOP = 7, WAY = 8, tosco = (i, j) => (j >> 1) * GW + (i >> 1) // de punto fino a punto del mapa
+const at = alto, unit = (v) => Math.min(1, Math.max(0, v))
 
 // ── sendas: los tramos que pasan por cada cuadro de 64 m
 const tramos = new Map()
@@ -21,9 +21,9 @@ export function senda(x, z)
 export function hierba(i, j)
 {
     if(i < 1 || j < 1 || i >= w - 1 || j >= h - 1) return 0
-    const k = j * w + i, y = height[k], x = x0 + i * cell, z = z0 + j * cell; if(y < -0.05) return 0
-    const s = Math.hypot(height[k + 1] - height[k - 1], height[k + w] - height[k - w]) / (2 * cell); if(s > 0.95) return 0
-    let g = unit((rail[k] / 8 - 2.2) / 1.2) * unit((0.95 - s) / 0.3) * unit((170 - y) / 40) * unit((shore(x, z) - 14) / 8); if(!g) return 0
+    const k = tosco(i, j), y = at(i, j), x = x0 + i * cell, z = z0 + j * cell; if(y < -0.05) return 0
+    const s = Math.hypot(at(i + 1, j) - at(i - 1, j), at(i, j + 1) - at(i, j - 1)) / (2 * cell); if(s > 0.95) return 0
+    let g = unit((rail[k] / 8 - 2.2) / 1.2) * unit((0.95 - s) / 0.3) * unit((250 - y) / 50) * unit((shore(x, z) - 14) / 8); if(!g) return 0
     g *= (1 - ashes(x, z) * 0.93) * (1 - coldness(x, z) * 0.82) * (1 - aridity(x, z) * 0.97) * (1 - eternal(x, z, y + 4) * 0.95) * (1 - redwood(x, z) * 0.5 - marsh(x, z) * 0.12)
     const l = nivel(x, z); if(l !== null && y < l + 0.12) return 0
     for(const q of PADS) if(q.k < 3 && Math.abs(x - q.x) < q.r && Math.abs(z - q.z) < q.r) g *= unit((Math.hypot(x - q.x, z - q.z) - q.r * 0.3) / (q.r * 0.6))
@@ -49,8 +49,8 @@ export class Relieve
         {
             const a = Math.min(w - 1, i), b = Math.min(h - 1, j), x = x0 + a * cell, z = z0 + b * cell, y = at(a, b), nx = (at(a - e, b) - at(a + e, b)) / (2 * e * cell), nz = (at(a, b - e) - at(a, b + e)) / (2 * e * cell), l = Math.hypot(nx, 1, nz), o = v * 3, q = v * 4; if(y > top) top = y
             pos[o] = x; pos[o + 1] = y - drop; pos[o + 2] = z; nor[o] = nx / l; nor[o + 1] = 1 / l; nor[o + 2] = nz / l
-            if(k < 5) { const s = senda(x, z); way[q] = s[0]; way[q + 1] = s[1]; way[q + 2] = Math.max(0, s[2] - cell * k * 0.72) } else { way[q] = way[q + 2] = WAY; land[q] = trail[b * w + a] / 255 * 0.8 }
-            way[q + 3] = 1.5; const cut = Math.hypot(at(a + 1, b) - at(a - 1, b), at(a, b + 1) - at(a, b - 1)) / (4 * cell) * 2; scarp[v] = unit((cut - 0.6) * 1.25)
+            if(k < 5) { const s = senda(x, z); way[q] = s[0]; way[q + 1] = s[1]; way[q + 2] = Math.max(0, s[2] - cell * k * 0.72) } else { way[q] = way[q + 2] = WAY; land[q] = trail[tosco(a, b)] / 255 * 0.8 }
+            way[q + 3] = 1.6; const cut = Math.hypot(at(a + 1, b) - at(a - 1, b), at(a, b + 1) - at(a, b - 1)) / (4 * cell) * 2; scarp[v] = unit((cut - 0.6) * 1.25)
             land[q + 1] = Math.max(-1, Math.min(1, ((ring(a, b, 2) - y) / 2 * 0.55 + (ring(a, b, 6) - y) / 6 * 0.45) * -0.9)); land[q + 3] = hierba(a, b)
             land[q + 2] = y > 3.4 ? 0 : unit((26 - shore(x, z)) / 12) * unit((3.4 - y) / 1.6); v++
         }

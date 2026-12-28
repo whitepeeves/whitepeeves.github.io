@@ -9,12 +9,12 @@ import { NUEVA, BIO, GRID, CORE, TODAS, ambar, CANYON, canyonX, GORGE, gorgeX, a
 export { NUEVA, GRID, CORE, BRIDGES, ambar, marsh, redwood, river, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
 
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
-const { x0, z0, cell, w, h } = GRID, N = w * h, W = (w - 1) / 2 + 1, H = (h - 1) / 2 + 1
+const { x0, z0, cell, w, h } = GRID, C2 = cell * 2, C4 = cell * 4, N = w * h, W = (w - 1) / 2 + 1, H = (h - 1) / 2 + 1
 export const height = new Float32Array(N), trail = NUEVA ? new Uint8Array(N) : new Float32Array(N), rail = NUEVA ? new Uint8Array(N) : new Float32Array(N), coast = new Float32Array(W * H)
 // en la isla enorme van en bytes: la senda de 0 a 255, la vía en octavos de metro; y el agua dulce, su nivel cada 4 m
 const SENDA = NUEVA ? 255 : 1, VIA = NUEVA ? 8 : 1
 export const agua = NUEVA ? new Uint16Array(W * H) : null, MAPA = { rios: [], lagos: [], sitios: [], vias: [], caminos: [] }
-export const nivel = (x, z) => { const i = Math.round((x - x0) / 4), j = Math.round((z - z0) / 4), v = i < 0 || j < 0 || i >= W || j >= H ? 0 : agua[j * W + i]; return v ? v / 40 - 2 : null }
+export const nivel = (x, z) => { const i = Math.round((x - x0) / C2), j = Math.round((z - z0) / C2), v = i < 0 || j < 0 || i >= W || j >= H ? 0 : agua[j * W + i]; return v ? v / 40 - 2 : null }
 export const OLD_TRAILS = [], NEW_TRAILS = [] // las de la isla de siempre y las de las tierras nuevas
 export const TRAILS = [], PONDS = [], PADS = [], SUMMITS = []
 export const pad = (name) => PADS.find(p => p.name === name)
@@ -51,16 +51,39 @@ function despliega(head, data, at)
     for(let j = 0, k = 0; j < h; j++) { for(let i = 0; i < w; i++, k++) { const z = hi[k] << 8 | lo[k], d = z & 1 ? ~(z >> 1) : z >> 1; row[i] = (i ? row[i - 1] - prev[i - 1] : 0) + prev[i] + d; height[k] = row[i] / head.paso - 24 } [prev, row] = [row, prev] }
     for(let k = 0; k < W * H; k++) { const v = s8[k], a = Math.abs(v); coast[k] = Math.sign(v) * (a < 64 ? a / 4 : 16 + (a - 64) / 0.5676); agua[k] = ah[k] << 8 | al[k] }
     TRAILS.push(...head.caminos.map(points => ({ points, r: 1.5 }))); PADS.push(...head.sitios.map(q => ({ ...q, r: q.r * 0.55 })))
-    const M = 14; gaps.fill(999); for(const t of TRAILS) t.points.forEach((p, n) => { if(n & 1) return; const ci = Math.floor((p[0] - x0) / 8), cj = Math.floor((p[1] - z0) / 8); for(let b = -M; b <= M; b++) for(let a = -M; a <= M; a++) { const i = ci + a, j = cj + b; if(i < 0 || j < 0 || i >= gapW || j >= gapH) continue; const d = Math.hypot(a, b) * 8, k = j * gapW + i; if(d < gaps[k]) gaps[k] = d } })
+const M = Math.ceil(112 / C4); gaps.fill(999); for(const t of TRAILS) t.points.forEach((p, n) => { if(n % 2) return; const ci = Math.floor((p[0] - x0) / C4), cj = Math.floor((p[1] - z0) / C4); for(let b = -M; b <= M; b++) for(let a = -M; a <= M; a++) { const i = ci + a, j = cj + b; if(i < 0 || j < 0 || i >= gapW || j >= gapH) continue; const d = Math.hypot(a, b) * C4, k = j * gapW + i; if(d < gaps[k]) gaps[k] = d } })
 }
 
 // línea de nieves perpetuas: a ras de mar en el norte, alta en las sierras (gemela de snowlineNode)
-export const snowline = (x, z) => NUEVA ? 235 - 265 * coldness(x, z) : 96 - 128 * coldness(x, z)
+export const snowline = (x, z) => NUEVA ? 345 - 375 * coldness(x, z) : 96 - 128 * coldness(x, z)
 export const eternal = (x, z, y) => { const l = snowline(x, z); return step(l, l + 7, y) * (1 - aridity(x, z)) * (1 - ashes(x, z)) }
 
+// ── Isla enorme: el mapa guarda un punto cada 4 m y el juego pone el de en medio. Es la curva que pasa por sus vecinos más un grano
+// de terrones y piedras, más fuerte cuanto más cuesta; siempre el mismo, así que lo ven igual la malla, el jugador y la hierba.
+export const FINO = { cell: 2, w: (w - 1) * 2 + 1, h: (h - 1) * 2 + 1 }
+const GR = 512, grano = NUEVA ? new Float32Array(GR * GR) : null
+if(grano) { let q = 9; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647 - 0.5; for(const [s, a] of [[1, 0.45], [2, 0.8], [4, 1.1], [8, 1.2]]) { const n = GR / s, L = Float32Array.from({ length: n * n }, rnd); for(let j = 0; j < GR; j++) for(let i = 0; i < GR; i++) { const u = i / s, v = j / s, I = Math.floor(u), J = Math.floor(v), x = u - I, y = v - J, X = x * x * (3 - 2 * x), Y = y * y * (3 - 2 * y), at = (a, b) => L[((J + b) % n) * n + (I + a) % n]; grano[j * GR + i] += a * ((at(0, 0) * (1 - X) + at(1, 0) * X) * (1 - Y) + (at(0, 1) * (1 - X) + at(1, 1) * X) * Y) } } }
+const G = (i, j) => height[(j < 0 ? 0 : j >= h ? h - 1 : j) * w + (i < 0 ? 0 : i >= w ? w - 1 : i)]
+export function alto(i, j)
+{
+    if(i < 0) i = 0; if(j < 0) j = 0; if(i >= FINO.w) i = FINO.w - 1; if(j >= FINO.h) j = FINO.h - 1
+    const a = i >> 1, b = j >> 1, u = i & 1, v = j & 1, k = b * w + a; let y
+    if(!u && !v) y = height[k]
+    else if(!v) y = (9 * (G(a, b) + G(a + 1, b)) - G(a - 1, b) - G(a + 2, b)) / 16
+    else if(!u) y = (9 * (G(a, b) + G(a, b + 1)) - G(a, b - 1) - G(a, b + 2)) / 16
+    else y = (G(a, b) + G(a + 1, b) + G(a, b + 1) + G(a + 1, b + 1)) * 0.3125 - (G(a - 1, b - 1) + G(a + 2, b - 1) + G(a - 1, b + 2) + G(a + 2, b + 2)) * 0.0625
+    if(y < 0.6 || trail[k] > 10) return y
+    const x = a < w - 1 ? height[k + 1] - height[k] : 0, z = b < h - 1 ? height[k + w] - height[k] : 0, s = Math.min(1.4, Math.sqrt(x * x + z * z) / cell)
+    return y + grano[(j & 511) * GR + (i & 511)] * Math.min(1, (y - 0.6) / 3) * (0.05 + s * s * 1.5)
+}
 // altura en un punto, por el mismo triángulo que se dibuja
 export function sample(x, z)
 {
+    if(NUEVA)
+    {
+        const u = (x - x0) / 2, v = (z - z0) / 2, i = Math.floor(u), j = Math.floor(v); if(i < 0 || j < 0 || i >= FINO.w - 1 || j >= FINO.h - 1) return -19
+        const a = u - i, b = v - j, p = alto(i + 1, j), q = alto(i, j + 1); if(a + b < 1) { const o = alto(i, j); return o + (p - o) * a + (q - o) * b } const o = alto(i + 1, j + 1); return o + (q - o) * (1 - a) + (p - o) * (1 - b)
+    }
     const u = (x - x0) / cell, v = (z - z0) / cell, i = Math.floor(u), j = Math.floor(v)
     if(i < 0 || j < 0 || i >= w - 1 || j >= h - 1) return -19
     const a = u - i, b = v - j, k = j * w + i, p = height[k + 1], q = height[k + w]
@@ -71,7 +94,7 @@ export const fresh = (x, z) => { if(NUEVA) return true; const i = Math.round((x 
 export const mountainHeight = sample
 export const near = (field, x, z) => { const i = Math.round((x - x0) / cell), j = Math.round((z - z0) / cell); return i < 0 || j < 0 || i >= w || j >= h ? 0 : field[j * w + i] }
 // metros hasta la orilla: positivo tierra adentro
-export function shore(x, z) { const u = Math.min(W - 1.001, Math.max(0, (x - x0) / 4)), v = Math.min(H - 1.001, Math.max(0, (z - z0) / 4)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * W + i; return (coast[k] * (1 - a) + coast[k + 1] * a) * (1 - b) + (coast[k + W] * (1 - a) + coast[k + W + 1] * a) * b }
+export function shore(x, z) { const u = Math.min(W - 1.001, Math.max(0, (x - x0) / C2)), v = Math.min(H - 1.001, Math.max(0, (z - z0) / C2)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * W + i; return (coast[k] * (1 - a) + coast[k + 1] * a) * (1 - b) + (coast[k + W] * (1 - a) + coast[k + W + 1] * a) * b }
 
 // dentro de un túnel (y por debajo de la bóveda)
 export const BORE = { half: 2.75, spring: 3.3 }
@@ -131,5 +154,5 @@ export const clear = (x, z, r = 2.6) =>
 }
 // metros hasta la senda más próxima (rejilla de 8 m, hasta 110)
 const gapW = Math.ceil(w / 4), gapH = Math.ceil(h / 4), gaps = new Float32Array(gapW * gapH)
-export const trailGap = (x, z) => { const i = Math.floor((x - x0) / 8), j = Math.floor((z - z0) / 8); return i < 0 || j < 0 || i >= gapW || j >= gapH ? 999 : gaps[j * gapW + i] }
+export const trailGap = (x, z) => { const i = Math.floor((x - x0) / C4), j = Math.floor((z - z0) / C4); return i < 0 || j < 0 || i >= gapW || j >= gapH ? 999 : gaps[j * gapW + i] }
 export const slope = (x, z, e = 1.5) => Math.hypot(sample(x + e, z) - sample(x - e, z), sample(x, z + e) - sample(x, z - e)) / (2 * e)

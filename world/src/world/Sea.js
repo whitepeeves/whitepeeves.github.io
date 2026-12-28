@@ -18,7 +18,7 @@ import { batch } from './batch.js'
 // Vale para cualquier costa: islas, canales y ríos. Cada cuadro se abre en abanico para casar con vecinos más finos.
 function seaSheets()
 {
-    const grande = GRID.w > 4000, S0 = grande ? 32768 : 16384, X = grande ? GRID.x0 - 11264 : -3908 - 4096, Z = grande ? GRID.z0 - 11264 : GRID.z0 - 6144, leaves = new Map(), key = (l, i, j) => l * 2 ** 28 + i * 2 ** 14 + j
+    const grande = GRID.w > 4000, S0 = grande ? 65536 : 16384, X = grande ? GRID.x0 - 22528 : -3908 - 4096, Z = grande ? GRID.z0 - 22528 : GRID.z0 - 6144, leaves = new Map(), key = (l, i, j) => l * 2 ** 28 + i * 2 ** 14 + j
     const out = (x, z) => { const a = Math.max(0, GRID.x0 - x, x - GRID.x0 - (GRID.w - 1) * GRID.cell), b = Math.max(0, GRID.z0 - z, z - GRID.z0 - (GRID.h - 1) * GRID.cell); return Math.hypot(a, b) }
     // metros tierra adentro (positivo) o mar adentro (negativo)
     const inland = (x, z) => { const far = out(x, z); if(z > 60 && x > -330 && x < 640 && far === 0) { const d = coastZ(x) - z; if(Math.abs(d) < 40) return d } return distance(x, z) - far }
@@ -26,7 +26,7 @@ function seaSheets()
     const visit = (l, i, j) =>
     {
         const s = S0 / 2 ** l, x = X + i * s, z = Z + j * s, [lo, hi] = range(x, z, s); if(s <= 256 && lo > s * 0.3 + 2) return
-        const beach = z > 100 && z < 230 && x > -160 && x < 560, d = -hi, want = d < 26 ? (beach ? 2 : 4) : d < 60 ? 8 : d < 118 ? 16 : Math.max(32, d * 0.3)
+        const beach = z > 100 && z < 230 && x > -160 && x < 560, d = -hi, want = d < 26 ? (beach ? 2 : grande ? 8 : 4) : d < 60 ? 8 : d < 118 ? 16 : Math.max(32, d * 0.3)
         if(s > want && s > (beach ? 2 : 4)) { for(let a = 0; a < 2; a++) for(let b = 0; b < 2; b++) visit(l + 1, i * 2 + a, j * 2 + b); return }
         if(lo < 1.8) leaves.set(key(l, i, j), [l, i, j])
     }

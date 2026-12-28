@@ -1,5 +1,5 @@
 # Plano de la isla enorme: costa, sierras, biomas, lagos y vías. Escribe isla.npz, vias.json y plano.jpg en la carpeta de trabajo.
-# Coordenadas en km sobre el plano; en el juego, x = km·1000 − 5780 y z = km·1000 − 8091.
+# Coordenadas en km sobre el plano; en el juego, x = km·1000·ESC − OX y z = km·1000·ESC − OZ (escala.py).
 import numpy as np,cv2,ctypes,math,json,sys
 from scipy.ndimage import distance_transform_edt as edt,gaussian_filter as G
 from skimage.graph import MCP_Geometric
@@ -24,10 +24,11 @@ def dist(P,cl=0):
 costa=[(1.0,1.2),(1.7,1.0),(2.5,.7),(2.9,1.05),(3.6,.95),(4.3,.6),(4.8,.95),(5.5,.75),(6.3,.45),(6.9,.8),(7.6,.7),(8.2,1.0),(8.9,.8),(9.5,1.1),(9.4,1.8),(9.75,2.5),(9.6,3.2),(9.85,3.9),(9.45,4.5),(9.6,5.2),(9.9,5.9),(9.6,6.5),(9.75,7.3),(9.55,8.1),(9.75,8.7),(9.1,9.25),(8.3,9.1),(7.6,9.4),(7.1,9.0),(6.9,8.45),(6.4,8.15),(5.8,8.2),(5.5,8.75),(5.0,9.2),(4.3,9.1),(3.6,9.45),(2.9,9.2),(2.2,9.4),(1.5,9.1),(.85,9.2),(.75,8.4),(1.0,7.7),(.65,7.0),(.85,6.3),(.6,5.6),(1.0,5.1),(.85,4.4),(.5,3.7),(.8,3.0),(.65,2.3),(.95,1.7)]
 m=np.zeros((h,w),np.uint8);cv2.fillPoly(m,[px(spl(costa,1))],1)
 D=(edt(m)-edt(1-m))*c/1000+fbm(1.3,8,.6)*.15
-gx_,gz_=XX*1000-5780,YY*1000-8091
-rs_=rng;rng=np.random.default_rng(77);nk_=fbm(.5,5)*70;rng=rs_;kv=np.clip((gx_+590+nk_)/260,0,1)*np.clip((1080+nk_-gx_)/260,0,1);kv=kv*kv*(3-2*kv)*np.clip((gz_+500)/200,0,1);cz_=np.where(gx_<660,154.,112.);D=D*(1-kv)+(cz_-gz_)/1000*kv
+from escala import ESC,OX,OZ
+gx_,gz_=XX*1000*ESC-OX,YY*1000*ESC-OZ
+rs_=rng;rng=np.random.default_rng(77);nk_=fbm(.5,5)*70;rng=rs_;kv=np.clip((gx_+590+nk_)/260,0,1)*np.clip((1080+nk_-gx_)/260,0,1);kv=kv*kv*(3-2*kv)*np.clip((gz_+500)/200,0,1);cz_=np.where(gx_<660,154.,112.);D=D*(1-kv)+(cz_-gz_)/1000/ESC*kv
 land=D>0;_,lab,st,_=cv2.connectedComponentsWithStats(land.astype(np.uint8));big=lab==1+np.argmax(st[1:,4])
-isl=[(10.15,8.2,.1),(.3,3.0,.09),(5.1,.42,.09),(6.3,8.85,.14),(.4,7.9,.1)]
+isl=[(10.15,8.2,.1),(.3,3.0,.09),(5.1,.42,.09),(6.5,9.25,.1),(.4,7.9,.1)]
 land=big.copy()
 for x,y,r in isl: land|=(kv<.01)&(np.hypot(XX-x,YY-y)+fbm(.3,4)*.03<r)&(~big)
 warp=fbm(.7,5)*.13,fbm(.7,5)*.13
@@ -45,7 +46,7 @@ W={k:v**2.2 for k,v in W.items()};T=sum(W.values());W={k:v/T for k,v in W.items(
 W['otono']+=W['costaO']*.0
 flat=W['pradera']*.8+W['cienaga']*.95+W['desierto']*.45+W['valle']*.5
 U*=1-.75*np.clip(flat,0,1)*(U<.25)
-qv=np.maximum(np.hypot(np.maximum(np.abs(gx_-230)-430,0),np.maximum(np.abs(gz_+30)-190,0))-60,0);U+=.35*np.exp(-(qv/90)**2)
+qv=np.maximum(np.hypot(np.maximum(np.abs(gx_-230)-430,0),np.maximum(np.abs(gz_+30)-190,0))-60,0);U+=1.1*np.exp(-(qv/230)**2)
 U+=.16*W['rojo'];Er=np.full((h,w),1.0)-.55*W['rojo'];rnd=rng.random((h,w));H=(rnd*4+np.clip(D,0,1)*30).astype(np.float64)
 A=np.zeros((h,w));rec=np.zeros((h,w),np.int32)
 L=ctypes.CDLL('/tmp/s/gi/er.so');p=lambda a:a.ctypes.data_as(ctypes.c_void_p)

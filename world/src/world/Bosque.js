@@ -63,14 +63,14 @@ export class Bosque
         const S = 7.1111111, n = 36, items = [], celdas = new Set(), sizes = this.vegetation.treeSizes, tiles = { oak: 0, birch: 1, cherry: 2, pine: 3 }
         for(let b = 0; b < n; b++) for(let a = 0; a < n; a++)
         {
-            const i = I * n + a, j = J * n + b, rand = mulberry32(seed(i, j)), x = (i + 0.5) * S + (rand() - 0.5) * 5.6, z = (j + 0.5) * S + (rand() - 0.5) * 5.6, y = sample(x, z); if(y < 0.6 || y > 230 || shore(x, z) < 14) continue
+            const i = I * n + a, j = J * n + b, rand = mulberry32(seed(i, j)), x = (i + 0.5) * S + (rand() - 0.5) * 5.6, z = (j + 0.5) * S + (rand() - 0.5) * 5.6, y = sample(x, z); if(y < 0.6 || y > 330 || shore(x, z) < 14) continue
             const dry = aridity(x, z); if(dry > 0.25) continue
-            const cold = coldness(x, z), line = 165 - cold * 45, wood = fbm(groves, x * 0.011, z * 0.011, 3), steep = slope(x, z, 3); if(steep > 1.15 || y > line - 40 + wood * 90) continue
-            const giant = redwood(x, z) > 0.5 && y < 95, wet = marsh(x, z), open = plains(x, z), rust = ambar(x, z) > 0.5, ash = ashes(x, z)
+            const cold = coldness(x, z), line = 250 - cold * 60, wood = fbm(groves, x * 0.011, z * 0.011, 3), steep = slope(x, z, 3); if(steep > 1.15 || y > line - 40 + wood * 90) continue
+            const giant = redwood(x, z) > 0.5 && y < 150, wet = marsh(x, z), open = plains(x, z), rust = ambar(x, z) > 0.5, ash = ashes(x, z)
             let p = open ? step(0.62, 0.74, wood) * 0.55 + 0.006 : wet > 0.5 ? step(0.42, 0.6, wood) * 0.66 + 0.03 : rust ? step(0.36, 0.52, wood) * 0.8 + 0.05 : step(0.45, 0.58, wood) * 0.8 + (y > 30 || steep > 0.3 ? 0.2 : 0.012)
             const big = giant && (i & 1) === 0 && (j & 1) === 0; if(giant) p = big ? 0.3 + step(0.34, 0.5, wood) * 0.62 : 0.07
             if(cold > 0.4 && !big) p *= 0.75; p *= 1 - ash * 0.95; if(rand() > p || !clear(x, z, big ? 5 : 2.4)) continue
-            const roll = rand(), up = Math.min(0.5, y / 130), kind = big || (cold > 0.4 && roll < 0.96) ? 'pine' : giant ? (roll < 0.6 ? 'birch' : 'oak') : wet > 0.5 ? (roll < 0.62 ? 'birch' : 'oak') : open ? (roll < 0.85 ? 'oak' : 'birch') : rust ? (roll < 0.1 + up ? 'pine' : roll < 0.62 ? 'birch' : 'oak') : roll < 0.45 + up ? 'pine' : roll < 0.8 ? 'birch' : 'oak'
+            const roll = rand(), up = Math.min(0.5, y / 200), kind = big || (cold > 0.4 && roll < 0.96) ? 'pine' : giant ? (roll < 0.6 ? 'birch' : 'oak') : wet > 0.5 ? (roll < 0.62 ? 'birch' : 'oak') : open ? (roll < 0.85 ? 'oak' : 'birch') : rust ? (roll < 0.1 + up ? 'pine' : roll < 0.62 ? 'birch' : 'oak') : roll < 0.45 + up ? 'pine' : roll < 0.8 ? 'birch' : 'oak'
             const scale = big ? 2.1 + rand() * 1.15 : 0.7 + rand() * (wet > 0.5 ? 0.45 : 0.62), it = { x, z, y: y - (big ? 0.7 : 0.25) - steep * 0.35, kind, scale, rand: rand(), big, size: sizes[kind] * scale, tile: tiles[kind], tint: rust && kind !== 'pine' ? leafFall(rand()) : big ? [1.02, 0.98, 0.9] : wet > 0.5 ? [0.86, 0.88, 0.68] : open ? [1.12, 1.04, 0.72] : null }
             const key = Math.floor(x / 32) * 4096 + Math.floor(z / 32); (this.trees.get(key) ?? this.trees.set(key, []).get(key)).push(it); celdas.add(key); items.push(it)
         }
@@ -115,7 +115,7 @@ export class Bosque
             for(const [id, n, chance] of [['seco1', 1, 0.16], ['seco3', 1, 0.16], ['seco4', 5, patch > 0.5 ? 0.6 : 0.14], ['seco5', 7, patch > 0.46 ? 0.55 : 0.12]]) for(let k = 0; k < n; k++) if(rand() < chance) { const p = spot(0.6); if(p) put(id + Math.floor(rand() * 2), p, R(0.65, 1.4)) }
             return out
         }
-        const top = (p) => p[2] > (NUEVA ? 150 : 66) || slope(p[0], p[1]) > 0.95 || p[2] < 0.25
+        const top = (p) => p[2] > (NUEVA ? 230 : 66) || slope(p[0], p[1]) > 0.95 || p[2] < 0.25
         if(!beach && cold > 0.45)
         {
             // en la nieve solo asoma alguna mata seca

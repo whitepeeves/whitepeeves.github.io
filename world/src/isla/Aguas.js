@@ -18,7 +18,7 @@ export class Aguas
         }
         for(const q of MAPA.lagos)
         {
-            const R = q.r / 2 + 60, S = q.r > 500 ? 8 : 5, n = Math.ceil(R * 2 / S), pos = [], deep = [], ix = []
+            const R = q.r * 0.8 + 40, S = q.r > 500 ? 8 : 5, n = Math.ceil(R * 2 / S), pos = [], deep = [], ix = []
             for(let j = 0; j <= n; j++) for(let i = 0; i <= n; i++) { const x = q.x - R + i * S, z = q.z - R + j * S, l = nivel(x, z); pos.push(x, q.nivel, z); deep.push(l !== null && Math.abs(l - q.nivel) < 0.6 ? q.nivel - sample(x, z) : -1) }
             for(let j = 0; j < n; j++) for(let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if(Math.max(deep[a], deep[b], deep[c], deep[d]) < 0) continue; ix.push(a, c, b, b, c, d) }
             pon(pos, deep, ix)

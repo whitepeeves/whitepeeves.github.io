@@ -24,13 +24,15 @@ h=lee(Q['H'],4,w4,h4);land=D4>0;rojo=lee(Q['w_rojo'],4,w4,h4);llano=np.clip(lee(
 alto=sm(25,150,h)*(1-rojo*.75);cre=1-np.abs(fbm(230,w4,h4,4,6,.55));h+=alto*(cre-.35)*28+fbm(110,w4,h4,4,5)*(1.6+alto*4.5)*(1-.55*llano);h=np.where(land,np.maximum(h,.6),0).astype(np.float64)
 h=np.ascontiguousarray(h);n4=w4*h4;U=np.zeros((h4,w4));E=np.full((h4,w4),1.)-.45*rojo;E*=np.clip(1+.4*fbm(140,w4,h4,4,3),.3,2);E=np.ascontiguousarray(E,np.float64);A=np.zeros((h4,w4));rec=np.zeros((h4,w4),np.int32);rn=rng.random((h4,w4));l8=np.ascontiguousarray(land.astype(np.uint8))
 log('erosión fluvial');ero.run(p(h),p(U),p(E),p(l8),p(rn),p(A),p(rec),w4,h4,ctypes.c_double(4),7,ctypes.c_double(.0032),ctypes.c_double(60.));h=h.astype(np.float32);del U,E,A,rec,rn
-# estratos del cañón: repisas y cortados
-st=17;q=h+fbm(300,w4,h4,4,3)*5;f=q/st-np.floor(q/st);ter=(np.floor(q/st)+sm(.6,.97,f))*st+(h-q);h=h*(1-.8*sm(.35,.7,rojo)*sm(14,30,h))+ter*.8*sm(.35,.7,rojo)*sm(14,30,h)
 # ── a 2 m
 up=lambda a:cv2.resize(a.astype(np.float32),(W*2//2+1-1,H),interpolation=cv2.INTER_CUBIC) if 0 else cv2.warpAffine(a.astype(np.float32),np.float32([[.5,0,0],[0,.5,0]]),(W,H),flags=cv2.INTER_CUBIC|cv2.WARP_INVERSE_MAP,borderMode=cv2.BORDER_REPLICATE)
 Y=up(h);D=up(D4)+fbm(16,W,H,2,2)*1.3;al=sm(20,120,Y);Y+=al*fbm(22,W,H,2,3)*1.5+fbm(34,W,H,2,3)*.22;Y=np.ascontiguousarray(Y,np.float32);ok=np.ascontiguousarray(((D>4)&(Y>1)).astype(np.uint8))
-log('gotas');ero.gotas(p(Y),p(ok),W,H,5200000,F(.8));log('laderas');ero.derrumbe(p(Y),p(ok),W,H,F(2),F(1.5),5)
-rj=up(rojo);Y=cv2.GaussianBlur(Y,(0,0),.7)*(1-sm(.3,.6,rj))+Y*sm(.3,.6,rj)
+log('gotas');ero.gotas(p(Y),p(ok),W,H,5200000,F(.8))
+# estratos del cañón y mesetas del desierto: repisas anchas y cortados, con el borde comido por barrancos
+Yb=cv2.GaussianBlur(Y,(0,0),9);rj=up(rojo);des=lee(Q['w_desierto']);k_=np.maximum(sm(.3,.6,rj),sm(.4,.7,des)*sm(15,30,Yb));q=Y+fbm(260,W,H,2,3)*6+fbm(46,W,H,2,4)*3.2;st=23*(1+.0*q);f=q/st-np.floor(q/st);ter=(np.floor(q/st)+.16*f+.84*sm(.66,.93,f))*st+(Y-q)*.55;k_=k_*sm(9,22,Yb)*.93;Y=Y*(1-k_)+ter*k_
+rojiza=k_;Y=np.ascontiguousarray(Y,np.float32)
+log('laderas');o1=np.ascontiguousarray(ok*(rojiza<.3)).astype(np.uint8);o2=np.ascontiguousarray(ok*(rojiza>=.3)).astype(np.uint8);ero.derrumbe(p(Y),p(o1),W,H,F(2),F(1.5),5);ero.derrumbe(p(Y),p(o2),W,H,F(2),F(3.4),2)
+k_=np.clip(rojiza*2,0,1);Y=cv2.GaussianBlur(Y,(0,0),.7)*(1-k_)+Y*k_
 # ── costa: playas anchas y calas, con algún acantilado; y el fondo del mar
 an=np.clip(38+fbm(420,W,H,2,3)*26,10,90);t=sm(2,1,D/an*2);Y=np.where(D>0,np.minimum(Y,D*.05+.02)*(1-sm(.5,1.6,D/an))+Y*sm(.5,1.6,D/an),0);Y=np.where(D<=0,np.maximum(-19,D*.07-.03*np.minimum(-D,6)),Y)
 # ── ríos: del árbol de drenaje del plano, con nivel que solo baja
@@ -48,6 +50,7 @@ for hd in heads:
         c.append(i)
         if i in seen or not riv.flat[i] or R.flat[i]==i: break
         i=R.flat[i]
+    while len(c)>1 and math.hypot(c[0]%w0*10-OX-2570,c[0]//w0*10-OZ+6341)<600: c=c[1:]  # ninguno nace en el volcán
     if len(c)<12: continue
     a=np.array([(j%w0*10-OX,j//w0*10-OZ) for j in c],float);wd=np.clip(1.4+2.1*np.sqrt(Ar.flat[c]),1.8,11);wd[-1]=wd[-2]
     s0,s1=a[0].copy(),a[-1].copy();a=np.stack([g1(a[:,k],2.6,mode='nearest') for k in(0,1)],1);u=np.linspace(0,len(a)-1,len(a)*3);b=np.stack([np.interp(u,np.arange(len(a)),a[:,k]) for k in(0,1)],1);b+=np.stack([g1(rng.normal(size=len(b)),5)*10,g1(rng.normal(size=len(b)),5)*10],1)*np.minimum(1,np.minimum(np.arange(len(b)),np.arange(len(b))[::-1])/8)[:,None];b[0],b[-1]=s0,s1

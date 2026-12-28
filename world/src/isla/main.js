@@ -86,7 +86,9 @@ async function main()
     const frame = () =>
     {
         const now = performance.now(), dt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now; elapsed += dt; tick++
-        if(!foto) { player.update(dt, controls.read(), rig.yaw, rig.pitch); rig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1), player.grounded ? player.speed : 0, player.character.eye) }
+        if(!foto) { player.update(dt, controls.read(), rig.yaw, rig.pitch); rig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1), player.grounded ? player.speed : 0, player.character.eye)
+            // en primera persona, o con la cámara pegada, el cuerpo no se dibuja: se vería la cara por dentro
+            player.character.ghost(rig.blend > 0.02 || rig.first || rig.close < 0.52); if(rig.first) player.face(rig.yaw + Math.PI) }
         else { camera.position.copy(foto.de); camera.fov = foto.fov; camera.updateProjectionMatrix(); camera.lookAt(foto.a) }
         const eye = foto ? foto.de : player.position; tread.update(dt, player.position, sample(player.position.x, player.position.z), player.speed)
         pradera.update(eye); grass.update(eye, camera); wind.update(dt, 0.25); sea.update(elapsed)

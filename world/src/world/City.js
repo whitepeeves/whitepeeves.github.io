@@ -92,7 +92,7 @@ export class City
             }
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g
         }
-        const rect = (x0, x1, z0, z1, y, scale) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-PI / 2); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); const p = g.attributes.position, u = g.attributes.uv; for(let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) * scale, p.getZ(i) * scale); return g }
+        const rect = (x0, x1, z0, z1, y, scale) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.ceil((x1 - x0) / 6), Math.ceil((z1 - z0) / 1.5)).rotateX(-PI / 2); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); const p = g.attributes.position, u = g.attributes.uv; for(let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) * scale, p.getZ(i) * scale); return g }
         const add = (geometries, material) => { for(const m of [material]) m.side = THREE.DoubleSide; const mesh = new THREE.Mesh(mergeGeometries(geometries), material); mesh.receiveShadow = true; group.add(mesh); return mesh }
         const I = -IN, O = OUT, wi = -IN - WALK, wo = OUT + WALK
         // calzada con el centro algo abombado, calles que salen y explanadas
@@ -122,7 +122,7 @@ export class City
     wharf()
     {
         const { scene, colliders } = this, wall = fromLibrary('sillar', { color: '#b9b2a6' }), cope = fromLibrary('losa', { color: '#d9d2c4' }), g = new THREE.Group(), L = QUAY.x1 - QUAY.x0, x = (QUAY.x0 + QUAY.x1) / 2; scene.add(g)
-        const box = (m, w, h, d, X, Y, Z, k = 0.4) => { const q = new THREE.BoxGeometry(w, h, d), u = q.attributes.uv, n = q.attributes.normal, p = q.attributes.position; for(let i = 0; i < u.count; i++) { const ax = Math.abs(n.getX(i)) > 0.5, ay = Math.abs(n.getY(i)) > 0.5; u.setXY(i, (ax ? p.getZ(i) : p.getX(i)) * k, (ay ? p.getZ(i) : p.getY(i)) * k) } const o = new THREE.Mesh(q, m); o.position.set(X, Y, Z); o.castShadow = o.receiveShadow = true; g.add(o); return o }
+        const box = (m, w, h, d, X, Y, Z, k = 0.4) => { const q = new THREE.BoxGeometry(w, h, d, Math.ceil(w / 1.5), 1, Math.ceil(d / 3)), u = q.attributes.uv, n = q.attributes.normal, p = q.attributes.position; for(let i = 0; i < u.count; i++) { const ax = Math.abs(n.getX(i)) > 0.5, ay = Math.abs(n.getY(i)) > 0.5; u.setXY(i, (ax ? p.getZ(i) : p.getX(i)) * k, (ay ? p.getZ(i) : p.getY(i)) * k) } const o = new THREE.Mesh(q, m); o.position.set(X, Y, Z); o.castShadow = o.receiveShadow = true; g.add(o); return o }
         box(wall, L + 1, 5.6, 2.6, x, -2.62, QUAY.z + 0.1); box(cope, L + 1.3, 0.24, 1.5, x, 0.16, QUAY.z + 0.75)
         box(wall, 2.4, 5.6, 26, QUAY.x1 + 0.4, -2.62, QUAY.z + 12); box(cope, 2.8, 0.24, 26.4, QUAY.x1 + 0.4, 0.16, QUAY.z + 12) // espigón
         colliders.boxes.push({ x, z: QUAY.z + 0.1, hw: L / 2 + 0.6, hd: 1.4, rot: 0, h: 0, top: 0.28 }, { x: QUAY.x1 + 0.4, z: QUAY.z + 12, hw: 1.4, hd: 13.2, rot: 0, h: 0, top: 0.28 })

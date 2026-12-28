@@ -68,32 +68,36 @@ export class Ciudad
         else
         {
             const c = await this.planos(); if(q.lote !== undefined) { const [id, x, z, rot] = LOTS[q.lote]; pon(c.get(id), x, z, rot) } else if(t === 'plaza') { pon(c.get('mercado'), 746, 51.4, 0, 0.14); pon(c.get('fuente'), 746, 33.5, 0, 0.14); for(const x of [731, 761]) pon(c.get('quiosco'), x, 26.6, 0, 0.14) }
-            else if(t === 'gran') { pon(c.get('estacion'), S.x, S.z); pon(c.get('nave'), S.x + 5.5, S.tracks); pon(c.get('andenes'), S.x, S.tracks); pon(c.get('pasarela'), S.x + 33, S.tracks) } else if(t === 'tranvia') pon(c.get('cochera'), 866.4, 17, -PI / 2); else if(t === 'muelle') for(const x of [733.5, 785.5]) pon(c.get('grua'), x, 104.6)
+            else if(t === 'gran') { pon(c.get('estacion'), S.x, S.z); pon(c.get('nave'), S.x + 5.5, S.tracks); pon(c.get('andenes'), S.x, S.tracks); pon(c.get('pasarela'), S.x + 33, S.tracks) } else if(t === 'tranvia') { pon(c.get('cochera'), 866.4, 17, -PI / 2); g.add(this.aparte(c, () => c.catenary())) } else if(t === 'muelle') { for(const x of [733.5, 785.5]) pon(c.get('grua'), x, 104.6); g.add(this.aparte(c, () => c.wharf())) }
+            else if(t === 'calles') g.add(this.aparte(c, () => { c.ground(); c.lights(p => p.z < 90) }))
         }
         g.updateMatrixWorld(true); return g
     }
+    // hace una parte de la ciudad fuera del mundo, sin que estorbe el paso: una copia para la obra
+    aparte(c, haz) { const g = new THREE.Group(), was = [c.scene, c.colliders, c.lamps, c.wire]; c.scene = g; c.colliders = { boxes: [], circles: [], seats: [] }; c.lamps = []; try { haz() } finally { [c.scene, c.colliders, c.lamps, c.wire] = was } g.updateMatrixWorld(true); const o = g.clone(true); o.traverse(m => { m.visible = true }); return o }
     ruta(t) { return t === 'tranvia' ? Array.from({ length: 90 }, (_, i) => { const p = loopAt(i / 89 * LAP); return [p.x, p.z] }) : null }
 
     // ── la obra: los triángulos se enseñan de abajo arriba, como si fuera subiendo la fábrica
-    prepara(g)
+    // eje: 1 de abajo arriba; las calles avanzan de la estación al mar (2), y el muelle y el hilo del tranvía, de punta a punta (0)
+    prepara(g, eje = 1)
     {
-        const v = new THREE.Vector3(), lista = []; let alto = 0
+        const v = new THREE.Vector3(), lista = [], tarde = []; let alto = -1e9, bajo = 1e9
         g.traverse(o =>
         {
-            if(!o.isMesh) return; o.userData.live = true; const G = o.geometry, P = G.attributes.position, key = G.uuid + o.matrixWorld.elements.slice(4, 7).map(n => n.toFixed(2)) + o.matrixWorld.elements[13].toFixed(1); let q = this.orden.get(key)
+            if(o.isInstancedMesh) { tarde.push(o); return } if(!o.isMesh && !o.isLine) return; if(!o.isMesh) { tarde.push(o); return } o.userData.live = true; const G = o.geometry, P = G.attributes.position, key = eje + G.uuid + (eje === 1 ? o.matrixWorld.elements.slice(4, 7).map(n => n.toFixed(2)) + o.matrixWorld.elements[13].toFixed(1) : o.matrixWorld.elements.map(n => n.toFixed(1))); let q = this.orden.get(key)
             if(!q)
             {
-                const Y = new Float32Array(P.count); for(let i = 0; i < P.count; i++) Y[i] = v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).y; const I = G.index?.array ?? Uint32Array.from({ length: P.count }, (_, i) => i), n = Math.floor(I.length / 3), T = new Float32Array(n), O = new Uint32Array(n); for(let k = 0; k < n; k++) { T[k] = Math.max(Y[I[k * 3]], Y[I[k * 3 + 1]], Y[I[k * 3 + 2]]); O[k] = k } O.sort((a, b) => T[a] - T[b])
+                const Y = new Float32Array(P.count); for(let i = 0; i < P.count; i++) Y[i] = v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).getComponent(eje); const I = G.index?.array ?? Uint32Array.from({ length: P.count }, (_, i) => i), n = Math.floor(I.length / 3), T = new Float32Array(n), O = new Uint32Array(n); for(let k = 0; k < n; k++) { T[k] = Math.max(Y[I[k * 3]], Y[I[k * 3 + 1]], Y[I[k * 3 + 2]]); O[k] = k } O.sort((a, b) => T[a] - T[b])
                 const J = new Uint32Array(n * 3), H = new Float32Array(n); for(let k = 0; k < n; k++) { const a = O[k] * 3; J[k * 3] = I[a]; J[k * 3 + 1] = I[a + 1]; J[k * 3 + 2] = I[a + 2]; H[k] = T[O[k]] } this.orden.set(key, q = { J, H })
             }
-            const h = new THREE.BufferGeometry(); for(const k in G.attributes) h.setAttribute(k, G.attributes[k]); h.setIndex(new THREE.BufferAttribute(q.J, 1)); h.boundingSphere = G.boundingSphere?.clone() ?? null; if(!h.boundingSphere) h.computeBoundingSphere(); h.boundingBox = G.boundingBox; o.geometry = h; lista.push({ o, H: q.H }); alto = Math.max(alto, q.H.at(-1) ?? 0)
+            const h = new THREE.BufferGeometry(); for(const k in G.attributes) h.setAttribute(k, G.attributes[k]); h.setIndex(new THREE.BufferAttribute(q.J, 1)); h.boundingSphere = G.boundingSphere?.clone() ?? null; if(!h.boundingSphere) h.computeBoundingSphere(); h.boundingBox = G.boundingBox; o.geometry = h; lista.push({ o, H: q.H }); alto = Math.max(alto, q.H.at(-1) ?? 0); bajo = Math.min(bajo, q.H[0] ?? 0)
         })
-        return { lista, alto }
+        return { lista, tarde, eje, alto: lista.length ? alto : 0, bajo: lista.length ? bajo : 0 }
     }
     sube(w, p)
     {
-        const y = -0.5 + (w.alto + 0.6) * Math.min(1, p * 1.02); for(const { o, H } of w.lista) { let a = 0, b = H.length; while(a < b) { const m = (a + b) >> 1; if(H[m] <= y) a = m + 1; else b = m } o.geometry.setDrawRange(0, a * 3); o.visible = a > 0 }
-        const n = Math.min(Math.ceil(w.alto / 2.1), Math.floor(Math.max(0, y) / 2.1) + 1); if(w.q.alto && n !== w.pisos) { w.pisos = n; this.andamio(w, n) } w.g.updateMatrixWorld(true)
+        const y = w.eje === 1 ? -0.5 + (w.alto + 0.6) * Math.min(1, p * 1.02) : w.bajo + (w.alto - w.bajo + 0.1) * Math.min(1, p * 1.02); for(const o of w.tarde) o.visible = p > 0.88; for(const { o, H } of w.lista) { let a = 0, b = H.length; while(a < b) { const m = (a + b) >> 1; if(H[m] <= y) a = m + 1; else b = m } o.geometry.setDrawRange(0, a * 3); o.visible = a > 0 }
+        const n = Math.min(Math.ceil(w.alto / 2.1), Math.floor(Math.max(0, y) / 2.1) + 1); if(w.eje === 1 && w.q.alto && n !== w.pisos) { w.pisos = n; this.andamio(w, n) } w.g.updateMatrixWorld(true)
     }
     andamio(w, n)
     {
@@ -113,7 +117,7 @@ export class Ciudad
         if(this.hechas.has(c.l)) return; const q = DE.get(c.l); if(!q) return
         if(c.p < 1)
         {
-            let w = this.obras.get(c.l); if(!w) { if(c.t === 'gran') this.quitaVilla(); this.limpia(c.t, q); const g = await this.maqueta(c.t, q); w = { g, q, pisos: -1, ...this.prepara(g) }; if(q.alto) { w.choque = { x: q.x, z: q.z, hw: q.hw, hd: q.hd, rot: q.rot, h: 4 }; if(!/parada|gran|plaza/.test(c.t)) this.colliders.boxes.push(w.choque) } this.obras.set(c.l, w); this.scene.add(g) }
+            let w = this.obras.get(c.l); if(!w) { if(c.t === 'gran') this.quitaVilla(); this.limpia(c.t, q); const g = await this.maqueta(c.t, q); w = { g, q, pisos: -1, ...this.prepara(g, { calles: 2, muelle: 0, tranvia: 0 }[c.t] ?? 1) }; if(q.alto) { w.choque = { x: q.x, z: q.z, hw: q.hw, hd: q.hd, rot: q.rot, h: 4 }; if(!/parada|gran|plaza/.test(c.t)) this.colliders.boxes.push(w.choque) } this.obras.set(c.l, w); this.scene.add(g) }
             this.sube(w, c.p); return
         }
         const w = this.obras.get(c.l); if(!w) this.limpia(c.t, q); await this.acaba(c.t, q); this.hechas.add(c.l); if(w) { w.g.removeFromParent(); w.tablas?.removeFromParent(); if(w.choque) w.choque.off = true; this.obras.delete(c.l) } this.onHecho?.(c)

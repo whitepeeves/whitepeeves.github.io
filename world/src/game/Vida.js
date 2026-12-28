@@ -79,7 +79,7 @@ export const lejos = (d) => d < 950 ? Math.max(10, Math.round(d / 10) * 10) + ' 
 export const rumbo = (dx, dz) => ['norte', 'nordeste', 'este', 'sudeste', 'sur', 'sudoeste', 'oeste', 'noroeste'][Math.round(Math.atan2(dx, -dz) / (Math.PI / 4) + 8) % 8]
 
 const clamp = (v, a = 0, b = 100) => v < a ? a : v > b ? b : v
-const KEY = 'mundo3d.vida'
+const KEY = globalThis.__ISLA ? 'mundo3d.isla.vida' : 'mundo3d.vida'
 
 export class Vida
 {

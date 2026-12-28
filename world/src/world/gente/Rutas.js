@@ -1,10 +1,12 @@
-import { TRAILS, BRIDGES, sample } from '../wild.js'
+import { TRAILS, BRIDGES, NUEVA } from '../wild.js'
 import { buildPaths, trackSamples } from '../shapes.js'
 import { inside } from '../../game/Colliders.js'
 
 // La red de caminos de la isla: sendas y caminos de los pueblos en un solo grafo, con un nudo cada par de metros.
 // ancho: hueco libre a los lados en cada nudo (0 a 1,6 m). Por donde no cabe un carro solo se va a pie.
 const STEP = 2, JOIN = 3.4
+// en la isla enorme, solo lo que queda a un paseo del valle: la red entera no cabría
+const cercanas = () => TRAILS.flatMap(t => { const out = []; let on = null; for(const p of t.points) if(Math.hypot(p[0] - 190, p[1] + 20) < 1100) { if(!on) out.push(on = []); on.push(p) } else on = null; return out.filter(l => l.length > 1) })
 export class Rutas
 {
     constructor({ colliders, ground, deck })
@@ -12,7 +14,7 @@ export class Rutas
         Object.assign(this, { colliders, ground, deck }); this.x = []; this.z = []; this.links = []; this.grid = new Map(); const key = (x, z) => Math.floor(x / 4) * 4096 + Math.floor(z / 4)
         const node = (x, z) => { const k = this.x.length; this.x.push(x); this.z.push(z); this.links.push([]); const g = key(x, z); (this.grid.get(g) ?? this.grid.set(g, []).get(g)).push(k); return k }
         const join = (a, b) => { if(a !== b && !this.links[a].includes(b)) { this.links[a].push(b); this.links[b].push(a) } }
-        for(const path of [...TRAILS.map(t => t.points), ...BRIDGES.map(b => [b.a, b.b]), ...buildPaths().map(p => p.points)])
+        for(const path of [...(NUEVA ? cercanas() : TRAILS.map(t => t.points)), ...BRIDGES.map(b => [b.a, b.b]), ...buildPaths().map(p => p.points)])
         {
             let last = -1; const line = []; for(let i = 0; i < path.length; i++) { const [ax, az] = path[i], [bx, bz] = path[i + 1] ?? path[i], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / STEP)); for(let q = 0; q < n; q++) line.push([ax + (bx - ax) * q / n, az + (bz - az) * q / n]) }
             const ids = new Set(); for(const [x, z] of line) { const k = node(x, z); ids.add(k); if(last >= 0) join(last, k); last = k; for(let dx = -4; dx <= 4; dx += 4) for(let dz = -4; dz <= 4; dz += 4) for(const o of this.grid.get(key(x + dx, z + dz)) ?? []) if(!ids.has(o) && Math.hypot(this.x[o] - x, this.z[o] - z) < JOIN) join(k, o) }

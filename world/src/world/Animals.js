@@ -62,6 +62,7 @@ const BIG = new Set(['cow', 'cow_black', 'bull', 'horse', 'stag', 'doe', 'sheep'
 const pick = (list, k) => { let sum = 0; for(const h of list) sum += h[k]; let r = Math.random() * sum; for(const h of list) if((r -= h[k]) <= 0) return h; return list[0] }
 
 const LED = {} // de tiro: solo anda
+const SOLO_VALLE = !!globalThis.__ISLA // en la isla enorme, los de siempre se quedan en el valle; los del monte los lleva isla/Fauna.js
 export class Animals
 {
     constructor({ scene, colliders, player })
@@ -72,11 +73,11 @@ export class Animals
     }
     R(a, b) { return a + this.rand() * (b - a) }
 
-    async load() { this.models = await cargar(); this.populate(); if(this.waiting) this.tether(this.waiting) }
+    async load() { this.models = await cargar(); this.poblando = true; this.populate(); this.poblando = false; if(this.waiting) this.tether(this.waiting) }
 
     herd(name, list, { scale = [0.92, 1.08], shadow = true, distance = 75, silla = false } = {})
     {
-        const model = this.models[name]; if(!model || !list.length) return
+        const model = this.models[name]; if(SOLO_VALLE && this.poblando) list = list.filter(a => { const q = a.sky ?? a.area ?? a; return q.x > -215 && q.x < 575 && q.z > -215 && q.z < 260 }); if(!model || !list.length) return
         const kind = KINDS[name], wing = kind.wings && this.models[kind.wings], items = list.map(it =>
         {
             const a = { size: this.R(...scale), yaw: this.R(0, 6.28), phase: 0, seed: this.rand(), speed: 0, y: 0, name, until: 0, act: 'look', w: {}, spin: 0, ...it }
@@ -96,7 +97,7 @@ export class Animals
     tether(list) { if(this.models?.horse) this.herd('horse', list, { distance: 110 }); else this.waiting = list }
     populate()
     {
-        const pen = (p, n) => Array.from({ length: n }, () => ({ x: p.x + this.R(-p.w / 2 + 1.6, p.w / 2 - 1.6), z: p.z + this.R(-p.d / 2 + 1.6, p.d / 2 - 1.6), area: { x: p.x, z: p.z, hx: p.w / 2 - 1.2, hz: p.d / 2 - 1.2 } }))
+        const pen = (p, n) => !p ? [] : Array.from({ length: n }, () => ({ x: p.x + this.R(-p.w / 2 + 1.6, p.w / 2 - 1.6), z: p.z + this.R(-p.d / 2 + 1.6, p.d / 2 - 1.6), area: { x: p.x, z: p.z, hx: p.w / 2 - 1.2, hz: p.d / 2 - 1.2 } }))
         // los prados que caían donde están los talleres se corren a un lado
         const clearOf = (x, z, r) => { const dx = x - PATIO_TALLERES.x, dz = z - PATIO_TALLERES.z, d = Math.hypot(dx, dz) || 1, need = r + 22; return d < need ? [PATIO_TALLERES.x + dx / d * need, PATIO_TALLERES.z + dz / d * need] : [x, z] }
         const field = (x, z, r, n) => ([x, z] = clearOf(x, z, r)) && Array.from({ length: n }, () => { const a = this.R(0, 6.28), d = Math.sqrt(this.rand()) * r; return { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, area: { x, z, r } } })

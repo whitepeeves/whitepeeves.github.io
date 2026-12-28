@@ -1,3 +1,4 @@
+import { enValle } from '../config.js'
 // El ropero: qué prendas hay, cómo se llaman, en qué telas y colores vienen y dónde aparecen.
 // Las mallas salen de blender/build_ropa.py; cada una reparte sus vértices en cinco tonos:
 // 0 tela principal · 1 segunda tela o cuero · 2 botones o suela · 3 metal · 4 cuerda.
@@ -86,7 +87,7 @@ export const PUESTO = { cabeza: null, cuello: null, camisa: ['camisa_trabajo', 0
 export const DE_SERIE = ['camisa_trabajo', 'camiseta', 'chaleco_lana', 'tirantes', 'pantalon', 'botas_trabajo', 'cinturon', 'panuelo', 'gorra', 'mochila']
 
 // Baúles repartidos por la isla: cada uno guarda una prenda. pista: lo que se lee en el armario mientras no aparece.
-export const BAULES = [
+export const BAULES = enValle([
     { da: 'sombrero_paja', x: 4.9, z: -15.4, pista: 'Muy cerca de la cabaña' },
     { da: 'bombin', x: 27.5, z: 73.4, pista: 'A un extremo de la Calle Mayor' },
     { da: 'chaleco_cuero', x: -121, z: 73, pista: 'En la granja del oeste' },
@@ -104,4 +105,4 @@ export const BAULES = [
     { da: 'bufanda', x: 421, z: -954, pista: 'Entre los Menhires del norte' },
     { da: 'botas_montar', x: 751, z: -103, pista: 'En el Cortijo del Olivar' },
     { da: 'guardapolvo', x: 727, z: -664, pista: 'En el Puerto de Ceniza, al pie del volcán' },
-]
+])

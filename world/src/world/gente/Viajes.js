@@ -189,6 +189,7 @@ export class Viajes
     // asiento en un tren en marcha, sin más
     seat(p, m)
     {
+        if(!m) { this.out(p); p.trip = null; p.shown = false; return } // sin trenes no hay dónde
         this.leave(p); this.out(p); const [coach, place] = this.place(m) ?? [COACHES[0], 0], n = m.line.stops.length; p.trip = { kind: 'tren', m, coach, place, to: (m.next + 1 + Math.floor(Math.random() * 3)) % n, st: 'sentado', at: null, clip: 0 }; this.folk(m).push(p); p.phase = 'viaje'; p.task = {}; p.awake = true; p.inside = false; p.tool = null; p.body.carry(null); const q = m.line.at(m.s - 42); p.x = q.x; p.z = q.z
     }
     // de pie en el andén, a esperar. quiet: aparece allí sin andar

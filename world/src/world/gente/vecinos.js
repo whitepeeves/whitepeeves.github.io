@@ -1,3 +1,4 @@
+import { enValle } from '../../config.js'
 // Los vecinos: quién es cada uno, dónde vive, en qué trabaja y cómo es. Todos son adultos.
 // voz: amable, timida, gruñona, bromista, soñadora, orgullosa. libre: le puede hacer ilusión un piropo de verdad; si no, tiene pareja.
 const C = { oliva: '#5c6238', teja: '#9c4a30', azul: '#31507c', crudo: '#b9a27a', vino: '#6d2438', verde: '#2f5f48', gris: '#5b5f66', mostaza: '#b07f2a', tierra: '#6e4e30', malva: '#7a5a86', cielo: '#6f93b8', negro: '#2b2b30', rosa: '#b86a78' }
@@ -9,7 +10,7 @@ const F = (n) => `Female_Adult_${n}`, M = (n) => `Male_Adult_${n}`
 export const COMARCAS = [
     { id: 'pueblo', nombre: 'el pueblo', box: { x0: -60, x1: 112, z0: -66, z1: 98 }, plaza: [{ x: 0.5, z: 6.5 }, { x: -11, z: 25.5 }, { x: 47, z: 73.5 }, { x: 68, z: 72.5 }, { x: 27, z: 70 }, { x: 13, z: -3 }], gente: [
         p('rosa', 'Rosa', 'f', 'Chef_Female_01', 46, 'panadera', 'amable', false, 5), p('tomas', 'Tomás', 'm', M(14), 58, 'posadero', 'bromista', false, 2, 'crudo'), p('lucia', 'Lucía', 'f', F('15'), 29, 'cartera', 'amable', true, 7), p('mateo', 'Mateo', 'm', M(10), 27, 'musico', 'soñadora', true, 6, 'negro'),
-        p('aurelio', 'Don Aurelio', 'm', 'Business_Male_04', 63, 'jefe', 'orgullosa', false, 9, null), p('carmen', 'Carmen', 'f', F('09'), 52, 'casera', 'gruñona', false, 1, 'vino'), p('hugo', 'Hugo', 'm', M('08'), 31, 'viajero', 'bromista', true, 2, 'gris'), p('elena', 'Elena', 'f', F('07'), 28, 'viajera', 'soñadora', true, 2),
+        p('aurelio', 'Don Aurelio', 'm', 'Business_Male_04', 63, globalThis.__ISLA ? 'alcalde' : 'jefe', 'orgullosa', false, 9, null), p('carmen', 'Carmen', 'f', F('09'), 52, 'casera', 'gruñona', false, 1, 'vino'), p('hugo', 'Hugo', 'm', M('08'), 31, 'viajero', 'bromista', true, 2, 'gris'), p('elena', 'Elena', 'f', F('07'), 28, 'viajera', 'soñadora', true, 2),
         p('jacinto', 'Jacinto', 'm', 'Gardener_Male_01', 49, 'jardinero', 'timida', true, 12), p('bruno', 'Bruno', 'm', 'Delivery_Male_01', 37, 'lenador', 'gruñona', true, 12), p('nuria', 'Nuria', 'f', F('08'), 26, 'florista', 'bromista', true, 4, 'verde'), p('paco', 'Paco', 'm', M(13), 61, 'pescador', 'bromista', false, 10, 'tierra'),
         p('ines', 'Inés', 'f', F(13), 33, 'pintora', 'soñadora', true, 0, 'cielo'), p('andres', 'Andrés', 'm', M(12), 34, 'farolero', 'timida', true, 0), p('sole', 'Soledad', 'f', F('02'), 57, 'casera', 'amable', false, 10), p('lola', 'Lola', 'f', F(17), 24, 'paseante', 'bromista', true, 4, 'rosa'),
         p('ramon', 'Ramón', 'm', 'Construction_Male_06', 45, 'capataz', 'orgullosa', false, 3, 'tierra'), p('dario', 'Darío', 'm', 'Construction_Male_04', 28, 'obrero', 'bromista', true, 3, 'oliva'), p('omar', 'Omar', 'm', 'Construction_Male_03', 32, 'obrero', 'amable', true, 3, 'gris'), p('silvia', 'Silvia', 'f', F('04'), 30, 'obrera', 'orgullosa', true, 1, 'tierra'), p('teo', 'Teo', 'm', 'Construction_Male_02', 51, 'obrero', 'gruñona', false, 9, 'azul'),
@@ -37,7 +38,7 @@ export const COMARCAS = [
     // el Lejano Oeste
     { id: 'torres', nombre: 'Dos Torres', box: { x0: -3020, x1: -2900, z0: -390, z1: -270 }, plaza: [{ x: -2960, z: -330 }], gente: [p('evaristo', 'Evaristo', 'm', M(14), 57, 'pastor', 'gruñona', false, 69, 'tierra'), p('soledad', 'Soledad', 'f', F('07'), 44, 'casera', 'orgullosa', false, 68, 'teja'), p('nacho', 'Nacho', 'm', M('08'), 26, 'granjero', 'bromista', true, 71, 'crudo')] },
     { id: 'alerce', nombre: 'Alerce', box: { x0: -2560, x1: -2440, z0: -2070, z1: -1950 }, plaza: [{ x: -2500, z: -2010 }], gente: [p('otilia', 'Otilia', 'f', F('02'), 58, 'casera', 'amable', false, 72, 'vino'), p('fermina', 'Fermina', 'f', F('09'), 34, 'pastora', 'soñadora', true, 74, 'mostaza'), p('abelardo', 'Abelardo', 'm', 'Wood_Male_01', 49, 'lenador', 'bromista', false, 74, 'verde')] },
-]
+].filter(c => !globalThis.__ISLA || enValle(c.plaza).length)
 // los que se mudan cuando se acaba cada casa nueva (mismo orden que SOLARES)
 export const NUEVOS = [p('noa', 'Noa', 'f', F(17), 25, 'florista', 'amable', true, 'solar0', 'cielo'), p('gael', 'Gael', 'm', M(16), 28, 'paseante', 'bromista', true, 'solar1', 'mostaza'), p('ada', 'Ada', 'f', F('01'), 31, 'pintora', 'timida', true, 'solar2', 'verde'), p('bernardo', 'Bernardo', 'm', M('05'), 52, 'jardinero', 'amable', false, 'solar3', 'gris'), p('lia', 'Lía', 'f', F(15), 27, 'casera', 'soñadora', true, 'solar4', 'teja'), p('marco', 'Marco', 'm', M('08'), 35, 'lenador', 'orgullosa', true, 'solar5', 'oliva'), p('estela', 'Estela', 'f', F(13), 39, 'paseante', 'gruñona', false, 'solar6', 'malva')]
 
@@ -53,6 +54,6 @@ export const PORTEADORES = [['tomasin', 'Tomasín', 'm', 'Wood_Male_01', 34, 'br
 
 export const OFICIO = {
     arriero: 'arriero', caminante: 'caminante', viajante: 'viajante',
-    panadera: 'panadera', posadero: 'posadero', cartera: 'cartera', musico: 'violinista', jefe: 'jefe de estación', casera: 'vecina', viajero: 'viajero', viajera: 'viajera', jardinero: 'jardinero', lenador: 'leñador', florista: 'florista', pescador: 'pescador', pescadora: 'pescadora', pintora: 'pintora', farolero: 'farolero', paseante: 'del pueblo',
+    alcalde: 'alcalde', panadera: 'panadera', posadero: 'posadero', cartera: 'cartera', musico: 'violinista', jefe: 'jefe de estación', casera: 'vecina', viajero: 'viajero', viajera: 'viajera', jardinero: 'jardinero', lenador: 'leñador', florista: 'florista', pescador: 'pescador', pescadora: 'pescadora', pintora: 'pintora', farolero: 'farolero', paseante: 'del pueblo',
     capataz: 'capataz', obrero: 'albañil', obrera: 'carpintera', granjera: 'agricultora', granjero: 'agricultor', pastor: 'pastor', pastora: 'pastora', molinera: 'molinera', molinero: 'molinero', vinatera: 'viticultora', vinatero: 'viticultor',
 }

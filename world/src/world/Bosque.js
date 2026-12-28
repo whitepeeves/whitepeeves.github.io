@@ -75,7 +75,7 @@ export class Bosque
             const key = Math.floor(x / 32) * 4096 + Math.floor(z / 32); (this.trees.get(key) ?? this.trees.set(key, []).get(key)).push(it); celdas.add(key); items.push(it)
         }
         const mesh = items.length ? billboards(this.assets.treeline, items, false, 'vivo') : null; if(mesh) this.scene.add(mesh)
-        this.sectores.set(I + ',' + J, { mesh, celdas, x: (I + 0.5) * L, z: (J + 0.5) * L, n: items.length })
+        const techo = items.reduce((m, q) => Math.max(m, q.y + q.size), 0); this.sectores.set(I + ',' + J, { mesh, celdas, x: (I + 0.5) * L, z: (J + 0.5) * L, n: items.length, techo })
     }
 
     pool(id, geometry, material, cap, { reach = 60, cast = true, sink = 0 } = {})

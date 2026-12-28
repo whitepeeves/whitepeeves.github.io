@@ -1,20 +1,23 @@
 // Dónde están las minas y cómo encajan en el monte. Se llama al cargar el relieve, antes de construir nada: cada bocamina recorta su ladera
 // (explanada llana delante y roca por encima de la galería). Ejes de cada mina: la boca en z = 0 mirando a +z, el suelo en y = 0.
-export const MINAS = [
+export const MINAS = (globalThis.__ISLA ? [
+    // la única de la isla enorme al empezar: al pie de la sierra, detrás del Molino del norte. Un hilo de oro y hierro para ir tirando
+    { id: 'penas', nombre: 'Mina de las Peñas', x: 40, z: -202, y: 1.2, giro: 0, oro: 0.12, tono: '#8b8c8a' },
+] : [
     { id: 'penas', nombre: 'Mina de las Peñas', x: -248, z: 104, y: 9.6, giro: 0, oro: 0.2, tono: '#8b8c8a' },
     { id: 'molinos', nombre: 'Mina de los Molinos', x: 318, z: -256, y: 5.1, giro: 1, oro: 0.24, tono: '#8b8c8a' },
     { id: 'diablo', nombre: 'Mina del Diablo', x: 318, z: -632, y: 0.9, giro: 0, oro: 0.36, tono: '#b27a58' },
     { id: 'olivar', nombre: 'Mina del Olivar', x: 886, z: -332, y: 14.1, giro: 3, oro: 0.28, tono: '#8e8b82' },
     { id: 'rojo', nombre: 'Mina del Bosque Rojo', x: -516, z: -526, y: 1.3, giro: 2, oro: 0.32, tono: '#8c8680' },
-].map(m => ({ ...m, rot: m.giro * Math.PI / 2, s: [0, 1, 0, -1][m.giro], c: [1, 0, -1, 0][m.giro], at: () => 9 })) // at: metros hasta la roca (< 0, hueco); lo pone Minas.js
+]).map(m => ({ ...m, rot: m.giro * Math.PI / 2, s: [0, 1, 0, -1][m.giro], c: [1, 0, -1, 0][m.giro], at: () => 9 })) // at: metros hasta la roca (< 0, hueco); lo pone Minas.js
 export const alMundo = (m, x, z) => ({ x: m.x + x * m.c + z * m.s, z: m.z - x * m.s + z * m.c })
 export const aLaMina = (m, x, z) => { const dx = x - m.x, dz = z - m.z; return [dx * m.c - dz * m.s, dx * m.s + dz * m.c] }
 export const LADERA = 5.2 // cota de la roca a dos metros de la boca (la misma que supone blender/cueva.py)
 
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
-export function esculpir(height, { x0, z0, cell, w, h }, home)
+export function esculpir(height, { x0, z0, cell, w, h }, home, minas = MINAS)
 {
-    for(const m of MINAS) for(let j = Math.round((m.z - 50 - z0) / cell); j <= (m.z + 50 - z0) / cell; j++) for(let i = Math.round((m.x - 50 - x0) / cell); i <= (m.x + 50 - x0) / cell; i++)
+    for(const m of minas) for(let j = Math.round((m.z - 50 - z0) / cell); j <= (m.z + 50 - z0) / cell; j++) for(let i = Math.round((m.x - 50 - x0) / cell); i <= (m.x + 50 - x0) / cell; i++)
     {
         if(i < 0 || j < 0 || i >= w || j >= h) continue
         const x = x0 + i * cell, z = z0 + j * cell; if(home(x, z)) continue

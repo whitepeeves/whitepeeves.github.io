@@ -43,7 +43,7 @@ export class Valle
     get room() { return this.lighthouse.room(this.player.position) ?? this.interiors.current?.room ?? null }
     update(dt, elapsed, wind, camera)
     {
-        const p = this.player.position; if(Math.hypot(p.x - 190, p.z + 20) > 1600 && Math.hypot(camera.position.x - 190, camera.position.z + 20) > 1600) return
+        this.wind = wind;         const p = this.player.position; if(Math.hypot(p.x - 190, p.z + 20) > 1600 && Math.hypot(camera.position.x - 190, camera.position.z + 20) > 1600) return
         this.vegetation.update(p); this.vegetation.motes.visible = this.quality.motes && p.y < 5; this.cabin.update(dt, elapsed, wind); this.village.update(dt, elapsed, wind); this.street.update(elapsed); this.lighthouse.update(dt, elapsed, this.player)
         this.cloths.update(dt, wind, p); this.river.update(dt, this.player); this.river.fallsRig.update(dt, camera, this.vapour, elapsed); this.interiors.update(dt, elapsed, this.player); this.vapour.update(dt, camera, wind)
     }

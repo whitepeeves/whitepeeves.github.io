@@ -6,7 +6,7 @@ import { PHASES } from '../world/gente/obra.js'
 
 // Hablar con la gente: el cuadro de conversación, los bocadillos sobre las cabezas y lo que cada vecino recuerda de ti.
 // La memoria va en este navegador y, si hay cuenta, también con ella: { amistad, chispa, veces, día en que os visteis, juntos }
-const KEY = 'mundo3d.gente', TOLD = 'mundo3d.dicho', DAY = 86400e3
+const CASA = globalThis.__ISLA ? 'mundo3d.isla.' : 'mundo3d.', KEY = CASA + 'gente', TOLD = CASA + 'dicho', DAY = 86400e3
 const marca = (t) => { let h = 7; for(let i = 0; i < t.length; i++) h = h * 31 + t.charCodeAt(i) | 0; return (h >>> 0).toString(36) }
 const HACE = { cavar: 'cavando', cavar2: 'cavando', rastrillar: 'pasando el rastrillo', plantar: 'plantando', cortar: 'cortando leña', pescar: 'pescando', barrer: 'barriendo la puerta', barrer2: 'barriendo la puerta', amasar: 'con las manos en la masa', violin: 'tocando el violín', pintar: 'pintando', clavar: 'dando martillazos en la obra', clavar2: 'dando martillazos en la obra', serrar: 'serrando tablones', lavar: 'lavando la ropa', cafe: 'tomando café', sentado: 'descansando en un banco' }
 const clamp = (v) => Math.max(0, Math.min(100, Math.round(v))), pick = (l) => l[Math.floor(Math.random() * l.length)]

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { BAULES, DE_SERIE, PRENDAS, PUESTO, SITIOS, prenda } from './ropero.js'
 
 // El armario: probarse la ropa delante de la cámara y guardar lo que se lleva y lo que se ha encontrado.
-const KEY = 'mundo3d.ropa', $ = (s) => document.querySelector(s)
+const KEY = globalThis.__ISLA ? 'mundo3d.isla.ropa' : 'mundo3d.ropa', $ = (s) => document.querySelector(s)
 // encuadre de cada parte: altura a la que se mira, distancia y giro respecto al frente
 const VISTAS = { cabeza: [1.62, 1.75, 0.35], torso: [1.25, 2.5, 0.3], cuerpo: [0.98, 4.1, 0.35], cadera: [1.05, 2.1, 0.3], piernas: [0.62, 3, 0.4], pies: [0.22, 2.1, 0.7], espalda: [1.2, 2.9, 2.6] }
 const FOV = 40

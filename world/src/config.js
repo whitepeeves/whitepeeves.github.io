@@ -1,6 +1,6 @@
 // Disposición del mundo. Todas las distancias están en metros.
 // en la isla enorme (isla.html) solo existe, de partida, lo que hay en el valle
-const enValle = (l) => globalThis.__ISLA ? l.filter(q => q.x > -215 && q.x < 575 && q.z > -215 && q.z < 175) : l
+export const enValle = (l) => globalThis.__ISLA ? l.filter(q => q.x > -215 && q.x < 575 && q.z > -215 && q.z < 175) : l
 export const SPAWN = { x: 0, z: 0 }
 export const WORLD_RADIUS = 200
 // El Valle del Lago: se abre al este del valle original (ver world/bounds.js)

@@ -4,7 +4,7 @@ import { coldness, valley } from './wild.js'
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), R = (a, b) => a + Math.random() * (b - a)
 // por dónde andan los osos
-const OSERAS = [{ x: -330, z: -1560, r: 60 }, { x: 860, z: -1790, r: 60 }, { x: -1290, z: -2120, r: 55 }, { x: 60, z: -300, r: 40 }, { x: -3300, z: -2330, r: 60 }]
+const OSERAS = globalThis.__ISLA ? [{ x: 620, z: -11300, r: 90 }, { x: -8200, z: -9000, r: 90 }, { x: 40, z: -620, r: 60 }, { x: 900, z: -1500, r: 60 }, { x: -900, z: -1700, r: 60 }] : [{ x: -330, z: -1560, r: 60 }, { x: 860, z: -1790, r: 60 }, { x: -1290, z: -2120, r: 55 }, { x: 60, z: -300, r: 40 }, { x: -3300, z: -2330, r: 60 }]
 
 export class Fieras
 {

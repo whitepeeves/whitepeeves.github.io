@@ -4,7 +4,7 @@ import { border } from './bounds.js'
 import { coastZ } from './coast.js'
 import { trackSamples } from './shapes.js'
 import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS, PARCELAS } from '../config.js'
-import { esculpir, sueloMina, explanadas } from './bocaminas.js'
+import { MINAS, esculpir, sueloMina, explanadas } from './bocaminas.js'
 import { NUEVA, BIO, GRID, CORE, TODAS, ambar, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST, marsh, redwood, river, BRIDGES } from './island.js'
 export { NUEVA, GRID, CORE, BRIDGES, ambar, marsh, redwood, river, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
 
@@ -51,7 +51,8 @@ function despliega(head, data, at)
     for(let j = 0, k = 0; j < h; j++) { for(let i = 0; i < w; i++, k++) { const z = hi[k] << 8 | lo[k], d = z & 1 ? ~(z >> 1) : z >> 1; row[i] = (i ? row[i - 1] - prev[i - 1] : 0) + prev[i] + d; height[k] = row[i] / head.paso - 24 } [prev, row] = [row, prev] }
     for(let k = 0; k < W * H; k++) { const v = s8[k], a = Math.abs(v); coast[k] = Math.sign(v) * (a < 64 ? a / 4 : 16 + (a - 64) / 0.5676); agua[k] = ah[k] << 8 | al[k] }
     TRAILS.push(...head.caminos.map((points, i) => ({ name: 'Camino ' + (i + 1), points, r: 1.5 }))); PADS.push(...head.sitios.map(q => ({ ...q, r: q.r * 0.55 })))
-const M = Math.ceil(112 / C4); gaps.fill(999); for(const t of TRAILS) t.points.forEach((p, n) => { if(n % 2) return; const ci = Math.floor((p[0] - x0) / C4), cj = Math.floor((p[1] - z0) / C4); for(let b = -M; b <= M; b++) for(let a = -M; a <= M; a++) { const i = ci + a, j = cj + b; if(i < 0 || j < 0 || i >= gapW || j >= gapH) continue; const d = Math.hypot(a, b) * C4, k = j * gapW + i; if(d < gaps[k]) gaps[k] = d } })
+{ const senda = []; const P = [[8, -122], [7, -146], [20, -168], [35, -183], [40, -194], [40, -200]]; for(let i = 0; i < P.length - 1; i++) for(let k = 0; k < 6; k++) senda.push([P[i][0] + (P[i + 1][0] - P[i][0]) * k / 6, P[i][1] + (P[i + 1][1] - P[i][1]) * k / 6]); senda.push(P[P.length - 1]); TRAILS.push({ name: 'Camino de la mina', points: senda, r: 1.3 }); MAPA.caminos.push(senda) }
+    bocas(); const M = Math.ceil(112 / C4); gaps.fill(999); for(const t of TRAILS) t.points.forEach((p, n) => { if(n % 2) return; const ci = Math.floor((p[0] - x0) / C4), cj = Math.floor((p[1] - z0) / C4); for(let b = -M; b <= M; b++) for(let a = -M; a <= M; a++) { const i = ci + a, j = cj + b; if(i < 0 || j < 0 || i >= gapW || j >= gapH) continue; const d = Math.hypot(a, b) * C4, k = j * gapW + i; if(d < gaps[k]) gaps[k] = d } })
 }
 
 // línea de nieves perpetuas: a ras de mar en el norte, alta en las sierras (gemela de snowlineNode)
@@ -64,9 +65,13 @@ export const FINO = { cell: 2, w: (w - 1) * 2 + 1, h: (h - 1) * 2 + 1 }
 const GR = 512, grano = NUEVA ? new Float32Array(GR * GR) : null
 if(grano) { let q = 9; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647 - 0.5; for(const [s, a] of [[1, 0.45], [2, 0.8], [4, 1.1], [8, 1.2]]) { const n = GR / s, L = Float32Array.from({ length: n * n }, rnd); for(let j = 0; j < GR; j++) for(let i = 0; i < GR; i++) { const u = i / s, v = j / s, I = Math.floor(u), J = Math.floor(v), x = u - I, y = v - J, X = x * x * (3 - 2 * x), Y = y * y * (3 - 2 * y), at = (a, b) => L[((J + b) % n) * n + (I + a) % n]; grano[j * GR + i] += a * ((at(0, 0) * (1 - X) + at(1, 0) * X) * (1 - Y) + (at(0, 1) * (1 - X) + at(1, 1) * X) * Y) } } }
 const G = (i, j) => height[(j < 0 ? 0 : j >= h ? h - 1 : j) * w + (i < 0 ? 0 : i >= w ? w - 1 : i)]
+// alrededor de cada mina, el monte se esculpe punto a punto
+const parches = []
+function bocas() { for(const m of MINAS) { const n = 57, i0 = Math.round((m.x - x0) / 2) - 28, j0 = Math.round((m.z - z0) / 2) - 28, y = new Float32Array(n * n); for(let j = 0; j < n; j++) for(let i = 0; i < n; i++) y[j * n + i] = alto(i0 + i, j0 + j); esculpir(y, { x0: x0 + i0 * 2, z0: z0 + j0 * 2, cell: 2, w: n, h: n }, valley, [m]); parches.push({ i0, j0, n, y }) } flats.push(...explanadas()) }
 export function alto(i, j)
 {
     if(i < 0) i = 0; if(j < 0) j = 0; if(i >= FINO.w) i = FINO.w - 1; if(j >= FINO.h) j = FINO.h - 1
+    for(const p of parches) { const u = i - p.i0, v = j - p.j0; if(u >= 0 && v >= 0 && u < p.n && v < p.n) return p.y[v * p.n + u] }
     const a = i >> 1, b = j >> 1, u = i & 1, v = j & 1, k = b * w + a; let y
     if(!u && !v) y = height[k]
     else if(!v) y = (9 * (G(a, b) + G(a + 1, b)) - G(a - 1, b) - G(a + 2, b)) / 16
@@ -116,7 +121,7 @@ export const valley = (x, z) => border(x, z) < -12.5 && z < coastZ(x)
 export function wildGround(x, z, y = 0)
 {
     if(valley(x, z)) return null
-    if(NUEVA) return sample(x, z)
+    if(NUEVA) return sueloMina(x, z, y) ?? sample(x, z)
     if(tunnelOf(x, z, y)) return 0.02
     const mine = sueloMina(x, z, y); if(mine !== null) return mine
     if(y > -1.4 && Math.abs(x - CANYON.x) < 30 && z < -580 && z > -620 && onTrestle(x, z)) return 0.26

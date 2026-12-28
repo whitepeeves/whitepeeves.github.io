@@ -418,7 +418,7 @@ export class Flora
 
     instanced(geometry, items, options)
     {
-        for(const list of cells(items, 46)) cull(list, [this.sector(geometry.clone(), list, options)], 50)
+        const isla = globalThis.__ISLA; for(const list of cells(items, isla ? 32 : 46)) cull(list, [this.sector(geometry.clone(), list, options)], isla ? 38 : 50)
     }
 
     sector(geometry, items, { sway = 0, roughness, glow = 0, lift = 0, tints = null })

@@ -5,7 +5,7 @@ import { texture, uv, vec2, float, color, mix, smoothstep, time } from 'three/ts
 import { loadModel } from './glb.js'
 import { signTexture } from './textures.js'
 import { cull } from './Chunks.js'
-import { FIELDS, HOUSES, HAMLETS, CITY } from '../config.js'
+import { FIELDS, HOUSES, HAMLETS, CITY, enValle } from '../config.js'
 import { waterAt, coldness, aridity, valley } from './wild.js'
 import { coastZ, SAND } from './coast.js'
 import { riverMargin } from './river.js'
@@ -16,12 +16,12 @@ import { GENERO, COSA, RECETA } from '../game/Vida.js'
 
 export const CROP = { wheat: 'trigo', corn: 'maiz', sunflower: 'pipas', lavender: 'lavanda', vine: 'uvas', orchard: 'manzana', garden: 'hortaliza' }
 const CROP_NAME = { wheat: 'el trigal', corn: 'el maizal', sunflower: 'los girasoles', lavender: 'la lavanda', vine: 'la viña', orchard: 'el huerto de manzanos', garden: 'la huerta' }
-const TIENDAS = [{ nombre: 'Colmado del pueblo', x: 9, z: 9 }, ...HAMLETS.map(h => ({ nombre: 'Tienda de ' + h.name, x: h.x + 7, z: h.z + 6, a: h })), { nombre: 'Almacén de Iron Bay', x: CITY.x - 14, z: CITY.z + 12, a: CITY }]
+const TIENDAS = [{ nombre: 'Colmado del pueblo', x: 9, z: 9 }, ...HAMLETS.map(h => ({ nombre: 'Tienda de ' + h.name, x: h.x + 7, z: h.z + 6, a: h })), ...globalThis.__ISLA ? [] : [{ nombre: 'Almacén de Iron Bay', x: CITY.x - 14, z: CITY.z + 12, a: CITY }]]
 // cada trabajo: qué animación, qué herramienta y en qué momento de la animación cae el golpe (0..1)
 const OFICIO = { tala: { clip: 'cortar', tool: 'hacha', how: 'dos', rate: 1.05 }, obra: { rate: 1 }, mina: { clip: 'cortar', tool: 'pico', how: 'dos', rate: 1 }, campo: { clip: 'cavar', tool: 'azada', how: 'dos', rate: 1 }, recoger: { clip: 'plantar', rate: 1.1 }, pesca: { clip: 'pescar', tool: 'cana', how: 'caña', rate: 1 } }
 
 // talas: claros donde se cortan pinos para sacar traviesas. Se busca el llano más próximo a cada punto
-const TALAS = [{ nombre: 'Tala del Refugio', x: -58, z: -36 }, { nombre: 'Tala del istmo', x: 640, z: -1180 }, { nombre: 'Tala de Eastgate', x: 1150, z: -380 }, { nombre: 'Tala de las Secuoyas', x: -960, z: -1880 }, { nombre: 'Tala de Westwind', x: -1010, z: -1060 }]
+const TALAS = enValle([{ nombre: 'Tala del Refugio', x: -58, z: -36 }, { nombre: 'Tala del istmo', x: 640, z: -1180 }, { nombre: 'Tala de Eastgate', x: 1150, z: -380 }, { nombre: 'Tala de las Secuoyas', x: -960, z: -1880 }, { nombre: 'Tala de Westwind', x: -1010, z: -1060 }])
 
 export class Trabajos
 {

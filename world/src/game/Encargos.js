@@ -57,7 +57,7 @@ export class Encargos
         const s = this.lugar(p); let a = [o.t, p.id, '', 0, 0, 0, o.premio, 0]
         if(o.a) { const q = this.lugar(o.a); a = [o.t, p.id, o.a.id, q.x, q.z, 1, o.premio, o.limite] ; if(o.t === 'carta') this.vida.add('carta') }
         else if(o.t === 'res') { const q = this.monte(s, 150, 300) ?? { x: s.x + 120, z: s.z }; a = ['res', p.id, o.n, q.x, q.z, 1, o.premio, 0] }
-        else if(o.t === 'minero') { const q = this.monte(o.m, 40, 110) ?? o.m; a = ['minero', p.id, o.m.id, q.x, q.z, 1, o.premio, 0] }
+        else if(o.t === 'minero') { const q = this.monte(o.m, 40, 110) ?? this.monte(s, 120, 320) ?? o.m; a = ['minero', p.id, o.m.id, q.x, q.z, 1, o.premio, 0] }
         else if(o.t === 'escolta') { const q = o.b.plaza[0]; a = ['escolta', p.id, o.b.id, q.x, q.z, 1, o.premio, 0]; this.via = o.v }
         else if(o.t === 'pieles') a = ['pieles', p.id, `${o.id}_x${o.n}`, s.x, s.z, 1, o.premio, 0]
         this.a = a.map((v, i) => i > 2 ? Math.round(v * 10) / 10 : v); this.vida.changed?.(); this.monta(); this.onGuarda?.()
@@ -111,6 +111,7 @@ export class Encargos
     // ── la herencia de Casimiro, en seis capítulos
     capitulo(p)
     {
+        if(!this.secretos || !this.persona('ingrid')) return null // la herencia de Casimiro pasa en tierras que aquí aún no existen
         const A = this.vida.aventura, a = this.a, k = A.cadena, go = (tipo, para, x, z, paso = 1) => { this.a = [tipo, p.id, para, Math.round(x), Math.round(z), paso, 0, 0]; this.vida.changed?.(); this.monta(); this.onGuarda?.() }, S = (id) => this.lugar(this.persona(id)) ?? { x: 0, z: 0 }
         if(!a && k === 0 && A.hechos >= 2 && p.id === 'aurelio') return ['He oído que hay una carta sin dueño', () => ['Baja la voz. Es de Casimiro, un buscador. Murió este invierno, o eso dicen: el cuerpo no apareció. Dejó esta carta para su hija Ingrid, en la Aldea Blanca, al norte. Nadie se atreve a llevarla.', [['La llevo yo', () => { this.vida.add('carta'); const q = S('ingrid'); go('h1', 'ingrid', q.x, q.z); return ['Dásela en mano. Y si te siguen por el camino, no digas que te la di yo.', [['¿Seguirme? ¿Quién?', () => ['Buen viaje.', [['…', () => this.charla.close()]]]]]] }], ['No me meto en líos', null]]]]
         if(a?.[0] === 'h1' && p.id === 'ingrid') return ['Traigo una carta de tu padre', () => { this.vida.take('carta'); A.cadena = 2; const q = S('ulises'); go('h2', 'ulises', q.x, q.z); return ['Es su letra… «Si lees esto, me han encontrado. Partí el mapa en dos: una mitad la tiene Ulises, el leñador de Secuoya. La otra me la quitaron.» Un mapa. Toda la vida igual. ¿Irías a ver a Ulises? Yo no puedo dejar la casa.', [['Iré a verle', () => { this.charla.close() }]]] }]

@@ -28,7 +28,7 @@ export const RUTAS = []
 export let TOTAL = 0
 export function traza()
 {
-    if(RUTAS.length) return; const out = RUTAS, add = (id, name, points, r) =>
+    if(RUTAS.length || globalThis.__ISLA) return; /* en la isla enorme las obras de caminos aún no existen */ const out = RUTAS, add = (id, name, points, r) =>
     {
         // a metro justo, con lo andado en cada punto
         const pts = [], seg = []; for(let i = 1; i < points.length; i++) seg.push(Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])); const L = seg.reduce((a, b) => a + b, 0); if(L < 6) return

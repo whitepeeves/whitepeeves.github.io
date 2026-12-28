@@ -125,7 +125,7 @@ export class Sea
         // transparente en la orilla: se ve la arena del fondo
         const foamEdge = smoothstep(1.2, -0.2, d.add(sin(time.mul(0.8).add(positionWorld.x.mul(0.09))).mul(1.1)))
         material.opacityNode = smoothstep(-0.6, 1.6, d).mul(0.75).add(0.22).max(foamEdge.mul(0.85)).mul(smoothstep(-1.6, -0.6, d.add(sin(time.mul(0.8).add(positionWorld.x.mul(0.09))).mul(0.6))))
-        for(const g of sheets) { const mesh = new THREE.Mesh(g, material); scene.add(mesh) } // cada paño, solo si se ve
+        this.sheets = []; for(const g of sheets) { const mesh = new THREE.Mesh(g, material); scene.add(mesh); this.sheets.push(mesh) } // cada paño, solo si se ve
     }
 
     // muelle y barcas de madera (modelados en Blender: blender/build_props.py)

@@ -75,6 +75,7 @@ export class Paneles
     {
         const A = v.aventura, E = this.encargos, S = this.secretos, m = E.meta; this.note(`Encargos cumplidos: ${A.hechos}. ${A.fama < 10 ? 'Todavía no te conoce nadie' : A.fama < 40 ? 'Empiezan a hablar de ti' : A.fama < 90 ? 'Te conocen en todos los pueblos' : 'Hasta los bandidos saben tu nombre'}.`)
         this.head('Ahora'); if(m) this.row(m.titulo, this.way(m.x, m.z), ['Dejarlo', () => { if(this.dejar !== E.a) { this.dejar = E.a; return 'Vuelve a pulsar para dejarlo' } if(E.a[0][0] === 'h') return 'Esta historia no se deja a medias'; E.deja() }]); else this.note('Nada entre manos. Habla con la gente: quien busca ayuda lo lleva escrito junto al nombre.')
+        if(!S) return // en la isla enorme, los tesoros y las leyendas aún no están
         this.head('La herencia de Casimiro'); this.note(A.cadena >= 6 ? 'Terminada. Padre e hija viven en la Aldea Blanca.' : A.cadena || E.a?.[0]?.[0] === 'h' ? `Capítulo ${Math.max(1, A.cadena)} de 6.` : A.hechos >= 2 ? 'Don Aurelio, el jefe de estación del pueblo, tiene una carta que nadie quiere llevar.' : 'Cumple un par de encargos y alguien confiará en ti.')
         this.head('Mapas del tesoro'); const mine = S.sitios.map((_, i) => i).filter(i => S.tiene(i)); if(!mine.length) this.note('Ninguno. Los venden los forasteros, los llevan los bandidos y aparecen en campamentos abandonados.')
         for(const i of mine) { const w = el('div', 'tesoro'), t = el('div'); t.append(el('b', '', S.sacado(i) ? 'Desenterrado' : `Mapa ${i + 1}`), el('span', '', S.sitios[i].pista)); w.classList.toggle('ya', S.sacado(i)); w.append(this.plano(i), t); this.body.append(w) }
@@ -130,7 +131,7 @@ export class Paneles
     {
         const sites = [...new Set(v.peones)]
         if(!sites.length) this.note('Nadie trabaja para ti todavía. Ve a una mina o a un campo y pulsa F para contratar.')
-        for(const id of sites) { const s = this.peones.site(id); if(!s) continue; const [lo, hi] = this.peones.yields(s), load = this.peones.sends(s) && Object.entries(this.peones.load(s)).map(([m, n]) => `${n} de ${m}`).join(' y '); this.row(`${s.nombre}: ${this.peones.at(id)}`, `Cada ${TURNO} h cada uno cobra ${JORNAL} $ y ${load ? `manda ${load} al ferrocarril` : `trae ${lo}–${hi} $`}${this.peones.camped(id) ? ' · con campamento' : ''}`, ...this.manos(this.peones.at(id), k => { if(k > 0) this.peones.hire(s, k); else this.peones.fire(id, -k) })) }
+        for(const id of sites) { const s = this.peones.site(id); if(!s) continue; const [lo, hi] = this.peones.yields(s), load = this.peones.sends(s) && Object.entries(this.peones.load(s)).map(([m, n]) => `${n} de ${m}`).join(' y '); this.row(`${s.nombre}: ${this.peones.at(id)}`, `Cada ${TURNO} h cada uno cobra ${JORNAL} $ y ${load ? `manda ${load} ${this.ferroc ? 'al ferrocarril' : 'a tu almacén'}` : `trae ${lo}–${hi} $`}${this.peones.camped(id) ? ' · con campamento' : ''}`, ...this.manos(this.peones.at(id), k => { if(k > 0) this.peones.hire(s, k); else this.peones.fire(id, -k) })) }
     }
     minas(v)
     {
@@ -155,7 +156,7 @@ export class Paneles
     // ── el Gran Ferrocarril: cuánto llevas, el almacén, las obras y los tramos que puedes empezar
     bar(label, k, text) { const w = el('div', 'carga'), s = el('span'), i = el('i'); i.style.width = Math.round(k * 100) + '%'; s.append(i); w.append(el('small', '', label), s, el('small', '', text)); this.body.append(w) }
     // ── Obras: el almacén, los talleres, los caminos y el ferrocarril
-    obras() { this.title.textContent = 'Obras'; const v = this.vida; this.tabs([['almacen', 'Almacén'], ['talleres', 'Talleres'], ['campos', 'Campos'], ['caminos', 'Caminos'], ['ferro', 'Ferrocarril']], this.obra, p => { this.obra = p }); this[this.obra + '_'](v) }
+    obras() { this.title.textContent = 'Obras'; const v = this.vida; this.tabs([['almacen', 'Almacén'], ['talleres', 'Talleres'], ...(this.cultivos ? [['campos', 'Campos']] : []), ...(this.caminos ? [['caminos', 'Caminos']] : []), ...(this.ferroc ? [['ferro', 'Ferrocarril']] : [])], this.obra, p => { this.obra = p }); this[this.obra + '_'](v) }
     campos_(v)
     {
         const C = this.cultivos, w = this.siembra ??= { c: 'trigo', t: 'mediano' }, K = CULTIVOS[w.c], [a, b] = TAMANOS[w.t], n = cosechaDe(w.c, a * b), bocas = C.bocas()
@@ -174,7 +175,7 @@ export class Paneles
     // lo que piden todas las obras en marcha y aún no está en el almacén
     lacks()
     {
-        const v = this.vida, need = {}, add = (o, k = 1) => { for(const [m, n] of Object.entries(o)) need[m] = (need[m] ?? 0) + n * k }; for(const t of this.ferroc.works) add(pedido(t), 1 - this.ferroc.state(t.i)[0]); for(const l of this.tierras.busy) add(CASAS[v.parcelas[l.id][0]].material, 1 - v.parcelas[l.id][2]); for(const t of this.talleres.list) { const p = v.talleres[t.id]; if(p && p[0] < 1) add(t.material, 1 - p[0]) } for(const o of v.obras) add(this.caminos.total(RUTAS[o.k], o.to).material)
+        const v = this.vida, need = {}, add = (o, k = 1) => { for(const [m, n] of Object.entries(o)) need[m] = (need[m] ?? 0) + n * k }; for(const t of this.ferroc?.works ?? []) add(pedido(t), 1 - this.ferroc.state(t.i)[0]); for(const l of this.tierras.busy) add(CASAS[v.parcelas[l.id][0]].material, 1 - v.parcelas[l.id][2]); for(const t of this.talleres.list) { const p = v.talleres[t.id]; if(p && p[0] < 1) add(t.material, 1 - p[0]) } for(const o of v.obras) add(this.caminos.total(RUTAS[o.k], o.to).material)
         return Object.fromEntries(ALMACEN.map(m => [m, Math.max(0, Math.ceil((need[m] ?? 0) - v.acopio[m]))]))
     }
     almacen_(v)
@@ -182,7 +183,7 @@ export class Paneles
         const lack = this.lacks(), mine = CRUDO.reduce((s, m) => s + (v.bolsa[m] ?? 0), 0); this.note('De aquí sale el material de todas tus obras. Lo consigues tú, lo mandan tus peones, lo hacen los talleres, o lo compras.')
         this.row('Lo que llevas en la mochila', mine ? CRUDO.filter(m => v.bolsa[m]).map(m => `${v.bolsa[m]} de ${COSA[m].nombre.toLowerCase()}`).join(', ') : 'Pica en las minas (piedra y hierro) o corta en las talas (madera)', ['Mandar', () => `${v.send()} al almacén`, !mine])
         this.row('Lo que sacan tus mineros y leñadores', v.envio ? 'Va al almacén: cobran su jornal, pero no lo venden' : 'Se vende. Puedes hacer que lo manden aquí', [v.envio ? 'Que lo vendan' : 'Que lo manden', () => { v.envio = !v.envio; v.changed?.() }])
-        this.row('Que el arriero compre lo que falte', v.porte ? 'Las obras con cuadrilla no se paran: el carro trae del pueblo lo justo, y lo pagas al llegar' : 'Un carro del pueblo más cercano traería el material de caminos y vías según se gasta', [v.porte ? 'Que no compre' : 'Encargarlo', () => { v.porte = !v.porte; v.changed?.() }])
+        if(this.caminos) this.row('Que el arriero compre lo que falte', v.porte ? 'Las obras con cuadrilla no se paran: el carro trae del pueblo lo justo, y lo pagas al llegar' : 'Un carro del pueblo más cercano traería el material de caminos y vías según se gasta', [v.porte ? 'Que no compre' : 'Encargarlo', () => { v.porte = !v.porte; v.changed?.() }])
         const buy = (m, n) => { n = Math.min(n, Math.floor(v.dinero / PRECIO[m])); if(n > 0 && v.pay(n * PRECIO[m])) { v.acopio[m] += n; v.changed?.() } }
         for(const [title, list] of [['En bruto', CRUDO], ['Refinado', ALMACEN.slice(CRUDO.length)]]) { this.head(title); for(const m of list) this.row(`${COSA[m].nombre}: ${Math.floor(v.acopio[m])}`, `${lack[m] ? `Faltan ${lack[m]} para tus obras` : COSA[m].texto} · ${String(PRECIO[m]).replace('.', ',')} $`, m, ['+20', () => buy(m, 20), v.dinero < PRECIO[m]], ...(lack[m] ? [[`${Math.ceil(lack[m] * PRECIO[m])} $`, () => buy(m, lack[m]), v.dinero < PRECIO[m]]] : [])) }
     }
@@ -309,7 +310,7 @@ export class Paneles
     tajo({ site })
     {
         const v = this.vida, P = this.peones, n = P.at(site.id), [lo, hi] = P.yields(site), camp = v.campos[site.id]; this.title.textContent = site.nombre
-        this.note(`Cada peón cobra ${JORNAL} $ por turno de ${TURNO} h y trae ${lo}–${hi} $ de género. Te quedas la diferencia; no pagas nada por adelantado.${P.sends(site) ? ' Ahora lo mandan al ferrocarril (se cambia en Ferrocarril).' : ''}`)
+        this.note(`Cada peón cobra ${JORNAL} $ por turno de ${TURNO} h y trae ${lo}–${hi} $ de género. Te quedas la diferencia; no pagas nada por adelantado.${P.sends(site) ? this.ferroc ? ' Ahora lo mandan al ferrocarril (se cambia en Ferrocarril).' : ' Ahora lo mandan a tu almacén (se cambia en Obras).' : ''}`)
         this.row(`Peones aquí: ${n}`, `En total trabajan para ti ${v.peones.length}. ${n > 8 ? 'Pasados de ocho se estorban: cada uno rinde menos' : 'Contrata a los que quieras'}`, ...this.manos(n, k => { if(k > 0) P.hire(site, k); else P.fire(site.id, -k) }))
         if(camp === undefined) this.row('Asentamiento junto al tajo', `${COSTE_CAMPO} $ de materiales · lo levantan ellos · duermen aquí y rinden más`, ['Encargar', () => P.build(site) ?? 'Se ponen a levantarlo', !n || v.dinero < COSTE_CAMPO])
         else this.row('Asentamiento', camp >= 1 ? 'Terminado. Junto al fuego (tecla F) descansas y entras en calor' : `Levantándose: ${Math.round(camp * 100)} %`)

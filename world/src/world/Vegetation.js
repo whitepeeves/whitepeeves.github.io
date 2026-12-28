@@ -16,7 +16,7 @@ import { thinCanopy, shell } from './lod.js'
 import { fromLibrary } from './materials.js'
 
 // Materiales de nodos a partir de los del .glb, para poder moverlos con el viento del juego
-function leafMaterial(src, glow, geometry)
+function leafMaterial(src, glow, geometry, flor = false)
 {
     if(!geometry.boundingBox) geometry.computeBoundingBox()
     const bb = geometry.boundingBox, low = bb.min.y, high = bb.max.y, wide = Math.max(0.1, (bb.max.x - bb.min.x) / 2)
@@ -31,9 +31,10 @@ function leafMaterial(src, glow, geometry)
     const leaf = texture(src.map), rise = smoothstep(low, high, positionLocal.y), inner = smoothstep(0.1, 0.75, length(positionLocal.xz).div(wide))
     const shade = mix(float(0.62), float(1.12), rise.mul(0.65).add(inner.mul(0.35)))
     // vistas de canto, las ramitas serían manchas alargadas: se esconden
+    // y las del cerezo, que son gordas y negras entre lo claro de las flores, no se pintan
     const edge = dot(normalize(cross(dFdx(positionView), dFdy(positionView))), normalize(positionView)).abs()
     // las hojas que casi tocan la cámara se deshacen: al pasar entre ramas no tapan la vista
-    m.colorNode = vec4(leaf.rgb.mul(shade.toVarying()), leaf.a.mul(smoothstep(0.7, 2.6, length(positionWorld.sub(cameraPosition)))).mul(smoothstep(0.05, 0.24, edge)))
+    m.colorNode = vec4(leaf.rgb.mul(shade.toVarying()), leaf.a.mul(smoothstep(0.7, 2.6, length(positionWorld.sub(cameraPosition)))).mul(smoothstep(0.05, 0.24, edge)).mul(flor ? smoothstep(0.075, 0.12, leaf.r.max(leaf.g)) : 1))
     // un poco de luz atravesando las hojas, y mucha más al mirar hacia el sol
     const back = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), day.sun), 0), 3)
     m.emissiveNode = leaf.rgb.mul(attribute('color').rgb).mul(day.ambient.mul(glow).add(vec3(1.05, 1.15, 0.45).mul(back.mul(0.55)).mul(day.shine).mul(rise.mul(0.6).add(0.4))))
@@ -151,7 +152,7 @@ export class Vegetation
             const src = this.assets.trees[kind]
             const trunkMat = fromLibrary('bark_' + kind)
             trunkMat.positionNode = this.swayNode(2.0, 6.0, 0.1)
-            const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : kind === 'pine' ? 0.12 : 0.2, src.canopy.geometry)
+            const canopyMat = leafMaterial(src.canopy.material, kind === 'cherry' ? 0.34 : kind === 'pine' ? 0.12 : 0.2, src.canopy.geometry, kind === 'cherry')
             canopyMat.positionNode = this.swayNode(2.2, kind === 'pine' ? 9.0 : 7.0, kind === 'pine' ? 0.28 : 0.5)
             src.canopy.geometry.computeBoundingBox()
             const box = src.canopy.geometry.boundingBox

@@ -187,6 +187,13 @@ export class Interiors
     }
     enter(g, entries) { const e = [entries].flat(); return this.adopt(`${e[0].plan.id}@${e[0].x.toFixed(1)},${e[0].z.toFixed(1)}`, g, g, e) }
 
+    // una casa que se desmonta: fuera su cuarto, sus muebles y sus paredes
+    quita(x, z)
+    {
+        const i = this.houses.findIndex(h => Math.hypot(h.e.x - x, h.e.z - z) < 0.1); if(i < 0) return; const h = this.houses[i], W = h.plan.W / 2 + 0.6, D = h.plan.D / 2 + 0.6, en = (o) => { const [a, b] = h.local(o.x, o.z); return Math.abs(a) < W && Math.abs(b) < D }
+        this.houses.splice(i, 1); this.celdas = null; h.work = null; if(this.current === h) this.current = null; h.home.removeFromParent(); h.interior?.removeFromParent(); const C = this.colliders; C.remove([...C.boxes.filter(en), ...C.circles.filter(o => !o.soft && en(o)), ...C.seats.filter(en)])
+    }
+
     // paredes con hueco para la puerta, hoja (sólida mientras está cerrada)
     walls(h)
     {

@@ -1,3 +1,4 @@
+import { Desbroce } from './Desbroce.js'
 import { Plano } from './Plano.js'
 import * as THREE from 'three/webgpu'
 import { UI } from '../game/UI.js'
@@ -78,7 +79,7 @@ export class Juego
         const figurantes = new Figurantes({ gente, player, colliders }), sucesos = this.sucesos = new Sucesos({ scene, colliders, player, gente, viajes, figurantes, charla, caza, montura, vida, ui, sound, trabajos, paneles, animals, port: () => port, vapour, fieras, interiors, bosque })
         const encargos = this.encargos = new Encargos({ gente, player, vida, charla, sucesos, figurantes, montura, animals, trabajos, viajes, ui, paneles, sound, caza, fieras, secretos: null }); this.fauna = new Fauna({ animals, player, bosque })
         const mapa = this.mapa = new Mapa({ ui }); ui.onMap = () => mapa.toggle()
-        const pueblos = this.pueblos = trabajos.pueblos = new Pueblos({ scene, colliders, player, vida, gente, trabajos, tierras, talleres, bosque, relieve, pradera, mask, ui, sound, paneles }); montaPaneles(paneles, pueblos); this.plano = paneles.plano3 = new Plano({ scene, camera, rig, canvas, ui, player, paneles, bosque })
+        const desbroce = new Desbroce({ valle, assets, colliders }), pueblos = this.pueblos = trabajos.pueblos = new Pueblos({ scene, colliders, player, vida, gente, trabajos, tierras, talleres, bosque, relieve, pradera, mask, ui, sound, paneles, desbroce }); montaPaneles(paneles, pueblos); this.plano = paneles.plano3 = new Plano({ scene, camera, rig, canvas, ui, player, paneles, bosque, desbroce })
         const tunel = this.tunel = trabajos.tunel = peones.tunel = ferro.tunel = new Tunel({ scene, colliders, player, vida, minas, gente, relieve, bosque, pradera, mask, ui, sound, vapour, daylight, trabajos }), carros = this.carros = peones.carros = new Carros({ scene, colliders, vida, tunel, gente, viajes, animals, trabajos, player, port: () => port, mask, ui }); Object.assign(paneles, { tunel, carros }); tunel.onPico = (d) => sound.knock('metal', 0.4 / (1 + d * 0.2)); tunel.onPay = aviso
         ferro.onBeat = (d) => sound.knock('metal', 0.55 / (1 + d * 0.12)); ferro.onNews = (k) => { if(k === 'tramo') sound.whistle(); this.guarda() }; train.onDoor = () => { if(sound.ready) sound.door() }
         train.onArrive = (n) => { if(train.rider) ui.toast(`Parada: ${n}`); sound.whistle(); train.whistle() }; train.onDepart = (n) => { sound.whistle(); train.whistle(); if(train.rider) ui.toast(`Próxima parada: ${n}`) }

@@ -89,8 +89,11 @@ async function main()
     let desde = performance.now(), cuenta = 0, fps = 0, last = desde, elapsed = 0, foto = null, tick = 0, contados = -1; const offset = new THREE.Vector3(), look = new THREE.Vector3()
     // si el equipo no llega, menos píxeles; si va sobrado, se recuperan
     let nitidez = quality.scale, bajada = -99; const adapta = () => { if(foto || elapsed < 6) return; if(fps < 30) bajada = elapsed; const q = fps < 30 ? Math.max(0.6, nitidez - 0.1) : fps > 50 && elapsed - bajada > 20 ? Math.min(quality.scale, nitidez + 0.1) : nitidez; if(Math.abs(q - nitidez) > 0.01) { nitidez = q; renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatio) * q); renderer.setSize(innerWidth, innerHeight) } }
+    // la ventana puede cambiar mientras carga (pantalla completa…): se mira en cada fotograma, o la imagen quedaría achatada
+    let ancho = 0, alto_ = 0; const encaja = () => { if(innerWidth === ancho && innerHeight === alto_ || !innerWidth || !innerHeight) return; ancho = innerWidth; alto_ = innerHeight; camera.aspect = ancho / alto_; camera.updateProjectionMatrix(); renderer.setSize(ancho, alto_); if(cascades?.mainFrustum) cascades.updateFrustums() }
     const frame = () =>
     {
+        encaja()
         const now = performance.now(), dt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now; elapsed += dt; tick++
         const mando = controls.read(); if(!foto) { player.update(dt, juego.antes(dt, mando), rig.yaw, rig.pitch); rig.room = valle.room; rig.update(dt, player.position, THREE.MathUtils.clamp((player.speed - 3.4) / 3, 0, 1), player.grounded ? player.speed : 0, player.character.eye)
             // en primera persona, o con la cámara pegada, el cuerpo no se dibuja: se vería la cara por dentro
@@ -108,7 +111,6 @@ async function main()
     }
     const lugar = placeVisible(scene); keepStill(renderer, scene); await paso(0.85, 'Amueblando las casas…'); await valle.load(); let v = 0.86; await juego.load(t => paso(v += 0.015, t)); marca('gente'); await paso(0.96, 'Afinando los gráficos…')
     const g = params.has('x') ? null : juego.guardado; ir(+(params.get('x') ?? g?.x ?? 0), +(params.get('z') ?? g?.z ?? 30), g?.giro); if(g) { player.teleport(g.x, g.z, g.giro, g.y); rig.yaw = g.camara; if(!params.has('h')) { daylight.hour = g.hora; daylight.apply() } } juego.entra(controls); marca('listo')
-    addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if(cascades?.mainFrustum) cascades.updateFrustums() })
     // cámara de fotos: desde (x, z) a `alto` metros del suelo, mirando a (ax, az)
     const retrata = (x, z, alto, ax, az, aalto = 0, fov = 55) => { const y = Math.max(sample(x, z), waterAt(x, z) ?? -99) + alto; foto = { de: new THREE.Vector3(x, y, z), a: new THREE.Vector3(ax, Math.max(0, sample(ax, az)) + aalto, az), fov }; relieve.last = null; pradera.centro = null; pradera.obra = null; bosque.siembra(foto.de, true); bosque.at = null; refreshAll() }
     window.__isla = { THREE, renderer, scene, camera, player, rig, relieve, bosque, pradera, aguas, valle, juego, colliders, daylight, sample, waterAt, ir, retrata, suelta: () => { foto = null }, frame, MAPA, reloj, quality }

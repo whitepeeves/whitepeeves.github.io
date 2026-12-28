@@ -387,5 +387,9 @@ h1 { margin: 0; font: 700 clamp(2.2rem, 7vw, 3.3rem)/1 var(--serif); letter-spac
 #plano nav button.si { background: var(--forest); color: #fff8e6; }
 #plano small { display: block; margin-top: 9px; opacity: .72; font-size: .76rem; }
 #plano > i { position: absolute; left: 0; top: 0; font: 800 .8rem var(--sans); font-style: normal; }
+#plano .asa { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #ffc84a; color: #3a2414; font-size: 1.25rem; box-shadow: 0 2px 8px #0008; cursor: grab; pointer-events: auto; touch-action: none; user-select: none; }
+#plano .asa[hidden] { display: none; }
+#plano .hoja p.mal { color: #a8301c; font-weight: 700; }
+#plano nav button:disabled { opacity: .4; cursor: default; }
 #plano .tu { padding: 3px 9px; border-radius: 999px; background: #3a2414; color: #fff3d6; }
 #plano .aqui { color: #ffc84a; font-size: 1.9rem; line-height: 1; text-shadow: 0 2px 5px #0009; }

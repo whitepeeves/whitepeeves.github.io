@@ -22,7 +22,9 @@ import { worn } from './desgaste.js'
 // líneas de tren; al este, las fábricas, y al sur, los almacenes y el muelle.
 // La vuelta del tranvía: rectángulo de esquinas redondas. La calzada ocupa de 3 m hacia fuera a 5,6 m hacia dentro
 export const LOOP = { x0: 702, x1: 848, z0: 16, z1: 80, r: 12 }
-const OUT = 3, IN = 5.6, WALK = 3, KERB = 0.14, S = { x: CITY.x, tracks: -20.2, z: 2.6, floor: 0.56 }
+const OUT = 3, IN = 5.6, WALK = 3, KERB = 0.14, ISLA = !!globalThis.__ISLA
+// en la isla enorme la gran estación se levanta sobre las vías del Ramal, al norte; de ella baja una avenida hasta la plaza
+export const S = { x: CITY.x, tracks: ISLA ? -84.95 : -20.2, z: ISLA ? -62.15 : 2.6, floor: 0.56 }
 const PI = Math.PI
 
 // punto de la vuelta a s metros, con su tangente (en el sentido de las agujas del reloj visto en el mapa)
@@ -69,7 +71,7 @@ export class City
     {
         Object.assign(this, { scene, colliders, assets, interiors, vapour, railway }); this.rand = mulberry32(1893); this.R = (a, b) => a + this.rand() * (b - a)
         this.lamps = []; this.ready = false
-        this.ground(); this.wharf(); this.lights()
+        if(!ISLA) { this.ground(); this.wharf(); this.lights() }
     }
 
     // ── calles ──
@@ -95,10 +97,10 @@ export class City
         const I = -IN, O = OUT, wi = -IN - WALK, wo = OUT + WALK
         // calzada con el centro algo abombado, calles que salen y explanadas
         add([strip(O, 0.95, 0.02, 0.045, 0.42), strip(0.95, -0.95, 0.045, 0.045, 0.42), strip(-0.95, I, 0.045, 0.02, 0.42),
-            rect(690, 700, 27, 33, 0.018, 0.42), rect(LOOP.x1 + O, 900, 25.8, 28.4, 0.018, 0.42), rect(LOOP.x1 + O, 892, 61.6, 63, 0.018, 0.42), rect(LOOP.x1 + O - 1, 890, 8, 25.8, 0.016, 0.42), rect(777, 795, 84, QUAY.z - 1, 0.018, 0.42), rect(QUAY.x0 + 4, 850, 98.6, QUAY.z - 1, 0.02, 0.42), rect(696, 712, 86, 98.8, 0.018, 0.42), rect(815, 850, 86, 98.8, 0.018, 0.42)], adoquin)
+            rect(690, 700, 27, 33, 0.018, 0.42), rect(LOOP.x1 + O, 900, 25.8, 28.4, 0.018, 0.42), rect(LOOP.x1 + O, 892, 61.6, 63, 0.018, 0.42), rect(LOOP.x1 + O - 1, 890, 8, 25.8, 0.016, 0.42), rect(777, 795, 84, QUAY.z - 1, 0.018, 0.42), rect(QUAY.x0 + 4, 850, 98.6, QUAY.z - 1, 0.02, 0.42), rect(696, 712, 86, 98.8, 0.018, 0.42), rect(815, 850, 86, 98.8, 0.018, 0.42), ...ISLA ? [rect(744.6, 756.4, -47, 10, 0.018, 0.42), rect(722, 780, -55.9, -47, 0.018, 0.42)] : []], adoquin)
         // aceras
         const inner = [LOOP.x0 - I, LOOP.x1 + I, LOOP.z0 - I, LOOP.z1 + I]
-        add([strip(I, wi, KERB, KERB, 0.36), strip(O, wo, KERB, KERB, 0.36), rect(721.6, 771.8, LOOP.z0 - wi - 0.05, 61.2, KERB - 0.004, 0.36), rect(708, 784, S.z + 6, LOOP.z0 - wo + 0.02, KERB - 0.004, 0.36), rect(783, 846, 4, LOOP.z0 - wo + 0.02, KERB - 0.004, 0.36)], losa)
+        add([strip(I, wi, KERB, KERB, 0.36), strip(O, wo, KERB, KERB, 0.36), rect(721.6, 771.8, LOOP.z0 - wi - 0.05, 61.2, KERB - 0.004, 0.36), rect(708, 784, 8.6, LOOP.z0 - wo + 0.02, KERB - 0.004, 0.36), rect(783, 846, 4, LOOP.z0 - wo + 0.02, KERB - 0.004, 0.36)], losa)
         add([strip(I, I, 0, KERB, 0.5), strip(I, I - 0.24, KERB + 0.006, KERB + 0.006, 0.5), strip(O, O, KERB, 0, 0.5), strip(O, O + 0.24, KERB + 0.006, KERB + 0.006, 0.5), strip(wo, wo, 0, KERB, 0.5)], kerb)
         // carriles de garganta, a ras de adoquín
         add([-0.75, 0.75].flatMap(x => [strip(x + 0.035, x - 0.035, 0.052, 0.052, 1)]), steel).receiveShadow = true
@@ -106,7 +108,7 @@ export class City
         // patios de tierra apisonada: el propio terreno. Lo que se pisa:
         const pad = (x0, x1, z0, z1, top = KERB) => colliders.boxes.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hw: (x1 - x0) / 2, hd: (z1 - z0) / 2, rot: 0, h: 0, top })
         const [a, b, c, d] = inner; pad(a, b, c + 4, d - 4); pad(a + 4, b - 4, c, c + 4); pad(a + 4, b - 4, d - 4, d); this.block = inner
-        pad(LOOP.x0 + 6, LOOP.x1 - 6, S.z + 6, LOOP.z0 - O); pad(LOOP.x0 + 6, LOOP.x1 - 6, LOOP.z1 + O, LOOP.z1 + wo); pad(LOOP.x0 - wo, LOOP.x0 - O, LOOP.z0 + 6, LOOP.z1 - 6); pad(LOOP.x1 + O, LOOP.x1 + wo, LOOP.z0 + 6, LOOP.z1 - 6)
+        pad(LOOP.x0 + 6, LOOP.x1 - 6, 8.6, LOOP.z0 - O); pad(LOOP.x0 + 6, LOOP.x1 - 6, LOOP.z1 + O, LOOP.z1 + wo); pad(LOOP.x0 - wo, LOOP.x0 - O, LOOP.z0 + 6, LOOP.z1 - 6); pad(LOOP.x1 + O, LOOP.x1 + wo, LOOP.z0 + 6, LOOP.z1 - 6)
         for(let k = 0; k < 4; k++) for(let i = 0; i < 6; i++)
         {
             // esquinas de la acera de fuera, a trozos
@@ -129,26 +131,32 @@ export class City
     }
 
     // farolas de la vuelta, de la plaza y del muelle
-    lights()
+    lights(toca = () => true)
     {
         const posts = [], n = 20
         for(let i = 0; i < n; i++) { const p = loopAt((i + 0.5) / n * LAP, -IN - 0.55); posts.push({ x: p.x, z: p.z, y: KERB, turn: Math.atan2(p.tx, p.tz) }) }
         for(const [x, z] of [[734, 30], [758, 30], [734, 39], [758, 39], [715, 104], [745, 104], [775, 104], [805, 104], [833, 104], [854, 27], [880, 27], [790, 8.2], [815, 8.2], [838, 8.2]]) posts.push({ x, z, y: z < 60 && x < 800 ? KERB : 0 })
-        this.lamps = placeLamps(this.scene, posts); this.posted = this.lamps.length; for(const p of posts) this.colliders.circles.push({ x: p.x, z: p.z, r: 0.2 })
+        const mios = posts.filter(toca); this.lamps.push(...placeLamps(this.scene, mios)); this.posted = this.lamps.length; for(const p of mios) this.colliders.circles.push({ x: p.x, z: p.z, r: 0.2 })
     }
 
     // ── los edificios, cuando llega el modelo ──
-    async load()
+    // los modelos, y con qué se colocan
+    prepara() { return this.modelos ??= this.trae() }
+    async trae()
     {
-        const { scene: pieces } = await loadModel('ciudad'), { scene, interiors } = this
+        const { scene: pieces } = await loadModel('ciudad')
         pieces.updateMatrixWorld(true); this.materials(pieces); this.pieces = pieces
         const get = name => { const o = pieces.getObjectByName(name); if(!o) throw new Error('ciudad: falta ' + name); const c = o.clone(true); c.updateMatrix(); return c }
         this.get = get
         this.place = (name, x, z, ry = 0, { y = 0, distance = 300, s = 1, solid = null } = {}) =>
         {
-            const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s); g.add(get(name)); scene.add(g); g.updateMatrixWorld(true)
+            const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s); g.add(get(name)); this.scene.add(g); g.updateMatrixWorld(true)
             if(solid) this.solid(g, 0, 0, ...solid); if(distance) cull([{ x, z }], [g], distance); return g
         }
+    }
+    async load()
+    {
+        await this.prepara(); const { scene } = this
         const pause = () => new Promise(r => setTimeout(r, 0))
         for(const lot of LOTS) { this.build(lot); await pause() }
         this.station(); await pause(); this.square(); this.works(); this.catenary(); await pause()
@@ -256,7 +264,7 @@ export class City
     // andenes, vestíbulo y escalinatas
     floorAt(x, z)
     {
-        const u = x - S.x, v = z - S.tracks, w = z - S.z, F = S.floor
+        if(ISLA && !this.nave) return null; const u = x - S.x, v = z - S.tracks, w = z - S.z, F = S.floor
         if(Math.abs(u) > 48 || v < -17.4 || w > 9) return null
         if(Math.abs(u) < 42.7 && ((v > 10.2 && v < 17.4) || (v > -1.8 && v < 6.2) || (v > -16.9 && v < -10.3))) return Math.abs(u) < 42 ? F : F - (Math.abs(u) - 42) / 0.7 * 0.24
         if(Math.abs(u) < 9.6)
@@ -279,18 +287,19 @@ export class City
         const g = place('mercado', 746, 51.4, 0, { y: KERB, distance: 380 })
         for(let i = 0; i < 7; i++) for(const s of [-1, 1]) this.solid(g, -12.6 + i * 25.2 / 6, s * 7.1, 0.27, 0.27, { h: 5 })
         for(let i = 0; i < 6; i++) for(const s of [-1, 1]) this.solid(g, -10 + i * 4, s * 3.5, 1.35, 0.72, { h: 0, top: KERB + 1.15 })
-        for(const { x, z } of CITY_TREES) colliders.circles.push({ x, z, r: 0.3 })
+        if(!ISLA) for(const { x, z } of CITY_TREES) colliders.circles.push({ x, z, r: 0.3 })
     }
 
     // ── fábricas, gas, cocheras y muelle ──
-    works()
+    works(parte = null)
     {
-        const { place, colliders, vapour } = this
-        for(const [x, z, k] of [[892, 28.5, 1], [879, 68, 0.86], [879, 79, 0.86]]) { const g = place('chimenea_fabrica', x, z, 0, { s: k, distance: 900 }); colliders.boxes.push({ x, z, hw: 2 * k, hd: 2 * k, rot: 0, h: 20 }); vapour.chimney(g, 0, 31.6, 0, { big: 2.6, far: 420 }) }
-        place('gasometro', 897, 53, 0, { distance: 500 }); colliders.circles.push({ x: 897, z: 53, r: 7.5 })
-        const depot = place('cochera', 866.4, 17, -PI / 2, { distance: 420 }); for(const u of [-8.3, 0, 8.3]) this.solid(depot, u, 9.85, u ? 0.7 : 2.6, 0.18, { h: 8 }); for(const s of [-1, 1]) this.solid(depot, s * 8.85, 0, 0.2, 10, { h: 8 }); this.solid(depot, 0, -9.85, 9, 0.2, { h: 8 }); this.depot = depot
-        for(const [x, t] of [[733.5, 0], [785.5, 0]]) { const g = place('grua', x, 104.6, t, { distance: 420 }); colliders.boxes.push({ x, z: 104.6, hw: 1.75, hd: 1.75, rot: 0, h: 6 }); void g }
-        for(let i = 0; i < 9; i++) { const x = QUAY.x0 + 8 + i * 15; place('noray', x, QUAY.z + 0.5, 0, { y: 0.27, distance: 120 }); colliders.circles.push({ x, z: QUAY.z + 0.5, r: 0.24, top: 0.94 }) }
+        const { place, colliders, vapour } = this, toca = (k) => !parte || parte === k
+        for(const [x, z, k] of [[892, 28.5, 1], [879, 68, 0.86], [879, 79, 0.86]].filter(q => toca(q[1] < 40 ? 'fabrica' : 'central'))) { const g = place('chimenea_fabrica', x, z, 0, { s: k, distance: 900 }); colliders.boxes.push({ x, z, hw: 2 * k, hd: 2 * k, rot: 0, h: 20 }); vapour.chimney(g, 0, 31.6, 0, { big: 2.6, far: 420 }) }
+        if(toca('fabrica')) { place('gasometro', 897, 53, 0, { distance: 500 }); colliders.circles.push({ x: 897, z: 53, r: 7.5 }) }
+        if(toca('tranvia')) { const depot = place('cochera', 866.4, 17, -PI / 2, { distance: 420 }); for(const u of [-8.3, 0, 8.3]) this.solid(depot, u, 9.85, u ? 0.7 : 2.6, 0.18, { h: 8 }); for(const s of [-1, 1]) this.solid(depot, s * 8.85, 0, 0.2, 10, { h: 8 }); this.solid(depot, 0, -9.85, 9, 0.2, { h: 8 }); this.depot = depot }
+        if(toca('muelle')) for(const [x, t] of [[733.5, 0], [785.5, 0]]) { const g = place('grua', x, 104.6, t, { distance: 420 }); colliders.boxes.push({ x, z: 104.6, hw: 1.75, hd: 1.75, rot: 0, h: 6 }); void g }
+        if(toca('muelle')) for(let i = 0; i < 9; i++) { const x = QUAY.x0 + 8 + i * 15; place('noray', x, QUAY.z + 0.5, 0, { y: 0.27, distance: 120 }); colliders.circles.push({ x, z: QUAY.z + 0.5, r: 0.24, top: 0.94 }) }
+        if(!toca('central')) return
         // carbón junto a la central y bultos por el muelle
         const coal = fromLibrary('rock', { color: '#2a2a2e' }), heap = (x, z, r, h) => { const g = new THREE.ConeGeometry(r, h, 26, 7), p = g.attributes.position; for(let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getZ(i), c = p.getY(i); if(c > -h / 2 + 0.01) p.setXYZ(i, a * (1 + Math.sin(b * 5 + c * 9) * 0.05), c + Math.sin(a * 7 + b * 6) * 0.12, b * (1 + Math.cos(a * 6) * 0.05)) } g.computeVertexNormals(); const u = g.attributes.uv; for(let i = 0; i < u.count; i++) u.setXY(i, p.getX(i) * 0.5, p.getZ(i) * 0.5); const m = new THREE.Mesh(g, coal); m.position.set(x, h / 2 - 0.05, z); m.castShadow = m.receiveShadow = true; this.scene.add(m); cull([{ x, z }], [m], 200); colliders.circles.push({ x, z, r: r * 0.8, top: h * 0.4 }) }
         heap(888, 72, 3.4, 2.3); heap(893, 77, 2.8, 1.9); heap(889, 82, 3, 2)
@@ -318,11 +327,11 @@ export class City
     {
         if(!this.ready) return
         const p = player.position, near = Math.abs(p.x - 790) < 330 && Math.abs(p.z - 40) < 330
-        if(near) for(const c of this.clocks) { const h = this.hour ?? 12, on = Math.hypot(c.x - p.x, c.z - p.z) < 220; c.h.visible = on; if(on) { const m = h % 1; c.b.rotation.z = -Math.floor(m * 60) / 60 * PI * 2; c.a.rotation.z = -(h % 12) / 12 * PI * 2 } }
-        else for(const c of this.clocks) c.h.visible = false
-        this.tram.update(dt, elapsed, player, near); this.port?.update(elapsed, near)
+        if(near) for(const c of this.clocks ?? []) { const h = this.hour ?? 12, on = Math.hypot(c.x - p.x, c.z - p.z) < 220; c.h.visible = on; if(on) { const m = h % 1; c.b.rotation.z = -Math.floor(m * 60) / 60 * PI * 2; c.a.rotation.z = -(h % 12) / 12 * PI * 2 } }
+        else for(const c of this.clocks ?? []) c.h.visible = false
+        this.tram?.update(dt, elapsed, player, near); this.port?.update(elapsed, near)
         // la fuente
-        const f = this.fountain, d = Math.hypot(p.x - f.x, p.z - f.z)
+        if(!this.fountain) return; const f = this.fountain, d = Math.hypot(p.x - f.x, p.z - f.z)
         if(d < 60 && (this.drip = (this.drip ?? 0) - dt) < 0) { this.drip = 0.07; const a = Math.random() * 6.28; this.vapour.emit(f.x, f.y + 0.5, f.z, Math.cos(a) * 0.8, 1.5, Math.sin(a) * 0.8, { life: 0.9, size: 0.09, grow: 1.6, alpha: 0.5, tone: 1.1, drag: 0.2, rise: -5.5, fade: 0.6 }) }
     }
 }

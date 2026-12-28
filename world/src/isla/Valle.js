@@ -44,7 +44,7 @@ export class Valle
     }
     load() { return this.interiors.load() }
     // la habitación en la que está el jugador, para la cámara
-    get room() { return this.player.train?.room(this.player.position) ?? this.lighthouse.room(this.player.position) ?? this.interiors.current?.room ?? null }
+    get room() { return this.player.train?.room(this.player.position) ?? this.lighthouse.room(this.player.position) ?? this.interiors.current?.room ?? this.player.city?.tram?.room(this.player.position) ?? this.player.train?.station?.room ?? null }
     update(dt, elapsed, wind, camera)
     {
         this.wind = wind;         const p = this.player.position; if(Math.hypot(p.x - 190, p.z + 20) > 1600 && Math.hypot(camera.position.x - 190, camera.position.z + 20) > 1600) return

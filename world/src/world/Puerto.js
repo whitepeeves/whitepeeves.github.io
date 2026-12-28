@@ -19,12 +19,13 @@ export class Puerto
 {
     constructor(city) { this.city = city; this.ships = []; this.gangs = [] }
 
-    async load()
+    // en la isla enorme, por partes: el muelle, y las calles cuando las haya
+    async load(parte = null)
     {
         const { scene: root } = await loadModel('puerto'), { city } = this; root.updateMatrixWorld(true); city.materials(root)
         for(const n of ['vapor', 'goleta']) root.getObjectByName(n).traverse(o => { if(o.isMesh && o.geometry.index) sheer(o.geometry, 0.5, o.matrixWorld.getMaxScaleOnAxis()) })
         this.get = name => { const o = root.getObjectByName(name); if(!o) throw new Error('puerto: falta ' + name); const c = o.clone(true); c.updateMatrix(); return c }
-        this.moor(); this.cargo(); this.coaches(); this.posters(); this.terrace(); this.murals()
+        if(parte) { this.muelle = true; this.moor(); this.cargo(); return } this.moor(); this.cargo(); this.coaches(); this.posters(); this.terrace(); this.murals()
     }
 
     // ── barcos atracados, con su cubierta ──
@@ -124,7 +125,7 @@ export class Puerto
         const S0 = 0.56; for(const [x, z, a] of [[737, -5.0, 1.4], [759.5, -5.4, 1.75], [728, -18.6, 1.5], [765.5, -17.6, 1.6], [741, -33.0, 1.7], [754.5, 9.8, 0.4]]) list.push(['equipaje', x, z, a, z > 5 ? KERB : S0, 0.5, 0.9, 0.55])
         // mercancía delante de las tiendas
         for(const [k, x, z, ry] of [[S, 722.4, 73.0, 0], [B, 742.3, 73.0, 0], [C, 806.6, 73.0, 0], [C, 827.6, 57.6, PI / 2], [B, 827.8, 42.8, PI / 2]]) put(k, x, z, ry, KERB)
-        this.lot(list)
+        this.lot(this.muelle ? list.filter(q => q[2] > 85) : list)
     }
 
     // coches de punto y carros con sus caballos enganchados

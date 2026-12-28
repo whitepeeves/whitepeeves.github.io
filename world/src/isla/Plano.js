@@ -18,7 +18,7 @@ export class Plano
         canvas.addEventListener('pointerdown', e =>
         {
             if(!this.on || this.fin) return; P.set(e.pointerId, [e.clientX, e.clientY]); pinza = 0; if(P.size > 1) { this.gesto = 'pinza'; return } try { canvas.setPointerCapture(e.pointerId) } catch { /* ya se soltó */ }
-            this.raton = [e.clientX, e.clientY]; const q = e.button === 0 ? this.bajo(e.clientX, e.clientY) : null; if(q) this.coge(q); else this.gesto = e.button === 0 ? 'mapa' : 'gira'; this.pie = this.enSuelo(e.clientX, e.clientY)
+            this.pulsa = [e.clientX, e.clientY]; this.raton = [e.clientX, e.clientY]; const q = e.button === 0 ? this.bajo(e.clientX, e.clientY) : null; if(q) this.coge(q); else this.gesto = e.button === 0 ? 'mapa' : 'gira'; this.pie = this.enSuelo(e.clientX, e.clientY)
             if(q) { this.desde = this.pie && [q.x - this.pie.x, q.z - this.pie.z] } this.cursor()
         })
         this.asa.addEventListener('pointerdown', e => { if(!this.on || this.fin || !this.act) return; e.preventDefault(); e.stopPropagation(); this.coge(this.act); this.gesto = 'asa'; this.raton = [e.clientX, e.clientY]; P.set(e.pointerId, [e.clientX, e.clientY]); this.cursor() })
@@ -29,7 +29,7 @@ export class Plano
             if(this.gesto === 'pinza') { if(P.size < 2) return; const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if(pinza) this.acerca(pinza / Math.max(20, d)); pinza = d }
             else if(this.gesto === 'gira') { this.giro -= dx * 0.006; this.alza = clamp(this.alza + dy * 0.004, 0.45, 1.5) } else if(this.gesto === 'mapa') { const k = 2 * Math.tan(this.focus.fov * Math.PI / 360) * this.lejos / innerHeight, s = Math.sin(this.giro), n = Math.cos(this.giro), f = dy * k / Math.max(0.5, Math.sin(this.alza)); this.anda(-dx * k * n - f * s, dx * k * s - f * n) } else this.sucio = true
         })
-        for(const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if(!P.delete(e.pointerId) || !this.on || P.size) return; const g = this.gesto; if(g === 'coge' || g === 'asa') { if(this.sucio) this.arrastra(); this.gesto = null; this.suelta() } this.gesto = null; this.cursor() })
+        for(const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if(!P.delete(e.pointerId) || !this.on || P.size) return; const g = this.gesto; if(g === 'coge' || g === 'asa') { if(this.sucio) this.arrastra(); this.gesto = null; this.suelta() } else if(g === 'mapa' && t === 'pointerup' && this.q.elige && Math.hypot(e.clientX - this.pulsa[0], e.clientY - this.pulsa[1]) < 7) this.elige(e.clientX, e.clientY); this.gesto = null; this.cursor() })
         canvas.addEventListener('wheel', e => { if(!this.on) return; e.preventDefault(); if(this.gesto === 'coge') { this.act.rot += Math.sign(e.deltaY) * PASO; this.sucio = true } else this.acerca(Math.exp(clamp(e.deltaY, -200, 200) * 0.0012)) }, { passive: false })
         canvas.addEventListener('contextmenu', e => { if(this.on) e.preventDefault() })
         this.teclas = new Set(); addEventListener('keyup', e => this.teclas.delete(e.code))
@@ -48,10 +48,14 @@ export class Plano
     {
         if(this.on) return; const view = this.paneles.view; this.paneles.close(); if(this.ui.overlay) return
         this.q = q; this.view = view; this.fin = 0; this.gesto = null; this.teclas.clear(); this.giro = this.rig.yaw; this.alza = 0.95; this.lejos = q.lejos ?? 36; this.on = true; this.ui.overlay = 'plano'; this.ui.onOverlay?.(true); this.root.hidden = false; this.antes = this.rig.focus; this.rig.focus = this.focus; const s = q.pieza ?? q.sitios?.[0] ?? q.en
-        this.centro.set(s.x, 0, s.z); this.origen = { x: s.x, z: s.z }; this.marcas = new THREE.Group(); this.scene.add(this.marcas); this.act = null
-        if(q.pieza) { this.act = q.pieza; this.alza_(q.pieza); this.revisa() } else if(q.sitios) { const m = q.maqueta?.(s, s.rot ?? 0); if(typeof m === 'function') this.quita = m; else if(m) this.muestra(m); if(q.tala) this.despeja(s.x, s.z, s.rot ?? 0, 4.6, 4.4) }
+        this.centro.set(s.x, 0, s.z); this.origen = { x: s.x, z: s.z }; this.marcas = new THREE.Group(); this.scene.add(this.marcas); this.act = null; this.cual = 0; this.origen.x = s.x; this.origen.z = s.z
+        if(q.pieza) { this.act = q.pieza; this.alza_(q.pieza); this.revisa() } else if(q.sitios) { this.ensena(); if(q.tala) this.despeja(s.x, s.z, s.rot ?? 0, 4.6, 4.4) }
         this.dibuja(); this.escribe(); this.coloca(); if(this.focus.lookAt.distanceTo(this.camera.position) > 260) this.rig.snap = true
     }
+    // el edificio del sitio elegido; cambia(): ya ha llegado su modelo
+    ensena() { const s = this.q.sitios[this.cual]; this.quita?.(); this.quita = null; const m = this.q.maqueta?.(s, s.rot ?? 0); if(typeof m === 'function') this.quita = m; else if(m) this.muestra(m) }
+    cambia() { if(this.on && !this.fin && this.q.sitios) this.ensena() }
+    elige(x, y) { let best = -1, d = 130; this.q.sitios.forEach((s, k) => { const p = this.enPantalla(s.x, 2, s.z), e = p ? Math.hypot(p[0] - x, p[1] - y) : 1e9; if(e < d) { d = e; best = k } }); if(best < 0 || best === this.cual) return; this.cual = best; this.ensena(); this.dibuja(); this.escribe() }
     suelo(x, z) { return this.player.terrain(x, z, 400) }
     muestra(m) { this.scene.add(m); this.obj = m; this.quita = () => { this.obj = null; m.removeFromParent(); m.traverse(o => { if(o.isInstancedMesh) o.dispose() }) } }
     alza_(p) { this.quita?.(); this.muestra(p.maqueta()); p.esconde?.(true) }
@@ -113,17 +117,18 @@ export class Plano
     borra() { for(const o of [...this.marcas.children]) { o.geometry.dispose(); this.marcas.remove(o) } }
     dibuja()
     {
-        this.borra(); const { q, act } = this; if(q.ruta) this.cinta(q.ruta, q.anchura ?? 2.6, 'si'); else q.sitios?.forEach((o, k) => { const [a, b] = o.mide ?? [4.9, 4.9]; this.cuadro(o, o.rot ?? 0, a, b, k ? 'no' : 'si') })
+        this.borra(); const { q, act } = this; if(q.ruta) this.cinta(q.ruta, q.anchura ?? 2.6, 'si'); else q.sitios?.forEach((o, k) => { const [a, b] = o.mide ?? [4.9, 4.9]; this.cuadro(o, o.rot ?? 0, a, b, k === this.cual ? 'si' : 'no', k === this.cual && q.elige) })
         for(const p of q.piezas ?? []) if(p !== act) this.cuadro(p, p.rot, p.hw, p.hd, 'no'); if(act) this.cuadro(act, act.rot, act.hw, act.hd, act.no ? 'mal' : 'si', true)
     }
     escribe()
     {
-        const { q, act } = this, s = act ?? q.sitios?.[0], P = this.player.position; this.titulo.textContent = q.titulo; let t = q.texto ?? ''
+        const { q, act } = this, s = act ?? q.sitios?.[this.cual], P = this.player.position; this.titulo.textContent = q.titulo; let t = q.texto ?? ''
         if(act?.no) t = `Ahí no: ${act.no[0].toLowerCase()}${act.no.slice(1)}.`; else if(q.sitios && s) { const d = Math.hypot(s.x - P.x, s.z - P.z); t += d < 12 ? ' Está donde tú.' : ` Queda a ${this.paneles.way(s.x, s.z)} de ti.` } this.texto.textContent = t.trim(); this.texto.classList.toggle('mal', !!act?.no)
         const B = [['‹ Volver', () => this.vuelve(), 'no']]; if(q.hacer) B.push([q.si ?? 'Construir aquí', () => this.confirma(), 'si', !!act?.no]); this.botones.replaceChildren(...B.map(([t, f, c, off]) => { const b = el('button', c, t); b.type = 'button'; b.disabled = !!off; b.addEventListener('click', () => { b.blur(); f() }); return b }))
+        if(q.elige) { this.ayuda.textContent = 'Pulsa un recuadro para elegir el solar · arrastra para moverte · botón derecho: mirar alrededor · rueda: acercar'; return }
         const mueve = q.pieza || q.piezas; this.ayuda.textContent = mueve ? 'Arrastra el edificio para llevarlo · rueda mientras lo llevas, o tira de ↻, para girarlo · arrastra el suelo para moverte · botón derecho: mirar alrededor · rueda: acercar' : 'Arrastra para moverte · botón derecho: mirar alrededor · rueda: acercar · Esc volver'
     }
-    confirma() { const { q, act } = this; if(this.fin || !q.hacer || act?.no) return; if(act) this.deja(); else { this.quita?.(); this.quita = null; this.despeja() } this.borra(); const t = q.hacer(act); if(t) this.ui.toast(t); this.act = null; this.botones.replaceChildren(); this.ayuda.textContent = ''; this.fin = 1.7 } // un momento para ver cómo empieza la obra
+    confirma() { const { q, act } = this; if(this.fin || !q.hacer || act?.no) return; if(act) this.deja(); else { this.quita?.(); this.quita = null; this.despeja() } this.borra(); const t = q.hacer(act, q.sitios?.[this.cual]); if(t) this.ui.toast(t); this.act = null; this.botones.replaceChildren(); this.ayuda.textContent = ''; this.fin = 1.7 } // un momento para ver cómo empieza la obra
     vuelve()
     {
         if(!this.on) return; if(this.act && this.gesto && this.antesDe) Object.assign(this.act, this.antesDe); this.deja(); this.quita?.(); this.quita = null; this.despeja(); this.borra(); this.marcas.removeFromParent(); this.on = false; this.gesto = null; this.canvas.style.cursor = ''; this.root.hidden = true; if(this.rig.focus === this.focus) this.rig.focus = this.antes ?? null; if(this.camera.position.distanceTo(this.player.position) > 220) this.rig.snap = true
@@ -140,7 +145,7 @@ export class Plano
         const T = this.teclas, a = (...k) => k.some(c => T.has(c)) ? 1 : 0; let x = a('KeyD', 'ArrowRight') - a('KeyA', 'ArrowLeft'), y = a('KeyW', 'ArrowUp') - a('KeyS', 'ArrowDown'); if(this.gesto === 'coge') { const [u, v] = this.raton, m = 46; x += u < m ? -1 : u > innerWidth - m ? 1 : 0; y += v < m ? 1 : v > innerHeight - m ? -1 : 0 }
         if(x || y) { const k = this.lejos * 0.7 * dt, s = Math.sin(this.giro), n = Math.cos(this.giro); this.anda((x * n - y * s) * k, (-x * s - y * n) * k); if(this.gesto === 'coge') this.sucio = true }
         this.coloca(); if(this.fin && (this.fin -= dt) <= 0) return this.vuelve(); if(this.sucio && (this.gesto === 'coge' || this.gesto === 'asa')) this.arrastra()
-        const p = this.player.position, s = this.act ?? this.q.sitios?.[0], g = s && !this.fin ? s.y ?? this.suelo(s.x, s.z) : 0, h = this.act ? this.act.hd + 3.1 : 0, marca = [[this.tu, this.enPantalla(p.x, p.y + 2.2, p.z)?.slice()], [this.aqui, !this.fin && this.q.sitios ? this.enPantalla(s.x, g + (this.q.alto ?? 8), s.z)?.slice() : null], [this.asa, !this.fin && this.act ? this.enPantalla(s.x + Math.sin(s.rot) * h, g + 0.3, s.z + Math.cos(s.rot) * h)?.slice() : null]]
+        const p = this.player.position, s = this.act ?? this.q.sitios?.[this.cual], g = s && !this.fin ? s.y ?? this.suelo(s.x, s.z) : 0, h = this.act ? this.act.hd + 3.1 : 0, marca = [[this.tu, this.enPantalla(p.x, p.y + 2.2, p.z)?.slice()], [this.aqui, !this.fin && this.q.sitios ? this.enPantalla(s.x, g + (this.q.alto ?? 8), s.z)?.slice() : null], [this.asa, !this.fin && this.act ? this.enPantalla(s.x + Math.sin(s.rot) * h, g + 0.3, s.z + Math.cos(s.rot) * h)?.slice() : null]]
         for(const [e, q] of marca) { e.hidden = !q; if(q) e.style.transform = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px) translate(-50%, ${e === this.asa ? -50 : -100}%)` }
     }
 }

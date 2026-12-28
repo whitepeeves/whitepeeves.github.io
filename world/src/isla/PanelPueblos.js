@@ -1,3 +1,4 @@
+import * as THREE from 'three/webgpu'
 import { COSA, PRECIO } from '../game/Vida.js'
 import { METRO, TRINCHERA, VIGAS, TABLAS, PORTADA } from './Tunel.js'
 import { COSTE_CARRO } from './Carros.js'
@@ -14,7 +15,18 @@ export function montaPaneles(P, pueblos)
     P.pueblos_ = pueblos
     // antes de construir, se ve desde arriba y se pone con el ratón donde se quiera
     const mira = (id, t) => { const E = EDIFICIOS[t], falta = Object.entries(E.material).filter(([m, n]) => (P.vida.acopio[m] ?? 0) < n), s = pueblos.sitio(id); P.plano3.abre({ titulo: `${E.nombre} en ${s.nombre}`, texto: `Gastará ${lista(E.material)}.${falta.length ? ` Aún te falta ${new Intl.ListFormat('es').format(falta.map(([m]) => COSA[m].nombre.toLowerCase()))}: la obra esperará.` : ''}`, hasta: s.hogar ? 420 : 110, pieza: pueblos.pieza(id, t), hacer: (q) => pueblos.construye(id, t, q) }) }
-    const recoloca = (id, c = null) => { const s = pueblos.sitio(id), p = pueblos.de(id), l = p.casas.map(q => pueblos.pieza(id, q.t, q)), a = l[c ? p.casas.indexOf(c) : 0], J = pueblos.player.position, e = c ? a : l.reduce((m, q) => Math.hypot(q.x - J.x, q.z - J.z) < Math.hypot(m.x - J.x, m.z - J.z) ? q : m, a); P.plano3.abre({ titulo: c ? `${EDIFICIOS[c.t].nombre}: ${c.p < 1 ? Math.floor(c.p * 100) + ' %' : 'terminado'}` : 'Cambiar cosas de sitio', texto: 'Coge cualquier edificio de los recuadros y suéltalo donde lo quieras. No cuesta nada.', hasta: s.hogar ? 420 : 110, piezas: l, en: e, lejos: 46 }) }
+    // las obras grandes van en su sitio del plano: se ve cómo quedan y, si hay varios solares, se elige con el ratón
+    const encarga = (id, t, solo = null) =>
+    {
+        const E = EDIFICIOS[t], C = pueblos.ciudad, p = pueblos.de(id), L = solo ? [pueblos.lote(null, solo)] : pueblos.huecos(p, t), ruta = C.ruta(t); P.ui.toast('Desplegando los planos…')
+        C.maqueta(t, L[0]).then(() =>
+        {
+            if(!P.isOpen) return; const J = new Map(), trae = (q) => { C.maqueta(t, q).then(g => { J.set(q.l, g); P.plano3.cambia?.() }) }
+            P.plano3.abre({ titulo: solo ? `${E.nombre}: ${solo.p < 1 ? Math.floor(solo.p * 100) + ' %' : E.plural ? 'en marcha' : E.m ? 'terminado' : 'terminada'}` : E.nombre, texto: solo ? '' : `Gastará ${lista(E.material)}.`, sitios: L.map(q => ({ ...q, mide: [q.hw, q.hd] })), ruta, lejos: Math.max(52, Math.max(L[0].hw, L[0].hd) * 2.4), alto: (L[0].alto || 3) + 2, elige: L.length > 1, llano: true,
+                maqueta: solo ? null : (q) => { const g = J.get(q.l); if(!g) trae(q); return g ?? new THREE.Group() }, hacer: solo ? null : (_, q) => pueblos.encarga(id, t, q.l) })
+        }).catch(e => { console.warn(e); P.ui.toast('No han llegado los planos: prueba otra vez') })
+    }
+    const recoloca = (id, c = null) => { const s = pueblos.sitio(id), p = pueblos.de(id), casas = p.casas.filter(q => !EDIFICIOS[q.t].ciudad), l = casas.map(q => pueblos.pieza(id, q.t, q)), a = l[c ? casas.indexOf(c) : 0], J = pueblos.player.position, e = c ? a : l.reduce((m, q) => Math.hypot(q.x - J.x, q.z - J.z) < Math.hypot(m.x - J.x, m.z - J.z) ? q : m, a); P.plano3.abre({ titulo: c ? `${EDIFICIOS[c.t].nombre}: ${c.p < 1 ? Math.floor(c.p * 100) + ' %' : 'terminado'}` : 'Cambiar cosas de sitio', texto: 'Coge cualquier edificio de los recuadros y suéltalo donde lo quieras. No cuesta nada.', hasta: s.hogar ? 420 : 110, piezas: l, en: e, lejos: 46 }) }
     const ir = (id) => () => { P.view = { kind: 'pueblo', id }; P.parte ??= 'resumen' }
     P.pueblos = function()
     {
@@ -46,10 +58,12 @@ export function montaPaneles(P, pueblos)
         }
         else if(this.parte === 'construir')
         {
-            const alb = p.tareas.obra ?? 0, obras = p.casas.filter(c => c.p < 1), T = o.obra; this.note(`${p.casas.length} de ${pueblos.solares(s, p)} solares ocupados. ${alb ? `Tus ${alb} albañiles hacen ${n1(T)} turnos al día.` : 'No tienes albañiles: pon alguno en Trabajo, o construye tú con E junto al solar.'} El material sale de tu almacén (Mochila → Obras).`)
-            if(p.casas.length) this.row('Cambiar cosas de sitio', 'Desde arriba, arrastrándolas con el ratón', ['Mover', () => recoloca(id)])
-            if(obras.length) this.head('En marcha'); for(const c of obras) { const E = EDIFICIOS[c.t], l = pueblos.lote(s, c); this.bar(E.nombre, c.p, `${Math.floor(c.p * 100)} %`); this.note(c.falta ? `Parada: falta ${c.falta}.` : `Falta por gastar: ${lista(E.material, 1 - c.p)}. ${T ? `Unos ${n1(Math.max(0.1, (1 - c.p) * E.turnos / T))} días.` : ''} Está a ${this.way(l.x, l.z)}.`); this.row('¿Dónde está?', 'Mírala desde arriba, y cámbiala de sitio si quieres', ['Ver o mover', () => recoloca(id, c)]) }
-            this.head('Empezar'); for(const [t, E] of Object.entries(EDIFICIOS)) { const no = pueblos.puede(s, p, t); if(no === 'Ya hay uno') continue; const falta = Object.entries(E.material).filter(([m, n]) => (this.vida.acopio[m] ?? 0) < n); this.row(E.nombre, `${E.texto} Cuesta ${lista(E.material)} (unos ${vale(E.material)} $) y ${E.turnos} turnos.${no ? ` ${no}.` : falta.length ? ` Te falta ${new Intl.ListFormat('es').format(falta.map(([m]) => COSA[m].nombre.toLowerCase()))}.` : ''}`, ['Ver y construir', () => mira(id, t), !!no]) }
+            const alb = p.tareas.obra ?? 0, obras = p.casas.filter(c => c.p < 1), T = o.obra; this.note(`${p.casas.filter(c => !EDIFICIOS[c.t].ciudad).length} de ${pueblos.solares(s, p)} solares ocupados. ${alb ? `Tus ${alb} albañiles hacen ${n1(T)} turnos al día.` : 'No tienes albañiles: pon alguno en Trabajo, o construye tú con E junto al solar.'} El material sale de tu almacén (Mochila → Obras).`)
+            if(p.casas.some(c => !EDIFICIOS[c.t].ciudad)) this.row('Cambiar cosas de sitio', 'Desde arriba, arrastrándolas con el ratón', ['Mover', () => recoloca(id)])
+            if(obras.length) this.head('En marcha'); for(const c of obras) { const E = EDIFICIOS[c.t], l = pueblos.lote(s, c); this.bar(E.nombre, c.p, `${Math.floor(c.p * 100)} %`); this.note(c.falta ? `Parada: falta ${c.falta}.` : `Falta por gastar: ${lista(E.material, 1 - c.p)}. ${T ? `Unos ${n1(Math.max(0.1, (1 - c.p) * E.turnos / T))} días.` : ''} Está a ${this.way(l.x, l.z)}.`); this.row('¿Dónde está?', 'Mírala desde arriba, y cámbiala de sitio si quieres', E.ciudad ? ['Ver', () => encarga(id, c.t, c)] : ['Ver o mover', () => recoloca(id, c)]) }
+            const fila = (t, E, abre) => { const no = pueblos.puede(s, p, t); if(no === 'Ya hay uno') return; const falta = Object.entries(E.material).filter(([m, n]) => (this.vida.acopio[m] ?? 0) < n), hay = E.ciudad && !E.uno ? pueblos.huecos(p, t).length : 0; this.row(hay ? `${E.nombre} · quedan ${hay} solares` : E.nombre, `${E.texto} Cuesta ${lista(E.material)} (unos ${vale(E.material)} $) y ${E.turnos} turnos.${E.renta ? ` Deja ${E.renta} $ al día.` : ''}${no ? ` ${no}.` : falta.length ? ` Te falta ${new Intl.ListFormat('es').format(falta.map(([m]) => COSA[m].nombre.toLowerCase()))}.` : ''}`, ['Ver y construir', () => abre(id, t), !!no]) }
+            if(s.ciudad) { this.head('La gran ciudad'); for(const [t, E] of Object.entries(EDIFICIOS)) if(E.ciudad) fila(t, E, encarga) }
+            this.head(s.ciudad ? 'Casas y servicios' : 'Empezar'); for(const [t, E] of Object.entries(EDIFICIOS)) if(!E.ciudad) fila(t, E, mira)
             const ya = pueblos.hechas(p); if(ya.length) { this.head('Ya en pie'); this.note(Object.entries(ya.reduce((a, c) => (a[c.t] = (a[c.t] ?? 0) + 1, a), {})).map(([t, n]) => `${EDIFICIOS[t].nombre}${n > 1 ? ` × ${n}` : ''}`).join(' · ')) }
         }
         else { if(!p.diario.length) this.note('Nada que contar, de momento.'); for(const [d, t] of p.diario) this.row(`Día ${d}`, t) }
@@ -74,7 +88,7 @@ export function montaPaneles(P, pueblos)
     P.fundar = function({ id })
     {
         const s = pueblos.sitio(id), v = this.vida, cerca = Math.hypot(s.x - pueblos.player.position.x, s.z - pueblos.player.position.z) < 60; this.title.textContent = s.nombre; this.tabs([['v', '‹ Tus pueblos']], '', () => { this.view = { kind: 'pueblos' } }); if(pueblos.de(id)) { this.view = { kind: 'pueblo', id }; return this.render() }
-        this.note(`Tierra sin dueño${cerca ? '' : `, a ${this.way(s.x, s.z)}`}. ${virtudes(s.tierra).length ? `Aquí hay ${virtudes(s.tierra).join(', ')}.` : 'No hay gran cosa, pero el sitio es bueno.'} Caben unas ${({ 1: 26, 2: 16, 3: 9, 4: 6, 6: 7 })[s.k] ?? 8} casas.`)
+        this.note(`Tierra sin dueño${cerca ? '' : `, a ${this.way(s.x, s.z)}`}. ${virtudes(s.tierra).length ? `Aquí hay ${virtudes(s.tierra).join(', ')}.` : 'No hay gran cosa, pero el sitio es bueno.'} Caben unas ${({ 0: 40, 1: 26, 2: 16, 3: 9, 4: 6, 6: 7 })[s.k] ?? 8} casas.`)
         this.head('Lo que da la tierra'); for(const k of ['campo', 'pesca', 'ganado', 'lena', 'cantera', 'hierro', 'carbon', 'oro', 'cobre', 'azufre']) if(s.tierra[k]) this.bar(TAREAS[k].nombre, Math.min(1, s.tierra[k] / 2), s.tierra[k] >= 1.3 ? 'De maravilla' : s.tierra[k] >= 0.8 ? 'Bien' : 'Poco')
         this.row('El sitio desde arriba', 'Dónde irían las casas', ['Ver', () => { const L = pueblos.traza(s); this.plano3.abre({ titulo: s.nombre, texto: 'Cada recuadro es un sitio para una casa.', sitios: [{ x: s.x, z: s.z, rot: L[0]?.rot ?? 0 }, ...L], lejos: 75 }) }]); this.head('Acampar aquí'); this.row(`${FUNDAR.gente} vecinos, ${FUNDAR.comida} raciones y ${FUNDAR.dinero} $`, `Y del almacén: ${lista(FUNDAR.material)}. Plantan cuatro tiendas y empiezan. Las casas ya son cosa tuya.`, [cerca ? 'Fundar' : 'Ve hasta allí', () => { const m = pueblos.funda(id); if(pueblos.de(id)) this.view = { kind: 'pueblo', id }; return m }, !cerca || v.dinero < FUNDAR.dinero])
     }

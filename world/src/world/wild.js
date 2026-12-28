@@ -151,6 +151,7 @@ export const deep = (x, z) => { const l = waterAt(x, z); return l != null && l -
 // lo llano de casas, corrales, campos y plazas
 const flats = [...HOUSES.map(q => ({ x: q.x, z: q.z, r: 9 })), ...HAMLETS.map(q => ({ x: q.x, z: q.z, r: 11 })), ...PARCELAS.map(q => ({ x: q.x, z: q.z, r: 9 })), { x: 341, z: -513, r: 26 }, ...[...FIELDS, ...PENS].map(f => ({ x: f.x, z: f.z, hx: f.w / 2 + 2, hz: f.d / 2 + 2 }))]
 export const despeja = (x, z, r) => { flats.push({ x, z, r }) }
+export const despejaCaja = (x, z, hx, hz) => { flats.push({ x, z, hx, hz }) }
 const inFlat = (f, x, z) => f.r ? Math.hypot(x - f.x, z - f.z) < f.r : Math.abs(x - f.x) < f.hx && Math.abs(z - f.z) < f.hz
 // sitio libre para plantar algo: ni senda, ni vía, ni agua, ni casas
 export const clear = (x, z, r = 2.6) =>

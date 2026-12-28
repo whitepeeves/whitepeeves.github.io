@@ -183,6 +183,7 @@ export class Ferrocarril
     }
     station(i, on)
     {
+        if(this.conEstacion?.has(i)) on = false // ya hay una de verdad (Ciudad.js)
         const e = ESTACIONES[i]; if(!!e.stops === on) return; const C = this.colliders
         if(!on) { for(const h of e.stops) { h.group.removeFromParent(); this.stops.list.splice(this.stops.list.indexOf(h), 1) } for(const l of ['boxes', 'circles', 'seats']) C[l] = C[l].filter(o => !e.solid.has(o)); e.stops = null; return }
         const p = eje(e.s), was = { boxes: C.boxes.length, circles: C.circles.length, seats: C.seats.length }, l = LADO + 0.75

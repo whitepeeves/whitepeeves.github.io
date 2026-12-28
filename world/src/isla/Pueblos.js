@@ -9,6 +9,7 @@ import { signTexture } from '../world/textures.js'
 import { Mason, stuff } from '../world/mason.js'
 import { calle, pela } from './Relieve.js'
 import { TRAZA } from '../world/gran.js'
+import { GRANDES, SITIOS, TODOS, IRON } from './Ciudad.js'
 
 // Los pueblos los llevas tú. El valle es el primero; los demás son sitios de la isla que se descubren andando y en los que se puede
 // acampar. Cada pueblo tiene su gente, su comida, su ánimo y sus casas: si hay sitio, qué comer y se vive bien, llega gente; si no, se va.
@@ -30,9 +31,11 @@ export const EDIFICIOS = {
     escuela: { nombre: 'Escuela', modelo: 1, uno: true, material: { piedra: 45, viga: 48, tabla: 150, clavos: 150 }, turnos: 26, desde: 25, animo: 8, texto: 'Quien aprende, rinde: +12 % en todo.' }, medico: { nombre: 'Casa del médico', modelo: 2, uno: true, material: { labrada: 140, viga: 55, tabla: 110, clavos: 140 }, turnos: 40, desde: 30, animo: 9, texto: 'Las fiebres dejan de llevarse a la gente.' },
     cuartel: { nombre: 'Cuartelillo', modelo: 2, uno: true, material: { labrada: 160, viga: 50, tabla: 90, clavos: 140 }, turnos: 42, desde: 40, animo: 5, texto: 'Cada guardia vale por dos, y los bandidos se lo piensan.' },
 }
+Object.assign(EDIFICIOS, GRANDES)
 function mat(i) { return { material: CASAS[i].material, turnos: CASAS[i].turnos } }
-export const NIVELES = [[1, 'Campamento'], [8, 'Caserío'], [20, 'Aldea'], [45, 'Pueblo'], [90, 'Villa'], [160, 'Ciudad']]
+export const NIVELES = [[1, 'Campamento'], [8, 'Caserío'], [20, 'Aldea'], [45, 'Pueblo'], [90, 'Villa'], [160, 'Ciudad'], [260, 'Gran ciudad']]
 export const IMPUESTOS = [['Nada', 0, 8], ['Bajos', 2, 3], ['Normales', 4, 0], ['Altos', 7, -14]]
+const chica = (c) => !EDIFICIOS[c.t].ciudad
 export const FUNDAR = { dinero: 160, gente: 4, material: { madera: 60, tabla: 40, clavos: 30 }, comida: 24 }
 const LETRA = { granero: '#7a3a24', tienda: '#3f2c1e', taberna: '#5a1f22', escuela: '#2f4a5c', medico: '#3c5a34', cuartel: '#33343c' }
 
@@ -62,7 +65,7 @@ export class Pueblos
     constructor({ scene, colliders, player, vida, gente, trabajos, tierras, talleres, bosque, relieve, pradera, mask, ui, sound, paneles, desbroce })
     {
         Object.assign(this, { desbroce, scene, colliders, player, vida, gente, trabajos, tierras, talleres, bosque, relieve, pradera, mask, ui, sound, paneles }); this.hour = null; this.reloj = 0; this.vistas = new Map(); this.obra = gente.obra; this.obra.libre = true
-        this.sitios = [{ id: 'valle', nombre: 'El Refugio', x: 0, z: 8, y: 0, r: 110, k: 1, hogar: true }, ...MAPA.sitios.filter(q => q.k !== 5).map(q => ({ id: q.name, nombre: q.name, x: q.x, z: q.z, y: q.y, r: q.r, k: q.k }))]
+        this.sitios = [{ id: 'valle', nombre: 'El Refugio', x: 0, z: 8, y: 0, r: 110, k: 1, hogar: true }, { ...IRON }, ...MAPA.sitios.filter(q => q.k !== 5).map(q => ({ id: q.name, nombre: q.name, x: q.x, z: q.z, y: q.y, r: q.r, k: q.k }))]
         for(const s of this.sitios) s.tierra = s.hogar ? { campo: 1, pesca: 1, ganado: 1, lena: 1, cantera: 1, hierro: 0.6, carbon: 0, oro: 0, cobre: 0, azufre: 0, comercio: 1, obra: 1, guardia: 1, arriero: 1 } : tierra(s.x, s.z, s.y)
         gente.obraDe = (a) => this.tajo(a); this.d = this.lee() ?? { v: 1, dia: 1, h: 8, vistos: [], p: {}, viajes: [] }; this.d.p.valle ??= this.nuevo(36, 90, { campo: 9, comercio: 5, lena: 2, cantera: 1, obra: 4 })
     }
@@ -81,14 +84,14 @@ export class Pueblos
     despensa(s, p) { return Math.round((60 + p.gente * 3) * (this.tiene(p, 'granero') ? 3 : 1)) }
     ocupados(p) { return Object.values(p.tareas).reduce((a, b) => a + b, 0) }
     // cuántos solares admite el sitio: crece con el pueblo
-    solares(s, p) { return Math.min(s.lotes?.length ?? 99, ({ 1: 26, 2: 16, 3: 9, 4: 6, 6: 7 }[s.k] ?? 8), 4 + this.nivel(p) * 5) }
+    solares(s, p) { return Math.min(s.ciudad ? 40 : s.lotes?.length ?? 99, ({ 0: 40, 1: 26, 2: 16, 3: 9, 4: 6, 6: 7 }[s.k] ?? 8), 4 + this.nivel(p) * 5) }
     // lo que rinde cada uno en una tarea, hoy
     rinde(s, p, k) { return TAREAS[k].n * (s.tierra[k] ?? 0) * (this.tiene(p, 'escuela') ? 1.12 : 1) * (k === 'comercio' && this.tiene(p, 'tienda') ? 1.4 : 1) * (0.7 + p.animo / 200) }
     // las cuentas de un día: lo que entra y lo que sale
     dia(s, p)
     {
         const o = { comida: -p.gente, dinero: Math.round(p.gente * IMPUESTOS[p.imp][1]), madera: 0, piedra: 0, hierro: 0, carbon: 0, obra: 0, orden: 0, porte: 0, sueldos: 0 }
-        for(const [k, n] of Object.entries(p.tareas)) if(n) { const T = TAREAS[k], q = this.rinde(s, p, k) * n; o[T.da] += q; if(T.extra) o.dinero += T.extra * n; o.sueldos += T.sueldo * n } o.dinero -= o.sueldos; return o
+        for(const [k, n] of Object.entries(p.tareas)) if(n) { const T = TAREAS[k], q = this.rinde(s, p, k) * n; o[T.da] += q; if(T.extra) o.dinero += T.extra * n; o.sueldos += T.sueldo * n } for(const c of p.casas) if(c.p >= 1) o.dinero += EDIFICIOS[c.t].renta ?? 0; o.dinero -= o.sueldos; return o
     }
     // hacia dónde va el ánimo, y por qué
     porque(s, p)
@@ -102,10 +105,13 @@ export class Pueblos
     pon(id, k, n) { const s = this.sitio(id), p = this.de(id), v = clamp((p.tareas[k] ?? 0) + n, 0, 999), libre = p.gente - this.ocupados(p); if(!s.tierra[k]) return; p.tareas[k] = n > 0 ? Math.min(v, (p.tareas[k] ?? 0) + Math.max(0, libre)) : v; if(!p.tareas[k]) delete p.tareas[k]; this.viste(s) }
     puede(s, p, t)
     {
-        const e = EDIFICIOS[t]; if(e.desde && p.gente < e.desde) return `Hacen falta ${e.desde} vecinos`; if(e.uno && p.casas.some(c => c.t === t)) return 'Ya hay uno'; if(p.casas.length >= this.solares(s, p)) return p.casas.length >= (s.lotes?.length ?? 99) ? 'No queda sitio' : 'No hay más solares hasta que crezca'; return null
+        const e = EDIFICIOS[t]; if(e.desde && p.gente < e.desde) return `Hacen falta ${e.desde} vecinos`; if(e.uno && p.casas.some(c => c.t === t)) return 'Ya hay uno'; if(e.ciudad) { if(e.tren && !this.ferro?.isOpen(1)) return 'Primero tiene que llegar el tren'; const falta = e.pide?.find(k => !this.tiene(p, k)); if(falta) return `Antes: ${EDIFICIOS[falta].nombre.toLowerCase()}`; return this.huecos(p, t).length ? null : 'Ya no queda sitio' } const mias = p.casas.filter(chica).length; if(mias >= this.solares(s, p)) return mias >= (s.ciudad ? 40 : s.lotes?.length ?? 99) ? 'No queda sitio' : 'No hay más solares hasta que crezca'; return null
     }
+    // sitios del plano de la ciudad que siguen libres para una obra grande
+    huecos(p, t) { return SITIOS[t].filter(q => !p.casas.some(c => c.l === q.l)) }
+    encarga(id, t, l) { const s = this.sitio(id), p = this.de(id), no = this.puede(s, p, t); if(no) return no; if(!this.huecos(p, t).some(q => q.l === l)) return 'Ese sitio ya está cogido'; const c = { t, l, p: 0.004 }; p.casas.push(c); this.ensena(s, c); this.apunta(s, `Empieza la obra: ${EDIFICIOS[t].nombre.toLowerCase()}`); this.guarda(); return p.tareas.obra ? 'Los albañiles ya lo saben' : 'Replanteado. Pon albañiles, o acércate y clava tú' }
     // el solar de una casa: uno de los del sitio, o el trozo de suelo que se eligió con el ratón
-    lote(s, c) { if(typeof c.l === 'number') return s.lotes[c.l]; const M = s.propios ??= new Map(); if(!M.has(c.l)) M.set(c.l, { x: c.x, z: c.z, y: c.y, rot: c.r, barrio: s.nombre, propio: true }); return M.get(c.l) }
+    lote(s, c) { if(EDIFICIOS[c.t].ciudad) return this.ciudad.fijo(c.l); if(typeof c.l === 'number') return s.lotes[c.l]; const M = s.propios ??= new Map(); if(!M.has(c.l)) M.set(c.l, { x: c.x, z: c.z, y: c.y, rot: c.r, barrio: s.nombre, propio: true }); return M.get(c.l) }
     giro(s, c) { return this.lote(s, c).rot + (c.g ?? 0) * Math.PI / 2 }
     mide(t) { if(t === 'pozo') return { hw: 1.5, hd: 1.5, alto: 2.8 }; const m = MODELOS[EDIFICIOS[t].modelo]; return { hw: m.W / 2 + 0.6, hd: m.D / 2 + 1.1, alto: 3.2 + m.RISE } }
     tono(id, t) { return { granero: 5, tienda: 1, taberna: 5, escuela: 4, medico: 2, cuartel: 0 }[t] ?? Math.floor(azar(id) * 5) }
@@ -116,7 +122,8 @@ export class Pueblos
         for(const u of [-1, 0, 1]) for(const v of [-1, 0, 1]) { const X = x + u * hw * c + v * hd * n, Z = z - u * hw * n + v * hd * c, h = T(X, Z), w = waterAt(X, Z); lo = Math.min(lo, h); hi = Math.max(hi, h); if(w !== null && w > h - 0.2 || h < -0.12 || shore(X, Z) < 8) agua = true }
         const y = s.hogar && Math.abs(lo) < 0.1 && Math.abs(hi) < 0.1 ? 0 : lo + (hi - lo) * 0.35 + 0.02, no = (m) => ({ y, no: m }); if(s.hogar ? !valley(x, z) : Math.hypot(x - s.x, z - s.z) > 95) return no('Eso ya queda fuera del pueblo'); if(agua) return no('Hay agua'); if(hi - lo > 1.5) return no('El suelo está muy inclinado')
         const suya = menos ? this.obra.own.get(`${s.id}:${menos.l}`) : null, sitio = menos ? this.lote(s, menos) : null, vieja = menos ? this.mide(t) : null, caja = menos ? [sitio.x, sitio.z, vieja.hw, vieja.hd, this.giro(s, menos)] : null
-        for(const q of this.mios) if(q.lotes) for(const o of this.de(q.id).casas) if(o !== menos) { const l = this.lote(q, o); if(!l || Math.hypot(l.x - x, l.z - z) > 16) continue; const m = this.mide(o.t); if(choca(yo, [l.x, l.z, m.hw, m.hd, this.giro(q, o)])) return no('Hay otra casa') }
+        for(const q of this.mios) if(q.lotes) for(const o of this.de(q.id).casas) if(o !== menos) { if(!chica(o)) continue; const l = this.lote(q, o); if(!l || Math.hypot(l.x - x, l.z - z) > 16) continue; const m = this.mide(o.t); if(choca(yo, [l.x, l.z, m.hw, m.hd, this.giro(q, o)])) return no('Hay otra casa') }
+        if(s.ciudad) for(const q of TODOS) if(choca(yo, [q.x, q.z, q.hw + 0.5, q.hd + 0.5, q.rot])) return no(/parada|gran/.test(q.l) ? 'Es el sitio de la estación' : 'Eso se guarda para el centro de la ciudad')
         for(const l of this.tierras.lots) if(choca(yo, [l.x, l.z, 5.6, 5.2, l.rot])) return no('Ahí hay una parcela'); for(const t of this.talleres.list) if(choca(yo, [t.x, t.z, 6.2, 5.6, t.rot])) return no('Es el solar de un taller'); for(const f of this.trabajos.sites) if(f.w && choca(yo, [f.x, f.z, f.w / 2 + 0.4, f.d / 2 + 0.4, f.rot ?? 0])) return no(f.crop ? 'Es un campo de labor' : 'Es la zona de la tala')
         if(TRAZA.some(p => Math.abs(p.x - x) < 14 && Math.abs(p.z - z) < 14 && en(p, 4.4))) return no('Por ahí pasa la vía')
         const G = this.gente.roads; if(G?.grid) for(let i = Math.floor((x - 9) / 4); i <= Math.floor((x + 9) / 4); i++) for(let j = Math.floor((z - 9) / 4); j <= Math.floor((z + 9) / 4); j++) for(const k of G.grid.get(i * 4096 + j) ?? []) if(en({ x: G.x[k], z: G.z[k] }, 0.7)) return no('Cortaría el camino')
@@ -137,17 +144,17 @@ export class Pueblos
         const P = this.player.position, aqui = s.hogar ? valley(P.x, P.z) : Math.hypot(P.x - s.x, P.z - s.z) < 95, o = aqui ? P : s, L = s.lotes.map(l => ({ x: l.x, z: l.z, rot: l.rot, d: Math.hypot(l.x - o.x, l.z - o.z) })).sort((a, b) => a.d - b.d).filter(l => l.d < 45); for(let d = 8; d < 60; d += 5) for(let a = 0; a < 6.2; a += 0.5) { const x = o.x + Math.sin(a) * d, z = o.z + Math.cos(a) * d; L.push({ x, z, rot: Math.round(Math.atan2(o.x - x, o.z - z) / 0.2618) * 0.2618 }) }
         const l = L.find(l => !valida(l.x, l.z, l.rot).no) ?? L[0] ?? { x: o.x, z: o.z, rot: 0 }; return { ...m, x: l.x, z: l.z, rot: l.rot, tono, maqueta, valida }
     }
-    clave(p) { return 'r' + (p.casas.reduce((m, c) => typeof c.l === 'string' ? Math.max(m, +c.l.slice(1)) : m, 0) + 1) }
+    clave(p) { return 'r' + (p.casas.reduce((m, c) => /^r\d/.test(c.l) ? Math.max(m, +c.l.slice(1)) : m, 0) + 1) }
     planta(p, q) { const r = (v) => Math.round(v * 100) / 100; return { l: this.clave(p), x: r(q.x), z: r(q.z), y: r(q.y), r: Math.round(q.rot * 1e4) / 1e4 } }
     construye(id, t, q)
     {
-        const s = this.sitio(id), p = this.de(id); this.traza(s); const no = this.puede(s, p, t) ?? this.cabe(s, t, q.x, q.z, q.rot).no; if(no) return no
+        const s = this.sitio(id), p = this.de(id); this.traza(s); const sitio = this.cabe(s, t, q.x, q.z, q.rot), no = this.puede(s, p, t) ?? sitio.no; if(no) return no; q.y = sitio.y
         const c = { t, p: 0.004, ...this.planta(p, q), ...(t === 'pozo' ? {} : { o: q.tono }) }; p.casas.push(c); this.ensena(s, c); this.apunta(s, `Empieza la obra: ${EDIFICIOS[t].nombre.toLowerCase()}`); this.guarda(); return p.tareas.obra ? `${EDIFICIOS[t].nombre}: los albañiles ya lo saben` : 'Solar preparado. Pon albañiles, o acércate y clava tú'
     }
     // cambiar de sitio algo ya puesto, con lo que lleve hecho
     mueve(s, c, q)
     {
-        const no = this.cabe(s, c.t, q.x, q.z, q.rot, c).no; if(no) return no; const p = this.de(s.id), l = this.lote(s, c), k = `${s.id}:${c.l}`; if(c.t !== 'pozo') c.o ??= this.tono(k, c.t)
+        const v = this.cabe(s, c.t, q.x, q.z, q.rot, c); if(v.no) return v.no; q.y = v.y; const p = this.de(s.id), l = this.lote(s, c), k = `${s.id}:${c.l}`; if(c.t !== 'pozo') c.o ??= this.tono(k, c.t)
         this.desmonta(k); if(l.pozo) { l.pozo.removeFromParent(); this.colliders.remove([l.brocal]); l.pozo = null } if(l.propio) { if(l.segado) this.desbroce.pon(l.segado, true); s.propios.delete(c.l) }
         delete c.g; Object.assign(c, this.planta(p, q)); this.ensena(s, c); this.viste(s); this.guarda(); return `${EDIFICIOS[c.t].nombre}, en su sitio nuevo`
     }
@@ -201,13 +208,13 @@ export class Pueblos
     {
         for(const c of p.casas) { if(c.p >= 1) continue; const E = EDIFICIOS[c.t], q = Math.min(turnos / E.turnos, 1 - c.p), no = gastar(this.vida, E.material, q); if(no) { if(c.falta !== no) { c.falta = no; this.apunta(s, `La obra (${E.nombre.toLowerCase()}) se para: falta ${no}`, true) } return } c.falta = null; c.p = Math.min(1, c.p + q); this.ensena(s, c); if(c.p >= 1) this.acaba(s, p, c); return }
     }
-    acaba(s, p, c) { c.p = 1; const E = EDIFICIOS[c.t]; this.apunta(s, `${E.nombre} terminada`.replace(/(Pozo|Granero|Colmado|Cuartelillo) terminada/, '$1 terminado'), true); this.ensena(s, c); this.obra.changed = (this.obra.changed ?? 0) + 1; this.guarda() }
+    acaba(s, p, c) { c.p = 1; const E = EDIFICIOS[c.t]; this.apunta(s, `${E.nombre} ${E.plural ? 'terminadas' : E.m || /^(Pozo|Granero|Colmado|Cuartelillo)$/.test(E.nombre) ? 'terminado' : 'terminada'}`, true); this.ensena(s, c); this.obra.changed = (this.obra.changed ?? 0) + 1; this.guarda() }
     llega(q) { const s = this.sitio(q.a), p = this.de(q.a), v = this.vida; for(const [m, n] of Object.entries(q.c)) if(m === 'comida') { if(p) p.comida = Math.min(this.despensa(s, p), p.comida + n) } else v.acopio[m] = (v.acopio[m] ?? 0) + n; const l = Object.entries(q.c).map(([m, n]) => `${Math.round(n)} de ${m === 'comida' ? 'comida' : COSA[m].nombre.toLowerCase()}`).join(', '); this.onPay?.(q.de ? `Llega el carro de ${q.de}: ${l}` : `Llega el carro a ${s.nombre}: ${l}`) }
     amanece()
     {
         for(const s of this.mios)
         {
-            const p = this.de(s.id); if(!p.gente) { p.solo = (p.solo ?? 0) + 1; for(const c of p.casas) if(c.p > 0.36) { c.p = Math.max(0.35, c.p - 0.16); this.ensena(s, c, true) } continue } const sitio = this.caben(s, p) - p.gente
+            const p = this.de(s.id); if(!p.gente) { p.solo = (p.solo ?? 0) + 1; for(const c of p.casas) if(c.p > 0.36 && chica(c)) { c.p = Math.max(0.35, c.p - 0.16); this.ensena(s, c, true) } continue } const sitio = this.caben(s, p) - p.gente
             // el carro de la mañana: hasta 40 bultos, y 60 más por arriero
             if(!s.hogar && p.manda) { let cabe = 40 + (p.tareas.arriero ?? 0) * TAREAS.arriero.n; const c = {}; for(const [m, n] of Object.entries(p.cuenta)) { const q = Math.min(Math.floor(n), cabe); if(q > 0) { c[m] = q; p.cuenta[m] -= q; cabe -= q } } if(Object.keys(c).length) this.d.viajes.push({ a: 'valle', de: s.nombre, c, h: this.camino(s) }) }
             // llega y se va gente
@@ -223,7 +230,7 @@ export class Pueblos
     // un día cualquiera puede pasar algo. Con guardia, pozo y médico, menos
     sucede(s, p)
     {
-        const guardia = (p.tareas.guardia ?? 0) * (this.tiene(p, 'cuartel') ? 2 : 1), pide = Math.max(1, p.gente / 18), r = Math.random(), casas = this.hechas(p).filter(c => c.t !== 'pozo')
+        const guardia = (p.tareas.guardia ?? 0) * (this.tiene(p, 'cuartel') ? 2 : 1), pide = Math.max(1, p.gente / 18), r = Math.random(), casas = this.hechas(p).filter(c => c.t !== 'pozo' && chica(c))
         if(r < 0.025 && casas.length) { const c = pick(casas), pozo = this.tiene(p, 'pozo'); c.p = pozo ? 0.72 : 0.3; p.susto = 16; this.ensena(s, c, true); this.apunta(s, `Fuego en la noche: se quema ${EDIFICIOS[c.t].caben ? 'una casa' : (/^(granero|tienda|cuartel)$/.test(c.t) ? 'el ' : 'la ') + EDIFICIOS[c.t].nombre.toLowerCase()}${pozo ? ', pero llegan a tiempo con los cubos' : '. Sin pozo no hubo manera'}`, true); const sobra = p.gente - this.caben(s, p); if(sobra > 6) { p.gente -= sobra - 6; this.recorta(s, p); this.viste(s) } }
         else if(r < 0.055 && Math.random() > guardia / pide * 0.9) { const n = Math.round(Math.min(p.comida * 0.35, 20 + p.gente)), d = Math.min(Math.round(this.vida.dinero * 0.08), 80); p.comida -= n; this.vida.dinero -= d; p.susto = 14; this.apunta(s, `Bandidos de madrugada: se llevan ${n} raciones${d ? ` y ${d} $` : ''}. ${guardia ? 'La guardia no dio abasto' : 'Y nadie de guardia'}`, true) }
         else if(r < 0.07 && !this.tiene(p, 'medico') && p.gente > 12) { const n = 1 + Math.floor(p.gente * 0.04); p.gente -= n; p.susto = 10; this.recorta(s, p); this.viste(s); this.apunta(s, `Fiebres: ${n === 1 ? 'un vecino se marcha' : n + ' vecinos se marchan'} a que lo vea un médico`, true) }
@@ -236,6 +243,7 @@ export class Pueblos
     traza(s)
     {
         if(s.lotes) return s.lotes; const T = (x, z) => this.player.terrain(x, z, 400); if(s.hogar) { const l = SOLARES.map(q => ({ ...q, y: 0 })); for(const h of [{ x: 0, z: 8 }, ...HAMLETS]) for(const a of [0.6, 1.9, 3.1, 4.4]) { if(l.length >= 30) break; const q = this.trabajos.spot(h.x + Math.cos(a) * 26, h.z + Math.sin(a) * 26, 6.4, 22); if(q && l.every(o => Math.hypot(o.x - q.x, o.z - q.z) > 15.5) && this.tierras.lots.every(o => Math.hypot(o.x - q.x, o.z - q.z) > 14) && this.talleres.list.every(o => Math.hypot(o.x - q.x, o.z - q.z) > 17)) l.push({ x: q.x, z: q.z, y: 0, rot: Math.atan2(h.x - q.x, h.z - q.z), barrio: h.name ?? 'la plaza' }) } return s.lotes = l }
+        if(s.ciudad) { s.calles = [[{ x: 690, z: -25 }, { x: 812, z: -25 }], [{ x: 750.5, z: -57 }, { x: 750.5, z: 6 }]]; return s.lotes = this.reparte(s, 750.5, -25, 0, T).filter(l => Math.abs(l.z + 25) < 28) }
         // el mejor sitio de los alrededores: seco, llano y con hueco para las casas
         const g = azar(s.id) * Math.PI, c = Math.cos(g), n = Math.sin(g), pide = { 1: 24, 2: 16, 3: 10 }[s.k] ?? 8, seco = (x, z) => { const y = T(x, z); for(let a = 0; a < 6.28; a += 0.785) for(const d of [5, 11]) { const X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d, w = waterAt(X, Z); if(w !== null && w > T(X, Z) - 0.25 || Math.abs(T(X, Z) - y) > 1.6) return false } return shore(x, z) > 25 }
         let mejor = null; for(let d = 0; d <= 210 && !(mejor?.out.length >= pide); d += 30) for(let a = 0, N = d ? Math.round(d / 12) : 1; a < N; a++) { const x = s.x + Math.cos(a / N * 6.283) * d, z = s.z + Math.sin(a / N * 6.283) * d; if(!seco(x, z)) continue; const out = this.reparte(s, x, z, g, T); if(!mejor || out.length > mejor.out.length) mejor = { x, z, out }; if(out.length >= pide) break }
@@ -253,13 +261,14 @@ export class Pueblos
     {
         this.traza(s); if(s.hogar) { this.monta(s); this.viste(s); return } if(s.puesto) return; s.puesto = true; const L = s.lotes; despeja(s.x, s.z, 15); for(const l of L) despeja(l.x, l.z, 9)
         const larga = Math.max(...L.map(l => Math.hypot(l.x - s.x, l.z - s.z)), 20) + 4; for(const [a, b] of s.calles) { const l = [], d = Math.hypot(b.x - a.x, b.z - a.z), N = Math.ceil(d / 4); for(let i = 0; i <= N; i++) { const x = a.x + (b.x - a.x) * i / N, z = a.z + (b.z - a.z) * i / N; if(Math.hypot(x - s.x, z - s.z) < larga && waterAt(x, z) === null) l.push([x, z]) } if(l.length > 1) calle(l) }
-        pela(s.x, s.z, 9); for(const l of L) pela(l.x, l.z, 6.6); this.bosque.rehaz(s.x, s.z, 90); this.relieve.rehaz(s.x, s.z, 90); this.pradera.centro = null
-        const y = this.player.terrain(s.x, s.z, 400), m = this.trabajos.monta({ x: s.x, y, z: s.z }, 0.4); s.campo = m; this.trabajos.alza(m, 1); (this.trabajos.fogatas ??= []).push({ x: s.x, z: s.z }); if(s.cartel) { this.quita(s) }
+        pela(s.x, s.z, 9); for(const l of s.ciudad ? [] : L) pela(l.x, l.z, 6.6); if(s.ciudad) pela(722, -39, 8); this.bosque.rehaz(s.x, s.z, 90); this.relieve.rehaz(s.x, s.z, 90); this.pradera.centro = null
+        const F = s.ciudad ? { x: 722, z: -39 } : { x: s.x, z: s.z }, y = this.player.terrain(F.x, F.z, 400), m = this.trabajos.monta({ x: F.x, y, z: F.z }, 0.4); s.campo = m; this.trabajos.alza(m, 1); (this.trabajos.fogatas ??= []).push({ ...F }); if(s.cartel) { this.quita(s) }
         this.comarca(s); this.monta(s); this.viste(s)
     }
     monta(s) { for(const c of this.de(s.id).casas) this.ensena(s, c) }
     ensena(s, c, rota = false)
     {
+        if(!chica(c)) return this.ciudad.ensena(c)
         const E = EDIFICIOS[c.t], l = this.lote(s, c); if(!l) return; const id = `${s.id}:${c.l}`; if(!l.pelado)
         {
             l.pelado = true; if(l.propio) { const m = this.mide(c.t); l.segado = this.desbroce.dentro(l.x, l.z, l.rot, m.hw, m.hd, 2.2); this.desbroce.pon(l.segado, false) }
@@ -287,7 +296,7 @@ export class Pueblos
         const a = { id: s.id, nombre: s.nombre, box, plaza, gente: [], people: [], groups: plaza.map(q => ({ ...q, who: [], next: 0, speaker: null })), dist: 1e9, sights: plaza, lamps: [], nuestra: true }; a.nav = new Camino({ ...box, hub: plaza[0] }, { colliders: this.colliders, shapes, rails: [], ground: (x, z) => this.player.terrain(x, z, 400) }); G.areas.push(a); s.area = a }
     dentro(s, l) { return (s.area ? [s.area] : this.gente.areas).some(a => l.x > a.box.x0 && l.x < a.box.x1 && l.z > a.box.z0 && l.z < a.box.z1) }
     // el tajo en el que están los albañiles de una comarca, para que se les vea
-    tajo(a) { for(const s of this.mios) { const p = this.de(s.id); for(const c of p.casas) if(c.p < 1 && c.t !== 'pozo') { const l = s.lotes && this.lote(s, c), q = l && this.obra.own.get(`${s.id}:${c.l}`); if(q && l.x > a.box.x0 && l.x < a.box.x1 && l.z > a.box.z0 && l.z < a.box.z1) return { active: q.lot, index: 0, site: () => q, phase: this.obra.phaseOf(c.p) } } } return { active: null } }
+    tajo(a) { for(const s of this.mios) { const p = this.de(s.id); for(const c of p.casas) if(c.p < 1 && c.t !== 'pozo' && chica(c)) { const l = s.lotes && this.lote(s, c), q = l && this.obra.own.get(`${s.id}:${c.l}`); if(q && l.x > a.box.x0 && l.x < a.box.x1 && l.z > a.box.z0 && l.z < a.box.z1) return { active: q.lot, index: 0, site: () => q, phase: this.obra.phaseOf(c.p) } } } return { active: null } }
     // pone en la calle a los vecinos nuevos: cada uno con su casa, su nombre y su oficio, siempre los mismos
     viste(s)
     {
@@ -295,7 +304,7 @@ export class Pueblos
         const hay = Math.min(s.hogar ? 16 : 18, Math.max(0, p.gente - (s.hogar ? p.base : 0))); while(s.vecinos.length > hay) { const q = s.vecinos.pop(), i = q.area.people.indexOf(q); G.drop(q); if(i >= 0) q.area.people.splice(i, 1); const j = G.people.indexOf(q); if(j >= 0) G.people.splice(j, 1); if(G.talking === q) G.onLeave?.(q) }
         for(let i = 0; i < hay; i++)
         {
-            const id = `${s.id}#${i}`, e = azar(id), sexo = e < 0.5 ? 'm' : 'f', c = camas[i % Math.max(1, camas.length)], k = lista[Math.floor((i + 0.5) / hay * lista.length)] ?? null, oficio = PASO[k]?.[sexo === 'm' ? 0 : 1] ?? 'paseante', casa = c && this.dentro(s, this.lote(s, c)) ? `${s.id}:${c.l}` : null, puerta = casa ? null : { x: s.x + Math.cos(i * 1.3) * 4.2, z: s.z + Math.sin(i * 1.3) * 4.2, rot: -i * 1.3 }
+            const id = `${s.id}#${i}`, e = azar(id), sexo = e < 0.5 ? 'm' : 'f', c = camas[i % Math.max(1, camas.length)], k = lista[Math.floor((i + 0.5) / hay * lista.length)] ?? null, oficio = PASO[k]?.[sexo === 'm' ? 0 : 1] ?? 'paseante', casa = c && chica(c) && this.dentro(s, this.lote(s, c)) ? `${s.id}:${c.l}` : null, puerta = casa ? null : c && !chica(c) ? ((l) => ({ x: l.x + Math.sin(l.rot) * 6.4, z: l.z + Math.cos(l.rot) * 6.4, rot: l.rot }))(this.lote(s, c)) : { x: s.x + Math.cos(i * 1.3) * 4.2, z: s.z + Math.sin(i * 1.3) * 4.2, rot: -i * 1.3 }
             let q = s.vecinos[i]; const l = c && this.lote(s, c), area = s.area ?? G.areas.find(a => l && l.x > a.box.x0 && l.x < a.box.x1 && l.z > a.box.z0 && l.z < a.box.z1) ?? G.areas[0]
             if(!q) { const L = NOMBRES[sexo], T = TRAJES[sexo], hue = azar(id + 'c'); q = G.born(area, { id, nombre: (() => { let k = Math.floor(azar(id + 'n') * L.length); while(s.vecinos.some(o => o.nombre === L[k])) k = (k + 1) % L.length; return L[k] })(), sexo, avatar: T[Math.floor(azar(id + 't') * T.length)], edad: 20 + Math.floor(azar(id + 'e') * 40), oficio, voz: VOCES[Math.floor(azar(id + 'v') * 6)], libre: azar(id + 'l') < 0.6, casa: casa ?? 0, dye: [0.12 + hue * 0.3, 0.1 + azar(id + 'd') * 0.22, 0.08 + (1 - hue) * 0.25, 0.8] }); s.vecinos.push(q); q.awake = false }
             q.oficio = oficio; q.casa = casa ?? q.casa; q.door = casa && this.obra.own.get(casa)?.solid === 3 ? G.doorOf(casa) : puerta ?? { x: area.plaza[0].x + 3, z: area.plaza[0].z + 3, rot: 0 }; if(q.x === undefined || !q.awake) { q.x = q.door.x; q.z = q.door.z; q.y = this.player.terrain(q.x, q.z, 400) } q.fields = q.pens = q.shore = q.work = q.block = undefined
@@ -307,7 +316,7 @@ export class Pueblos
     clava(s) { if(s.cartel || this.de(s.id)) return; this.traza(s); const y = this.player.terrain(s.x, s.z, 400), T = this.tierras, g = new THREE.Group(), a = new THREE.Mesh(T.frame, T.wood), cara = new THREE.MeshStandardNodeMaterial({ map: signTexture(s.nombre.toUpperCase(), { width: 512, height: 232, bg: '#6a4a2c', fg: '#f6e7c4', font: `${s.nombre.length > 12 ? 40 : 54}px Rye, Georgia, serif`, sub: 'TIERRA SIN DUEÑO' }), roughness: 0.8 }), b = new THREE.Mesh(T.board, cara), c = new THREE.Mesh(T.board, cara); c.rotation.y = Math.PI; a.castShadow = a.receiveShadow = true; g.add(a, b, c); g.position.set(s.x, y, s.z); g.rotation.y = azar(s.id) * 6; this.scene.add(g); const solid = { x: s.x, z: s.z, r: 0.5, top: y + 1.75 }; this.colliders.circles.push(solid); s.cartel = { g, solid } }
     quita(s) { s.cartel.g.removeFromParent(); s.cartel.solid.off = true; s.cartel.solid.r = 0; s.cartel = null }
     aqui(p) { return this.sitios.find(s => !s.hogar && !this.de(s.id) && this.visto(s.id) && Math.hypot(s.x - p.x, s.z - p.z) < 3.2) ?? null }
-    obraAqui(p) { for(const s of this.mios) { if(!s.lotes || Math.hypot(s.x - p.x, s.z - p.z) > 620) continue; for(const c of this.de(s.id).casas) if(c.p < 1) { const l = this.lote(s, c); if(l && Math.hypot(l.x - p.x, l.z - p.z) < 8.2) return { s, c, l } } } return null }
+    obraAqui(p) { for(const s of this.mios) { if(!s.lotes || Math.hypot(s.x - p.x, s.z - p.z) > 620) continue; for(const c of this.de(s.id).casas) if(c.p < 1) { const l = this.lote(s, c); if(l && (chica(c) ? Math.hypot(l.x - p.x, l.z - p.z) < 8.2 : Math.hypot(Math.max(0, Math.abs(p.x - l.x) - Math.max(l.hw, l.hd)), Math.max(0, Math.abs(p.z - l.z) - Math.max(l.hw, l.hd))) < 3.4)) return { s, c, l } } } return null }
     action()
     {
         const p = this.player.position, P = this.player; if(P.busy || P.seat || P.montura) return null; const s = this.aqui(p); if(s) return { label: `Asentarse en ${s.nombre}`, run: () => this.paneles.open({ kind: 'fundar', id: s.id }) }
@@ -320,6 +329,7 @@ export class Pueblos
     update(dt)
     {
         if((this.reloj -= dt) > 0) return; this.reloj = 0.6; const p = this.player.position
+        if(!this.visto('Iron Bay') && this.ferro?.isOpen(1)) { this.d.vistos.push('Iron Bay'); this.onPay?.('El tren ya llega a Iron Bay: junto al apeadero hay sitio para una ciudad entera. Míralo en P → Tus pueblos'); this.guarda() }
         for(const s of this.sitios) { if(s.hogar) continue; const d = Math.hypot(s.x - p.x, s.z - p.z); if(!this.visto(s.id) && d < 170 + s.r) { this.d.vistos.push(s.id); const v = virtudes(s.tierra); this.ui.toast(`Has descubierto ${s.nombre}${v.length ? `: ${v.slice(0, 3).join(', ')}` : ''}`); this.sound?.gleam?.(); this.guarda() } if(d < 700 && this.visto(s.id) && !this.de(s.id)) this.clava(s) }
         const h = this.gente.hour, luz = h > 19 || h < 6; void luz
     }

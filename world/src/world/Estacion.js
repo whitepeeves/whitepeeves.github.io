@@ -18,11 +18,12 @@ export const swing = (o, target, w, dt) => { const d = o.open - target, v = o.sp
 
 export class Estacion
 {
-    constructor({ scene, colliders, x = 0, z = 39.1, loadModel, loadTexture, loadJson, simplify = null, luz = null, detail = 1 })
+    constructor({ scene, colliders, x = 0, z = 39.1, loadModel, loadTexture, loadJson, simplify = null, luz = null, detail = 1, vuelta = false })
     {
+        this.f = vuelta ? -1 : 1 // vuelta: con la fachada al sur en vez de al norte
         Object.assign(this, { scene, colliders, x, z, loadModel, loadTexture, loadJson, simplify, detail })
         this.luz = luz ?? new Luz(loadTexture)
-        this.group = new THREE.Group(); this.group.position.set(x, 0, z); scene.add(this.group)
+        this.group = new THREE.Group(); this.group.position.set(x, 0, z); if(vuelta) this.group.rotation.y = Math.PI; scene.add(this.group)
         this.doors = []; this.fans = []; this.clocks = []; this.room = null; this.data = null; this.inside = null; this.hour = 10.15
         this.near = this.luz.near
         this.interiorAt = 46; this.furnitureAt = 30; this.simpleAt = 60
@@ -37,17 +38,17 @@ export class Estacion
         for(const p of parts) this.luz.dress(p, /nave|Nave/.test(p.name) ? nave : ext, false)
         this.shell.traverse(o => { if(o.isMesh && this.simplify && !/glass|glow|decal/.test(o.material.name)) { const low = this.simplify(o.geometry); if(low) (this.detailed ??= []).push({ o, high: o.geometry, low }) } })
         this.group.add(this.shell)
-        const { x, z } = this
-        data.boxes.forEach(([bx, bz, hw, hd, rot, h], i) => this.colliders.boxes.push({ x: x + bx, z: z + bz, hw, hd, rot, h, top: BOX_TOPS[i] }))
-        data.circles.forEach(([cx, cz, r], i) => this.colliders.circles.push({ x: x + cx, z: z + cz, r, top: CIRCLE_TOPS[i] }))
-        for(const [bx, y, bz, rot] of BENCHES) this.colliders.seats.push({ x: x + bx, y, z: z + bz, rot, ahead: 0.6 })
+        const { x, z, f } = this, G = f < 0 ? Math.PI : 0
+        data.boxes.forEach(([bx, bz, hw, hd, rot, h], i) => this.colliders.boxes.push({ x: x + bx * f, z: z + bz * f, hw, hd, rot, h, top: BOX_TOPS[i] }))
+        data.circles.forEach(([cx, cz, r], i) => this.colliders.circles.push({ x: x + cx * f, z: z + cz * f, r, top: CIRCLE_TOPS[i] }))
+        for(const [bx, y, bz, rot] of BENCHES) this.colliders.seats.push({ x: x + bx * f, y, z: z + bz * f, rot: rot + G, ahead: 0.6 })
         this.shell.traverse(o => { if(o.isMesh && /glass/.test(o.material.name) && /techo|nave/i.test(o.parent?.name + o.name)) o.userData.shelter = true }) // el cristal de la nave también para la nieve
         for(const d of data.doors)
         {
-            const box = { x: x + d.x, z: z + d.z, hw: d.w / 2, hd: 0.06, rot: d.rot, h: 0, off: false }
+            const box = { x: x + d.x * f, z: z + d.z * f, hw: d.w / 2, hd: 0.06, rot: d.rot, h: 0, off: false }
             this.colliders.boxes.push(box); this.doors.push({ ...d, box, open: 0, side: 1, want: false, nodes: [] })
         }
-        this.adopt(this.shell); this.hands(); this.air = new Ambiente(this)
+        this.adopt(this.shell); this.hands(); this.air = f > 0 ? new Ambiente(this) : null
     }
 
     async loadInterior()
@@ -114,7 +115,7 @@ export class Estacion
             if(/chair|stool|bench$|sofa/i.test(p.n))
             {
                 it.seat ??= Interiors.prototype.sitting.call(null, { size: it.size, parts: it.parts.map(q => ({ geometry: q.geometry, matrix: it.shift.clone().multiply(q.matrix) })) })
-                const a = p.ry + it.seat.face; for(const u of /bench/.test(p.n) ? [-0.35, 0.35] : [0]) this.colliders.seats.push({ x: this.x + p.x + Math.cos(a) * u, y: p.y + it.seat.top * p.s, z: this.z + p.z - Math.sin(a) * u, rot: a, ahead: 0.55 })
+                const a = p.ry + it.seat.face + (this.f < 0 ? Math.PI : 0); for(const u of /bench/.test(p.n) ? [-0.35, 0.35] : [0]) this.colliders.seats.push({ x: this.x + p.x * this.f + Math.cos(a) * u, y: p.y + it.seat.top * p.s, z: this.z + p.z * this.f - Math.sin(a) * u, rot: a, ahead: 0.55 })
             }
             for(const part of it.parts)
             {
@@ -130,7 +131,7 @@ export class Estacion
     floorAt(x, z)
     {
         if(!this.data) return null
-        const lx = x - this.x, lz = z - this.z
+        const lx = (x - this.x) * this.f, lz = (z - this.z) * this.f
         for(const [x0, x1, z0, z1, a, b] of this.data.floors) if(lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1) return a === b ? a : a + (b - a) * (lx - x0) / (x1 - x0)
         return null
     }
@@ -138,7 +139,7 @@ export class Estacion
     update(dt, player, { night = 0, hour = null, sun = null, sunColor = null } = {})
     {
         if(!this.data) return
-        const p = player.position, lx = p.x - this.x, lz = p.z - this.z, far = Math.hypot(Math.max(0, Math.abs(lx) - 21), Math.max(0, Math.abs(lz + 3) - 6))
+        const p = player.position, lx = (p.x - this.x) * this.f, lz = (p.z - this.z) * this.f, far = Math.hypot(Math.max(0, Math.abs(lx) - 21), Math.max(0, Math.abs(lz + 3) - 6))
         const close = far < this.interiorAt, show = close && !!this.inside
         this.luz.night(night, this.near.value + ((show ? THREE.MathUtils.smoothstep(this.interiorAt - far, 0, 12) : 0) - this.near.value) * Math.min(1, dt * 4))
         if(sun) this.luz.sun.value.copy(sun); if(sunColor) this.luz.sunColor.value.copy(sunColor)
@@ -170,6 +171,6 @@ export class Estacion
         for(const f of this.fans) f.rotation.y += dt * 2.4
         const r = this.data.rooms.find(q => lx > q.x0 && lx < q.x1 && lz > q.z0 && lz < q.z1)
         // mismo formato que las casas de Interiors.js, para CameraRig.room
-        if(r?.id !== this.roomId) { this.roomId = r?.id; this.room = r ? { id: r.id, x: this.x + (r.x0 + r.x1) / 2, z: this.z + (r.z0 + r.z1) / 2, rot: 0, hx: (r.x1 - r.x0) / 2 - 0.12, hz: (r.z1 - r.z0) / 2 - 0.12, y0: r.y0 + 0.12, y1: r.y1 - 0.15 } : null }
+        if(r?.id !== this.roomId) { this.roomId = r?.id; this.room = r ? { id: r.id, x: this.x + (r.x0 + r.x1) / 2 * this.f, z: this.z + (r.z0 + r.z1) / 2 * this.f, rot: 0, hx: (r.x1 - r.x0) / 2 - 0.12, hz: (r.z1 - r.z0) / 2 - 0.12, y0: r.y0 + 0.12, y1: r.y1 - 0.15 } : null }
     }
 }

@@ -65,7 +65,7 @@ async function main()
     await paso(0.75, 'Plantando bosques…')
     const vegetation = new Vegetation({ scene: nada, wind, shapes: buildShapes([]), colliders: new Colliders(), quality, assets }), highlands = new Highlands({ scene: nada, colliders: new Colliders(), assets, vegetation, solo: true })
     const prairie = new Prairie({ scene: nada, wind, sunDirection, environment: assets.environment, solo: true }), desert = new Desert({ scene: nada, colliders: new Colliders(), assets, wind, solo: true })
-    const aguas = new Aguas({ scene, material: prairie.aguaSkin }), bosque = new Bosque({ scene, colliders, assets, vegetation, highlands, prairie, desert }); bosque.lejos = { low: 1500, medium: 2100, high: 2700, ultra: 3300 }[quality.id]; alcance(quality); marca('bosque')
+    const aguas = new Aguas({ scene, material: prairie.aguaSkin }), bosque = new Bosque({ scene, colliders, assets, vegetation, highlands, prairie, desert }); bosque.lejos = { low: 1500, medium: 2100, high: 2700, ultra: 3300 }[quality.id]; alcance({ ...quality, trees: { low: 46, medium: 56, high: 84, ultra: 120 }[quality.id] }); marca('bosque')
 
     const daylight = new Daylight({ scene, renderer, sun, hemi, fill, front, sky, lamps: [], count: 0 }); daylight.hour = +(params.get('h') ?? 10); daylight.apply()
     const player = new Player({ scene, colliders, model: assets.hero }), rig = new CameraRig(camera); rig.obstacles = colliders.boxes; player.camera = camera
@@ -81,6 +81,8 @@ async function main()
     const hud = document.getElementById('hud')
 
     let desde = performance.now(), cuenta = 0, fps = 0, last = desde, elapsed = 0, foto = null, tick = 0; const offset = new THREE.Vector3(), look = new THREE.Vector3()
+    // si el equipo no llega, menos píxeles; si va sobrado, se recuperan
+    let nitidez = quality.scale, bajada = -99; const adapta = () => { if(foto || elapsed < 6) return; if(fps < 30) bajada = elapsed; const q = fps < 30 ? Math.max(0.6, nitidez - 0.1) : fps > 50 && elapsed - bajada > 20 ? Math.min(quality.scale, nitidez + 0.1) : nitidez; if(Math.abs(q - nitidez) > 0.01) { nitidez = q; renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatio) * q); renderer.setSize(innerWidth, innerHeight) } }
     const frame = () =>
     {
         const now = performance.now(), dt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now; elapsed += dt; tick++
@@ -90,8 +92,10 @@ async function main()
         pradera.update(eye); grass.update(eye, camera); wind.update(dt, 0.25); sea.update(elapsed)
         daylight.update(foto ? 0 : dt, player.position); scene.fog.color.copy(daylight.fogClear); updateAir(scene, daylight.hour, 0); offset.copy(day.sun.value).multiplyScalar(100); look.set(eye.x, sample(eye.x, eye.z), eye.z); if(foto) { const d = foto.a.clone().sub(foto.de).setY(0).normalize().multiplyScalar(22); look.add(d); look.y = sample(look.x, look.z) } sun.position.copy(look).add(offset); sun.target.position.copy(look)
         camera.updateMatrixWorld(); sky.update(camera.position); updateChunks(camera.position); relieve.update(camera.position); bosque.update(camera.position); lugar()
+        // las sombras, un fotograma sí y otro no; la cascada lejana, uno de cada cuatro
+        if(sun.castShadow) { const every = quality.lod > 50 ? 1 : 2, list = cascades?.lights?.length ? cascades.lights : [sun]; list.forEach((l, i) => { const s = l.shadow; if(!s) return; s.autoUpdate = false; if(foto || tick < 8 || (tick + i) % (every << i) === 0) s.needsUpdate = true }) }
         if(revelado) revelado.render(renderer.domElement.width, renderer.domElement.height); else renderer.render(scene, camera)
-        cuenta++; if(now - desde > 1000) { fps = Math.round(cuenta * 1000 / (now - desde)); cuenta = 0; desde = now }
+        cuenta++; if(now - desde > 1000) { fps = Math.round(cuenta * 1000 / (now - desde)); adapta(); cuenta = 0; desde = now }
         if(tick % 30 === 0) hud.textContent = `${fps} fps · ${Math.round(player.position.x)}, ${Math.round(player.position.z)} · altura ${Math.round(player.position.y)} m · ${daylight.label}`
     }
     const lugar = placeVisible(scene); keepStill(renderer, scene); await paso(0.9, 'Afinando los gráficos…'); ir(+(params.get('x') ?? 0), +(params.get('z') ?? 30)); marca('listo')

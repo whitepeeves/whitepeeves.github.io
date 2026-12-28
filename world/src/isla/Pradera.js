@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { float, int, ivec2, select, smoothstep, texture, textureLoad, vec2, max, min, length, fract, floor, clamp } from 'three/tsl'
-import { uniform } from '../engine/Still.js'
+import { uniform, refreshAll } from '../engine/Still.js'
 import { GRID, height } from '../world/wild.js'
 import { hierba, seco, senda } from './Relieve.js'
 
@@ -30,7 +30,7 @@ export class Pradera
         if(!this.obra && (!this.centro || Math.hypot(p.x - this.centro.x, p.z - this.centro.z) > 150)) { const i0 = Math.round((p.x - x0) / cell) - M / 2, j0 = Math.round((p.z - z0) / cell) - M / 2; this.obra = { i0, j0, j: 0, x: p.x, z: p.z } }
         if(!this.obra) return; const todo = !this.centro || Math.hypot(p.x - this.centro.x, p.z - this.centro.z) > 330, n = todo ? M : 8
         for(let q = 0; q < n && this.obra.j < M; q++) this.fila(this.obra.j++)
-        if(this.obra.j >= M) { this.alto.set(this.nuevo[0]); this.lado.set(this.nuevo[1]); this.calle.set(this.nuevo[2]); this.map.needsUpdate = this.side.needsUpdate = this.way.needsUpdate = true; this.origin.value.set(x0 + this.obra.i0 * cell, z0 + this.obra.j0 * cell); this.centro = { x: this.obra.x, z: this.obra.z }; this.obra = null }
+        if(this.obra.j >= M) { this.alto.set(this.nuevo[0]); this.lado.set(this.nuevo[1]); this.calle.set(this.nuevo[2]); this.map.needsUpdate = this.side.needsUpdate = this.way.needsUpdate = true; this.origin.value.set(x0 + this.obra.i0 * cell, z0 + this.obra.j0 * cell); this.centro = { x: this.obra.x, z: this.obra.z }; this.obra = null; refreshAll() } // lo quieto no mira si sus texturas cambian (Still.js): se le avisa
     }
     node()
     {

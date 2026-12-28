@@ -21,7 +21,7 @@ export function senda(x, z)
 export function hierba(i, j)
 {
     if(i < 1 || j < 1 || i >= w - 1 || j >= h - 1) return 0
-    const k = j * w + i, y = height[k], x = x0 + i * cell, z = z0 + j * cell; if(y < 0.3) return 0
+    const k = j * w + i, y = height[k], x = x0 + i * cell, z = z0 + j * cell; if(y < -0.05) return 0
     const s = Math.hypot(height[k + 1] - height[k - 1], height[k + w] - height[k - w]) / (2 * cell); if(s > 0.95) return 0
     let g = unit((rail[k] / 8 - 2.2) / 1.2) * unit((0.95 - s) / 0.3) * unit((170 - y) / 40) * unit((shore(x, z) - 14) / 8); if(!g) return 0
     g *= (1 - ashes(x, z) * 0.93) * (1 - coldness(x, z) * 0.82) * (1 - aridity(x, z) * 0.97) * (1 - eternal(x, z, y + 4) * 0.95) * (1 - redwood(x, z) * 0.5 - marsh(x, z) * 0.12)

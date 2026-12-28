@@ -1,3 +1,4 @@
+import { Character } from '../game/Character.js'
 import * as THREE from 'three/webgpu'
 import { float, smoothstep } from 'three/tsl'
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
@@ -48,6 +49,7 @@ async function main()
 {
     const reloj = {}, t0 = performance.now(), marca = (n) => { reloj[n] = Math.round(performance.now() - t0) }
     await paso(0.03, 'Iniciando gráficos…')
+    Character.suave = quality.effects
     const renderer = new THREE.WebGPURenderer({ canvas, antialias: quality.id !== 'low', forceWebGL: params.has('webgl') }); await renderer.init(); fitTextures(renderer, quality.textures)
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatio)); renderer.setSize(innerWidth, innerHeight)
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.15, 24000); mirror.on = quality.effects; scene.fog = new THREE.Fog('#e8c9a6', 2500, 16000); installAir(scene)

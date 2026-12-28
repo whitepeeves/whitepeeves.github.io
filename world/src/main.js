@@ -1,3 +1,4 @@
+import { Character } from './game/Character.js'
 import { cargaPiedras } from './world/tajo.js'
 import * as THREE from 'three/webgpu'
 import { Fn, sin, vec3, float, mix, smoothstep, texture, positionWorld, positionView, color, transformNormalToView, normalize } from 'three/tsl'
@@ -124,6 +125,7 @@ async function main()
 
     // ── Renderer (WebGPU con respaldo automático a WebGL2)
     setProgress(0.05, 'Iniciando gráficos…')
+    Character.suave = quality.effects
     const renderer = new THREE.WebGPURenderer({ canvas, antialias: quality.id !== 'low', forceWebGL: params.has('webgl') })
     await renderer.init()
     const rescate = new Rescate(); rescate.watch(renderer, { onTired: () => saveQuality('low') }); fitTextures(renderer, +(params.get('tex') ?? quality.textures * alivio())) // antes de subir ninguna

@@ -13,6 +13,8 @@ const A = V(), B = V(), C = V(), T = V(), ab = V(), ac = V(), at = V(), axis = V
 // en lo que salta o escala, las rodillas amortiguan las caídas y la cabeza mira hacia donde mira la cámara.
 export class Character
 {
+    // sin suavizado de bordes (calidad baja) el pelo se recorta y punto: a medio tapar dejaba ver el fondo de la página, en puntos azulados
+    static suave = true
     constructor({ scene: model, animations })
     {
         this.group = new THREE.Group()
@@ -55,7 +57,7 @@ export class Character
                 m.depthWrite = true
                 m.side = THREE.DoubleSide
                 // el borde de cada mechón se deshilacha en vez de cortarse a tijera, y el pelo no refleja el cielo como un plástico
-                m.alphaToCoverage = true; m.alphaTest = 0.12
+                m.alphaToCoverage = Character.suave; m.alphaTest = Character.suave ? 0.12 : 0.45
                 m.roughness = 0.8; m.metalness = 0.9; m.aoNode = float(0.7) // casi metal: así lo que refleja sale del color del pelo y no azul del cielo
                 m.colorNode = Fn(() => { const c = materialColor.rgb, strand = c.dot(vec3(0.3, 0.6, 0.1)); return c.mul(vec3(1.22, 1.08, 0.94)).mul(strand.mul(1.6).add(0.9)) })()
                 m.opacityNode = texture(m.map).a.mul(1.25).clamp(0, 1)

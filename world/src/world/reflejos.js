@@ -7,6 +7,7 @@ import { air } from './Aire.js'
 // Lo que se ve reflejado en el agua: montes y árboles de verdad, no una mancha. Una textura guarda, cada 4 m, la altura del
 // terreno (r), la de la copa que haya encima (g) y si es un cerezo (b) o un árbol de otoño (a); el rayo reflejado
 // la recorre a zancadas cada vez más largas. Cuesta dieciséis lecturas por píxel de agua, y ningún dibujo de más.
+const GRID_GRANDE = GRID.w > 4000; let subida = false
 export const mirror = { on: true }
 const W = (GRID.w - 1) / 2 + 1, H = (GRID.h - 1) / 2 + 1, CELL = GRID.cell * 2
 let map = null, data = null
@@ -30,7 +31,7 @@ export function standsHere(items)
         const c = it.tint, warm = c ? Math.min(1, Math.max(0, (c[0] - c[1]) * 1.4)) : 0
         data[k + 1] = half(top); data[k + 2] = half(it.tile === 2 ? 1 : 0); data[k + 3] = half(warm)
     }
-    map.needsUpdate = true
+    if(!GRID_GRANDE || !subida) map.needsUpdate = true; subida = true
 }
 
 // devuelve color (rgb) y cuánto tapa el cielo (a)

@@ -19,10 +19,12 @@ import { lanternGlass } from './ventanas.js'
 // pasamanos, escalones de tronco, el refugio del puerto, el mirador, la acampada del ibón y la ermita del cerro.
 export class Highlands
 {
-    constructor({ scene, colliders, assets, vegetation, vapour, interiors })
+    constructor({ scene, colliders, assets, vegetation, vapour, interiors, solo = false })
     {
+        this.solo = solo
         Object.assign(this, { scene, colliders, assets, vegetation, vapour, interiors })
         this.rand = mulberry32(3104); this.R = (a, b) => a + this.rand() * (b - a)
+        if(solo) { this.shrubs(); return } // solo la forma de la mata
         this.lamps = []; this.glow = lanternGlass(new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6, name: 'window_glow' }))
         this.forest(); this.shrubs(); this.rocks(); this.trailside(); this.refuge(); this.lookout(); this.camp(); this.chapel(); this.signs()
     }
@@ -61,7 +63,7 @@ export class Highlands
     {
         const { rand } = this, list = [], src = this.assets.trees.oak.canopy, geometry = src.geometry.clone(); geometry.computeBoundingBox(); const b = geometry.boundingBox
         geometry.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); geometry.scale(0.24, 0.2, 0.24); geometry.translate(0, -0.14, 0); geometry.userData = { far: thinCanopy(geometry) }
-        for(let guard = 0; list.length < 1500 && guard < 50000; guard++)
+        for(let guard = 0; !this.solo && list.length < 1500 && guard < 50000; guard++)
         {
             const [x, z] = this.beside(28), y = sample(x, z); if(y < 0.4 || y > 78 || aridity(x, z) > 0.3 || ashes(x, z) > 0.4 || !clear(x, z, 1.2) || slope(x, z) > 0.95 || rand() < coldness(x, z) * 0.75) continue
             list.push({ x, z, y, rand: rand(), tint: autumn(x, z) > 0.5 && rand() < 0.7 ? leafFall(rand()) : null })

@@ -5,12 +5,16 @@ import { coastZ } from './coast.js'
 import { trackSamples } from './shapes.js'
 import { TUNNELS, HOUSES, HAMLETS, FIELDS, PENS, PARCELAS } from '../config.js'
 import { esculpir, sueloMina, explanadas } from './bocaminas.js'
-import { GRID, CORE, TODAS, ambar, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST, marsh, redwood, river, BRIDGES } from './island.js'
-export { GRID, CORE, BRIDGES, ambar, marsh, redwood, river, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
+import { NUEVA, BIO, GRID, CORE, TODAS, ambar, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST, marsh, redwood, river, BRIDGES } from './island.js'
+export { NUEVA, GRID, CORE, BRIDGES, ambar, marsh, redwood, river, CANYON, canyonX, GORGE, gorgeX, aridity, coldness, ashes, autumn, golden, farmland, MESAS, HILL, VOLCANO, COAST }
 
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const { x0, z0, cell, w, h } = GRID, N = w * h, W = (w - 1) / 2 + 1, H = (h - 1) / 2 + 1
-export const height = new Float32Array(N), trail = new Float32Array(N), rail = new Float32Array(N), coast = new Float32Array(W * H)
+export const height = new Float32Array(N), trail = NUEVA ? new Uint8Array(N) : new Float32Array(N), rail = NUEVA ? new Uint8Array(N) : new Float32Array(N), coast = new Float32Array(W * H)
+// en la isla enorme van en bytes: la senda de 0 a 255, la vía en octavos de metro; y el agua dulce, su nivel cada 4 m
+const SENDA = NUEVA ? 255 : 1, VIA = NUEVA ? 8 : 1
+export const agua = NUEVA ? new Uint16Array(W * H) : null, MAPA = { rios: [], lagos: [], sitios: [], vias: [], caminos: [] }
+export const nivel = (x, z) => { const i = Math.round((x - x0) / 4), j = Math.round((z - z0) / 4), v = i < 0 || j < 0 || i >= W || j >= H ? 0 : agua[j * W + i]; return v ? v / 40 - 2 : null }
 export const OLD_TRAILS = [], NEW_TRAILS = [] // las de la isla de siempre y las de las tierras nuevas
 export const TRAILS = [], PONDS = [], PADS = [], SUMMITS = []
 export const pad = (name) => PADS.find(p => p.name === name)
@@ -21,6 +25,7 @@ export async function loadIsland(url)
     let data = await (await fetch(url)).arrayBuffer()
     if(new Uint8Array(data, 0, 1)[0] === 0x1f) data = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
     const size = new DataView(data).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, size)))
+    if(NUEVA) return despliega(head, data, 4 + size)
     TRAILS.push(...head.trails); PONDS.push(...head.ponds); PADS.push(...head.pads); SUMMITS.push(...head.summits)
     let at = 4 + size; const plane = (n) => { const p = new Uint8Array(data, at, n); at += n; return p }, hi = plane(N), lo = plane(N), t8 = plane(N), r8 = plane(N), s8 = new Int8Array(data, at, W * H), q = new Uint16Array(N)
     for(let k = 0; k < N; k++)
@@ -38,8 +43,19 @@ export async function loadIsland(url)
     gaps.fill(999); for(const p of pts) { const ci = Math.floor((p[0] - x0) / 8), cj = Math.floor((p[1] - z0) / 8); for(let b = -M * 2; b <= M * 2; b++) for(let a = -M * 2; a <= M * 2; a++) { const i = ci + a, j = cj + b; if(i < 0 || j < 0 || i >= gapW || j >= gapH) continue; const d = Math.hypot(p[0] - x0 - (i + 0.5) * 8, p[1] - z0 - (j + 0.5) * 8), k = j * gapW + i; if(d < gaps[k]) gaps[k] = d } }
 }
 
+function despliega(head, data, at)
+{
+    Object.assign(MAPA, head); const plane = (n) => { const p = new Uint8Array(data, at, n); at += n; return p }, hi = plane(N), lo = plane(N); trail.set(plane(N)); rail.set(plane(N)); const s8 = new Int8Array(data, at, W * H); at += W * H
+    const ah = plane(W * H), al = plane(W * H); BIO.data = plane(BIO.w * BIO.h * 4)
+    let prev = new Uint16Array(w), row = new Uint16Array(w)
+    for(let j = 0, k = 0; j < h; j++) { for(let i = 0; i < w; i++, k++) { const z = hi[k] << 8 | lo[k], d = z & 1 ? ~(z >> 1) : z >> 1; row[i] = (i ? row[i - 1] - prev[i - 1] : 0) + prev[i] + d; height[k] = row[i] / head.paso - 24 } [prev, row] = [row, prev] }
+    for(let k = 0; k < W * H; k++) { const v = s8[k], a = Math.abs(v); coast[k] = Math.sign(v) * (a < 64 ? a / 4 : 16 + (a - 64) / 0.5676); agua[k] = ah[k] << 8 | al[k] }
+    TRAILS.push(...head.caminos.map(points => ({ points, r: 1.5 }))); PADS.push(...head.sitios.map(q => ({ ...q, r: q.r * 0.55 })))
+    const M = 14; gaps.fill(999); for(const t of TRAILS) t.points.forEach((p, n) => { if(n & 1) return; const ci = Math.floor((p[0] - x0) / 8), cj = Math.floor((p[1] - z0) / 8); for(let b = -M; b <= M; b++) for(let a = -M; a <= M; a++) { const i = ci + a, j = cj + b; if(i < 0 || j < 0 || i >= gapW || j >= gapH) continue; const d = Math.hypot(a, b) * 8, k = j * gapW + i; if(d < gaps[k]) gaps[k] = d } })
+}
+
 // línea de nieves perpetuas: a ras de mar en el norte, alta en las sierras (gemela de snowlineNode)
-export const snowline = (x, z) => 96 - 128 * coldness(x, z)
+export const snowline = (x, z) => NUEVA ? 235 - 265 * coldness(x, z) : 96 - 128 * coldness(x, z)
 export const eternal = (x, z, y) => { const l = snowline(x, z); return step(l, l + 7, y) * (1 - aridity(x, z)) * (1 - ashes(x, z)) }
 
 // altura en un punto, por el mismo triángulo que se dibuja
@@ -51,7 +67,7 @@ export function sample(x, z)
     return a + b < 1 ? height[k] + (p - height[k]) * a + (q - height[k]) * b : height[k + w + 1] + (q - height[k + w + 1]) * (1 - a) + (p - height[k + w + 1]) * (1 - b)
 }
 const newW = Math.ceil(w / 4), newH = Math.ceil(h / 4), news = new Uint8Array(newW * newH)
-export const fresh = (x, z) => { const i = Math.round((x - x0) / 8), j = Math.round((z - z0) / 8); return i >= 0 && j >= 0 && i < newW && j < newH && news[j * newW + i] === 1 }
+export const fresh = (x, z) => { if(NUEVA) return true; const i = Math.round((x - x0) / 8), j = Math.round((z - z0) / 8); return i >= 0 && j >= 0 && i < newW && j < newH && news[j * newW + i] === 1 }
 export const mountainHeight = sample
 export const near = (field, x, z) => { const i = Math.round((x - x0) / cell), j = Math.round((z - z0) / cell); return i < 0 || j < 0 || i >= w || j >= h ? 0 : field[j * w + i] }
 // metros hasta la orilla: positivo tierra adentro
@@ -72,11 +88,12 @@ const onTrestle = (x, z) => { for(const p of TRESTLE.points) if((p.x - x) ** 2 +
 // el llano de los dos valles de siempre, que tiene su propio suelo (Ground.js)
 // los trozos de senda que caen en el valle, para pintarlos en su suelo (shapes.js)
 export const sendasDelValle = () => TRAILS.map(t => ({ r: t.r, points: t.points.slice(0, t.points.findIndex(p => border(p[0], p[1]) > 2) + 1) })).filter(t => t.points.length > 1)
-export const valley = (x, z) => border(x, z) < -12.5 && z < coastZ(x)
+export const valley = (x, z) => NUEVA ? false : border(x, z) < -12.5 && z < coastZ(x)
 // suelo que se pisa fuera de esos valles (y bajo el mar); null dentro de ellos y en el monte nevado
 export function wildGround(x, z, y = 0)
 {
     if(valley(x, z)) return null
+    if(NUEVA) return sample(x, z)
     if(tunnelOf(x, z, y)) return 0.02
     const mine = sueloMina(x, z, y); if(mine !== null) return mine
     if(y > -1.4 && Math.abs(x - CANYON.x) < 30 && z < -580 && z > -620 && onTrestle(x, z)) return 0.26
@@ -88,7 +105,8 @@ export const pondGap = (q, x, z) => { const a = Math.atan2(z - q.z, x - q.x); re
 // agua quieta o mar en un punto: a qué altura está la superficie, o null
 export function waterAt(x, z)
 {
-    if(border(x, z) < -12.5 && z < coastZ(x) - 1) return null
+    if(!NUEVA && border(x, z) < -12.5 && z < coastZ(x) - 1) return null
+    if(NUEVA) { const l = nivel(x, z); if(l !== null) return l }
     if(shore(x, z) < 1.5) return 0.02
     for(const q of PONDS) if(Math.abs(x - q.x) < q.r * 1.4 && Math.abs(z - q.z) < q.r * 1.4 && pondGap(q, x, z) < 1.1) return q.level
     return null
@@ -104,11 +122,12 @@ const inFlat = (f, x, z) => f.r ? Math.hypot(x - f.x, z - f.z) < f.r : Math.abs(
 export const clear = (x, z, r = 2.6) =>
 {
     const i = Math.round((x - x0) / cell), j = Math.round((z - z0) / cell); if(i < 9 || j < 9 || i >= w - 9 || j >= h - 9) return false
-    const m = Math.ceil(r / cell); for(let b = -m; b <= m; b++) for(let a = -m; a <= m; a++) if(trail[(j + b) * w + i + a] > 0.12) return false
-    if(rail[j * w + i] < r + 3.4 || shore(x, z) < 3 || valley(x, z)) return false
+    const m = Math.ceil(r / cell); for(let b = -m; b <= m; b++) for(let a = -m; a <= m; a++) if(trail[(j + b) * w + i + a] > 0.12 * SENDA) return false
+    if(NUEVA && nivel(x, z) !== null) return false
+    if(rail[j * w + i] / VIA < r + 3.4 || shore(x, z) < 3 || valley(x, z)) return false
     for(const q of PONDS) if(Math.hypot(x - q.x, z - q.z) < q.r * 1.16 + r * 0.4) return false
     for(const q of PADS) if(Math.hypot(x - q.x, z - q.z) < q.r + r) return false
-    return !flats.some(f => inFlat(f, x, z))
+    return NUEVA || !flats.some(f => inFlat(f, x, z))
 }
 // metros hasta la senda más próxima (rejilla de 8 m, hasta 110)
 const gapW = Math.ceil(w / 4), gapH = Math.ceil(h / 4), gaps = new Float32Array(gapW * gapH)

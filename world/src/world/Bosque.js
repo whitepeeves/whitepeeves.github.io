@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { sample, shore, slope, clear, fresh, ambar, aridity, coldness, marsh, redwood, trailGap, PONDS, height, GRID } from './wild.js'
+import { NUEVA, golden, ashes, snowline, sample, shore, slope, clear, fresh, ambar, aridity, coldness, marsh, redwood, trailGap, PONDS, height, GRID } from './wild.js'
 import { mulberry32 } from './shapes.js'
 import { valueNoise, fbm } from './noise.js'
 import { shell } from './lod.js'
@@ -20,14 +20,14 @@ const CELL = 16, STEP = 5, KINDS = ['oak', 'birch', 'cherry', 'pine'], TRUNK = {
 const groves = valueNoise(141), patches = valueNoise(59), V = THREE.Vector3, UP = new V(0, 1, 0)
 const seed = (i, j) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
-const plains = (x, z) => x > 1180 && z > -1120
+const plains = (x, z) => NUEVA ? golden(x, z) > 0.45 : x > 1180 && z > -1120
 
 export class Bosque
 {
     constructor({ scene, colliders, assets, vegetation, highlands, prairie, desert })
     {
         Object.assign(this, { scene, colliders, assets, vegetation }); this.pools = {}; this.cache = new Map(); this.at = null; this.vetos = [] // corros sin matas: los campamentos de obra (Campamentos.js)
-        this.trees = new Map(); this.sow(); this.build(highlands, prairie, desert); this.camps()
+        this.trees = new Map(); if(!NUEVA) this.sow(); this.build(highlands, prairie, desert); if(!NUEVA) this.camps(); this.sectores = new Map()
     }
 
     // ── dónde hay árboles: una rejilla de 7 m con su sitio movido, así no se amontonan
@@ -48,6 +48,34 @@ export class Bosque
             const key = Math.floor(x / 32) * 4096 + Math.floor(z / 32); (this.trees.get(key) ?? this.trees.set(key, []).get(key)).push(it); const far = Math.floor(x / 420) + ',' + Math.floor(z / 420); (sectors.get(far) ?? sectors.set(far, []).get(far)).push(it); total++
         }
         for(const items of sectors.values()) this.scene.add(billboards(this.assets.treeline, items, false, 'vivo')); this.total = total
+    }
+
+    // ── en la isla enorme se siembra por sectores de 256 m, los que alcanza la vista; `todo` lo hace de una vez
+    siembra(eye, todo = false)
+    {
+        const L = 256, far = this.lejos ?? 2300, ci = Math.floor(eye.x / L), cj = Math.floor(eye.z / L), R = Math.ceil(far / L), want = []
+        for(let j = cj - R; j <= cj + R; j++) for(let i = ci - R; i <= ci + R; i++) { const d = Math.hypot((i + 0.5) * L - eye.x, (j + 0.5) * L - eye.z); if(d < far && !this.sectores.has(i + ',' + j)) want.push([d, i, j]) }
+        want.sort((a, b) => a[0] - b[0]); for(const [, i, j] of todo ? want : want.slice(0, 1)) this.sector(i, j, L)
+        for(const [key, s] of this.sectores) if(Math.hypot(s.x - eye.x, s.z - eye.z) > far * 1.25) { if(s.mesh) { this.scene.remove(s.mesh); s.mesh.geometry.dispose(); s.mesh.dispose() } for(const k of s.celdas) { const l = this.trees.get(k)?.filter(t => Math.floor(t.x / L) !== Math.floor(s.x / L) || Math.floor(t.z / L) !== Math.floor(s.z / L)); if(l?.length) this.trees.set(k, l); else this.trees.delete(k) } this.sectores.delete(key) }
+    }
+    sector(I, J, L)
+    {
+        const S = 7.1111111, n = 36, items = [], celdas = new Set(), sizes = this.vegetation.treeSizes, tiles = { oak: 0, birch: 1, cherry: 2, pine: 3 }
+        for(let b = 0; b < n; b++) for(let a = 0; a < n; a++)
+        {
+            const i = I * n + a, j = J * n + b, rand = mulberry32(seed(i, j)), x = (i + 0.5) * S + (rand() - 0.5) * 5.6, z = (j + 0.5) * S + (rand() - 0.5) * 5.6, y = sample(x, z); if(y < 0.6 || y > 230 || shore(x, z) < 14) continue
+            const dry = aridity(x, z); if(dry > 0.25) continue
+            const cold = coldness(x, z), line = 165 - cold * 45, wood = fbm(groves, x * 0.011, z * 0.011, 3), steep = slope(x, z, 3); if(steep > 1.15 || y > line - 40 + wood * 90) continue
+            const giant = redwood(x, z) > 0.5 && y < 95, wet = marsh(x, z), open = plains(x, z), rust = ambar(x, z) > 0.5, ash = ashes(x, z)
+            let p = open ? step(0.62, 0.74, wood) * 0.55 + 0.006 : wet > 0.5 ? step(0.42, 0.6, wood) * 0.66 + 0.03 : rust ? step(0.36, 0.52, wood) * 0.8 + 0.05 : step(0.45, 0.58, wood) * 0.8 + (y > 30 || steep > 0.3 ? 0.2 : 0.012)
+            const big = giant && (i & 1) === 0 && (j & 1) === 0; if(giant) p = big ? 0.3 + step(0.34, 0.5, wood) * 0.62 : 0.07
+            if(cold > 0.4 && !big) p *= 0.75; p *= 1 - ash * 0.95; if(rand() > p || !clear(x, z, big ? 5 : 2.4)) continue
+            const roll = rand(), up = Math.min(0.5, y / 130), kind = big || (cold > 0.4 && roll < 0.96) ? 'pine' : giant ? (roll < 0.6 ? 'birch' : 'oak') : wet > 0.5 ? (roll < 0.62 ? 'birch' : 'oak') : open ? (roll < 0.85 ? 'oak' : 'birch') : rust ? (roll < 0.1 + up ? 'pine' : roll < 0.62 ? 'birch' : 'oak') : roll < 0.45 + up ? 'pine' : roll < 0.8 ? 'birch' : 'oak'
+            const scale = big ? 2.1 + rand() * 1.15 : 0.7 + rand() * (wet > 0.5 ? 0.45 : 0.62), it = { x, z, y: y - (big ? 0.7 : 0.25) - steep * 0.35, kind, scale, rand: rand(), big, size: sizes[kind] * scale, tile: tiles[kind], tint: rust && kind !== 'pine' ? leafFall(rand()) : big ? [1.02, 0.98, 0.9] : wet > 0.5 ? [0.86, 0.88, 0.68] : open ? [1.12, 1.04, 0.72] : null }
+            const key = Math.floor(x / 32) * 4096 + Math.floor(z / 32); (this.trees.get(key) ?? this.trees.set(key, []).get(key)).push(it); celdas.add(key); items.push(it)
+        }
+        const mesh = items.length ? billboards(this.assets.treeline, items, false, 'vivo') : null; if(mesh) this.scene.add(mesh)
+        this.sectores.set(I + ',' + J, { mesh, celdas, x: (I + 0.5) * L, z: (J + 0.5) * L, n: items.length })
     }
 
     pool(id, geometry, material, cap, { reach = 60, cast = true, sink = 0 } = {})
@@ -87,7 +115,7 @@ export class Bosque
             for(const [id, n, chance] of [['seco1', 1, 0.16], ['seco3', 1, 0.16], ['seco4', 5, patch > 0.5 ? 0.6 : 0.14], ['seco5', 7, patch > 0.46 ? 0.55 : 0.12]]) for(let k = 0; k < n; k++) if(rand() < chance) { const p = spot(0.6); if(p) put(id + Math.floor(rand() * 2), p, R(0.65, 1.4)) }
             return out
         }
-        const top = (p) => p[2] > 66 || slope(p[0], p[1]) > 0.95 || p[2] < 0.25
+        const top = (p) => p[2] > (NUEVA ? 150 : 66) || slope(p[0], p[1]) > 0.95 || p[2] < 0.25
         if(!beach && cold > 0.45)
         {
             // en la nieve solo asoma alguna mata seca
@@ -112,6 +140,7 @@ export class Bosque
 
     update(eye, player = eye)
     {
+        if(NUEVA) this.siembra(eye)
         const e = this.at; if(e && Math.hypot(eye.x - e.x, eye.z - e.z) < STEP) return; this.at = { x: eye.x, z: eye.z }
         const P = this.pools, M = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new V(), s = new V(), c = new THREE.Color(), solid = new Map(); for(const k in P) P[k].n = 0
         const add = (k, it, size, tall, turn, sink, t) => { const o = P[k]; if(!o || o.n >= o.cap) return; M.compose(p.set(it.x, it.y - sink, it.z), q.setFromAxisAngle(UP, turn), s.set(size, size * tall, size)); o.mesh.setMatrixAt(o.n, M); o.off.setXY(o.n, it.x, it.z); o.mesh.setColorAt(o.n, c.setRGB(t[0], t[1], t[2])); o.n++ }

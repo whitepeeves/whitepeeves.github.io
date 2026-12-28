@@ -6,7 +6,9 @@ import { coastZ } from './coast.js'
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 export const CORE = { x0: -820, z0: -1310, cell: 2, w: 1041, h: 761 } // la isla de siempre (tools/bake-island.mjs)
 export const MEDIO = { x0: -1860, z0: -2830, cell: 2, w: 2081, h: 1521 } // con las tierras nuevas alrededor (tools/bake-grande.mjs)
-export const GRID = { x0: -3908, z0: -2830, cell: 2, w: 3105, h: 1521 } // y con el Lejano Oeste (tools/bake-oeste.mjs)
+// La isla enorme (isla.html): mismo juego, otro mapa. Sus biomas no son fórmulas, vienen pintados en el horneado (tools/enorme).
+export const NUEVA = !!globalThis.__ISLA
+export const GRID = NUEVA ? { x0: -5480, z0: -7812, cell: 2, w: 4921, h: 4681 } : { x0: -3908, z0: -2830, cell: 2, w: 3105, h: 1521 } // y con el Lejano Oeste (tools/bake-oeste.mjs)
 
 // ── Costa: por el sur, la playa de siempre; el resto da la vuelta a la isla. En sentido antihorario visto en el mapa.
 export const QUAY = { x0: 700, x1: 836, z: 109 }
@@ -29,21 +31,25 @@ export const COAST = (() =>
     return [...key.slice(0, -1).map(p => [p[0], p[1]]), ...out].map(p => p[0] > QUAY.x0 && p[0] < QUAY.x1 && p[1] > 60 ? [p[0], QUAY.z] : p)
 })()
 
+// Biomas pintados, un punto cada 8 m: árido, frío, otoño (sobre 0,5) o ciénaga (bajo 0,5), secuoyas (sobre) o pradera dorada (bajo)
+export const BIO = { cell: 8, w: (GRID.w - 1) / 4 + 1, h: (GRID.h - 1) / 4 + 1, data: null }
+const pinta = (x, z, c) => { if(!BIO.data) return 0; const u = Math.min(BIO.w - 1.001, Math.max(0, (x - GRID.x0) / 8)), v = Math.min(BIO.h - 1.001, Math.max(0, (z - GRID.z0) / 8)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = (j * BIO.w + i) * 4 + c, q = BIO.w * 4, D = BIO.data; return ((D[k] * (1 - a) + D[k + 4] * a) * (1 - b) + (D[k + q] * (1 - a) + D[k + q + 4] * a) * b) / 255 }
+const alza = (v) => Math.max(0, v * 2 - 1), baja = (v) => Math.max(0, 1 - v * 2)
 // ── Biomas, 0..1 (gemelos en wildnodes.js)
-export const VOLCANO = { x: 838, z: -778, r: 205, h: 158, crater: 31 }
+export const VOLCANO = NUEVA ? { x: 2570, z: -6341, r: 205, h: 236, crater: 62 } : { x: 838, z: -778, r: 205, h: 158, crater: 31 }
 const badlands = (x, z) => step(1130, 1240, x + 20 * Math.sin(z * 0.021)) * step(-1080, -1190, z + 18 * Math.sin(x * 0.017)) // la tierra del Gran Cañón
 // el Lejano Oeste: la Tierra Colorada, al sur, y los Montes de Ámbar, al norte. Nada de esto toca lo que hay al este de x = −1870
 const ocaso = (x) => step(-1870, -1935, x)
 const colorada = (x, z) => step(-1945, -2030, x + 20 * Math.sin(z * 0.021)) * step(-1470, -1390, z + 18 * Math.sin(x * 0.017))
-export const ambar = (x, z) => ocaso(x) * step(-1400, -1490, z + 18 * Math.sin(x * 0.017))
-export const aridity = (x, z) => Math.max(badlands(x, z), colorada(x, z), step(158, 236, x + 20 * Math.sin(z * 0.021)) * step(-300, -372, z) * (1 - step(566, 626, x + 12 * Math.sin(z * 0.03))) * (1 - step(-775, -830, z)))
+export const ambar = (x, z) => NUEVA ? alza(pinta(x, z, 2)) : ocaso(x) * step(-1400, -1490, z + 18 * Math.sin(x * 0.017))
+export const aridity = (x, z) => NUEVA ? pinta(x, z, 0) : Math.max(badlands(x, z), colorada(x, z), step(158, 236, x + 20 * Math.sin(z * 0.021)) * step(-300, -372, z) * (1 - step(566, 626, x + 12 * Math.sin(z * 0.03))) * (1 - step(-775, -830, z)))
 // la nieve: el norte de la isla de siempre y, al otro lado de la bahía, lo que rodea la Sierra Blanca
-export const coldness = (x, z) => { const old = step(-800, -884, z + 20 * Math.sin(x * 0.013)) * step(-340, -260, x) * (1 - step(560, 650, x)), t = step(-1230, -1330, z); if(!t) return old
+export const coldness = (x, z) => { if(NUEVA) return pinta(x, z, 1); const old = step(-800, -884, z + 20 * Math.sin(x * 0.013)) * step(-340, -260, x) * (1 - step(560, 650, x)), t = step(-1230, -1330, z); if(!t) return old
     const d = Math.hypot((x - 150) * 0.86, z + 1960) + 44 * Math.sin(x * 0.011 + z * 0.006) + 26 * Math.sin(z * 0.019 - x * 0.008) + 9 * Math.sin(x * 0.047 + z * 0.039); return old + (1 - step(470, 640, d) - old) * t }
 export const ashes = (x, z) => 1 - step(175, 285, Math.hypot(x - VOLCANO.x, z - VOLCANO.z) + 22 * Math.sin(x * 0.027 + z * 0.019))
-export const autumn = (x, z) => Math.max(ambar(x, z), step(-236, -300, x) * step(-860, -780, x) * step(-448, -500, z + 16 * Math.sin(x * 0.03)) * step(-1330, -1230, z) * (1 - coldness(x, z)))
-export const golden = (x, z) => step(584, 640, x) * step(-540, -470, z)
-export const farmland = (x, z) => (1 - ocaso(x)) * step(-236, -300, x) * step(-500, -448, z)
+export const autumn = (x, z) => NUEVA ? alza(pinta(x, z, 2)) : Math.max(ambar(x, z), step(-236, -300, x) * step(-860, -780, x) * step(-448, -500, z + 16 * Math.sin(x * 0.03)) * step(-1330, -1230, z) * (1 - coldness(x, z)))
+export const golden = (x, z) => NUEVA ? baja(pinta(x, z, 3)) : step(584, 640, x) * step(-540, -470, z)
+export const farmland = (x, z) => NUEVA ? 0 : (1 - ocaso(x)) * step(-236, -300, x) * step(-500, -448, z)
 
 // ── Sierras: líneas de cumbre [x, z, empuje, media anchura]; la erosión hace el resto
 export const RANGES = [
@@ -177,6 +183,7 @@ export const PLATEAU = { x: 1640, z: -1960, rx: 500, rz: 430, h: 52 }
 // cuánto de río tiene un punto: 1 en su cauce y sus orillas, 0 en mar abierto y tierra adentro
 export function river(x, z)
 {
+    if(NUEVA) return 0
     let best = 0; for(const { points: P } of RIAS) for(let i = 0; i < P.length - 1; i++)
     {
         const [ax, az, ar] = P[i], [bx, bz, br] = P[i + 1]; if(x < Math.min(ax, bx) - 90 || x > Math.max(ax, bx) + 90 || z < Math.min(az, bz) - 90 || z > Math.max(az, bz) + 90) continue
@@ -184,8 +191,8 @@ export function river(x, z)
     }
     return best
 }
-export const marsh = (x, z) => (1 - ocaso(x)) * step(-860, -930, x + 24 * Math.sin(z * 0.017)) * step(-1010, -870, z + 46 * Math.sin(x * 0.013) + 18 * Math.sin(x * 0.037)) * (1 - step(-360, -290, z + 20 * Math.sin(x * 0.014)))
-export const redwood = (x, z) => (1 - ocaso(x)) * step(-420, -520, x) * step(-1420, -1500, z)
+export const marsh = (x, z) => NUEVA ? baja(pinta(x, z, 2)) : (1 - ocaso(x)) * step(-860, -930, x + 24 * Math.sin(z * 0.017)) * step(-1010, -870, z + 46 * Math.sin(x * 0.013) + 18 * Math.sin(x * 0.037)) * (1 - step(-360, -290, z + 20 * Math.sin(x * 0.014)))
+export const redwood = (x, z) => NUEVA ? alza(pinta(x, z, 3)) : (1 - ocaso(x)) * step(-420, -520, x) * step(-1420, -1500, z)
 export const NEW_RANGES = [
     [[-420, -1720, 0.7, 95], [-200, -1900, 1.3, 150], [60, -2050, 1.75, 185], [330, -2080, 1.7, 180], [560, -1980, 1.25, 145], [780, -1820, 0.8, 100]],
     [[60, -2050, 1.5, 150], [-40, -2350, 1.2, 130], [-200, -2520, 0.8, 95]],

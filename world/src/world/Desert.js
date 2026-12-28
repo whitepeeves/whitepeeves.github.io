@@ -46,8 +46,10 @@ function ribbed(g, points, radius, { ribs = 12, depth = 0.16, sides = 4, rings =
 // de Las Dunas con pozo, aguada del tren y molino de viento, y bolas de paja que ruedan con el aire.
 export class Desert
 {
-    constructor({ scene, colliders, assets, wind, vapour, skin, interiors })
+    // `solo`: nada más que las plantas, sin sembrar (las usa la isla enorme)
+    constructor({ scene, colliders, assets, wind, vapour, skin, interiors, solo = false })
     {
+        this.solo = solo
         Object.assign(this, { scene, colliders, assets, wind, vapour, skin, interiors }); this.rand = mulberry32(6021); this.R = (a, b) => a + this.rand() * (b - a)
         this.lamps = []; this.glow = lanternGlass(new THREE.MeshStandardNodeMaterial({ color: '#ffe2a8', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 1.6, name: 'window_glow' }))
         // plantas: color por vértice, algo de luz a través y el viento del juego
@@ -57,12 +59,13 @@ export class Desert
         this.leafy.positionNode = positionLocal.add(vec3(push.x, 0, push.y).mul(smoothstep(0.1, 1.5, positionLocal.y)).mul(0.3)).add(tread.pushNode(home).mul(vec3(0.15, -0.12, 0.15)).mul(smoothstep(0, 0.6, positionLocal.y)))
         this.frond = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }); this.frond.emissiveNode = attribute('color', 'vec3').mul(0.14).mul(day.ambient)
         this.frond.positionNode = positionLocal.add(vec3(push.x, push.length().mul(-0.35), push.y).mul(smoothstep(4.5, 8.5, positionLocal.y.add(positionLocal.xz.length().mul(0.9)))).mul(1.5))
-        this.cacti(); this.scrub(); this.stones(); this.arch(); this.palms(); this.village(); this.fossil(); this.tumbleweeds()
+        this.cacti(); this.scrub(); if(solo) return
+        this.stones(); this.arch(); this.palms(); this.village(); this.fossil(); this.tumbleweeds()
     }
 
     spots(count, { gap = 5, room = 1.5, steep = 0.5, near = 0, seed = 0, accept = null })
     {
-        const rand = mulberry32(900 + seed), out = []
+        const rand = mulberry32(900 + seed), out = []; if(this.solo) return out
         for(let guard = 0; out.length < count && guard < count * 160; guard++)
         {
             const x = 172 + rand() * 390, z = -722 + rand() * 350, a = aridity(x, z); if(beyond(x, z) > 14 || a < 0.55 || rand() > a || (near && trailGap(x, z) > near && rand() < 0.7)) continue

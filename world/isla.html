@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>La isla enorme</title>
+    <style>html,body{margin:0;height:100%;overflow:hidden;background:#24331f;font:16px/1.4 Georgia,serif;color:#f4ecd8}canvas{display:block;width:100vw;height:100vh}#carga{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;background:#24331f}#carga h1{margin:0;font-size:34px}#carga i{display:block;width:320px;height:6px;border-radius:3px;background:#fff2;overflow:hidden}#carga b{display:block;height:100%;width:0;background:#e8b450}#hud{position:fixed;left:16px;bottom:14px;text-shadow:0 1px 3px #000;font-size:14px}#sitios{position:fixed;right:14px;top:14px;max-width:190px;display:flex;flex-direction:column;gap:4px}#sitios button{font:14px Georgia,serif;padding:5px 10px;border:0;border-radius:6px;background:#2a2118cc;color:#f4ecd8;cursor:pointer;text-align:left}#sitios button:hover{background:#6b4a24}</style>
+    <script>globalThis.__ISLA = true</script>
+</head>
+<body>
+    <canvas id="scene"></canvas><nav id="sitios" hidden></nav><div id="hud"></div>
+    <div id="carga"><h1>La isla enorme</h1><i><b></b></i><span>Cargando…</span></div>
+    <script type="module" src="/src/isla/main.js"></script>
+</body>
+</html>

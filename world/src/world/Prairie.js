@@ -17,9 +17,9 @@ import { albedo } from './materials.js'
 // juncos, y el agua quieta de la charca, el oasis y el ibón.
 export class Prairie
 {
-    constructor({ scene, wind, sunDirection, environment })
+    constructor({ scene, wind, sunDirection, environment, solo = false })
     {
-        Object.assign(this, { scene, wind, sunDirection, environment })
+        Object.assign(this, { scene, wind, sunDirection, environment, solo })
         this.rand = mulberry32(808); this.R = (a, b) => a + this.rand() * (b - a)
         this.flowers(); this.ponds()
     }
@@ -28,7 +28,7 @@ export class Prairie
     flowers()
     {
         const { rand, R } = this, patch = valueNoise(53), lists = new Map(), put = (kind, it) => { if(!lists.has(kind)) lists.set(kind, []); lists.get(kind).push(it) }
-        for(let guard = 0, n = 0; n < 15000 && guard < 260000; guard++)
+        for(let guard = 0, n = 0; !this.solo && n < 15000 && guard < 260000; guard++)
         {
             const x = R(-195, 215), z = R(-705, -385); if(beyond(x, z) > 0 || aridity(x, z) > 0.4 || !clear(x, z, 0.4)) continue
             const a = fbm(patch, x * 0.034, z * 0.034, 2), b = fbm(patch, x * 0.034 + 40, z * 0.034, 2); if(a < 0.52 && b < 0.55 && rand() < 0.965) continue
@@ -37,10 +37,10 @@ export class Prairie
         }
         // por toda la isla, a los lados de los caminos y a corros en los llanos
         const ways = TRAILS.flatMap(t => t.points.filter((_, i) => i % 4 === 0)), beside = (far) => { const p = ways[Math.floor(rand() * ways.length)], a = R(0, 6.283), d = far * Math.sqrt(rand()); return [p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d] }
-        for(let guard = 0, n = 0; n < 9000 && guard < 200000; guard++) { const [x, z] = beside(40); if(rim(x, z) < 4 || shore(x, z) < 20 || aridity(x, z) > 0.3 || ashes(x, z) > 0.3 || coldness(x, z) > 0.5 || !clear(x, z, 0.4) || slope(x, z) > 0.45 || sample(x, z) > 16) continue; const a = fbm(patch, x * 0.034, z * 0.034, 2), b = fbm(patch, x * 0.034 + 40, z * 0.034, 2); if(a < 0.54 && b < 0.56 && rand() < 0.96) continue; put(golden(x, z) > 0.5 ? (b > 0.56 ? 'poppy' : rand() < 0.6 ? 'lavender' : 'daisy') : b > 0.6 ? 'poppy' : a > 0.62 ? 'daisy' : rand() < 0.55 ? 'buttercup' : 'bluebell', { x, z }); n++ }
-        for(let guard = 0, n = 0; n < 2600 && guard < 90000; guard++) { const [x, z] = beside(13); if(rim(x, z) < -4 || aridity(x, z) > 0.3 || ashes(x, z) > 0.3 || coldness(x, z) > 0.4 || !clear(x, z, 0.3) || slope(x, z) > 0.8 || sample(x, z) > 72 || sample(x, z) < 1) continue; const q = rand(); put(q < 0.36 ? 'fern' : q < 0.6 ? 'bluebell' : q < 0.76 ? 'buttercup' : q < 0.9 ? 'daisy' : 'lavender', { x, z }); n++ }
+        for(let guard = 0, n = 0; !this.solo && n < 9000 && guard < 200000; guard++) { const [x, z] = beside(40); if(rim(x, z) < 4 || shore(x, z) < 20 || aridity(x, z) > 0.3 || ashes(x, z) > 0.3 || coldness(x, z) > 0.5 || !clear(x, z, 0.4) || slope(x, z) > 0.45 || sample(x, z) > 16) continue; const a = fbm(patch, x * 0.034, z * 0.034, 2), b = fbm(patch, x * 0.034 + 40, z * 0.034, 2); if(a < 0.54 && b < 0.56 && rand() < 0.96) continue; put(golden(x, z) > 0.5 ? (b > 0.56 ? 'poppy' : rand() < 0.6 ? 'lavender' : 'daisy') : b > 0.6 ? 'poppy' : a > 0.62 ? 'daisy' : rand() < 0.55 ? 'buttercup' : 'bluebell', { x, z }); n++ }
+        for(let guard = 0, n = 0; !this.solo && n < 2600 && guard < 90000; guard++) { const [x, z] = beside(13); if(rim(x, z) < -4 || aridity(x, z) > 0.3 || ashes(x, z) > 0.3 || coldness(x, z) > 0.4 || !clear(x, z, 0.3) || slope(x, z) > 0.8 || sample(x, z) > 72 || sample(x, z) < 1) continue; const q = rand(); put(q < 0.36 ? 'fern' : q < 0.6 ? 'bluebell' : q < 0.76 ? 'buttercup' : q < 0.9 ? 'daisy' : 'lavender', { x, z }); n++ }
         // plantas de borde de senda, las mismas que en los caminos del valle
-        for(let guard = 0, n = 0; n < 14000 && guard < 200000; guard++) { const [x, z] = beside(3.4); if(shore(x, z) < 16 || aridity(x, z) > 0.45 || ashes(x, z) > 0.3 || coldness(x, z) > 0.5 || slope(x, z) > 0.7 || sample(x, z) > 60 || sample(x, z) < 0.6 || !clear(x, z, 0.05)) continue; const q = rand(); put(q < 0.32 ? 'plantain' : q < 0.55 ? 'clover' : q < 0.82 ? 'tuft' : 'dandelion', { x, z }); n++ }
+        for(let guard = 0, n = 0; !this.solo && n < 14000 && guard < 200000; guard++) { const [x, z] = beside(3.4); if(shore(x, z) < 16 || aridity(x, z) > 0.45 || ashes(x, z) > 0.3 || coldness(x, z) > 0.5 || slope(x, z) > 0.7 || sample(x, z) > 60 || sample(x, z) < 0.6 || !clear(x, z, 0.05)) continue; const q = rand(); put(q < 0.32 ? 'plantain' : q < 0.55 ? 'clover' : q < 0.82 ? 'tuft' : 'dandelion', { x, z }); n++ }
         const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), home = attribute('instOffset', 'vec2'), push = this.wind.offsetNode(home), k = smoothstep(0, 0.6, positionLocal.y)
         m.emissiveNode = attribute('color', 'vec3').mul(0.1).mul(day.ambient); m.positionNode = positionLocal.add(vec3(push.x, 0, push.y).mul(k).mul(0.42)).add(tread.pushNode(home).mul(vec3(0.34, -0.26, 0.34)).mul(k)); m.userData.snow = 'grass'; this.flowerSkin = m
         const M = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), tint = new THREE.Color()
@@ -65,6 +65,7 @@ export class Prairie
         const bed = (q) => mix(texture(pebbles, q.mul(0.4)).rgb.mul(0.8), texture(silt, q.mul(0.4)).rgb.mul(mix(color('#7f8a5c'), color('#d2b086'), aridNode(q))), 0.62)
         m.colorNode = shadeWater({ normal: normalize(vec3(ripple.x.negate(), 1, ripple.y.negate())), depth: depth.max(0.02), bed, absorb: [0.95, 0.42, 0.5], scatter: [0.035, 0.085, 0.07], foam: smoothstep(0.07, 0.0, depth).mul(0.12), sunDirection: day.sun, environment: this.environment, banks: float(0.45) })
         m.opacityNode = smoothstep(0.0, 0.09, depth)
+        this.aguaSkin = m
         for(const q of PONDS)
         {
             const n = Math.min(70, Math.round(20 + q.r)), R = q.r * 1.32, pos = [], deep = [], ix = []

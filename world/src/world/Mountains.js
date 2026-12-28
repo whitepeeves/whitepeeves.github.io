@@ -28,7 +28,8 @@ export function mountainMaterial(noises)
     m.outputNode = vec4(mix(air(output.rgb), snow.air, snow.murk), 1)
     const p = positionWorld, flat = p.xz, noise = noises.perlin, land = attribute('land', 'vec4'), way = attribute('way', 'vec4'), scarp = attribute('scarp', 'float')
     // metros hasta el centro de la senda, y cuánto de senda hay (ver ways.js)
-    const stray = max(way.xy.length(), way.z), path = smoothstep(way.w.mul(0.45).add(1.25), 0, stray.sub(way.w.mul(0.55))).max(land.x)
+    // en la isla enorme el borde serpentea un poco, y por el centro van las roderas de los carros con su lomo de hierba
+    const ISLA = !!globalThis.__ISLA, vaga = ISLA ? texture(noise, flat.mul(0.021)).r.sub(0.5).mul(1.9).add(texture(noise, flat.mul(0.11)).r.sub(0.5).mul(1.3)) : float(0), eje = way.xy.length(), stray = max(eje.add(vaga.mul(smoothstep(0.5, 1.6, eje))), way.z), path = smoothstep(way.w.mul(0.45).add(1.25), 0, stray.sub(way.w.mul(0.55))).max(land.x)
     const dist = positionView.length(), up = normalWorldGeometry.y, wall = smoothstep(0.86, 0.66, up), across = smoothstep(0.35, 0.65, normalWorldGeometry.x.abs())
     // el ruido, por el eje que domina; la piedra y su relieve, mezclando los dos para que no se vea el corte
     const side = mix(p.xy, p.zy, step(0.5, across)), sided = (map, k) => mix(texture(map, p.xy.mul(k)), texture(map, p.zy.mul(k)), across)
@@ -37,6 +38,10 @@ export function mountainMaterial(noises)
     const arid = aridNode(flat), cold = coldNode(flat), ash = ashNode(flat), rust = autumnNode(flat), gold = goldenNode(flat), bog = marshNode(flat), needles = redwoodNode(flat), close = smoothstep(70, 8, dist)
     const rockA = albedo('rock'), sandA = albedo('sand'), grassA = albedo('ground_grass'), pathA = albedo('ground_path'), rockN = normalOf('rock'), sandN = normalOf('sand')
     const nearFalls = smoothstep(46, 26, flat.sub(vec2(FALLS.x, FALLS.z - 6)).length())
+
+    // roderas: dos surcos a la anchura de un carro, más hondos a tramos
+    const surco = eje.sub(0.8).add(texture(noise, flat.mul(0.067)).r.sub(0.5).mul(0.34)).add(grain.sub(0.5).mul(0.16)), rodera = ISLA ? smoothstep(0.3, 0.07, surco.abs()).mul(texture(noise, flat.mul(0.043)).r.mul(1.5).add(0.05).clamp(0.25, 1)).mul(smoothstep(75, 22, dist)).mul(step(way.z, 1.2)) : float(0)
+    const lomo = ISLA ? smoothstep(0.52, 0.2, eje).mul(smoothstep(0.42, 0.6, texture(noise, flat.mul(0.09)).r.mul(0.6).add(grain.mul(0.4)))).mul(step(way.z, 1.2)) : float(0)
 
     // qué hay en cada punto
     const tall = p.y.add(big.sub(0.5).mul(30)).add(fine.sub(0.5).mul(9))
@@ -94,7 +99,10 @@ export function mountainMaterial(noises)
         // la senda: el centro, apelmazado y claro; las orillas, más oscuras, con la tierra metiéndose entre lo de al lado
         const crumbs = soil.g.mul(2.4).sub(0.5).clamp(-0.5, 0.5).mul(smoothstep(60, 10, dist)), edge = path.add(grain.sub(0.5).mul(0.34)).add(fine.sub(0.5).mul(0.22)).add(crumbs.mul(0.22))
         const packed = mix(float(0.84), float(1.1), smoothstep(0.5, 0.98, path.add(grain.sub(0.5).mul(0.25)))), grit = mix(color('#e6dccb'), color('#e9c6a2'), arid)
-        const track = mix(soil.mul(mix(grit, color('#c9b48a'), gold.mul(0.6))).mul(mix(float(1.12), float(1.4), arid)), crag.g.mul(0.75).add(0.1).mul(color('#8d8079')), ash).mul(packed)
+        const track0 = mix(soil.mul(mix(grit, color('#c9b48a'), gold.mul(0.6))).mul(mix(float(1.12), float(1.4), arid)), crag.g.mul(0.75).add(0.1).mul(color('#8d8079')), ash).mul(packed)
+        // cantos sueltos a los lados, surcos oscuros con el canto levantado y claro, y hierba pisada en el lomo
+        const cantos = smoothstep(0.6, 0.78, crag.g.mul(1.3).add(grain.mul(0.5)).sub(0.12)).mul(smoothstep(0.4, 1.1, eje)).mul(smoothstep(60, 16, dist)).mul(0.55), canto = ISLA ? smoothstep(0.34, 0.2, surco.abs()).mul(rodera.oneMinus()).mul(smoothstep(60, 18, dist)) : float(0)
+        const track = ISLA ? mix(mix(track0.mul(mix(float(0.9), float(1.12), mid)), gravel.mul(1.15), cantos).mul(vec3(0.3, 0.33, 0.37).mul(rodera).oneMinus()).mul(canto.mul(0.12).add(1)), mix(green, sward, 0.5).mul(0.9), lomo.mul(0.72).mul(ash.oneMinus())) : track0
         // playa y fondo del mar: arena clara, mojada junto al agua; negra al pie del volcán
         const wet = smoothstep(0.55, 0.05, p.y.add(fine.sub(0.5).mul(0.3))), beach = sandTex.mul(mix(color('#fff3dc'), color('#6b6260'), ash)).mul(wet.mul(0.42).oneMinus())
         const shoreline = smoothstep(0.3, 0.62, land.z.add(fine.sub(0.5).mul(0.35))).max(smoothstep(-0.05, -0.3, p.y).mul(arid.oneMinus())).mul(cliff.oneMinus()).mul(bog.mul(0.92).oneMinus())
@@ -107,14 +115,16 @@ export function mountainMaterial(noises)
     {
         const a = texture(rockN, flat.mul(0.115)).xy.mul(2).sub(1), b = sided(rockN, 0.115).xy.mul(2).sub(1), c = sided(rockN, 0.031).xy.mul(2).sub(1).add(sided(rockN, 0.47).xy.mul(2).sub(1).mul(smoothstep(46, 9, dist).mul(0.8)))
         const s = texture(sandN, flat.mul(0.29)).xy.mul(2).sub(1)
+        const fuera = way.xy.div(max(eje, 0.05)).negate(), borde = surco.div(0.17).clamp(-1, 1).negate().mul(smoothstep(0.42, 0.1, surco.abs())).mul(rodera.max(0.15)).mul(smoothstep(75, 22, dist)).mul(step(way.z, 1.2)).mul(ISLA ? 0.62 : 0)
         const rocky = max(bare, scree.mul(0.7)), fade = smoothstep(240, 25, dist)
         const w = b.mul(0.8).add(c.mul(0.9)), n1 = vec3(w.x.mul(across.oneMinus()), w.y, w.x.mul(across)).mul(wall), n2 = vec3(a.x, 0, a.y.negate()).mul(wall.oneMinus()).mul(mix(float(0.9), float(0.35), arid))
         // rizos: ondas cruzadas al viento
         const phase = flat.x.mul(5.6).add(flat.y.mul(1.7)).add(mid.mul(26)).add(fine.mul(5)), rip = sin(phase).mul(smoothstep(34, 6, dist)).mul(arid).mul(bare.oneMinus()).mul(path.oneMinus()).mul(0.17)
         const soft = vec3(s.x, 0, s.y.negate()).mul(mix(float(0.5), float(0.8), arid)).mul(rocky.oneMinus())
-        return transformNormalToView(normalize(normalWorldGeometry.add(n1.add(n2).mul(rocky).mul(1.15).add(soft).add(vec3(rip, 0, rip.mul(0.3))).mul(fade).mul(white.mul(0.8).oneMinus()))))
+        return transformNormalToView(normalize(normalWorldGeometry.add(n1.add(n2).mul(rocky).mul(1.15).add(soft).add(vec3(rip, 0, rip.mul(0.3)))
+            .add(vec3(fuera.x, 0, fuera.y).mul(borde)).mul(fade).mul(white.mul(0.8).oneMinus()))))
     })()
-    m.roughnessNode = mix(float(0.96), float(0.8), cliff)
+    m.roughnessNode = mix(float(0.96), float(0.8), cliff).sub(rodera.mul(0.16))
     // la lava del cráter: costra negra que se abre en grietas encendidas
     const pit = smoothstep(VOLCANO.crater - 5, VOLCANO.crater - 15, flat.sub(vec2(VOLCANO.x, VOLCANO.z)).length()), creep = flat.add(vec2(time.mul(0.05), time.mul(-0.035)))
     const crack = smoothstep(0.075, 0.0, texture(noise, creep.mul(0.055)).r.sub(0.5).abs()).add(smoothstep(0.05, 0.0, texture(noise, creep.mul(0.16)).r.sub(0.5).abs()).mul(0.6))

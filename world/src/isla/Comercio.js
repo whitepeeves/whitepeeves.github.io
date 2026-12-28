@@ -40,7 +40,7 @@ export class Comercio
     cabe(p) { return CARRO + (p.tareas.arriero ?? 0) * 80 }
     sale(a, b, c) { const h = this.horas(a, b); this.D.viajes.push({ a: b.id, de: a.nombre, o: a.id, c, h, t: h, ...(this.enTren(a.id, b.id) ? { tren: 1 } : { riesgo: Math.round(this.riesgo(a, b) * 1000) / 1000 }) }) }
     // un envío suelto: el arriero cobra
-    manda(ida, idb, m, n) { const P = this.P, a = P.sitio(ida), b = P.sitio(idb), p = P.de(ida); if(!b || a === b) return 'Elige a qué pueblo va'; n = Math.min(n, Math.floor(this.hay(a, p, m))); if(n <= 0) return 'De eso no hay'; const c = this.porte(n); if(!this.v.pay(c)) return `El arriero cobra ${c} $`; this.suma(a, p, m, -n); this.sale(a, b, { [m]: n }); P.guarda(); return `Salen ${n} de ${nombreDe(m).toLowerCase()} hacia ${b.nombre}${this.enTren(ida, idb) ? ', en tren' : ''}` }
+    manda(ida, idb, m, n) { const P = this.P, a = P.sitio(ida), b = P.sitio(idb), p = P.de(ida); if(!b || a === b) return 'Elige a qué pueblo va'; n = Math.min(n, Math.floor(this.hay(a, p, m))); if(n <= 0) return 'De eso no hay'; const c = this.porte(n); if(!this.v.pay(c)) return `El arriero cobra ${c} $`; this.suma(a, p, m, -n); this.sale(a, b, { [m]: n }); this.D.mandado = 1; P.guarda(); return `Salen ${n} de ${nombreDe(m).toLowerCase()} hacia ${b.nombre}${this.enTren(ida, idb) ? ', en tren' : ''}` }
     porte(n) { return 4 + Math.ceil(n / 20) }
 
     // ── el mercado: cambia cada día, y baja si se vende mucho de golpe
@@ -83,6 +83,6 @@ export class Comercio
         const D = this.D, t = D.tratos.find(q => q.id === id); if(!t) return null
         if(t.pide) { if(this.tengo(t.m) < t.n) return 'No tienes bastante'; let n = t.n; for(const s of [...this.P.mios].sort((a, b) => this.hay(b, this.P.de(b.id), t.m) - this.hay(a, this.P.de(a.id), t.m))) { const p = this.P.de(s.id), q = Math.min(n, Math.floor(this.hay(s, p, t.m))); this.suma(s, p, t.m, -q); n -= q; if(!n) break } this.v.dinero += t.$ }
         else { if(!this.v.pay(t.$)) return 'No te llega'; const s = this.P.sitio(destino); D.viajes.push({ a: destino, de: t.quien, c: { [t.m]: t.n }, h: 2 + Math.hypot(s.x, s.z) / 3200 }) }
-        D.tratos.splice(D.tratos.indexOf(t), 1); this.P.guarda(); this.v.changed?.(); this.P.sound?.gleam?.(); return t.pide ? `Trato hecho con ${t.quien}: +${t.$} $` : `Trato hecho: ${t.n} de ${nombreDe(t.m).toLowerCase()} van de camino`
+        D.tratos.splice(D.tratos.indexOf(t), 1); D.cerrados = (D.cerrados ?? 0) + 1; this.P.guarda(); this.v.changed?.(); this.P.sound?.gleam?.(); return t.pide ? `Trato hecho con ${t.quien}: +${t.$} $` : `Trato hecho: ${t.n} de ${nombreDe(t.m).toLowerCase()} van de camino`
     }
 }

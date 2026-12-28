@@ -34,7 +34,7 @@ export function montaPaneles(P, pueblos)
     const ir = (id) => () => { P.view = { kind: 'pueblo', id }; P.parte ??= 'resumen' }
     P.pueblos = function()
     {
-        const D = pueblos.d; this.title.textContent = 'Tus pueblos'; this.tabs([['m', '‹ Mochila'], ['p', 'Pueblos'], ['c', 'Comercio'], ['g', 'Globos']], 'p', k => { if(k !== 'p') this.view = { kind: { m: 'mochila', c: 'comercio', g: 'globos' }[k] } }); this.note(`Día ${D.dia}. Si hay casa, comida y se vive bien, llega gente. Tú decides en qué trabaja cada uno y qué se construye.`)
+        const D = pueblos.d; this.title.textContent = 'Tus pueblos'; this.tabs([['m', '‹ Mochila'], ['p', 'Pueblos'], ['c', 'Comercio'], ['g', 'Globos'], ['s', 'Lo siguiente']], 'p', k => { if(k !== 'p') this.view = { kind: { m: 'mochila', c: 'comercio', g: 'globos', s: 'metas' }[k] } }); this.note(`Día ${D.dia}. Si hay casa, comida y se vive bien, llega gente. Tú decides en qué trabaja cada uno y qué se construye.`)
         for(const s of pueblos.mios) { const p = pueblos.de(s.id), o = pueblos.dia(s, p); this.row(`${s.nombre} · ${NIVELES[pueblos.nivel(p)][1]}`, p.gente ? `${p.gente} vecinos · ${animo(p.animo)} · ${signo(o.dinero)} $ y ${signo(o.comida)} raciones al día${s.hogar ? '' : ` · ${this.way(s.x, s.z)}`}` : 'Abandonado', ['Llevar', ir(s.id)]) }
         const libres = pueblos.sitios.filter(s => !s.hogar && !pueblos.de(s.id) && pueblos.visto(s.id)); this.head('Sitios descubiertos'); if(!libres.length) this.note('Ninguno todavía. Coge comida y un caballo y sal del valle: por la playa, hacia el este, se llega al resto de la isla. Donde se pueda vivir verás un cartel.')
         for(const s of libres.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))) this.row(s.nombre, `${virtudes(s.tierra).join(', ') || 'poca cosa'} · ${this.way(s.x, s.z)}`, ['Ver', () => { this.view = { kind: 'fundar', id: s.id } }]); const f = pueblos.sitios.length - 1 - libres.length - (pueblos.mios.length - 1); if(f) this.note(`Quedan ${f} sitios por descubrir.`)
@@ -69,6 +69,7 @@ export function montaPaneles(P, pueblos)
         }
         else { this.note('Los precios cambian cada día. Si vendes mucho de golpe, bajan; luego se recuperan.'); for(const m of GENEROS) { const f = D.mercado[m]; this.row(nombreDe(m), `Lo compran a ${precio(C.precio(m))} $ y lo venden a ${precio(C.compra(m))} $ · ${f > 1.15 ? 'hoy está caro: buen día para vender' : f < 0.85 ? 'hoy lo pagan mal' : 'precio normal'}`, m === 'comida' ? 'pan' : m) } }
     }
+    P.metas = function() { this.metas_.panel(this) }
     // las estaciones de globos
     P.globos = function()
     {
@@ -103,7 +104,7 @@ export function montaPaneles(P, pueblos)
             for(const m of GENEROS)
             {
                 const sale = C.saca(s, p, m, o), va = C.gasta(s, p, m), neto = sale - va, d = this.row(`${nombreDe(m)}: hay ${Math.floor(C.hay(s, p, m))}`, `${sale > 0 ? `Sacan ${n1(sale)} al día` : sale < 0 ? `El telar gasta ${n1(-sale)} al día` : 'No sacan'}${va ? ` y gastan ${n1(va)}` : ''}${Math.abs(neto) > 0.05 ? ` · ${neto > 0 ? 'sobran' : 'faltan'} ${n1(Math.abs(neto))} al día` : ''}. Guardar siempre ${C.queda(s, p, m)}`, m === 'comida' ? 'pan' : m, ['−', () => C.guarda(s, p, m, m === 'hierro' ? -10 : -50), !C.queda(s, p, m)], ['+', () => C.guarda(s, p, m, m === 'hierro' ? 10 : 50)])
-                elige(d, [['', 'Se guarda'], ['venta', `Se vende a ${precio(C.precio(m))} $`], ...otros.map(q => [q.id, `A ${q.nombre} · ${C.enTren(s.id, q.id) ? 'tren' : 'carro'}, ${Math.ceil(C.horas(s, q))} h`])], r[m] ?? '', k => { if(k) r[m] = k; else delete r[m]; pueblos.guarda() })
+                elige(d, [['', 'Se guarda'], ['venta', `Se vende a ${precio(C.precio(m))} $`], ...otros.map(q => [q.id, `A ${q.nombre} · ${C.enTren(s.id, q.id) ? 'tren' : 'carro'}, ${Math.ceil(C.horas(s, q))} h`])], r[m] ?? '', k => { if(k) r[m] = k; else delete r[m]; if(k && k !== 'venta') pueblos.d.mandado = 1; pueblos.guarda() })
             }
             this.head('Lo que piden para crecer'); if(s.hogar) this.row('Repartir del almacén', p.surte ? 'Los vecinos cogen lo que necesitan, y viven mejor' : 'Ahora el almacén es solo para tus obras', [p.surte ? 'No repartir' : 'Repartir', () => { p.surte = p.surte ? 0 : 1; pueblos.guarda() }])
             for(const [m, q] of Object.entries(PIDEN)) { const n = C.pide(p, m); if(!n) { this.row(nombreDe(m), `Lo pedirán cuando sean ${q.desde} vecinos`, m); continue } const ok = (p.surtido?.[m] ?? 0) > 0.5; this.row(`${ok ? '✓' : '✗'} ${nombreDe(m)}: ${n1(n)} al día`, ok ? `${q.bien}: +${q.animo} de ánimo, y llega más gente` : `Les falta. Con ello, +${q.animo} de ánimo y llegaría más gente`, m, [`Traer 50 · ${Math.ceil(50 * C.compra(m))} $`, () => C.trae(id, m, 50), this.vida.dinero < 50 * C.compra(m)]) }

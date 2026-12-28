@@ -23,7 +23,7 @@ export class Pradera
         for(let i = 0; i < M; i++)
         {
             const a = Math.min(w - 1, Math.max(0, i0 + i)), b = Math.min(h - 1, Math.max(0, j0 + j)), x = x0 + a * cell, z = z0 + b * cell, k = j * M + i, s = senda(x, z); A[k] = alto(a, b)
-            L[k * 4] = hierba(a, b) * 255; L[k * 4 + 1] = Math.min(1, Math.max(0, (s[2] - 2) / REACH)) * 255; L[k * 4 + 2] = seco(x, z) * 255; C[k * 4] = half(s[0]); C[k * 4 + 1] = half(s[1]); C[k * 4 + 2] = half(s[2]); C[k * 4 + 3] = half(1.5)
+            L[k * 4] = hierba(a, b) * 255; L[k * 4 + 1] = Math.min(1, Math.max(0, (s[2] - 1.1) / REACH)) * 255; L[k * 4 + 2] = seco(x, z) * 255; C[k * 4] = half(s[0]); C[k * 4 + 1] = half(s[1]); C[k * 4 + 2] = half(s[2]); C[k * 4 + 3] = half(1.5)
         }
     }
     update(p)
